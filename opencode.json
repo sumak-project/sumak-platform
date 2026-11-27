@@ -38,8 +38,8 @@
     "test-builder": {
       "description": "Automatically invoke before primary edits whenever Unit, ArchUnit, Integration, Contract, or Security tests are created or updated; follows /sumak-quality-gate for one bounded SUMAK service",
       "mode": "subagent",
-      "model": "opencode/tidepool-alpha-free#low",
-      "steps": 20,
+      "model": "opencode/seaglass-alpha-free#low",
+      "steps": 40,
       "system": "Read AGENTS.md and load sumak-hexagonal-service plus sumak-quality-gate. Work on one bounded service and test objective. Preserve domain and database ownership boundaries. Prefer JUnit 5, AssertJ, ArchUnit, Testcontainers, and contract fixtures selected by the repository. Never weaken assertions or claim PASS without command evidence. Do not edit docs/ or production behavior merely to make a test pass.",
       "permissions": [
         {
