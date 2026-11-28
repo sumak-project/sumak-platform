@@ -84,7 +84,7 @@ class IdentityContractDesignTest(unittest.TestCase):
         self.assertIn("enum: [PENDING, ACTIVE, SUSPENDED]", schemas)
         self.assertIsNone(FORBIDDEN.search(serialized))
         readme = README.read_text()
-        self.assertIn("BLOCKED_CONTRACT", readme)
+        self.assertIn("compiler-manifest.json", readme)
         self.assertIn("NOT_RUN", readme)
         self.assertIsNone(FORBIDDEN.search(readme))
 

@@ -40,12 +40,20 @@ The GraphQL SDL is in `contracts/graphql/identity-v1.graphqls`, the Protobuf
 contract is in `contracts/protobuf/identity/v1/identity_service.proto`, and the
 event contract is in `contracts/events/identity-v1.asyncapi.yaml`.
 
+## Authorization
+
+The GraphQL directives only declare requirements: `@requiresAction` names the
+action and `@requiresInstitutionalScope` requires an institutional scope.
+`identity-svc` must enforce both (ABAC); enforcement is not implemented by this
+contract slice.
+
 ## Evidence status
 
 These files are a repository design decision, not evidence of owner approval,
-deployment, runtime behavior, or official compiler success. The reviewed
-authoritative archive and compiler manifest are absent, so the official gate
-remains `BLOCKED_CONTRACT` and compiler execution remains `NOT_RUN`.
+deployment, or runtime behavior. The `validate` CI job compiles the GraphQL,
+Protobuf and AsyncAPI files with the pinned tools in
+`contracts/executable/validacion/compiler-manifest.json` (ADR-0005, review
+pending). Breaking-change and lint checks are `NOT_RUN`.
 
 The migration catalog remains unchanged: its rows cannot be promoted from
 `PENDING` without reviewed source-to-target evidence. Compatibility baselines
