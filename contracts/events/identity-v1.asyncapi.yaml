@@ -1,0 +1,84 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Identity Facts
+  version: 1.0.0
+  description: Minimal, non-PII identity facts owned by identity-svc.
+defaultContentType: application/json
+channels:
+  identityLinked:
+    address: sumak.identity.identity-linked.v1
+    messages:
+      IdentityLinked:
+        $ref: '#/components/messages/IdentityLinked'
+  roleAssignmentChanged:
+    address: sumak.identity.role-assignment-changed.v1
+    messages:
+      RoleAssignmentChanged:
+        $ref: '#/components/messages/RoleAssignmentChanged'
+  accountSuspended:
+    address: sumak.identity.account-suspended.v1
+    messages:
+      AccountSuspended:
+        $ref: '#/components/messages/AccountSuspended'
+operations:
+  publishIdentityLinked:
+    action: send
+    channel:
+      $ref: '#/channels/identityLinked'
+  publishRoleAssignmentChanged:
+    action: send
+    channel:
+      $ref: '#/channels/roleAssignmentChanged'
+  publishAccountSuspended:
+    action: send
+    channel:
+      $ref: '#/channels/accountSuspended'
+components:
+  messages:
+    IdentityLinked:
+      name: IdentityLinked
+      payload:
+        $ref: '#/components/schemas/IdentityLinked'
+    RoleAssignmentChanged:
+      name: RoleAssignmentChanged
+      payload:
+        $ref: '#/components/schemas/RoleAssignmentChanged'
+    AccountSuspended:
+      name: AccountSuspended
+      payload:
+        $ref: '#/components/schemas/AccountSuspended'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    IdentityLinked:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [issuer]
+          properties:
+            issuer: { type: string, maxLength: 255 }
+    RoleAssignmentChanged:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [roles, scopes]
+          properties:
+            roles:
+              type: array
+              items: { type: string }
+            scopes:
+              type: array
+              items: { type: string }
+    AccountSuspended:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [reasonCode]
+          properties:
+            reasonCode: { type: string, maxLength: 64 }
