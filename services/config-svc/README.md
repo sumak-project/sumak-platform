@@ -16,10 +16,15 @@ SCRUM-79 provides only the Java 21 and Spring Boot hexagonal service skeleton:
 - a minimal Spring Boot entry point; and
 - technical health and info actuator endpoints.
 
-Business behavior is intentionally absent. Persistence and Flyway migrations, versioning,
-effective-date queries, optimistic locking, events and outbox delivery, GraphQL and gRPC
-contracts, authorization, observability, and performance validation belong to later tickets.
-No business REST API is exposed.
+SCRUM-91 adds a bounded in-memory publication implementation for local validation. A publication
+uses an explicit expected version, atomically supersedes the current rule revision, appends a
+versioned outbox record, and stores an idempotent command receipt under one synchronized store
+operation. Stale concurrent publishers fail without blind retry, while published history remains
+available. No business REST API is exposed.
+
+The in-memory adapter is not production persistence or broker delivery. PostgreSQL/Flyway,
+effective-date queries, a leased outbox relay, GraphQL and gRPC contracts, authorization,
+observability, recovery exercises, and measured load/stress validation remain future work.
 
 ## Architecture boundaries
 
@@ -33,6 +38,7 @@ From the repository root:
 
 ```bash
 ./gradlew :services:config-svc:compileJava
+./gradlew :services:config-svc:test
 ./gradlew :services:config-svc:check
 ./gradlew :services:config-svc:bootJar
 ```
