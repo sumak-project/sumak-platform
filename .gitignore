@@ -38,3 +38,4 @@ crash.log
 *.iml
 .DS_Store
 Thumbs.db
+.mcp.json
