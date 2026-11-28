@@ -43,4 +43,5 @@ include(
     ":platform:bff-mobile",
     ":platform:bff-admin",
     ":platform:realtime-gateway",
+    ":functions:media-processor-fn",
 )
