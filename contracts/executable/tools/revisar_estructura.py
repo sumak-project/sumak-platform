@@ -13,6 +13,7 @@ def main() -> int:
     schemas = [
         str(path.relative_to(PACKAGE_ROOT)) for path in PACKAGE_ROOT.rglob("*")
         if path.is_file() and path.suffix in {".graphqls", ".proto", ".yaml", ".yml"}
+        and "node_modules" not in path.parts
     ]
     if missing or schemas:
         print(f"FAIL: missing={missing} unexpectedPendingSchemas={schemas}")

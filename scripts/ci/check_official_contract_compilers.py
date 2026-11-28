@@ -15,7 +15,7 @@ from typing import Any
 COMMIT_SHA = re.compile(r"^[0-9a-f]{40}$")
 PINNED_VERSION = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 SCHEMA_SUFFIXES = {".graphql", ".graphqls", ".proto", ".yaml", ".yml"}
-EXCLUDED_SCHEMA_PARTS = {"catalog", "catalogo", "generated"}
+EXCLUDED_SCHEMA_PARTS = {"catalog", "catalogo", "generated", "node_modules"}
 
 
 def _text(value: Any) -> bool:

@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+"use strict";
+// Compiles one GraphQL SDL or AsyncAPI document with the pinned official library.
+const fs = require("node:fs");
+
+const compilers = {
+  graphql(source, file) {
+    const { Source, buildSchema, validateSchema } = require("graphql");
+    // buildSchema validates the SDL (including directive declarations and
+    // usage); validateSchema validates the resulting type system.
+    const errors = validateSchema(buildSchema(new Source(source, file)));
+    return errors.map(String);
+  },
+  async asyncapi(source, file) {
+    const { Parser } = require("@asyncapi/parser");
+    const { document, diagnostics } = await new Parser().parse(source, { source: file });
+    const errors = diagnostics
+      .filter((item) => item.severity === 0)
+      .map((item) => {
+        const line = item.range ? item.range.start.line + 1 : "?";
+        return `${file}:${line} ${item.path.join(".")}: ${item.message}`;
+      });
+    if (!document && errors.length === 0) errors.push(`${file}: no document was produced`);
+    console.log(`diagnostics: ${diagnostics.length} total, ${errors.length} error(s)`);
+    return errors;
+  },
+};
+
+async function main() {
+  const [kind, file, ...extra] = process.argv.slice(2);
+  if (!Object.hasOwn(compilers, kind) || !file || extra.length) {
+    throw new Error("usage: compile.cjs <graphql|asyncapi> <file>");
+  }
+  const errors = await compilers[kind](fs.readFileSync(file, "utf8"), file);
+  if (errors.length) throw new Error(errors.join("\n"));
+  console.log(`compiled: ${file}`);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
