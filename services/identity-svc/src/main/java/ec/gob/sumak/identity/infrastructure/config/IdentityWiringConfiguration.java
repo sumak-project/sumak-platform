@@ -1,13 +1,16 @@
 package ec.gob.sumak.identity.infrastructure.config;
 
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
+import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcCommandReceiptRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityAccountRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityEventOutbox;
+import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentitySecurityEventLog;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityTransaction;
 import java.time.Clock;
 import javax.sql.DataSource;
@@ -51,5 +54,22 @@ class IdentityWiringConfiguration {
       IdentityTransaction transactions,
       Clock clock) {
     return new LinkInstitutionalUserService(accounts, receipts, outbox, transactions, clock);
+  }
+
+  @Bean
+  IdentitySecurityEventLog identitySecurityEventLog(JdbcIdentityTransaction transactions) {
+    return new JdbcIdentitySecurityEventLog(transactions);
+  }
+
+  @Bean
+  SetInstitutionalUserStatusService setInstitutionalUserStatusService(
+      IdentityAccountRepository accounts,
+      CommandReceiptRepository receipts,
+      IdentityEventOutbox outbox,
+      IdentitySecurityEventLog securityEvents,
+      IdentityTransaction transactions,
+      Clock clock) {
+    return new SetInstitutionalUserStatusService(
+        accounts, receipts, outbox, securityEvents, transactions, clock);
   }
 }

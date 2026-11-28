@@ -49,13 +49,20 @@ public final class IdentityAccount {
   }
 
   public void activate() {
-    ensureNotSuspended();
+    ensureStatus(AccountStatus.PENDING, "only a pending account can be activated");
     status = AccountStatus.ACTIVE;
     version++;
   }
 
   public void suspend() {
+    ensureStatus(AccountStatus.ACTIVE, "only an active account can be suspended");
     status = AccountStatus.SUSPENDED;
+    version++;
+  }
+
+  public void reactivate() {
+    ensureStatus(AccountStatus.SUSPENDED, "only a suspended account can be reactivated");
+    status = AccountStatus.ACTIVE;
     version++;
   }
 
@@ -109,15 +116,20 @@ public final class IdentityAccount {
                     && assignment.isActiveAt(now));
   }
 
-  private void ensureActive() {
-    if (status != AccountStatus.ACTIVE) {
-      throw new IllegalStateException("account must be active");
-    }
+  /** True when this account is active and holds the role in any scope at the given instant. */
+  public boolean holdsActiveRole(InstitutionalRole role, Instant now) {
+    return status == AccountStatus.ACTIVE
+        && assignments.stream()
+            .anyMatch(assignment -> assignment.role() == role && assignment.isActiveAt(now));
   }
 
-  private void ensureNotSuspended() {
-    if (status == AccountStatus.SUSPENDED) {
-      throw new IllegalStateException("a suspended account cannot be activated without review");
+  private void ensureActive() {
+    ensureStatus(AccountStatus.ACTIVE, "account must be active");
+  }
+
+  private void ensureStatus(AccountStatus required, String message) {
+    if (status != required) {
+      throw new IllegalStateException(message + " (status is " + status + ")");
     }
   }
 
