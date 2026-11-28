@@ -52,8 +52,8 @@ and this decision (or a superseding ADR) in a reviewed PR.
 - No breaking-change or N/N-1 compatibility check is implemented for any
   protocol, and no Protobuf or GraphQL lint rules run. Compatibility baselines
   are not read or refreshed.
-- No OpenAPI compiler is pinned because no OpenAPI schema exists. An OpenAPI
-  YAML file fails the runner until a compiler is reviewed and added.
+- The OpenAPI compiler is added by
+  [ADR-0006](ADR-0006-openapi-webhook-compiler-pin.md).
 - Discovery inherits the guard's suffixes: `.json` schema documents are not
   discovered.
 - Each GraphQL file is compiled on its own; schemas split across files fail.
