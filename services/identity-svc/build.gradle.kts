@@ -17,3 +17,21 @@ dependencies {
     testImplementation("org.flywaydb:flyway-core:9.22.3")
     testRuntimeOnly("org.postgresql:postgresql:42.7.3")
 }
+
+tasks.named<Test>("test") {
+    exclude("**/*IT.class")
+}
+
+val integrationTest = tasks.register<Test>("integrationTest") {
+    description = "Runs Identity PostgreSQL Testcontainers integration tests"
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    include("**/*IT.class")
+    useJUnitPlatform()
+    shouldRunAfter(tasks.test)
+}
+
+tasks.named("check") {
+    dependsOn(integrationTest)
+}
