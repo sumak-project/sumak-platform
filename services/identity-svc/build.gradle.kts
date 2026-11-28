@@ -1,21 +1,33 @@
 plugins {
     id("sumak.java-conventions")
+    id("org.springframework.boot") version "4.2.0"
+    id("io.spring.dependency-management") version "1.1.6"
 }
 
 description = "Institutional identity and scoped authorization service"
 
+springBoot {
+    buildInfo()
+}
+
 dependencies {
-    testImplementation(platform("org.junit:junit-bom:5.10.2"))
+    implementation("org.springframework.boot:spring-boot-starter")
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-webflux")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    runtimeOnly("org.flywaydb:flyway-database-postgresql")
+    runtimeOnly("org.postgresql:postgresql")
+
     testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("org.assertj:assertj-core:3.25.3")
+    testImplementation("org.assertj:assertj-core")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)
     testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
-    testImplementation("org.flywaydb:flyway-core:9.22.3")
-    testRuntimeOnly("org.postgresql:postgresql:42.7.3")
 }
 
 tasks.named<Test>("test") {
