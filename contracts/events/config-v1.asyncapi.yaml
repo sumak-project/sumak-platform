@@ -1,0 +1,47 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Configuration Facts
+  version: 1.0.0
+  description: Minimal, non-PII configuration facts owned by config-svc.
+defaultContentType: application/json
+channels:
+  configurationRulePublished:
+    address: sumak.config.configuration-rule-published.v1
+    messages:
+      ConfigurationRulePublished:
+        $ref: '#/components/messages/ConfigurationRulePublished'
+operations:
+  publishConfigurationRulePublished:
+    action: send
+    channel:
+      $ref: '#/channels/configurationRulePublished'
+components:
+  messages:
+    ConfigurationRulePublished:
+      name: ConfigurationRulePublished
+      description: Ordering key is ruleId. Consumers invalidate caches and keep the highest version.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/ConfigurationRulePublished'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    ConfigurationRulePublished:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [ruleId, ruleCode, version, effectiveFrom]
+          properties:
+            ruleId: { type: string, format: uuid }
+            ruleCode: { type: string, maxLength: 80 }
+            version: { type: integer, format: int64, minimum: 1 }
+            effectiveFrom: { type: string, format: date-time }
+            effectiveUntil: { type: string, format: date-time }

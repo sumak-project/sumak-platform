@@ -13,6 +13,12 @@
     ],
     "contracts/protobuf/identity/v1/identity_service.proto": [
       ":services:identity-svc"
+    ],
+    "contracts/graphql/config-v1.graphqls": [
+      ":services:config-svc"
+    ],
+    "contracts/protobuf/config/v1/config_service.proto": [
+      ":services:config-svc"
     ]
   }
 }
