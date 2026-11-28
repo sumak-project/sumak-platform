@@ -215,12 +215,31 @@ jobs:
             --root . \
             --manifest contracts/executable/validacion/compiler-manifest.json \
             --evidence "$RUNNER_TEMP/official-contract-compiler-evidence.json"
-      - name: Upload official compiler prerequisite evidence
+      # Installed on every PR: the repository tests execute the real compilers.
+      # --ignore-scripts blocks dependency lifecycle scripts; the buf launcher
+      # resolves its platform binary from the locked optional dependency.
+      - name: Install pinned official contract compilers
+        working-directory: contracts/executable/validacion
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Execute official contract compilers
+        id: official_compiler_execution
+        if: needs.changes.result == 'success' && needs.changes.outputs.contract_changed == 'true'
+        env:
+          GITHUB_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/run_official_contract_compilers.py \
+            --root . \
+            --manifest contracts/executable/validacion/compiler-manifest.json \
+            --evidence "$RUNNER_TEMP/official-contract-compiler-execution.json"
+      - name: Upload official compiler evidence
         if: always() && needs.changes.result == 'success' && needs.changes.outputs.contract_changed == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: official-contract-compiler-evidence-${{ github.event.pull_request.head.sha }}
-          path: ${{ runner.temp }}/official-contract-compiler-evidence.json
+          path: |
+            ${{ runner.temp }}/official-contract-compiler-evidence.json
+            ${{ runner.temp }}/official-contract-compiler-execution.json
           if-no-files-found: error
           retention-days: 14
       - name: Validate branch name and PR title
@@ -273,6 +292,7 @@ jobs:
           GRADLE_CHANGED: ${{ needs.changes.outputs.gradle_changed }}
           CONTRACT_CHECK_OUTCOME: ${{ steps.contract_checks.outcome }}
           OFFICIAL_COMPILER_OUTCOME: ${{ steps.official_compiler_checks.outcome }}
+          COMPILER_EXECUTION_OUTCOME: ${{ steps.official_compiler_execution.outcome }}
           GRADLE_CHECK_OUTCOME: ${{ steps.gradle_checks.outcome }}
         run: |
           if [[ "$ROUTING_RESULT" != "success" \
@@ -285,7 +305,8 @@ jobs:
             echo "::error::BLOCKED: required contract validation did not complete successfully"
             exit 1
           fi
-          if [[ "$CONTRACT_CHANGED" == "true" && "$OFFICIAL_COMPILER_OUTCOME" != "success" ]]; then
+          if [[ "$CONTRACT_CHANGED" == "true" \
+            && ( "$OFFICIAL_COMPILER_OUTCOME" != "success" || "$COMPILER_EXECUTION_OUTCOME" != "success" ) ]]; then
             echo "::error::BLOCKED_CONTRACT: official compiler prerequisites or execution are incomplete"
             exit 1
           fi
@@ -293,7 +314,8 @@ jobs:
             echo "::error::BLOCKED: contract validation ran without an explicit contract change"
             exit 1
           fi
-          if [[ "$CONTRACT_CHANGED" == "false" && "$OFFICIAL_COMPILER_OUTCOME" != "skipped" ]]; then
+          if [[ "$CONTRACT_CHANGED" == "false" \
+            && ( "$OFFICIAL_COMPILER_OUTCOME" != "skipped" || "$COMPILER_EXECUTION_OUTCOME" != "skipped" ) ]]; then
             echo "::error::BLOCKED_CONTRACT: official compiler gate ran without an explicit contract change"
             exit 1
           fi
