@@ -60,25 +60,30 @@ components:
       allOf:
         - $ref: '#/components/schemas/EventEnvelope'
         - type: object
-          required: [issuer]
+          required: [accountRef, channel, status, version]
           properties:
-            issuer: { type: string, maxLength: 255 }
+            accountRef: { type: string, format: uuid }
+            channel: { type: string, enum: [CITIZEN, STAFF] }
+            status: { $ref: '#/components/schemas/AccountStatus' }
+            version: { type: integer, format: int64, minimum: 0 }
     RoleAssignmentChanged:
       allOf:
         - $ref: '#/components/schemas/EventEnvelope'
         - type: object
-          required: [roles, scopes]
+          required: [accountRef, authorizationVersion, affectedScopeRef]
           properties:
-            roles:
-              type: array
-              items: { type: string }
-            scopes:
-              type: array
-              items: { type: string }
+            accountRef: { type: string, format: uuid }
+            authorizationVersion: { type: integer, format: int64, minimum: 0 }
+            affectedScopeRef: { type: string, maxLength: 120 }
     AccountSuspended:
       allOf:
         - $ref: '#/components/schemas/EventEnvelope'
         - type: object
-          required: [reasonCode]
+          required: [accountRef, status, authorizationVersion]
           properties:
-            reasonCode: { type: string, maxLength: 64 }
+            accountRef: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/AccountStatus' }
+            authorizationVersion: { type: integer, format: int64, minimum: 0 }
+    AccountStatus:
+      type: string
+      enum: [PENDING, ACTIVE, SUSPENDED]

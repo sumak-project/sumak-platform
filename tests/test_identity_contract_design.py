@@ -15,8 +15,15 @@ OPERATIONS = {
     "assignInstitutionalRoles", "setInstitutionalUserStatus",
 }
 ROLES = {
-    "SUPER_ADMINISTRATOR", "PARTICIPATORY_BUDGET_TECHNICIAN",
-    "PUBLIC_WORKS_SUPERVISOR", "TERRITORIAL_AGENT", "AUTHORITY_VIEWER",
+    "CITIZEN", "SUPER_ADMINISTRATOR", "WORKS_AND_FINANCE_ADMINISTRATOR",
+    "INCIDENTS_AND_COMPLAINTS_OPERATOR",
+    "SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION",
+}
+STATUSES = {"PENDING", "ACTIVE", "SUSPENDED"}
+EVENT_FIELDS = {
+    "IdentityLinked": {"accountRef", "channel", "status", "version"},
+    "RoleAssignmentChanged": {"accountRef", "authorizationVersion", "affectedScopeRef"},
+    "AccountSuspended": {"accountRef", "status", "authorizationVersion"},
 }
 FORBIDDEN = re.compile(r"\b(?:cedula|cédula|national[_ ]identifier|token)\b", re.I)
 
@@ -29,6 +36,8 @@ class IdentityContractDesignTest(unittest.TestCase):
         role_body = re.search(r"enum InstitutionalRole\s*\{([^}]*)\}", source, re.S)
         self.assertIsNotNone(role_body)
         self.assertEqual(ROLES, set(role_body.group(1).split()))
+        status_body = re.search(r"enum InstitutionalUserStatus\s*\{([^}]*)\}", source, re.S)
+        self.assertEqual(STATUSES, set(status_body.group(1).split()))
         for block in re.findall(r"input (?:LinkInstitutionalUserInput|AssignInstitutionalRolesInput|SetInstitutionalUserStatusInput)\s*\{([^}]*)\}", source, re.S):
             self.assertRegex(block, r"\bcommandId:\s*ID!")
             self.assertRegex(block, r"\bexpectedVersion:\s*Int!")
@@ -45,6 +54,14 @@ class IdentityContractDesignTest(unittest.TestCase):
             self.assertRegex(block, r"\bstring command_id\s*=")
         enum = re.search(r"enum InstitutionalRole\s*\{([^}]*)\}", source, re.S).group(1)
         self.assertEqual(ROLES, {x.removeprefix("INSTITUTIONAL_ROLE_") for x in re.findall(r"INSTITUTIONAL_ROLE_[A-Z_]+", enum) if x != "INSTITUTIONAL_ROLE_UNSPECIFIED"})
+        statuses = re.findall(r"INSTITUTIONAL_USER_STATUS_([A-Z_]+)\s*=", source)
+        self.assertEqual(STATUSES | {"UNSPECIFIED"}, set(statuses))
+        summary = re.search(r"message AccountSummary\s*\{([^}]*)\}", source, re.S).group(1)
+        self.assertEqual(
+            {"account_ref", "issuer", "staff_subject", "status", "roles", "version"},
+            set(re.findall(r"(\w+)\s*=\s*\d+;", summary)),
+        )
+        self.assertIn("repeated AccountSummary users", source)
         self.assertIsNone(FORBIDDEN.search(source))
 
     def test_asyncapi_v1_frozen_facts_minimal_fields_and_design_status(self):
@@ -58,6 +75,13 @@ class IdentityContractDesignTest(unittest.TestCase):
             {"publishIdentityLinked", "publishRoleAssignmentChanged", "publishAccountSuspended"},
             set(re.findall(r"(?m)^  (publish\w+):$", serialized)),
         )
+        schemas = serialized.split("  schemas:", 1)[1]
+        for event, fields in EVENT_FIELDS.items():
+            block = re.search(rf"(?ms)^    {event}:\n(.*?)(?=^    \w|\Z)", schemas).group(1)
+            required = re.search(r"required: \[([^\]]*)\]", block).group(1)
+            self.assertEqual(fields, set(required.split(", ")), event)
+            self.assertEqual(fields, set(re.findall(r"(?m)^            (\w+):", block)), event)
+        self.assertIn("enum: [PENDING, ACTIVE, SUSPENDED]", schemas)
         self.assertIsNone(FORBIDDEN.search(serialized))
         readme = README.read_text()
         self.assertIn("BLOCKED_CONTRACT", readme)

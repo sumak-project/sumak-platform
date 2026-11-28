@@ -23,11 +23,18 @@ identifiers, authentication credentials, or other unnecessary personal data.
 - IDs and commands are UUID strings; versions are non-negative 64-bit values.
 - Every mutation carries `commandId` and `expectedVersion`.
 - Institutional pagination uses an opaque cursor and a bounded `first`.
-- The role catalog is closed to the five documented institutional roles.
+- The role catalog is closed to the five documented roles: `CITIZEN`,
+  `SUPER_ADMINISTRATOR`, `WORKS_AND_FINANCE_ADMINISTRATOR`,
+  `INCIDENTS_AND_COMPLAINTS_OPERATOR`, and
+  `SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION`.
+- Account status is `PENDING`, `ACTIVE`, or `SUSPENDED`.
 - `issuer` and the opaque IdP `staffSubject` link an already provisioned
   account; SUMAK does not create directory users.
-- Kafka payloads contain only an aggregate reference, version, timestamp, and
-  the minimum change data. Suspension uses a reason code rather than free text.
+- Kafka facts carry the envelope fields plus only the documented data:
+  `IdentityLinked` (`accountRef`, `channel`, `status`, `version`),
+  `RoleAssignmentChanged` (`accountRef`, `authorizationVersion`,
+  `affectedScopeRef`), and `AccountSuspended` (`accountRef`, `status`,
+  `authorizationVersion`).
 
 The GraphQL SDL is in `contracts/graphql/identity-v1.graphqls`, the Protobuf
 contract is in `contracts/protobuf/identity/v1/identity_service.proto`, and the

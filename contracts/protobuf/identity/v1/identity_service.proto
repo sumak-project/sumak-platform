@@ -40,7 +40,7 @@ message InstitutionalUsersRequest {
 }
 
 message InstitutionalUsersResponse {
-  repeated InstitutionalUser users = 1;
+  repeated AccountSummary users = 1;
   string end_cursor = 2;
   bool has_next_page = 3;
 }
@@ -79,6 +79,15 @@ message InstitutionalUser {
   int64 version = 4;
 }
 
+message AccountSummary {
+  string account_ref = 1;
+  string issuer = 2;
+  string staff_subject = 3;
+  InstitutionalUserStatus status = 4;
+  repeated RoleAssignment roles = 5;
+  int64 version = 6;
+}
+
 message RoleAssignment {
   InstitutionalRole role = 1;
   string scope = 2;
@@ -88,16 +97,16 @@ message RoleAssignment {
 
 enum InstitutionalRole {
   INSTITUTIONAL_ROLE_UNSPECIFIED = 0;
-  INSTITUTIONAL_ROLE_SUPER_ADMINISTRATOR = 1;
-  INSTITUTIONAL_ROLE_PARTICIPATORY_BUDGET_TECHNICIAN = 2;
-  INSTITUTIONAL_ROLE_PUBLIC_WORKS_SUPERVISOR = 3;
-  INSTITUTIONAL_ROLE_TERRITORIAL_AGENT = 4;
-  INSTITUTIONAL_ROLE_AUTHORITY_VIEWER = 5;
+  INSTITUTIONAL_ROLE_CITIZEN = 1;
+  INSTITUTIONAL_ROLE_SUPER_ADMINISTRATOR = 2;
+  INSTITUTIONAL_ROLE_WORKS_AND_FINANCE_ADMINISTRATOR = 3;
+  INSTITUTIONAL_ROLE_INCIDENTS_AND_COMPLAINTS_OPERATOR = 4;
+  INSTITUTIONAL_ROLE_SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION = 5;
 }
 
 enum InstitutionalUserStatus {
   INSTITUTIONAL_USER_STATUS_UNSPECIFIED = 0;
-  INSTITUTIONAL_USER_STATUS_ACTIVE = 1;
-  INSTITUTIONAL_USER_STATUS_SUSPENDED = 2;
-  INSTITUTIONAL_USER_STATUS_DISABLED = 3;
+  INSTITUTIONAL_USER_STATUS_PENDING = 1;
+  INSTITUTIONAL_USER_STATUS_ACTIVE = 2;
+  INSTITUTIONAL_USER_STATUS_SUSPENDED = 3;
 }
