@@ -19,8 +19,10 @@ from check_official_contract_compilers import COMMIT_SHA, _load_manifest, _schem
 GRAPHQL = "graphql"
 BUF = "@bufbuild/buf"
 ASYNCAPI = "@asyncapi/parser"
-REQUIRED_TOOLS = (GRAPHQL, BUF, ASYNCAPI)
+OPENAPI = "@readme/openapi-parser"
+REQUIRED_TOOLS = (GRAPHQL, BUF, ASYNCAPI, OPENAPI)
 ASYNCAPI_ROOT_KEY = re.compile(r"""^(["']?)asyncapi\1\s*:""", re.MULTILINE)
+OPENAPI_ROOT_KEY = re.compile(r"""^(["']?)openapi\1\s*:""", re.MULTILINE)
 PROTO_MODULE = Path("contracts/protobuf")
 TIMEOUT_SECONDS = 120
 OUTPUT_LIMIT = 20000
@@ -70,7 +72,9 @@ def _classify(root: Path, path: Path) -> str | None:
         source = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
-    return ASYNCAPI if ASYNCAPI_ROOT_KEY.search(source) else None
+    if ASYNCAPI_ROOT_KEY.search(source):
+        return ASYNCAPI
+    return OPENAPI if OPENAPI_ROOT_KEY.search(source) else None
 
 
 def _run_files(

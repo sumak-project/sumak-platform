@@ -19,6 +19,9 @@
     ],
     "contracts/protobuf/config/v1/config_service.proto": [
       ":services:config-svc"
+    ],
+    "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
+      ":services:config-svc"
     ]
   }
 }

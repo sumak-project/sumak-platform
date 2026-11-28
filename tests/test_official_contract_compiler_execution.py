@@ -19,6 +19,7 @@ INSTALLED = ROOT / VALIDATION / "node_modules"
 GRAPHQL = "contracts/graphql/fixture.graphqls"
 PROTO = "contracts/protobuf/fixture/v1/fixture.proto"
 ASYNCAPI = "contracts/events/fixture.asyncapi.yaml"
+OPENAPI = "contracts/openapi-webhooks/fixture.openapi.yaml"
 VALID = {
     GRAPHQL: (
         "scalar DateTime\n"
@@ -31,6 +32,14 @@ VALID = {
         "message Fixture { google.protobuf.Timestamp at = 1; }\n"
     ),
     ASYNCAPI: "asyncapi: 3.0.0\ninfo:\n  title: Fixture\n  version: 1.0.0\n",
+    # Uses a local "#/components/..." $ref, which the hermetic compiler accepts.
+    OPENAPI: (
+        "openapi: 3.1.0\ninfo:\n  title: Fixture\n  version: 1.0.0\n"
+        "paths:\n  /fixture:\n    post:\n      responses:\n        '200':\n"
+        "          description: ok\n          content:\n            application/json:\n"
+        "              schema:\n                $ref: '#/components/schemas/Fixture'\n"
+        "components:\n  schemas:\n    Fixture:\n      type: object\n"
+    ),
 }
 
 
@@ -144,7 +153,7 @@ class RealCompilerTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("a" * 40, evidence["sourceCommit"])
         self.assertEqual("EXECUTED", evidence["compilerExecution"])
-        self.assertEqual(3, len(evidence["tools"]))
+        self.assertEqual(4, len(evidence["tools"]))
         for tool in evidence["tools"]:
             with self.subTest(tool=tool["name"]):
                 self.assertEqual("PASS", tool["result"])
@@ -156,7 +165,7 @@ class RealCompilerTest(unittest.TestCase):
         result, evidence = self.check({GRAPHQL: VALID[GRAPHQL]})
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertEqual(
-            ["PASS", "NOT_RUN", "NOT_RUN"],
+            ["PASS", "NOT_RUN", "NOT_RUN", "NOT_RUN"],
             [tool["result"] for tool in evidence["tools"]],
         )
 
@@ -171,6 +180,10 @@ class RealCompilerTest(unittest.TestCase):
             (ASYNCAPI, "asyncapi: 3.0.0\ninfo:\n  title: Missing version\n"),
             (ASYNCAPI, VALID[ASYNCAPI] + "channels:\n  a:\n    messages:\n      m:\n"
                        "        $ref: '#/components/messages/Absent'\n"),
+            (OPENAPI, "openapi: 3.1.0\npaths: {}\n"),
+            (OPENAPI, "openapi: 3.1.0\ninfo:\n  title: Fixture\n  version: 1.0.0\n"
+                      "paths:\n  /fixture:\n    get:\n      responses:\n        '200':\n"
+                      "          $ref: 'https://example.com/response.yaml'\n"),
         )
         for name, source in cases:
             with self.subTest(source=source):
@@ -182,7 +195,7 @@ class RealCompilerTest(unittest.TestCase):
 
     def test_unclassifiable_schema_fails(self):
         for name, source in (
-            ("contracts/openapi-webhooks/hook.yaml", "openapi: 3.1.0\n"),
+            ("contracts/openapi-webhooks/unknown.yaml", "title: unknown\n"),
             ("contracts/events/unknown.yml", "title: unknown\n"),
             ("contracts/events/misplaced.proto", 'syntax = "proto3";\n'),
         ):
@@ -196,7 +209,7 @@ class RealCompilerTest(unittest.TestCase):
             {**VALID, "contracts/executable/generated/ignored.yaml": "broken: ["}
         )
         self.assertEqual("PASS", evidence["status"])
-        self.assertEqual(3, evidence["executableSchemaCount"])
+        self.assertEqual(4, evidence["executableSchemaCount"])
 
     def test_no_schema_inputs_fail(self):
         evidence = self.assert_fails({}, "no executable contract schema inputs")
@@ -214,7 +227,7 @@ class RealCompilerTest(unittest.TestCase):
                 path.write_text(json.dumps(document), encoding="utf-8")
             return mutate
 
-        for index in range(3):
+        for index in range(4):
             with self.subTest(tool=index):
                 evidence = self.assert_fails(
                     VALID, "differs from manifest",

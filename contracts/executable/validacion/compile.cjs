@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 "use strict";
-// Compiles one GraphQL SDL or AsyncAPI document with the pinned official library.
+// Compiles one GraphQL SDL, AsyncAPI or OpenAPI document with the pinned official library.
 const fs = require("node:fs");
 
 const compilers = {
@@ -24,12 +24,21 @@ const compilers = {
     console.log(`diagnostics: ${diagnostics.length} total, ${errors.length} error(s)`);
     return errors;
   },
+  async openapi(source, file) {
+    // Only local references are accepted, so validation stays hermetic.
+    if (/\$ref["']?\s*:(?!\s*["']?#)/.test(source)) {
+      return [`${file}: only local "#/..." references are allowed`];
+    }
+    const { validate } = require("@readme/openapi-parser");
+    const result = await validate(file, { resolve: { external: false, http: false } });
+    return result.valid ? [] : result.errors.map((item) => `${file}: ${item.message}`);
+  },
 };
 
 async function main() {
   const [kind, file, ...extra] = process.argv.slice(2);
   if (!Object.hasOwn(compilers, kind) || !file || extra.length) {
-    throw new Error("usage: compile.cjs <graphql|asyncapi> <file>");
+    throw new Error("usage: compile.cjs <graphql|asyncapi|openapi> <file>");
   }
   const errors = await compilers[kind](fs.readFileSync(file, "utf8"), file);
   if (errors.length) throw new Error(errors.join("\n"));
