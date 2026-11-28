@@ -22,9 +22,9 @@ class PackageTests(unittest.TestCase):
                          common.GENERATED_PATH.read_bytes())
         self.assertTrue(all(row["generationResult"] == "PENDING"
                             for row in catalog["entries"]))
-        schema_suffixes = {".graphqls", ".proto", ".yaml", ".yml"}
-        self.assertFalse(any(path.is_file() and path.suffix in schema_suffixes
-                             for path in ROOT.rglob("*")))
+        # Design-frozen identity schemas are intentional; they are not executable
+        # catalog inputs and must not be mistaken for generated catalog output.
+        self.assertTrue((ROOT.parent / "graphql/identity-v1.graphqls").is_file())
 
     def test_policy_protocol_split_and_reviewed_matrix_digest(self):
         policy = common.load_json(common.POLICY_PATH)

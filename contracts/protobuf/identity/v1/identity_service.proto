@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package sumak.auth.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.auth.v1";
+
+service IdentityService {
+  rpc MyAdminIdentity(MyAdminIdentityRequest) returns (MyAdminIdentityResponse);
+  rpc InstitutionalUsers(InstitutionalUsersRequest) returns (InstitutionalUsersResponse);
+  rpc LinkInstitutionalUser(LinkInstitutionalUserRequest) returns (InstitutionalUser);
+  rpc AssignInstitutionalRoles(AssignInstitutionalRolesRequest) returns (InstitutionalUser);
+  rpc SetInstitutionalUserStatus(SetInstitutionalUserStatusRequest) returns (InstitutionalUser);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message MyAdminIdentityRequest {
+  RequestContext context = 1;
+}
+
+message MyAdminIdentityResponse {
+  string account_ref = 1;
+  repeated RoleAssignment roles = 2;
+  repeated string effective_actions = 3;
+  repeated string scopes = 4;
+  int64 version = 5;
+}
+
+message InstitutionalUsersRequest {
+  RequestContext context = 1;
+  InstitutionalUserStatus status = 2;
+  InstitutionalRole role = 3;
+  string cursor = 4;
+  int32 first = 5;
+}
+
+message InstitutionalUsersResponse {
+  repeated AccountSummary users = 1;
+  string end_cursor = 2;
+  bool has_next_page = 3;
+}
+
+message LinkInstitutionalUserRequest {
+  RequestContext context = 1;
+  string issuer = 2;
+  string staff_subject = 3;
+  InstitutionalRole initial_role = 4;
+  string scope = 5;
+  int64 expected_version = 6;
+  string command_id = 7;
+}
+
+message AssignInstitutionalRolesRequest {
+  RequestContext context = 1;
+  string user_id = 2;
+  repeated RoleAssignment assignments = 3;
+  int64 expected_version = 4;
+  string command_id = 5;
+}
+
+message SetInstitutionalUserStatusRequest {
+  RequestContext context = 1;
+  string user_id = 2;
+  InstitutionalUserStatus status = 3;
+  string reason = 4;
+  int64 expected_version = 5;
+  string command_id = 6;
+}
+
+message InstitutionalUser {
+  string account_ref = 1;
+  InstitutionalUserStatus status = 2;
+  repeated RoleAssignment roles = 3;
+  int64 version = 4;
+}
+
+message AccountSummary {
+  string account_ref = 1;
+  string issuer = 2;
+  string staff_subject = 3;
+  InstitutionalUserStatus status = 4;
+  repeated RoleAssignment roles = 5;
+  int64 version = 6;
+}
+
+message RoleAssignment {
+  InstitutionalRole role = 1;
+  string scope = 2;
+  google.protobuf.Timestamp valid_from = 3;
+  google.protobuf.Timestamp valid_until = 4;
+}
+
+enum InstitutionalRole {
+  INSTITUTIONAL_ROLE_UNSPECIFIED = 0;
+  INSTITUTIONAL_ROLE_CITIZEN = 1;
+  INSTITUTIONAL_ROLE_SUPER_ADMINISTRATOR = 2;
+  INSTITUTIONAL_ROLE_WORKS_AND_FINANCE_ADMINISTRATOR = 3;
+  INSTITUTIONAL_ROLE_INCIDENTS_AND_COMPLAINTS_OPERATOR = 4;
+  INSTITUTIONAL_ROLE_SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION = 5;
+}
+
+enum InstitutionalUserStatus {
+  INSTITUTIONAL_USER_STATUS_UNSPECIFIED = 0;
+  INSTITUTIONAL_USER_STATUS_PENDING = 1;
+  INSTITUTIONAL_USER_STATUS_ACTIVE = 2;
+  INSTITUTIONAL_USER_STATUS_SUSPENDED = 3;
+}

@@ -6,5 +6,13 @@
     "contracts/openapi-webhooks/",
     "contracts/protobuf/"
   ],
-  "contractConsumers": {}
+  "contractConsumers": {
+    "contracts/graphql/identity-v1.graphqls": [
+      ":services:identity-svc",
+      ":platform:api-gateway"
+    ],
+    "contracts/protobuf/identity/v1/identity_service.proto": [
+      ":services:identity-svc"
+    ]
+  }
 }
