@@ -35,6 +35,34 @@ Separate migration credentials can be set with `SPRING_FLYWAY_USER` and
 The service exposes no business REST API. Startup fails if the database is
 unreachable, so the orchestrator restarts it.
 
+## Database migrations
+
+| Version | Content |
+|---|---|
+| V1 | owned tables, core constraints and role seed |
+| V2 | scoped idempotency records |
+| V3 | documented column lengths and indexes; outbox delivery columns and uniqueness; inbox producer key, digest and status |
+
+Applied migrations are never edited. Recovery is roll-forward: ship a new
+compensating `V<n>` migration; `flyway undo` is not assumed. V3 changes the
+inbox primary key and rewrites column types, so it fails on values longer than
+the documented lengths and takes table locks.
+
+V3 backfills existing outbox rows with `identity_account` / `KAFKA` and existing
+inbox rows with producer `legacy` and an all-zero digest. Published or processed
+rows get state `PUBLISHED` / `PROCESSED`; the data model only defines the
+`PENDING` and `RECEIVED` defaults. No outbox relay or inbox consumer exists yet.
+
+Accepted differences from `docs/10_Datos/identity-svc.md`:
+
+| Documented | Implemented | Reason |
+|---|---|---|
+| `outbox_event.event_id` | `id` | renaming breaks the existing adapter |
+| `row_version` default 1 | default 0 | domain versions start at 0 |
+| `aggregate_version > 0` | `>= 0` | new aggregates are at version 0 |
+| `granted_by_ref` uuid | `TEXT` | the domain models it as a string |
+| idempotency without `account_id`, `result` | both kept, nullable | used by the receipt adapter |
+
 ## PostgreSQL integration evidence
 
 Identity database integration tests use Testcontainers with
