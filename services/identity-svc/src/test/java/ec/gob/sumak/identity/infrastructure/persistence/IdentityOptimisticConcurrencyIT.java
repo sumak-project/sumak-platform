@@ -169,7 +169,7 @@ class IdentityOptimisticConcurrencyIT {
           return null;
         });
 
-    stale.suspend();
+    stale.activate();
     assertThatThrownBy(
             () ->
                 transaction.required(

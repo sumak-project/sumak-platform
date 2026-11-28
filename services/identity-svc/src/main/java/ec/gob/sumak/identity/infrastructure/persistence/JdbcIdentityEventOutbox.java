@@ -4,7 +4,6 @@ import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,7 +32,7 @@ public final class JdbcIdentityEventOutbox implements IdentityEventOutbox {
       UUID aggregateRef,
       long aggregateVersion,
       Instant occurredAt,
-      Map<String, String> payload) {
+      Map<String, ?> payload) {
     try (var statement = transactions.connection().prepareStatement(INSERT)) {
       statement.setObject(1, Objects.requireNonNull(eventId, "eventId"));
       statement.setString(2, Objects.requireNonNull(eventType, "eventType"));
@@ -48,12 +47,19 @@ public final class JdbcIdentityEventOutbox implements IdentityEventOutbox {
     }
   }
 
-  private static String toJson(Map<String, String> payload) {
+  private static String toJson(Map<String, ?> payload) {
     Objects.requireNonNull(payload, "payload");
     return payload.entrySet().stream()
-        .sorted(Comparator.comparing(Map.Entry::getKey))
-        .map(entry -> "\"" + escape(entry.getKey()) + "\":\"" + escape(entry.getValue()) + "\"")
+        .sorted(Map.Entry.comparingByKey())
+        .map(entry -> "\"" + escape(entry.getKey()) + "\":" + toJsonValue(entry.getValue()))
         .collect(Collectors.joining(",", "{", "}"));
+  }
+
+  private static String toJsonValue(Object value) {
+    if (value instanceof Long || value instanceof Integer) {
+      return value.toString();
+    }
+    return "\"" + escape((String) value) + "\"";
   }
 
   private static String escape(String value) {

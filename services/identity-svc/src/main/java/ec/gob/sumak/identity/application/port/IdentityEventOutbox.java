@@ -5,12 +5,12 @@ import java.util.Map;
 import java.util.UUID;
 
 public interface IdentityEventOutbox {
-    void append(
-            UUID eventId,
-            String eventType,
-            int schemaVersion,
-            UUID aggregateRef,
-            long aggregateVersion,
-            Instant occurredAt,
-            Map<String, String> payload);
+  void append(
+      UUID eventId,
+      String eventType,
+      int schemaVersion,
+      UUID aggregateRef,
+      long aggregateVersion,
+      Instant occurredAt,
+      Map<String, ?> payload);
 }

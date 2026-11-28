@@ -63,6 +63,34 @@ Accepted differences from `docs/10_Datos/identity-svc.md`:
 | `granted_by_ref` uuid | `TEXT` | the domain models it as a string |
 | idempotency without `account_id`, `result` | both kept, nullable | used by the receipt adapter |
 
+## Account status (RF-AUTH-14)
+
+`SetInstitutionalUserStatusService` is the application use case behind
+`setInstitutionalUserStatus`. No GraphQL or gRPC adapter calls it yet.
+
+| Requested | Current | Security event | Kafka fact (outbox) |
+|---|---|---|---|
+| `ACTIVE` | `PENDING` | `ACCOUNT_ACTIVATED` | none |
+| `SUSPENDED` | `ACTIVE` | `ACCOUNT_SUSPENDED` | `AccountSuspended` |
+| `ACTIVE` | `SUSPENDED` | `ACCOUNT_REACTIVATED` | none |
+
+Every other transition is rejected. The actor must be an active account holding
+an active `SUPER_ADMINISTRATOR` assignment; the adapter must take the actor from
+the authenticated principal. The account change, security event, outbox row and
+idempotency record commit in one transaction. Idempotency is scoped per actor.
+
+Choices made where the documentation is silent, pending review:
+
+- the reason is a code (`[A-Z][A-Z0-9_]{0,47}`); no catalog is defined;
+- `authorizationVersion` carries the account version;
+- any `SUPER_ADMINISTRATOR` scope is accepted; no global scope is defined;
+- reactivation and activation publish no fact because none is defined, so
+  consumers do not learn about them;
+- the actor is not a column of `identity_security_event`; it is traceable only
+  through `idempotency_record.scope_key`;
+- denied attempts are not recorded;
+- self-suspension and suspension of the last administrator are not prevented.
+
 ## PostgreSQL integration evidence
 
 Identity database integration tests use Testcontainers with
