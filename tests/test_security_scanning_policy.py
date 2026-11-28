@@ -56,7 +56,7 @@ class SecurityScanningPolicyTests(unittest.TestCase):
         self.assertRegex(source, r"(?i)HIGH,?\s*CRITICAL")
         self.assertRegex(source, r"(?i)(--exit-code\s+1|exit-code:\s*[\"']?1)")
         self.assertRegex(source, r"(?i)gradle")
-        self.assertRegex(source, r"(?i)caches/modules-2/files-2.1")
+        self.assertRegex(source, r"(?i)runtimeClasspath")
         self.assertRegex(source, r"(?i)(dependency.*input|gradle.*input)")
         self.assertRegex(source, r"(?i)fetch-depth:\s*0")
         self.assertRegex(source, r"(?i)base.sha")
@@ -88,6 +88,27 @@ class SecurityScanningPolicyTests(unittest.TestCase):
                 self.assertRegex(fragment, r"(?m)^\s+if:\s*steps\.dependency-changes\.outputs\.gradle_dependency_inputs_changed\s*==\s*['\"]true['\"]")
         self.assertRegex(source, r"(?i)no reviewed gradle dependency inputs changed")
         self.assertNotRegex(source, r"(?i)dependency-review-action")
+
+    def test_dependency_scan_is_scoped_to_production_runtime_exports(self):
+        source = self.source
+        # Never resolve test/buildscript/plugin configurations or scan Gradle's
+        # shared artifact cache: only deployable modules' selected runtime graph.
+        self.assertNotRegex(source, r"(?i)resolveAllCiDependencies|allprojects\.each|configuration\.resolve\(\)")
+        self.assertNotRegex(source, r"(?i)caches/modules-2/files-2\.1")
+        self.assertRegex(source, r"(?i)runtimeClasspath")
+        self.assertRegex(source, r"(?i)(deployable|deployment).{0,40}modules|modules.{0,40}(deployable|deployment)")
+        self.assertRegex(source, r"(?i)(export|copy).{0,60}(runtime|artifact)|(runtime|artifact).{0,60}(export|copy)")
+        self.assertRegex(source, r"(?m)^\s*scan-ref:\s*\$\{\{\s*[^}]*dependency[^}]*\}\}")
+
+    def test_dependency_scan_evidence_is_head_bound_and_uploaded_on_failure(self):
+        source = self.source
+        self.assertRegex(source, r"(?i)ignore-unfixed:\s*false")
+        self.assertRegex(source, r"(?i)(format:\s*json|--format\s+json)")
+        self.assertRegex(source, r"(?i)(github\.event\.pull_request\.head\.sha|HEAD_SHA)")
+        self.assertRegex(source, r"(?i)(artifact|evidence).{0,80}(head|sha)|(head|sha).{0,80}(artifact|evidence)")
+        self.assertRegex(source, r"(?i)if:\s*always\(\)")
+        self.assertRegex(source, r"(?i)(summary|sanitize|sanitized)")
+        self.assertNotRegex(source, r"(?i)continue-on-error:\s*true")
 
     def test_no_credentials_or_silent_waivers_and_waiver_has_owner_and_adr(self):
         source = self.source

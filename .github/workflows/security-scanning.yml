@@ -46,40 +46,96 @@ jobs:
       - name: Set up Gradle
         if: steps.dependency-changes.outputs.gradle_dependency_inputs_changed == 'true'
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-      # Resolve every Gradle configuration into an isolated cache. Trivy scans
-      # the resolved JAR metadata directly, so this gate does not depend on
-      # repository-level dependency graph settings or expose credentials.
-      - name: Resolve reviewed Gradle dependencies
+      # Export only selected runtime artifacts from deployable modules. Scanning
+      # Gradle's shared cache would also inspect plugins, tests, build tooling,
+      # and rejected duplicate versions that are not shipped.
+      - name: Export deployable production runtime artifacts
         if: steps.dependency-changes.outputs.gradle_dependency_inputs_changed == 'true'
         run: |
           set -euo pipefail
-          init_script="$RUNNER_TEMP/resolve-dependencies.init.gradle"
+          export_dir="$RUNNER_TEMP/production-runtime-dependencies"
+          printf 'DEPENDENCY_EXPORT_DIR=%s\n' "$export_dir" >> "$GITHUB_ENV"
+          printf 'dependency_export_dir=%s\n' "$export_dir" >> "$GITHUB_ENV"
+          init_script="$RUNNER_TEMP/export-runtime-dependencies.init.gradle"
           cat >"$init_script" <<'EOF'
           gradle.projectsEvaluated {
-              rootProject.tasks.register("resolveAllCiDependencies") {
+              rootProject.tasks.register("exportProductionRuntimeDependencies") {
                   doLast {
-                      rootProject.allprojects.each { project ->
-                          project.configurations
-                              .findAll { configuration -> configuration.canBeResolved }
-                              .each { configuration -> configuration.resolve() }
+                      rootProject.subprojects
+                          .findAll { project -> project.tasks.findByName("bootJar") != null }
+                          .each { project ->
+                          def runtime = project.configurations.findByName("runtimeClasspath")
+                          if (runtime != null && runtime.canBeResolved) {
+                              project.copy {
+                                  from runtime
+                                  into new File(
+                                      System.getenv("DEPENDENCY_EXPORT_DIR"),
+                                      project.path.replace(":", "/")
+                                  )
+                              }
+                          }
                       }
                   }
               }
           }
           EOF
-          ./gradlew resolveAllCiDependencies --init-script "$init_script" --no-daemon
+          DEPENDENCY_EXPORT_DIR="$export_dir" \
+            ./gradlew exportProductionRuntimeDependencies \
+              --init-script "$init_script" --no-daemon
+          test -n "$(find "$export_dir" -type f -name '*.jar' -print -quit)"
       - name: Reject high or critical dependency vulnerabilities
         if: steps.dependency-changes.outputs.gradle_dependency_inputs_changed == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.70.0
           scan-type: rootfs
-          scan-ref: ${{ env.GRADLE_USER_HOME }}/caches/modules-2/files-2.1
+          scan-ref: ${{ env.dependency_export_dir }}
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: false
           hide-progress: true
+          format: json
+          output: ${{ runner.temp }}/dependency-vulnerability-${{ github.event.pull_request.head.sha }}.json
+      - name: Print sanitized dependency vulnerability summary
+        if: always() && steps.dependency-changes.outputs.gradle_dependency_inputs_changed == 'true'
+        env:
+          REPORT: ${{ runner.temp }}/dependency-vulnerability-${{ github.event.pull_request.head.sha }}.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          report = Path(os.environ["REPORT"])
+          if not report.is_file():
+              raise SystemExit(
+                  "Trivy produced no JSON evidence; treat this as a blocking operational failure."
+              )
+          data = json.loads(report.read_text(encoding="utf-8"))
+          findings = sorted({
+              (
+                  item.get("VulnerabilityID", "UNKNOWN"),
+                  item.get("PkgName", "UNKNOWN"),
+                  item.get("InstalledVersion", "UNKNOWN"),
+                  item.get("FixedVersion") or "UNFIXED",
+                  item.get("Severity", "UNKNOWN"),
+              )
+              for result in data.get("Results", [])
+              for item in (result.get("Vulnerabilities") or [])
+          })
+          print(f"Sanitized HIGH/CRITICAL dependency findings: {len(findings)}")
+          for finding in findings:
+              print(" | ".join(finding))
+          PY
+      - name: Upload exact-head dependency vulnerability evidence
+        if: always() && steps.dependency-changes.outputs.gradle_dependency_inputs_changed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dependency-vulnerability-evidence-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/dependency-vulnerability-${{ github.event.pull_request.head.sha }}.json
+          if-no-files-found: warn
+          retention-days: 14
 
   secret-scan:
     name: Tracked source and history secret scan
