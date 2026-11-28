@@ -88,6 +88,35 @@ class PathRoutingTest(unittest.TestCase):
                     self.assertEqual(result["blocked"], "false")
                     self.assertEqual(result["blocked_reason"], "")
 
+    def test_repository_config_contract_mappings_route_config_service(self):
+        repository = Path(__file__).resolve().parents[1]
+        config = json.loads(
+            (repository / "config/ci/path-routing.json").read_text(encoding="utf-8")
+        )
+        expected = {
+            "contracts/graphql/config-v1.graphqls": [":services:config-svc"],
+            "contracts/protobuf/config/v1/config_service.proto": [
+                ":services:config-svc",
+            ],
+        }
+        self.assertEqual(
+            {path: config["contractConsumers"][path] for path in expected},
+            expected,
+        )
+
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          repository / "config/ci/path-routing.json"), \
+             patch.object(detect_changes, "REPOSITORY", repository):
+            for source, consumers in expected.items():
+                with self.subTest(source=source):
+                    result = detect_changes.route([source])
+                    tasks = " ".join(
+                        f"{consumer}:check" for consumer in sorted(consumers)
+                    )
+                    self.assertEqual(result["gradle_tasks"], tasks)
+                    self.assertEqual(result["blocked"], "false")
+                    self.assertEqual(result["blocked_reason"], "")
+
     def test_missing_and_invalid_contract_mapping_block(self):
         for source, mapping in (
             ("contracts/protobuf/unmapped.proto", {}),
