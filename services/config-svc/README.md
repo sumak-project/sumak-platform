@@ -198,6 +198,7 @@ and the DEV deployment does not set these variables.
 
 SCRUM-161 serves [`sumak.config.v1.ConfigService`](../../contracts/protobuf/config/v1/config_service.proto)
 with the standard gRPC health service. Stubs are generated at build time. No business REST exists.
+DEV calls are recorded in [the handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md).
 
 | Variable | Default | Use |
 |---|---|---|
