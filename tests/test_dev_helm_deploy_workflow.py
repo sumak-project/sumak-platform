@@ -23,14 +23,21 @@ class DevHelmDeployWorkflowTests(unittest.TestCase):
         self.assertRegex(self.source, r"(?m)^\s+cancel-in-progress:\s*false\s*$")
         self.assertRegex(self.source, r"(?m)^\s+group:\s*\S+")
 
-    def test_digest_account_repository_and_config_svc_are_fixed_and_validated(self):
+    def test_digest_account_and_selected_service_repository_are_validated(self):
         self.assertRegex(self.source, r"\^sha256:\[0-9a-f\]\{64\}\$")
         self.assertIn("632080579751", self.source)
         self.assertIn("sumak/dev/config-svc", self.source)
+        self.assertIn("sumak/dev/identity-svc", self.source)
         self.assertRegex(self.source, r"(?i)aws sts get-caller-identity")
         self.assertRegex(self.source, r"(?i)aws ecr describe-images")
         self.assertRegex(self.source, r"(?i)config-svc")
+        self.assertRegex(self.source, r"(?i)identity-svc")
         self.assertRegex(self.source, r"(?i)image\.digest=\$IMAGE_DIGEST")
+
+    def test_private_eks_runner_is_selectable_with_dedicated_self_hosted_labels(self):
+        self.assertIn("in-vpc-self-hosted", self.source)
+        self.assertIn('"self-hosted", "linux", "x64", "sumak-dev-vpc"', self.source)
+        self.assertIn("github-hosted", self.source)
 
     def test_namespace_bounded_timeouts_secret_references_and_probes(self):
         self.assertRegex(self.source, r"(?m)^\s+KUBE_NAMESPACE:\s*sumak-dev\s*$")

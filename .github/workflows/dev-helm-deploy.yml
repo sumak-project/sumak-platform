@@ -11,28 +11,41 @@ on:
         description: "Approved immutable ECR digest (sha256: followed by 64 lowercase hex characters)"
         required: true
         type: string
+      service:
+        description: "Service to deploy"
+        required: true
+        default: config-svc
+        type: choice
+        options:
+          - config-svc
+          - identity-svc
+      runner:
+        description: "Runner location; use in-vpc-self-hosted for the private EKS API"
+        required: true
+        default: in-vpc-self-hosted
+        type: choice
+        options:
+          - in-vpc-self-hosted
+          - github-hosted
 
 permissions:
   contents: read
 
 concurrency:
-  group: dev-helm-config-svc-deploy
+  group: dev-helm-${{ inputs.service }}-deploy
   cancel-in-progress: false
 
 env:
   AWS_REGION: us-east-1
   EXPECTED_AWS_ACCOUNT_ID: "632080579751"
-  ECR_REPOSITORY: sumak/dev/config-svc
   EKS_CLUSTER: sumak-dev
   KUBE_NAMESPACE: sumak-dev
-  HELM_RELEASE: config-svc
   HELM_CHART: infra/helm/service
-  HELM_VALUES: config/dev/config-svc-values.yaml
 
 jobs:
   deploy:
     name: Deploy approved immutable digest
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'in-vpc-self-hosted' && fromJSON('["self-hosted", "linux", "x64", "sumak-dev-vpc"]') || 'ubuntu-latest' }}
     environment: dev
     timeout-minutes: 30
     steps:
@@ -55,6 +68,28 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+
+      - name: Select the approved service
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: |
+          set -euo pipefail
+          case "$SERVICE" in
+            config-svc)
+              echo "ECR_REPOSITORY=sumak/dev/config-svc" >> "$GITHUB_ENV"
+              echo "HELM_RELEASE=config-svc" >> "$GITHUB_ENV"
+              echo "HELM_VALUES=config/dev/config-svc-values.yaml" >> "$GITHUB_ENV"
+              ;;
+            identity-svc)
+              echo "ECR_REPOSITORY=sumak/dev/identity-svc" >> "$GITHUB_ENV"
+              echo "HELM_RELEASE=identity-svc" >> "$GITHUB_ENV"
+              echo "HELM_VALUES=config/dev/identity-svc-values.yaml" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::error::Unsupported service selection"
+              exit 1
+              ;;
+          esac
 
       - name: Verify deployment tools
         run: |

@@ -41,6 +41,10 @@ The service runs with `SPRING_FLYWAY_ENABLED=false` and `identity_runtime`.
 When `deploy_dev_platform.sh` has installed the demo Keycloak and Kafka, the
 script also sets the OIDC, administration client and outbox relay variables.
 Evidence: [DEV deploy handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md).
+The manual GitHub deployment workflow defaults to the reviewed in-VPC
+self-hosted runner because the DEV EKS API is private. Select `identity-svc`
+and supply an approved digest; GitHub workflow execution remains `NOT_RUN` for
+this repository change.
 
 ## Run locally
 
