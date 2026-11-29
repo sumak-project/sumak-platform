@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "promotion": "DEV_TO_QA",
+  "commit": "f2e48e184d59eba6a1073421d363128754202523",
+  "artifact_digest": "sha256:235cddb52b859a7a4978a5675f7629675c7d7b96ac76dfe630373e03f6621408",
+  "environment_account": "DEV AWS account 632080579751; us-east-1; EKS sumak-dev; namespace sumak-dev",
+  "db_schema_version": "Identity v3; Config v2",
+  "contract_version": "Executable source contracts at exact commit f2e48e184d59eba6a1073421d363128754202523",
+  "synthetic_dataset": "synthetic-dev-health-v1",
+  "executed_at": "2026-11-29T18:45:00Z",
+  "reviewer": "ldalomoto",
+  "manual_approval": {
+    "decision": "NOT_APPROVED",
+    "approved_by": "",
+    "approved_at": "",
+    "evidence": ""
+  },
+  "blocker": "All six mandatory gates passed. Human DEV-to-QA promotion approval remains NOT_APPROVED and must be recorded separately; this evidence does not authorize promotion.",
+  "gates": [
+    {
+      "id": "unit",
+      "status": "PASS",
+      "command": "./gradlew :services:identity-svc:test :services:identity-svc:architectureBoundaryCheck :services:config-svc:test -x spotlessJava --no-daemon",
+      "observed_result": "Unit test tasks for Identity and Config completed successfully.",
+      "evidence": [
+        "SCRUM-148-dev-unit-architecture-f2e48e184d59eba6a1073421d363128754202523.log"
+      ]
+    },
+    {
+      "id": "architecture",
+      "status": "PASS",
+      "command": "Included in recorded Gradle command; spotlessJava excluded as instructed.",
+      "observed_result": "Identity architecture boundary task completed successfully.",
+      "evidence": [
+        "SCRUM-148-dev-unit-architecture-f2e48e184d59eba6a1073421d363128754202523.log"
+      ]
+    },
+    {
+      "id": "integration",
+      "status": "PASS",
+      "command": "python3 scripts/ci/run_identity_integration_gate.py --root . --source-sha f2e48e184d59eba6a1073421d363128754202523 --evidence infra/evidence/SCRUM-148-dev-integration-f2e48e184d59eba6a1073421d363128754202523.json",
+      "observed_result": "Identity and Config PostgreSQL/Flyway and Kafka Testcontainers integration commands succeeded.",
+      "evidence": [
+        "SCRUM-148-dev-integration-f2e48e184d59eba6a1073421d363128754202523.json",
+        "identity-svc-integration-f2e48e184d59eba6a1073421d363128754202523.log",
+        "config-svc-integration-f2e48e184d59eba6a1073421d363128754202523.log"
+      ]
+    },
+    {
+      "id": "contract",
+      "status": "PASS",
+      "command": "Deterministic contract checks and pinned official compiler execution (GITHUB_SHA exact commit)",
+      "observed_result": "Package checks and 7 official schema inputs passed. 162 route mapping remains candidate/partial, not certified equivalence.",
+      "evidence": [
+        "SCRUM-148-dev-contract-validation-f2e48e184d59eba6a1073421d363128754202523.log",
+        "SCRUM-148-dev-contract-compilers-f2e48e184d59eba6a1073421d363128754202523.json"
+      ]
+    },
+    {
+      "id": "security",
+      "status": "PASS",
+      "command": "python3 scripts/ci/run_runtime_security_gate.py --source-sha f2e48e184d59eba6a1073421d363128754202523 --evidence infra/evidence/SCRUM-148-dev-runtime-security-f2e48e184d59eba6a1073421d363128754202523.json --live-oidc-command scripts/ci/check_live_oidc.sh --deployed-abac-command scripts/ci/check_deployed_abac.sh --dast-command scripts/ci/check_deployed_dast.sh",
+      "observed_result": "Local synthetic security tests and live DEV OIDC, deployed ABAC, and both DAST checks passed.",
+      "evidence": [
+        "SCRUM-148-dev-runtime-security-f2e48e184d59eba6a1073421d363128754202523.json",
+        "runtime-security-f2e48e184d59eba6a1073421d363128754202523.log",
+        "SCRUM-148-dev-dast-f2e48e184d59eba6a1073421d363128754202523/identity-zap.json",
+        "SCRUM-148-dev-dast-f2e48e184d59eba6a1073421d363128754202523/config-zap.json"
+      ]
+    },
+    {
+      "id": "load_stress",
+      "status": "PASS",
+      "command": "python3 scripts/ci/run_load_stress_gate.py --source-sha f2e48e184d59eba6a1073421d363128754202523 --target http://127.0.0.1:18081/health/ready --concurrency 5 --duration 30s --synthetic-dataset synthetic-dev-health-v1 --max-p95-ms 2000 --max-http-error-rate 0",
+      "observed_result": "Synthetic k6 workload met latency/error thresholds; kubectl top pods captured during run. No capacity extrapolation.",
+      "evidence": [
+        "SCRUM-148-dev-load-f2e48e184d59eba6a1073421d363128754202523.json",
+        "SCRUM-148-dev-load-f2e48e184d59eba6a1073421d363128754202523.summary.json",
+        "SCRUM-148-dev-load-f2e48e184d59eba6a1073421d363128754202523.resources.txt"
+      ]
+    }
+  ],
+  "artifact_digests": {
+    "identity-svc": "sha256:235cddb52b859a7a4978a5675f7629675c7d7b96ac76dfe630373e03f6621408",
+    "config-svc": "sha256:b2076a736a003f46b0e1a555b24a3825586d51fe8b6fc310fb49e0043e1f898e"
+  }
+}

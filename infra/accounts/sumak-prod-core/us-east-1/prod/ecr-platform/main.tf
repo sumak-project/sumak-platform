@@ -1,0 +1,38 @@
+provider "aws" {
+  region              = "us-east-1"
+  profile             = "sumak-prod-core"
+  allowed_account_ids = ["369879349549"]
+
+  default_tags {
+    tags = {
+      Environment = "prod"
+      ManagedBy   = "Terraform"
+      Project     = "SUMAK"
+      Stack       = "ecr-platform"
+    }
+  }
+}
+
+module "keycloak_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/prod/keycloak"
+
+  tags = {
+    Artifact    = "keycloak"
+    Environment = "prod"
+    Project     = "SUMAK"
+  }
+}
+
+module "kafka_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/prod/kafka"
+
+  tags = {
+    Artifact    = "kafka"
+    Environment = "prod"
+    Project     = "SUMAK"
+  }
+}

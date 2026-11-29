@@ -412,9 +412,21 @@ instance. Run them separately from unit tests:
 ./gradlew :services:identity-svc:integrationTest --no-daemon
 ```
 
-The task discovers only `**/*IT.class`. Current scenarios cover schema and seed
-migrations, database constraints, idempotency/outbox atomicity and rollback,
-and optimistic concurrency with two clients.
+The task discovers only `**/*IT.class`. Current scenarios cover:
+
+- migration of an empty database and the upgrade of a populated V2 database;
+- database constraints, idempotency and outbox atomicity with rollback, and
+  optimistic concurrency with two clients;
+- the account, role assignment, account status, staff link, OIDC lookup and
+  outbox relay repositories;
+- role isolation: `identity_runtime` runs no DDL and cannot assume
+  `identity_owner`; the Identity roles cannot connect to `sumak_config`, and
+  `config_runtime` cannot connect to `sumak_identity`;
+- Kafka delivery against a single-node `apache/kafka:4.1.1` container.
+
+Roles come from the DEV `bootstrap.sql` in a throwaway container. Its default
+privileges also give `identity_runtime` data access (no DDL) to
+`flyway_schema_history`; no test claims otherwise.
 
 For commit-bound evidence, run:
 
@@ -425,9 +437,12 @@ python3 scripts/ci/run_identity_integration_gate.py \
   --evidence <output-json>
 ```
 
-The runner reports the SQL component independently. It returns a blocking
-overall result while Kafka/Rabbit integration is absent. A successful SQL
-command alone is never an overall integration `PASS`.
+The runner executes the Identity and the Config `integrationTest` commands and
+reports one component per service. It reports `PASS` only when both commands
+exit with status 0, and `FAIL` otherwise. It does not pass `--rerun-tasks`, so
+on a workspace with earlier results Gradle may report the task `UP-TO-DATE`;
+use a clean checkout for evidence. Identity has no RabbitMQ adapter and no
+RabbitMQ integration is tested. The runner result is not a promotion approval.
 
 ## gRPC adapter
 

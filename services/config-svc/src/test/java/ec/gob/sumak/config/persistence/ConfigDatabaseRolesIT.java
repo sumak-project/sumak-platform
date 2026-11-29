@@ -3,6 +3,7 @@ package ec.gob.sumak.config.persistence;
 import static ec.gob.sumak.config.persistence.ConfigDatabase.assertRejected;
 import static ec.gob.sumak.config.persistence.ConfigDatabase.query;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.config.ConfigServiceApplication;
 import java.io.IOException;
@@ -175,6 +176,28 @@ class ConfigDatabaseRolesIT {
         // only the SQLSTATE is stable across ownership, schema and role denials
         assertRejected(s, statement, INSUFFICIENT_PRIVILEGE, "ERROR");
       }
+    }
+  }
+
+  @Test
+  void configRolesCannotConnectToAnotherOwnersDatabase() throws SQLException {
+    // positive control: the other database exists and accepts its own runtime role
+    try (Connection c =
+        ConfigDatabase.asRole(
+            POSTGRES, "sumak_identity", "identity_runtime", "synthetic-identity-runtime")) {
+      assertThat(c.isValid(5)).isTrue();
+    }
+    String[][] roles = {
+      {ConfigDatabase.RUNTIME_USER, ConfigDatabase.RUNTIME_PASSWORD},
+      {ConfigDatabase.MIGRATION_USER, ConfigDatabase.MIGRATION_PASSWORD}
+    };
+    for (String[] role : roles) {
+      assertThatThrownBy(
+              () -> ConfigDatabase.asRole(POSTGRES, "sumak_identity", role[0], role[1]).close())
+          .as(role[0])
+          .isInstanceOfSatisfying(
+              SQLException.class,
+              failure -> assertThat(failure.getSQLState()).isEqualTo(INSUFFICIENT_PRIVILEGE));
     }
   }
 
