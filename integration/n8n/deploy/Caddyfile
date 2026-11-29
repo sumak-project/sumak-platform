@@ -1,0 +1,16 @@
+http://{$N8N_PUBLIC_HOST} {
+	@notify method POST
+	redir @notify https://{host}{uri} permanent
+	respond 404
+}
+
+https://{$N8N_PUBLIC_HOST} {
+	@notify {
+		method POST
+		path /hooks/v1/notify-telegram
+	}
+	handle @notify {
+		reverse_proxy n8n:5678
+	}
+	respond 404
+}

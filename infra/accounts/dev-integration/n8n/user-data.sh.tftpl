@@ -1,0 +1,61 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf install -y docker
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 \
+  --output /usr/local/lib/docker/cli-plugins/docker-compose
+chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+systemctl enable --now docker
+mkdir -p /opt/sumak/n8n
+mkdir -p /opt/sumak/workflows
+chmod 0750 /opt/sumak/n8n
+
+echo '${compose_b64}' | base64 -d > /opt/sumak/n8n/docker-compose.yml
+echo '${caddyfile_b64}' | base64 -d > /opt/sumak/n8n/Caddyfile
+echo '${start_b64}' | base64 -d > /opt/sumak/n8n/start.sh
+echo '${workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-notify-telegram.json
+chmod 0644 /opt/sumak/n8n/start.sh
+
+cat > /usr/local/bin/sumak-n8n-secrets <<'EOF'
+#!/bin/bash
+set -euo pipefail
+parameter() {
+  aws ssm get-parameter --name "$1" --with-decryption --query Parameter.Value --output text --region ${aws_region}
+}
+umask 077
+cat > /opt/sumak/n8n/.env <<ENV
+SUMAK_ENVIRONMENT=${environment}
+N8N_PUBLIC_HOST=${public_host}
+POSTGRES_PASSWORD=$(parameter "${parameter_prefix}/postgres-password")
+N8N_ENCRYPTION_KEY=$(parameter "${parameter_prefix}/encryption-key")
+SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "${parameter_prefix}/webhook-credential")
+SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "${parameter_prefix}/webhook-hmac-key")
+TELEGRAM_BOT_TOKEN=$(parameter "${parameter_prefix}/telegram-bot-token")
+SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "${parameter_prefix}/telegram-test-chat-id")
+ENV
+EOF
+chmod 0700 /usr/local/bin/sumak-n8n-secrets
+
+cat > /etc/systemd/system/sumak-n8n.service <<'EOF'
+[Unit]
+Description=SUMAK n8n Telegram notification workflow
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/sumak/n8n
+ExecStartPre=/usr/local/bin/sumak-n8n-secrets
+ExecStart=/usr/bin/docker compose up -d
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now sumak-n8n.service

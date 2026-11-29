@@ -1,0 +1,79 @@
+name: sumak-n8n
+
+services:
+  postgres:
+    image: postgres:16.6-alpine@sha256:1d04b9ba1d4996401f2552b51beda8187f175c0645c091e4781134fc9c9a3eef
+    environment:
+      POSTGRES_DB: sumak_n8n
+      POSTGRES_USER: sumak_n8n
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing Parameter Store value}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sumak_n8n -d sumak_n8n"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.49.8@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33
+    entrypoint: ["/bin/sh", "/opt/sumak/start.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: sumak_n8n
+      DB_POSTGRESDB_USER: sumak_n8n
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?missing Parameter Store value}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?missing Parameter Store value}
+      N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_PUBLIC_HOST}/
+      SUMAK_ENVIRONMENT: ${SUMAK_ENVIRONMENT:?missing environment}
+      SUMAK_NOTIFY_WEBHOOK_CREDENTIAL: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:?missing Parameter Store value}
+      SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?missing Parameter Store value}
+      SUMAK_TELEGRAM_TEST_CHAT_ID: ${SUMAK_TELEGRAM_TEST_CHAT_ID:?missing Parameter Store value}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing Parameter Store value}
+      N8N_ENDPOINT_WEBHOOK: hooks
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto,fs
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+      EXECUTIONS_DATA_HARD_DELETE_BUFFER: "0"
+      EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: "1"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./start.sh:/opt/sumak/start.sh:ro
+      - ../workflows:/opt/sumak/workflows:ro
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8.4@sha256:226d1f059b75399fe19182893c7184591c07b97afc8dfcf44eeb80c9a77a530f
+    depends_on:
+      - n8n
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      N8N_PUBLIC_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  n8n-data:
+  caddy-data:
+  caddy-config:

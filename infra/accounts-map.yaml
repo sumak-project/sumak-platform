@@ -22,7 +22,7 @@ accounts:
     group: DEV
     region: us-east-1
     role: LabRole
-    accountId: PENDING_ASSIGNMENT
+    accountId: "772355916718"
   - name: sumak-qa
     profile: sumak-qa
     group: QA
