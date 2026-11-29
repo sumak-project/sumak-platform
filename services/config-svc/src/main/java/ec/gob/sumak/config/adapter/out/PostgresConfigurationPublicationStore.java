@@ -29,8 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Publishes revisions in one PostgreSQL transaction: command claim, parameter row lock, closing of
- * the prior revision, insert and receipt completion. A stored value is never updated. The outbox
- * event is not appended yet (SCRUM-78).
+ * the prior revision, insert, outbox append and receipt completion. A stored value is never
+ * updated.
  */
 public final class PostgresConfigurationPublicationStore
     implements ConfigurationPublicationStore, ConfigurationRevisionQuery {
@@ -89,6 +89,17 @@ public final class PostgresConfigurationPublicationStore
           created_at, updated_at
       ) VALUES (?, ?, ?, ?::jsonb, ?, 'PUBLISHED', ?, ?, ?, ?)
       """;
+
+  private static final String INSERT_OUTBOX =
+      """
+      INSERT INTO outbox_event (
+          event_id, aggregate_type, aggregate_ref, aggregate_version, event_type, schema_version,
+          destination, payload, occurred_at
+      ) VALUES (?, 'configuration_parameter', ?, ?, 'ConfigurationRulePublished', 1, 'KAFKA',
+          ?::jsonb, ?)
+      """;
+  // Limit of ruleCode in the ConfigurationRulePublished contract.
+  private static final int MAX_RULE_CODE_LENGTH = 80;
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -174,6 +185,10 @@ public final class PostgresConfigurationPublicationStore
     if (!claim(connection, command)) {
       return priorResult(connection, command);
     }
+    if (command.ruleKey().codePointCount(0, command.ruleKey().length()) > MAX_RULE_CODE_LENGTH) {
+      throw new IllegalArgumentException(
+          "a published rule key must not exceed " + MAX_RULE_CODE_LENGTH + " characters");
+    }
 
     UUID parameterId;
     ParameterValueType valueType;
@@ -219,6 +234,7 @@ public final class PostgresConfigurationPublicationStore
             publishedAt);
     supersedePublished(connection, parameterId, published);
     insert(connection, parameterId, published);
+    appendEvent(connection, parameterId, published);
     complete(connection, command, published.revisionId());
     return published;
   }
@@ -312,6 +328,32 @@ public final class PostgresConfigurationPublicationStore
       statement.setObject(7, timestamp(revision.publishedAt()));
       statement.setObject(8, timestamp(revision.publishedAt()));
       statement.setObject(9, timestamp(revision.publishedAt()));
+      statement.executeUpdate();
+    }
+  }
+
+  /**
+   * The parameter is the rule: its id is the ordering key shared by all of its versions. The
+   * payload holds only the contract fields.
+   */
+  private static void appendEvent(
+      Connection connection, UUID ruleId, ConfigurationRuleRevision revision) throws SQLException {
+    var eventId = UUID.randomUUID();
+    var payload = new LinkedHashMap<String, Object>();
+    payload.put("eventId", eventId.toString());
+    payload.put("occurredAt", revision.publishedAt().toString());
+    payload.put("aggregateId", ruleId.toString());
+    payload.put("aggregateVersion", revision.version());
+    payload.put("ruleId", ruleId.toString());
+    payload.put("ruleCode", revision.ruleKey());
+    payload.put("version", revision.version());
+    payload.put("effectiveFrom", revision.effectiveFrom().toString());
+    try (var statement = connection.prepareStatement(INSERT_OUTBOX)) {
+      statement.setObject(1, eventId);
+      statement.setObject(2, ruleId);
+      statement.setLong(3, revision.version());
+      statement.setString(4, JSON.writeValueAsString(payload));
+      statement.setObject(5, timestamp(revision.publishedAt()));
       statement.executeUpdate();
     }
   }

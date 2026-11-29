@@ -12,6 +12,15 @@ spring:
   flyway:
     enabled: false
 
+# Without a broker the relay stays off and events remain pending in the outbox.
+sumak:
+  config:
+    outbox:
+      relay:
+        enabled: ${CONFIG_OUTBOX_RELAY_ENABLED:false}
+      kafka:
+        bootstrap-servers: ${CONFIG_KAFKA_BOOTSTRAP_SERVERS:}
+
 management:
   endpoints:
     web:

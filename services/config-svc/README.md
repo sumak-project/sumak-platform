@@ -22,8 +22,8 @@ versioned outbox record, and stores an idempotent command receipt under one sync
 operation. Stale concurrent publishers fail without blind retry, while published history remains
 available. No business REST API is exposed.
 
-The in-memory adapter is not production persistence or broker delivery. The
-PostgreSQL outbox append, a leased outbox relay, GraphQL and gRPC contracts, authorization,
+The in-memory adapter is not production persistence or broker delivery. GraphQL and gRPC adapters,
+authorization,
 observability, recovery exercises, and measured load/stress validation remain future work.
 
 ## Architecture boundaries
@@ -100,8 +100,32 @@ yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_R
   (gRPC `ABORTED` once an adapter exists) and leaves no revision or receipt. Nothing is retried
   automatically. The transaction sets `READ COMMITTED` itself, whatever the database default.
   `row_version` counts updates but is not the concurrency token.
-- Not covered: `enabled` is stored but not enforced; authorization is not enforced; the PostgreSQL
-  adapter does not append the outbox event yet (SCRUM-78).
+- Not covered: `enabled` is stored but not enforced; authorization is not enforced.
+
+## Outbox and `ConfigurationRulePublished`
+
+SCRUM-78 appends the event in the publication transaction and adds a relay to Kafka, following
+[the event contract](../../contracts/events/config-v1.asyncapi.yaml). The event name was decided in
+SCRUM-85 (the data dictionary still says `ParameterChanged`). Evidence is local (unit and
+Testcontainers tests); no DEV broker exists, so delivery in AWS is `BLOCKED` and runtime `NOT_RUN`.
+
+| Variable | Default | Use |
+|---|---|---|
+| `CONFIG_OUTBOX_RELAY_ENABLED` | `false` | starts the relay; while off, events stay `PENDING` |
+| `CONFIG_KAFKA_BOOTSTRAP_SERVERS` | none | required when the relay is enabled |
+
+- Topic `sumak.config.configuration-rule-published.v1`, key `ruleId`. `ruleId` and `aggregateId` are
+  the parameter id; `version` and `aggregateVersion` are the revision version. The payload holds only
+  contract fields, no actor or value. `effectiveUntil` is omitted: a new revision has no end.
+- A publication whose rule key exceeds the contract limit of 80 characters is rejected.
+- Delivery is at least once. A row becomes `PUBLISHED` only after the broker acknowledges it
+  (`acks=all`, idempotent producer). Retries keep the same `eventId`, with a delay doubling from 1 s
+  to 60 s and no attempt limit, so a broker outage leaves events pending.
+- Instances lease rows (`SKIP LOCKED`, 2 min lease). Only the lowest pending version of a rule is
+  eligible, so a failing event holds back later versions of that rule. An expired lease can cause a
+  duplicate; consumers deduplicate by `eventId` and keep the highest version.
+- Not covered: Kafka TLS, authentication and ACLs, an environment topic prefix, dead-letter
+  quarantine, outbox metrics and purge.
 
 ## Effective-date queries
 

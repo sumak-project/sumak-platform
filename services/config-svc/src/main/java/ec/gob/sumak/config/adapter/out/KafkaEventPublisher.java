@@ -1,0 +1,85 @@
+package ec.gob.sumak.config.adapter.out;
+
+import ec.gob.sumak.config.application.port.EventPublicationException;
+import ec.gob.sumak.config.application.port.EventPublisher;
+import ec.gob.sumak.config.application.port.OutboxMessage;
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Sends the stored payload to the topic of {@code contracts/events/config-v1.asyncapi.yaml}. */
+public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
+  static final String TOPIC = "sumak.config.configuration-rule-published.v1";
+  private static final String EVENT_TYPE = "ConfigurationRulePublished";
+  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
+  private static final Duration DELIVERY_TIMEOUT = Duration.ofSeconds(4);
+  private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
+
+  private final Producer<String, String> producer;
+
+  public KafkaEventPublisher(String bootstrapServers) {
+    if (bootstrapServers == null || bootstrapServers.isBlank()) {
+      throw new IllegalArgumentException("Kafka bootstrap servers are required by the relay");
+    }
+    producer =
+        new KafkaProducer<>(
+            Map.of(
+                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                bootstrapServers,
+                ProducerConfig.ACKS_CONFIG,
+                "all",
+                ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG,
+                true,
+                ProducerConfig.LINGER_MS_CONFIG,
+                0,
+                ProducerConfig.MAX_BLOCK_MS_CONFIG,
+                (int) REQUEST_TIMEOUT.toMillis(),
+                ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG,
+                (int) REQUEST_TIMEOUT.toMillis(),
+                ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG,
+                (int) DELIVERY_TIMEOUT.toMillis()),
+            new StringSerializer(),
+            new StringSerializer());
+  }
+
+  @Override
+  public void publish(OutboxMessage message) {
+    if (!EVENT_TYPE.equals(message.eventType())) {
+      throw failed(message, new IllegalStateException("no topic for this event type"));
+    }
+    try {
+      producer
+          .send(new ProducerRecord<>(TOPIC, message.key().toString(), message.payload()))
+          .get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw failed(message, interrupted);
+    } catch (ExecutionException | TimeoutException | KafkaException failure) {
+      throw failed(message, failure);
+    }
+  }
+
+  @Override
+  public void close() {
+    producer.close(DELIVERY_TIMEOUT);
+  }
+
+  private static EventPublicationException failed(OutboxMessage message, Exception cause) {
+    LOG.warn(
+        "outbox event {} not acknowledged (attempt {}): {}",
+        message.eventId(),
+        message.attempts() + 1,
+        cause.getClass().getSimpleName());
+    return new EventPublicationException("event was not acknowledged", cause);
+  }
+}
