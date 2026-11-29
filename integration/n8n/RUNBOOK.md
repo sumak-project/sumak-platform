@@ -27,6 +27,32 @@ Dedup and replay records are on the instance volume and survive a restart.
 Replacing the instance deletes them and changes its private address: apply the
 `n8n-connectivity` root again.
 
+## Accounts per environment
+
+| Environment | n8n account | State |
+| --- | --- | --- |
+| DEV | `sumak-dev-integration` | deployed |
+| QA | `sumak-qa` | `NOT_RUN` |
+| PROD | documented as `sumak-prod-integration`, which is unavailable; `sumak-prod-core` as a recorded exception | `NOT_RUN` |
+
+## Workflow import and export
+
+The container imports [the versioned export](workflows/sumak-notify-telegram.json)
+and the Telegram credential on every start, so editor changes are lost. To change
+the workflow, export it without credentials or pinned data, replace the file, run
+`python3 -m unittest tests.test_n8n_workflow` and the local end-to-end check, and
+review it in a pull request. A running instance picks it up only after its copy is
+updated (see the deployment notes). Import through this path is exercised on each
+start; export from the DEV editor is `NOT_RUN`.
+
+## Backups
+
+No backup of the n8n database, volumes or `encryption-key` parameter exists, and
+restore is `NOT_RUN`. The workflow and credential are rebuilt from Git and
+Parameter Store. Replacing the volumes loses dedup and replay records. Keep the
+encryption key for as long as the volumes it encrypted. Escalate to the project
+owner if the instance or its parameters are lost.
+
 ## Failed or unknown deliveries
 
 The sender records one `idempotency_record` row per event (scope

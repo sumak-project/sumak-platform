@@ -74,7 +74,11 @@ aws ssm delete-parameters --profile sumak-dev-integration --region us-east-1 \
   the sender recorded `UNKNOWN` (`ATTEMPTS_EXHAUSTED:NETWORK_ERROR`). After the restart, version 5
   was recorded `SENT`; version 4 was not resent.
 - Local end-to-end check against a stub Telegram API (same day): 35 passed, 0 failed.
-- `NOT_RUN` in AWS: Telegram outage, rate limit, load.
+- Load run (about 14:40 UTC),
+  `python3 integration/n8n/tests/load_webhook.py` against the DEV endpoint, one repeated
+  `deliveryId`: 100 requests, concurrency 5, 9.6 s, p50 428 ms, p95 783 ms, max 1072 ms; 96
+  returned 200 `SENT`, 4 returned 202 `IN_PROGRESS`, one send. No capacity claim.
+- `NOT_RUN` in AWS: Telegram outage, rate limit, load with distinct deliveries.
 
 ## State and known gaps
 
