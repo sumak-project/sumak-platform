@@ -18,14 +18,14 @@ private database use, bounded Helm rollout, and optional Kafka/Keycloak wiring.
 ## Read-only AWS evidence (2026-11-29)
 
 `aws sts get-caller-identity --profile sumak-qa` returned account `043043557437`.
-`aws iam list-roles` found only `LabRole` among matching EKS/Lab role names;
-`aws eks list-clusters` returned no clusters. The required pre-provisioned
-Learner Lab EKS cluster and node roles were not discovered. EKS plan/apply is
-blocked; no substitute IAM roles may be created.
+The pre-provisioned `LabEksClusterRole` and `LabEksNodeRole`
+roles exist in the account (names carry a Learner Lab prefix). An earlier draft
+reported them missing; that was a lookup error.
 
-## Exact ordered apply commands
+## Ordered apply commands
 
-Run only after explicit authorization and after the EKS-role blocker is resolved:
+The state backend is created first with a temporary local backend override and
+then migrated (`init -migrate-state`).
 
 ```bash
 export AWS_CONFIG_FILE=~/.aws/config-claude AWS_SHARED_CREDENTIALS_FILE=~/.aws/credentials-claude
@@ -44,5 +44,30 @@ terraform -chdir=infra/accounts/sumak-qa/us-east-1/qa/admin-access init && terra
 terraform -chdir=infra/accounts/sumak-qa/us-east-1/qa/postgresql init && terraform -chdir=infra/accounts/sumak-qa/us-east-1/qa/postgresql apply -var-file=<protected-qa-postgresql.tfvars>
 ```
 
-No apply was run for this ticket. Runtime deployment, database bootstrap,
-image scanning, and service health checks are `NOT_RUN`.
+
+## Applied 2026-11-29 (delegated authority of the project owner)
+
+STS account `043043557437`. Saved plans reviewed by the operator agent before
+each apply; every plan was create-only.
+
+Post-apply plans of all nine roots: no changes.
+
+| Root | Result |
+| --- | --- |
+| state-backend | 2 added; state migrated to S3; plan afterwards without changes |
+| network | 32 added |
+| network-boundaries | 11 added |
+| ecr / ecr-platform | 4 + 4 added |
+| bastion | 8 added |
+| eks | 8 added; node group ACTIVE, 3 nodes Ready |
+| admin-access | 2 added |
+| postgresql | 11 added; database roles bootstrapped over the SSM tunnel |
+
+Kafka and Keycloak were copied from the DEV repositories with identical digests
+(`sha256:2d2765883d98ecea28e827d85fb01ec7137995b0b800b84c56db135032ae8481`,
+`sha256:907d0dabb8cac6b5dbf7bf528a88c8dffd331377e38d41209f609672a20e9dbe`),
+Trivy HIGH/CRITICAL with fixes available: PASS; both pods Running. Secrets were
+generated inside QA; no data or secret was copied.
+
+`NOT_RUN`: identity and config deployment (waits for the QA promotion approval), service health,
+rollback, TLS/DNS, QA n8n.

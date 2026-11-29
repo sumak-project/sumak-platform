@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time provisioning of the QA database owners, logins and secret values.
-# Requires: AWS_PROFILE for DEV, jq, docker, an SSM port forward from
+# Requires: AWS_PROFILE for QA, jq, docker, an SSM port forward from
 # 127.0.0.1:${DB_LOCAL_PORT} to ${DB_HOST}:5432, and RDS_CA pointing to the
 # AWS RDS CA bundle. Passwords stay in memory-backed files that are removed on
 # exit; nothing secret is printed or passed on a command line.
@@ -42,6 +42,6 @@ docker run --rm -i --network host --user "$(id -u):$(id -g)" \
   -f /secrets/run.sql
 
 for role in "${roles[@]}"; do
-  aws secretsmanager put-secret-value --secret-id "rds-core-dev/$role" \
+  aws secretsmanager put-secret-value --secret-id "rds-core-qa/$role" \
     --secret-string "file://$work/$role" --query Name --output text
 done

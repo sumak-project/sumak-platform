@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # QA-only demo dependencies: single-node Kafka and Keycloak with a synthetic
 # realm. Run deploy_qa_service.sh afterwards so the services pick them up.
-# Requires AWS_PROFILE for DEV, KUBECONFIG reaching the private API, jq, openssl.
+# Requires AWS_PROFILE for QA, KUBECONFIG reaching the private API, jq, openssl.
 set -euo pipefail
 
 kafka_digest="${1:?usage: deploy_qa_platform.sh <kafka sha256:...> <keycloak sha256:...>}"

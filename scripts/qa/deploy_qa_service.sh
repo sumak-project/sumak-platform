@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Migrates and deploys identity-svc or config-svc to the private QA cluster.
-# Requires: AWS_PROFILE for DEV, KUBECONFIG reaching the private API (SSM port
+# Requires: AWS_PROFILE for QA, KUBECONFIG reaching the private API (SSM port
 # forwarding), jq, kubectl, helm, terraform output of the postgresql root in
 # DB_HOST, and the ECR image digest. Secret values are never printed.
 # config only: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two secrets are read
@@ -26,7 +26,7 @@ url="jdbc:postgresql://$DB_HOST:5432/sumak_$service?sslmode=require"
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
 
 secret_value() {
-  aws secretsmanager get-secret-value --secret-id "rds-core-dev/$service-$1" \
+  aws secretsmanager get-secret-value --secret-id "rds-core-qa/$service-$1" \
     --query SecretString --output text
 }
 
