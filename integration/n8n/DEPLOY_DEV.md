@@ -1,0 +1,83 @@
+# DEV n8n deployment
+
+## Scope
+
+SCRUM-107 deploys one SSM-managed Amazon Linux 2023 `t3.small` in account
+`772355916718`, `us-east-1`. It runs pinned PostgreSQL, n8n, and Caddy
+containers with persistent Docker volumes. The PostgreSQL port and n8n editor
+bind only inside the host; Caddy routes only `POST /hooks/v1/notify-telegram`.
+
+## Deploy and restart
+
+```sh
+export AWS_CONFIG_FILE=$HOME/.aws/config-claude
+export AWS_SHARED_CREDENTIALS_FILE=$HOME/.aws/credentials-claude
+python3 integration/n8n/scripts/bootstrap_dev_ssm_secrets.py
+cd infra/accounts/dev-integration/n8n
+AWS_PROFILE=sumak-dev-integration terraform init
+AWS_PROFILE=sumak-dev-integration terraform apply
+```
+
+Restart through SSM (never copy or display Parameter Store values):
+
+```sh
+aws ssm send-command --profile sumak-dev-integration --region us-east-1 \
+  --instance-ids <instance-id> --document-name AWS-RunShellScript \
+  --parameters 'commands=sudo systemctl restart sumak-n8n.service'
+```
+
+Use the `ssm_port_forwarding` Terraform output for the editor, then browse
+`http://127.0.0.1:5678`. It is intentionally not public.
+
+## Telegram setup
+
+Telegram starts as `__UNSET__` SecureStrings. Enter the team test values with
+hidden prompts, then the script requests an SSM restart:
+
+```sh
+python3 integration/n8n/scripts/set_dev_telegram_secrets.py \
+  --instance-id <instance-id>
+```
+
+## Teardown
+
+```sh
+cd infra/accounts/dev-integration/n8n
+AWS_PROFILE=sumak-dev-integration terraform destroy
+aws ssm delete-parameters --profile sumak-dev-integration --region us-east-1 \
+  --names /sumak/dev/n8n/postgres-password /sumak/dev/n8n/encryption-key \
+  /sumak/dev/n8n/webhook-credential /sumak/dev/n8n/webhook-hmac-key \
+  /sumak/dev/n8n/telegram-bot-token /sumak/dev/n8n/telegram-test-chat-id
+```
+
+## Sanitized evidence — 2026-11-29
+
+- Account identity: `772355916718`; Terraform final resource set: one instance,
+  one EIP and association, one security group (80/443 only).
+- Services: PASS — PostgreSQL healthy; n8n and Caddy running; n8n is bound to
+  `127.0.0.1:5678`.
+- TLS: PASS — trusted HTTPS request completed; non-webhook root returned 404.
+- Public editor/API: PASS — root/editor route returned 404.
+- Unsigned webhook: PASS — valid JSON POST without authentication returned 401.
+- Signed synthetic request with placeholder Telegram values: PASS — accepted (200) with
+  `outcome: FAILED`; the same body again returned 401 `STALE_OR_REPLAYED`; a wrong HMAC key
+  returned 401 `UNAUTHENTICATED`. Real Telegram delivery: NOT_RUN.
+- Egress restricted to TCP 443: PASS — applied in place; unsigned request still 401, SSM command ran
+  and `api.telegram.org` was reachable from the instance.
+- Delivery from `config-svc` in `sumak-dev` to this endpoint: NOT_RUN.
+
+## State and known gaps
+
+- Terraform state: S3 bucket `sumak-dev-integration-tfstate-772355916718-us-east-1` (versioned,
+  encrypted, public access blocked; created with the AWS CLI), key
+  `us-east-1/dev-integration/n8n/terraform.tfstate`.
+- Changing files under `deploy/` or the workflow changes user data but does not reconfigure a
+  running instance; replace the instance (this deletes its Docker volumes) or update it through SSM.
+- The Docker Compose plugin is downloaded at first boot without a checksum check.
+- Temporary scanner exception `AVD-AWS-0104`, approved by the project owner on 2026-11-29: egress
+  is TCP 443 to any address, because SSM, image registries, ACME and Telegram publish no stable
+  CIDR set. To remove later: filtered egress (for example an allow-listing proxy or AWS Network
+  Firewall plus VPC endpoints for SSM). Reviewer confirmation pending.
+- No database backup. The host name depends on the third-party `sslip.io` DNS service.
+- Reuse for QA/PROD is partial: the backend, the secret
+  bootstrap scripts and their `/sumak/dev/n8n` prefix must be adapted.
