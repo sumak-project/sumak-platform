@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "services/identity-svc/build.gradle.kts"
+CONFIG_BUILD = ROOT / "services/config-svc/build.gradle.kts"
 WORKFLOWS = ROOT / ".github/workflows"
 
 
@@ -20,6 +21,28 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         self.assertRegex(build, r'include\("\*\*/\*IT\.class"\)')
         self.assertRegex(build, r'testClassesDirs\s*=\s*sourceSets\["test"\]\.output\.classesDirs')
         self.assertRegex(build, r'classpath\s*=\s*sourceSets\["test"\]\.runtimeClasspath')
+
+    def test_config_declares_explicit_test_runtime_integration_task(self):
+        build = CONFIG_BUILD.read_text(encoding="utf-8")
+        self.assertRegex(build, r'tasks\.register<Test>\("integrationTest"\)')
+        self.assertRegex(build, r'include\("\*\*/\*IT\.class"\)')
+        self.assertRegex(build, r'testClassesDirs\s*=\s*sourceSets\["test"\]\.output\.classesDirs')
+        self.assertRegex(build, r'classpath\s*=\s*sourceSets\["test"\]\.runtimeClasspath')
+
+    def test_service_integration_evidence_covers_identity_and_config(self):
+        candidates = list((ROOT / "scripts").rglob("*integration*"))
+        candidates += list(WORKFLOWS.glob("*integration*"))
+        source = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in candidates
+            if path.is_file()
+        )
+        for service in ("identity-svc", "config-svc"):
+            with self.subTest(service=service):
+                self.assertIn(f":services:{service}:integrationTest", source)
+        self.assertIn("source_sha", source)
+        self.assertIn("BLOCKED_CONTRACT", source)
+        self.assertIn("NOT_RUN", source)
 
     def test_ci_invokes_exact_identity_integration_command(self):
         content = "\n".join(
@@ -66,6 +89,15 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         self.assertRegex(source, r"(?i)name:.*\$\{\{\s*github\.sha\s*\}\}")
         forbidden = re.compile(r"(?i)\b(aws|terraform apply|kubectl|helm upgrade|prod|deploy)\b")
         self.assertIsNone(forbidden.search(source))
+
+    def test_runtime_security_gate_covers_local_identity_and_config_security(self):
+        runner = ROOT / "scripts/ci/run_runtime_security_gate.py"
+        source = runner.read_text(encoding="utf-8")
+        for service in ("identity-svc", "config-svc"):
+            with self.subTest(service=service):
+                self.assertIn(f":services:{service}:test", source)
+        for status in ("BLOCKED", "NOT_RUN"):
+            self.assertIn(status, source)
 
 
 if __name__ == "__main__":

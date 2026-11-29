@@ -126,6 +126,7 @@ def validate(
     *,
     expected_commit: str | None = None,
     expected_digest: str | None = None,
+    expected_digests: dict[str, str] | None = None,
     require_manual_approval: bool = True,
 ) -> list[str]:
     """Return every validation error; an empty list means promotion is allowed."""
@@ -164,6 +165,21 @@ def validate(
         errors.append(
             "'artifact_digest' does not match the expected promotion digest"
         )
+    service_digests = document.get("artifact_digests")
+    if service_digests is not None:
+        if not isinstance(service_digests, dict) or not service_digests:
+            errors.append("'artifact_digests' must be a non-empty service-to-digest object")
+        else:
+            for service, service_digest in service_digests.items():
+                if not _non_empty_string(service) or not _non_empty_string(service_digest):
+                    errors.append("'artifact_digests' keys and values must be non-empty strings")
+                elif not SHA256_DIGEST.fullmatch(service_digest):
+                    errors.append(
+                        f"'artifact_digests.{service}' must be a lowercase sha256 digest"
+                    )
+    if expected_digests is not None:
+        if service_digests != expected_digests:
+            errors.append("'artifact_digests' does not match the expected service digest set")
 
     executed_at = document.get("executed_at")
     if _non_empty_string(executed_at) and not _is_iso_8601_utc(executed_at):
@@ -268,6 +284,10 @@ def main() -> int:
         help="require evidence for this exact immutable OCI digest",
     )
     parser.add_argument(
+        "--expected-digests-json",
+        help="require this exact JSON object of service names to immutable OCI digests",
+    )
+    parser.add_argument(
         "--defer-manual-approval",
         action="store_true",
         help="validate gates before a protected environment records approval",
@@ -296,10 +316,21 @@ def main() -> int:
         print(f"Promotion blocked: cannot read valid JSON evidence: {error}", file=sys.stderr)
         return 2
 
+    try:
+        expected_digests = (
+            json.loads(args.expected_digests_json)
+            if args.expected_digests_json is not None
+            else None
+        )
+    except json.JSONDecodeError as error:
+        parser.error(f"--expected-digests-json must be valid JSON: {error}")
+    if expected_digests is not None and not isinstance(expected_digests, dict):
+        parser.error("--expected-digests-json must be a JSON object")
     errors = validate(
         document,
         expected_commit=args.expected_commit,
         expected_digest=args.expected_digest,
+        expected_digests=expected_digests,
         require_manual_approval=not args.defer_manual_approval,
     )
     if errors:
