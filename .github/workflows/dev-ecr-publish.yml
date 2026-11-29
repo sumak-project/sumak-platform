@@ -7,20 +7,25 @@ on:
         description: "Type PUBLISH-DEV to authorize this manual DEV publication"
         required: true
         type: string
+      service:
+        description: "Service to build and publish"
+        required: true
+        default: config-svc
+        type: choice
+        options:
+          - config-svc
+          - identity-svc
 
 permissions:
   contents: read
 
 concurrency:
-  group: dev-ecr-config-svc-publish
+  group: dev-ecr-${{ inputs.service }}-publish
   cancel-in-progress: false
 
 env:
   AWS_REGION: us-east-1
   EXPECTED_AWS_ACCOUNT_ID: "632080579751"
-  ECR_REPOSITORY: sumak/dev/config-svc
-  LOCAL_IMAGE: sumak/config-svc
-
 jobs:
   publish:
     name: Build, scan, and publish approved digest
@@ -43,15 +48,37 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Select the approved service
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: |
+          set -euo pipefail
+          case "$SERVICE" in
+            config-svc)
+              echo "SERVICE_DOCKERFILE=services/config-svc/Dockerfile" >> "$GITHUB_ENV"
+              echo "ECR_REPOSITORY=sumak/dev/config-svc" >> "$GITHUB_ENV"
+              echo "LOCAL_IMAGE=sumak/config-svc" >> "$GITHUB_ENV"
+              ;;
+            identity-svc)
+              echo "SERVICE_DOCKERFILE=services/identity-svc/Dockerfile" >> "$GITHUB_ENV"
+              echo "ECR_REPOSITORY=sumak/dev/identity-svc" >> "$GITHUB_ENV"
+              echo "LOCAL_IMAGE=sumak/identity-svc" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::error::Unsupported service selection"
+              exit 1
+              ;;
+          esac
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3
 
-      - name: Build config-svc without publishing
+      - name: Build selected service without publishing
         run: |
           set -euo pipefail
           image_tag="${LOCAL_IMAGE}:${GITHUB_SHA}"
           docker buildx build \
-            --file services/config-svc/Dockerfile \
+            --file "$SERVICE_DOCKERFILE" \
             --load \
             --tag "$image_tag" \
             .

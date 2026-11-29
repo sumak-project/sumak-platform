@@ -48,6 +48,20 @@ later redeploy turns the sender off.
 
 ## Evidence
 
+### GitHub workflow support (SCRUM-156)
+
+The manual DEV ECR publication and Helm deployment workflows support both
+`config-svc` and `identity-svc`. They select only the reviewed Dockerfile,
+repository, Helm release, and values file for the requested service. Deployment
+accepts only a validated immutable digest. Because the EKS API is private,
+`dev-helm-deploy.yml` defaults to the labelled in-VPC self-hosted runner
+(`self-hosted`, `linux`, `x64`, `sumak-dev-vpc`); `github-hosted` remains an
+explicit selectable option but cannot reach the private API without reviewed
+network connectivity.
+
+GitHub workflow executions for this change are **NOT_RUN**. No AWS write,
+publication, deployment, or environment approval was performed for SCRUM-156.
+
 Observed 2026-11-29 about 11:00-11:10 UTC by an operator session.
 
 | Item | identity-svc | config-svc |

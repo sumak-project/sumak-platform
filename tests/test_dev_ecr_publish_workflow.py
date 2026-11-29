@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed policy checks for the manual DEV config-svc ECR publisher."""
+"""Fail-closed policy checks for the manual DEV service ECR publisher."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ WORKFLOW = ROOT / ".github/workflows/dev-ecr-publish.yml"
 ACCOUNT_ID = "632080579751"
 REGION = "us-east-1"
 REPOSITORY = "sumak/dev/config-svc"
+IDENTITY_REPOSITORY = "sumak/dev/identity-svc"
 
 
 class DevEcrPublishWorkflowTests(unittest.TestCase):
@@ -46,9 +47,13 @@ class DevEcrPublishWorkflowTests(unittest.TestCase):
         self.assertRegex(source, r"(?i)(rm\s+-f|trap)")
         self.assertNotRegex(self.lower_source, r"(?i)\b(oidc|assume-role|assumerole|labrole)\b")
 
-    def test_build_and_high_critical_scan_gate_precede_push(self):
+    def test_selects_only_supported_services_and_scans_before_push(self):
         source = self.source
         self.assertRegex(source, r"(?i)(services/config-svc|config-svc)")
+        self.assertIn("identity-svc", source)
+        self.assertIn(IDENTITY_REPOSITORY, source)
+        self.assertRegex(source, r"(?ms)service:\s*\n.*type:\s*choice")
+        self.assertRegex(source, r"(?ms)case \"\$SERVICE\" in.*config-svc.*identity-svc.*\*\)")
         self.assertRegex(source, r"(?i)(docker\s+buildx?\s+build|gradle.*boot.?jar|build.*config-svc)")
         self.assertRegex(source, r"(?i)(trivy|ecr.*scan|vulnerability.*scan)")
         self.assertRegex(source, r"(?i)HIGH\s*,\s*CRITICAL")
@@ -57,11 +62,12 @@ class DevEcrPublishWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(scan, "Security scan must gate publishing")
         self.assertRegex(source, r"(?i)(set\s+-euo\s+pipefail|continue-on-error:\s*false)")
 
-    def test_push_is_limited_to_the_expected_dev_account_region_and_repository(self):
+    def test_push_is_limited_to_the_expected_dev_account_region_and_repositories(self):
         source = self.source
         self.assertIn(ACCOUNT_ID, source)
         self.assertIn(REGION, source)
         self.assertIn(REPOSITORY, source)
+        self.assertIn(IDENTITY_REPOSITORY, source)
         self.assertRegex(source, r"(?i)(aws\s+ecr\s+get-login-password|ecr-login)")
         self.assertRegex(source, r"(?i)(docker\s+push|buildx\s+build.{0,200}--push)")
         self.assertRegex(source, r"(?i)(ecr\.us-east-1\.amazonaws\.com|aws_account_id|ACCOUNT_ID)")
