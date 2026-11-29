@@ -1,6 +1,16 @@
 spring:
   application:
     name: config-svc
+  datasource:
+    url: ${CONFIG_DB_URL}
+    username: ${CONFIG_DB_USERNAME}
+    password: ${CONFIG_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
 
 management:
   endpoints:
@@ -19,6 +29,6 @@ management:
         live:
           include: livenessState
         ready:
-          include: readinessState
+          include: readinessState,db
         startup:
           include: livenessState
