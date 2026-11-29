@@ -22,7 +22,7 @@ versioned outbox record, and stores an idempotent command receipt under one sync
 operation. Stale concurrent publishers fail without blind retry, while published history remains
 available. No business REST API is exposed.
 
-The in-memory adapter is not production persistence or broker delivery. PostgreSQL/Flyway,
+The in-memory adapter is not production persistence or broker delivery. the PostgreSQL adapter,
 effective-date queries, a leased outbox relay, GraphQL and gRPC contracts, authorization,
 observability, recovery exercises, and measured load/stress validation remain future work.
 
@@ -43,7 +43,38 @@ From the repository root:
 ./gradlew :services:config-svc:bootJar
 ```
 
-The current skeleton requires no database, broker, cloud resource, or credentials.
+Integration tests (`*IT`, run by `integrationTest` and `check`) require Docker. Unit tests need no
+database, broker, cloud resource, or credentials.
+
+## Database
+
+SCRUM-89 adds the Flyway migration `V1__create_config_schema.sql` for the six tables of the CFG data
+dictionary. No application code reads or writes them yet.
+
+Roles come from `infra/accounts/sumak-dev/us-east-1/dev/postgresql/bootstrap.sql`: `config_owner`
+owns the objects, `config_migration` may assume it, and `config_runtime` has no DDL.
+
+| Variable | Used by |
+|---|---|
+| `CONFIG_DB_URL` | runtime and migration |
+| `CONFIG_DB_USERNAME`, `CONFIG_DB_PASSWORD` | runtime (`config_runtime`) |
+| `CONFIG_DB_MIGRATION_USERNAME`, `CONFIG_DB_MIGRATION_PASSWORD` | `migration` profile only |
+
+Supply credentials from the environment's secret store. Before starting the service, run the
+migration once with `SPRING_PROFILES_ACTIVE=migration`; it also needs the runtime variables, applies
+the migrations as `config_owner`, and exits. The service itself never migrates. Readiness includes
+the database check. The existing DEV deployment does not provide these variables yet (SCRUM-163).
+
+Choices where the dictionary is silent or open:
+
+- Overlap of `PUBLISHED` revisions of one parameter is rejected by an exclusion constraint
+  (`btree_gist`) over half-open `[effective_from, effective_until)` intervals.
+- `policy_rule_version.effective_until` may equal `effective_from`; no overlap rule is documented
+  for policy rules.
+- `outbox_event.schema_version` must be positive, as in `inbox_event`.
+- Historical value immutability is not enforced by the database.
+- The bootstrap default privileges also give `config_runtime` data access to
+  `flyway_schema_history`.
 
 ## Authoritative sources
 
