@@ -91,6 +91,41 @@ Choices made where the documentation is silent, pending review:
 - denied attempts are not recorded;
 - self-suspension and suspension of the last administrator are not prevented.
 
+## Role assignments and institutional reads (RF-AUTH-12..16)
+
+| Use case | Contract operation | Caller |
+|---|---|---|
+| `AssignInstitutionalRolesService` | `assignInstitutionalRoles` | active Super Administrator |
+| `MyAdminIdentityService` | `myAdminIdentity` | any active staff account |
+| `ListInstitutionalUsersService` | `institutionalUsers` | active Super Administrator |
+
+No GraphQL or gRPC adapter calls them yet. The adapter must take the actor from
+the authenticated principal. An assignment replaces every unrevoked role of an
+active staff account; an empty list revokes all. `CITIZEN`, duplicates, ended
+periods, unknown scopes and stale versions are rejected. The change, security
+event (`ROLE_ASSIGNMENT_REPLACED`), `RoleAssignmentChanged` outbox row and
+idempotency record commit in one transaction.
+
+Decided for Sprint 1 (2026-11-28, user):
+
+- scope text is `GLOBAL` or `GEO:<ref>`, `BUDG:<ref>`, `WORKS:<ref>` (at most 120
+  characters);
+- `effectiveActions` lists only the identity management actions of the GraphQL
+  contract, only for the Super Administrator; other roles get none;
+- no incompatible-role policy is applied; it remains pending approval.
+
+Choices made where the documentation is silent, pending review:
+
+- one fact per account version: when several scopes are affected,
+  `affectedScopeRef` is `GLOBAL`;
+- at most 50 assignments per command and 100 accounts per page;
+- backdated `validFrom` is accepted; a replaced assignment that had not started
+  is revoked as of its start;
+- any Super Administrator scope may administer any account, including itself;
+  removing the last administrator is not prevented;
+- the page cursor is bound to actor and filters but not signed;
+- denied attempts are not recorded.
+
 ## PostgreSQL integration evidence
 
 Identity database integration tests use Testcontainers with

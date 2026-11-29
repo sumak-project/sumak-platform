@@ -1,17 +1,22 @@
 package ec.gob.sumak.identity.infrastructure.config;
 
+import ec.gob.sumak.identity.application.AssignInstitutionalRolesService;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
+import ec.gob.sumak.identity.application.ListInstitutionalUsersService;
+import ec.gob.sumak.identity.application.MyAdminIdentityService;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.application.port.InstitutionalUserDirectory;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcCommandReceiptRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityAccountRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityEventOutbox;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentitySecurityEventLog;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityTransaction;
+import ec.gob.sumak.identity.infrastructure.persistence.JdbcInstitutionalUserDirectory;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
@@ -71,5 +76,38 @@ class IdentityWiringConfiguration {
       Clock clock) {
     return new SetInstitutionalUserStatusService(
         accounts, receipts, outbox, securityEvents, transactions, clock);
+  }
+
+  @Bean
+  AssignInstitutionalRolesService assignInstitutionalRolesService(
+      IdentityAccountRepository accounts,
+      CommandReceiptRepository receipts,
+      IdentityEventOutbox outbox,
+      IdentitySecurityEventLog securityEvents,
+      IdentityTransaction transactions,
+      Clock clock) {
+    return new AssignInstitutionalRolesService(
+        accounts, receipts, outbox, securityEvents, transactions, clock);
+  }
+
+  @Bean
+  MyAdminIdentityService myAdminIdentityService(
+      IdentityAccountRepository accounts, IdentityTransaction transactions, Clock clock) {
+    return new MyAdminIdentityService(accounts, transactions, clock);
+  }
+
+  @Bean
+  InstitutionalUserDirectory institutionalUserDirectory(
+      JdbcIdentityTransaction transactions, IdentityAccountRepository accounts) {
+    return new JdbcInstitutionalUserDirectory(transactions, accounts);
+  }
+
+  @Bean
+  ListInstitutionalUsersService listInstitutionalUsersService(
+      IdentityAccountRepository accounts,
+      InstitutionalUserDirectory directory,
+      IdentityTransaction transactions,
+      Clock clock) {
+    return new ListInstitutionalUsersService(accounts, directory, transactions, clock);
   }
 }
