@@ -202,6 +202,14 @@ public final class InstitutionalFakes {
     }
 
     @Override
+    public Optional<IdentityAccount> findByOidcIdentity(OidcIdentity identity) {
+      return stored.values().stream()
+          .filter(a -> a.oidcIdentity().equals(identity))
+          .findFirst()
+          .map(Accounts::copy);
+    }
+
+    @Override
     public boolean existsByOidcIdentity(OidcIdentity identity) {
       return stored.values().stream().anyMatch(a -> a.oidcIdentity().equals(identity));
     }

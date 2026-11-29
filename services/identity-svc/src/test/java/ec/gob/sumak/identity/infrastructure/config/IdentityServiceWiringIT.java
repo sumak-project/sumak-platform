@@ -4,14 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.identity.IdentityServiceApplication;
+import ec.gob.sumak.identity.application.AuthenticateCallerService;
+import ec.gob.sumak.identity.application.AuthenticatedCaller;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserCommand;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
 import ec.gob.sumak.identity.application.MyAdminIdentityService;
 import ec.gob.sumak.identity.application.OutboxRelayService;
+import ec.gob.sumak.identity.application.port.AuthenticationFailedException;
+import ec.gob.sumak.identity.application.port.AuthenticationFailedException.Reason;
 import ec.gob.sumak.identity.application.port.AuthorizationDeniedException;
 import ec.gob.sumak.identity.application.port.EventPublisher;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
+import ec.gob.sumak.identity.application.port.IdentityProvider;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OutboxStore;
 import ec.gob.sumak.identity.application.port.StaffDirectory;
@@ -24,8 +29,11 @@ import ec.gob.sumak.identity.domain.InstitutionalScope;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import ec.gob.sumak.identity.domain.RoleAssignment;
 import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
+import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
+import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.telemetry.AuthenticationFailureTelemetry;
 import ec.gob.sumak.identity.infrastructure.telemetry.ObservedIdentityOperationTelemetry;
+import ec.gob.sumak.identity.security.LocalIssuer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.io.ByteArrayOutputStream;
@@ -40,6 +48,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -139,6 +148,78 @@ class IdentityServiceWiringIT {
   }
 
   @Test
+  void unconfiguredOidcWiresAuthenticationThatRejectsEveryTokenAndCountsIt() throws Exception {
+    try (PostgreSQLContainer<?> postgres = startPostgres();
+        ConfigurableApplicationContext context = startApplication(postgres)) {
+      assertThat(context.getBean(IdentityProvider.class))
+          .isInstanceOf(UnavailableIdentityProvider.class);
+
+      assertThatThrownBy(
+              () ->
+                  context.getBean(AuthenticateCallerService.class).authenticate("synthetic-token"))
+          .isInstanceOfSatisfying(
+              AuthenticationFailedException.class,
+              failure -> assertThat(failure.reason()).isEqualTo(Reason.PROVIDER_UNAVAILABLE));
+
+      assertThat(
+              context
+                  .getBean(MeterRegistry.class)
+                  .get(AuthenticationFailureTelemetry.METER_NAME)
+                  .tag("reason", Reason.PROVIDER_UNAVAILABLE.name())
+                  .counter()
+                  .count())
+          .isEqualTo(1);
+    }
+  }
+
+  @Test
+  void configuredOidcAuthenticatesASignedTokenAgainstTheStoredAccount() throws Exception {
+    try (var issuer = new LocalIssuer();
+        PostgreSQLContainer<?> postgres = startPostgres();
+        ConfigurableApplicationContext context =
+            startApplication(
+                postgres,
+                "--IDENTITY_OIDC_ISSUER=" + LocalIssuer.ISSUER,
+                "--IDENTITY_OIDC_AUDIENCE=" + LocalIssuer.AUDIENCE,
+                "--IDENTITY_OIDC_JWKS_URI=" + issuer.jwksUri(),
+                "--IDENTITY_OIDC_ALGORITHMS=RS256,ES256",
+                "--IDENTITY_OIDC_CLOCK_SKEW=PT10S",
+                "--IDENTITY_OIDC_ALLOW_HTTP_JWKS=true")) {
+      assertThat(context.getBean(IdentityProvider.class)).isInstanceOf(OidcIdentityProvider.class);
+      var accounts = context.getBean(IdentityAccountRepository.class);
+      var id = UUID.randomUUID();
+      context
+          .getBean(IdentityTransaction.class)
+          .required(
+              () -> {
+                accounts.save(
+                    IdentityAccount.restore(
+                        id,
+                        new OidcIdentity(LocalIssuer.ISSUER, "synthetic-caller"),
+                        IdentityChannel.CITIZEN,
+                        AccountStatus.ACTIVE,
+                        IdentityAccount.INITIAL_VERSION,
+                        List.of()),
+                    -1);
+                return null;
+              });
+      var token = issuer.sign(LocalIssuer.accessClaims("synthetic-caller", Instant.now()));
+
+      assertThat(context.getBean(AuthenticateCallerService.class).authenticate(token))
+          .isEqualTo(new AuthenticatedCaller(id, IdentityChannel.CITIZEN));
+    }
+  }
+
+  @Test
+  void partialOidcSettingsFailStartup() throws Exception {
+    try (PostgreSQLContainer<?> postgres = startPostgres()) {
+      assertThatThrownBy(
+              () -> startApplication(postgres, "--IDENTITY_OIDC_ISSUER=" + LocalIssuer.ISSUER))
+          .hasRootCauseInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   void databaseOutageFailsReadinessButNotLiveness() throws Exception {
     try (PostgreSQLContainer<?> postgres = startPostgres();
         ConfigurableApplicationContext context = startApplication(postgres)) {
@@ -210,13 +291,18 @@ class IdentityServiceWiringIT {
     return postgres;
   }
 
-  private static ConfigurableApplicationContext startApplication(PostgreSQLContainer<?> postgres) {
+  private static ConfigurableApplicationContext startApplication(
+      PostgreSQLContainer<?> postgres, String... settings) {
+    var arguments =
+        Stream.concat(
+            Stream.of(
+                "--server.port=0",
+                "--IDENTITY_DB_URL=" + postgres.getJdbcUrl(),
+                "--IDENTITY_DB_USERNAME=" + postgres.getUsername(),
+                "--IDENTITY_DB_PASSWORD=" + postgres.getPassword()),
+            Stream.of(settings));
     return SpringApplication.run(
-        IdentityServiceApplication.class,
-        "--server.port=0",
-        "--IDENTITY_DB_URL=" + postgres.getJdbcUrl(),
-        "--IDENTITY_DB_USERNAME=" + postgres.getUsername(),
-        "--IDENTITY_DB_PASSWORD=" + postgres.getPassword());
+        IdentityServiceApplication.class, arguments.toArray(String[]::new));
   }
 
   private static HttpResponse<String> get(ConfigurableApplicationContext context, String path)

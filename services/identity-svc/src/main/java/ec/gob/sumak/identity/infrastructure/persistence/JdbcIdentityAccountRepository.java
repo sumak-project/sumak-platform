@@ -22,6 +22,12 @@ public final class JdbcIdentityAccountRepository implements IdentityAccountRepos
             FROM identity_account
             WHERE id = ?
             """;
+  private static final String FIND_BY_OIDC_IDENTITY =
+      """
+            SELECT id, issuer, subject, channel, status, row_version
+            FROM identity_account
+            WHERE issuer = ? AND subject = ?
+            """;
   private static final String EXISTS =
       """
             SELECT 1 FROM identity_account WHERE issuer = ? AND subject = ?
@@ -79,6 +85,20 @@ public final class JdbcIdentityAccountRepository implements IdentityAccountRepos
       }
     } catch (SQLException failure) {
       throw persistenceFailure("read identity account", failure);
+    }
+  }
+
+  @Override
+  public Optional<IdentityAccount> findByOidcIdentity(OidcIdentity identity) {
+    Objects.requireNonNull(identity, "identity");
+    try (var statement = transactions.connection().prepareStatement(FIND_BY_OIDC_IDENTITY)) {
+      statement.setString(1, identity.issuer());
+      statement.setString(2, identity.subject());
+      try (var result = statement.executeQuery()) {
+        return result.next() ? Optional.of(toAccount(result)) : Optional.empty();
+      }
+    } catch (SQLException failure) {
+      throw persistenceFailure("find account by OIDC identity", failure);
     }
   }
 

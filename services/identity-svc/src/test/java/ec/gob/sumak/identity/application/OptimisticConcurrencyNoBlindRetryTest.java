@@ -141,6 +141,11 @@ class OptimisticConcurrencyNoBlindRetryTest {
     }
 
     @Override
+    public Optional<IdentityAccount> findByOidcIdentity(OidcIdentity identity) {
+      return Optional.empty();
+    }
+
+    @Override
     public boolean existsByOidcIdentity(OidcIdentity identity) {
       existsByOidcIdentityCalls++;
       return false;
