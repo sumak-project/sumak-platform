@@ -14,7 +14,7 @@ spec:
       automountServiceAccountToken: false
       # Kubernetes service links would inject KAFKA_* variables read as broker settings.
       enableServiceLinks: false
-      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: kafka
           image: KAFKA_IMAGE
@@ -32,12 +32,21 @@ spec:
           ports: [{name: kafka, containerPort: 9092}]
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /opt/kafka/config}
+            - {name: logs, mountPath: /opt/kafka/logs}
+            - {name: tmp, mountPath: /tmp}
           readinessProbe: {tcpSocket: {port: kafka}, periodSeconds: 5}
           livenessProbe: {tcpSocket: {port: kafka}, initialDelaySeconds: 30}
           resources:
             requests: {cpu: 100m, memory: 384Mi}
             limits: {cpu: "1", memory: 768Mi}
+      volumes:
+        - {name: config, emptyDir: {sizeLimit: 16Mi}}
+        - {name: logs, emptyDir: {sizeLimit: 128Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 512Mi}}
 ---
 apiVersion: v1
 kind: Service
