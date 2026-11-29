@@ -1,5 +1,7 @@
 # Identity service
 
+Rule-to-test traceability: [TEST_TRACEABILITY.md](TEST_TRACEABILITY.md).
+
 ## Architecture boundaries
 
 The service owns institutional identity and scoped authorization persistence.
