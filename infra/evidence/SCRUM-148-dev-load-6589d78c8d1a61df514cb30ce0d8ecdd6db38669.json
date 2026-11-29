@@ -1,0 +1,28 @@
+{
+  "command": "docker run --rm --network host --user 1000:1000 -v /home/david/Documentos/sumak-platform-gates/infra/evidence:/evidence -v /home/david/Documentos/sumak-platform-gates/infra/evidence/SCRUM-148-dev-load-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.js:/workload.js:ro grafana/k6:latest run --summary-export /evidence/SCRUM-148-dev-load-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.summary.json /workload.js",
+  "concurrency": 5,
+  "duration": "30s",
+  "error": {
+    "max_http_error_rate": 0.0
+  },
+  "evidence": [
+    "SCRUM-148-dev-load-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.log",
+    "SCRUM-148-dev-load-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.summary.json"
+  ],
+  "executed_at": "2026-11-29T17:36:55Z",
+  "exit_status": 0,
+  "gate": "load_stress",
+  "latency": {
+    "max_p95_ms": 2000.0
+  },
+  "limits": "Local observations must not be used to claim institutional capacity.",
+  "observed_result": "Synthetic k6 workload completed within the configured latency and error thresholds.",
+  "resource": {
+    "observation": "SCRUM-148-dev-load-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.resources.txt",
+    "status": "OBSERVED"
+  },
+  "source_sha": "6589d78c8d1a61df514cb30ce0d8ecdd6db38669",
+  "status": "PASS",
+  "synthetic_dataset": "synthetic-dev-health-v1",
+  "version": 1
+}
