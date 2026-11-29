@@ -1,0 +1,63 @@
+{
+  "realm": "sumak-qa",
+  "enabled": true,
+  "sslRequired": "none",
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "sumak-qa-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "identity-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "identity-svc",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "identity-svc-admin",
+      "publicClient": false,
+      "secret": "${IDENTITY_ADMIN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"]
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "demo-superadmin",
+      "enabled": true,
+      "firstName": "Demo",
+      "lastName": "Administrator",
+      "email": "demo-superadmin@example.invalid",
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "demo-works-admin",
+      "enabled": true,
+      "firstName": "Demo",
+      "lastName": "Works",
+      "email": "demo-works-admin@example.invalid",
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
+    },
+    {
+      "username": "service-account-identity-svc-admin",
+      "enabled": true,
+      "serviceAccountClientId": "identity-svc-admin",
+      "clientRoles": {"realm-management": ["manage-users"]}
+    }
+  ]
+}
