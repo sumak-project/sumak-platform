@@ -1,15 +1,33 @@
 package ec.gob.sumak.identity.infrastructure.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.identity.IdentityServiceApplication;
+import ec.gob.sumak.identity.application.LinkInstitutionalUserCommand;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
+import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
+import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.application.port.StaffDirectory;
+import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
+import ec.gob.sumak.identity.domain.AccountStatus;
+import ec.gob.sumak.identity.domain.IdentityAccount;
+import ec.gob.sumak.identity.domain.IdentityChannel;
+import ec.gob.sumak.identity.domain.InstitutionalRole;
+import ec.gob.sumak.identity.domain.InstitutionalScope;
+import ec.gob.sumak.identity.domain.OidcIdentity;
+import ec.gob.sumak.identity.domain.RoleAssignment;
+import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
@@ -39,6 +57,66 @@ class IdentityServiceWiringIT {
       for (String path :
           new String[] {"/health/live", "/health/ready", "/health/startup", "/version"}) {
         assertThat(get(context, path).statusCode()).as(path).isEqualTo(200);
+      }
+    }
+  }
+
+  @Test
+  void defaultWiringFailsClosedWhenLinkingBecauseNoDirectoryIsApproved() throws Exception {
+    try (PostgreSQLContainer<?> postgres = startPostgres();
+        ConfigurableApplicationContext context = startApplication(postgres)) {
+      assertThat(context.getBean(StaffDirectory.class))
+          .isInstanceOf(UnavailableStaffDirectory.class);
+      var accounts = context.getBean(IdentityAccountRepository.class);
+      var admin = UUID.randomUUID();
+      var role =
+          new RoleAssignment(
+              UUID.randomUUID(),
+              InstitutionalRole.SUPER_ADMINISTRATOR,
+              "GLOBAL",
+              "GLOBAL",
+              Instant.now().minusSeconds(60),
+              null,
+              null,
+              "synthetic-granter");
+      context
+          .getBean(IdentityTransaction.class)
+          .required(
+              () -> {
+                accounts.save(
+                    IdentityAccount.restore(
+                        admin,
+                        new OidcIdentity("https://issuer.example", "synthetic-admin"),
+                        IdentityChannel.STAFF,
+                        AccountStatus.ACTIVE,
+                        0,
+                        List.of(role)),
+                    -1);
+                return null;
+              });
+      var command =
+          new LinkInstitutionalUserCommand(
+              admin,
+              "https://issuer.example",
+              "synthetic-staff",
+              InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR,
+              InstitutionalScope.parse("GLOBAL"),
+              0,
+              UUID.randomUUID());
+
+      assertThatThrownBy(() -> context.getBean(LinkInstitutionalUserService.class).link(command))
+          .isInstanceOf(StaffSubjectNotProvisionedException.class);
+
+      try (var connection = context.getBean(DataSource.class).getConnection();
+          var statement = connection.createStatement();
+          var result =
+              statement.executeQuery(
+                  "SELECT concat_ws('|', (SELECT count(*) FROM identity_account), (SELECT"
+                      + " count(*) FROM identity_person_link), (SELECT count(*) FROM"
+                      + " identity_security_event), (SELECT count(*) FROM outbox_event), (SELECT"
+                      + " count(*) FROM idempotency_record))")) {
+        assertThat(result.next()).isTrue();
+        assertThat(result.getString(1)).isEqualTo("1|0|0|0|0");
       }
     }
   }

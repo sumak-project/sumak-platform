@@ -39,6 +39,20 @@ public final class IdentityAccount {
         id, identity, IdentityChannel.STAFF, AccountStatus.PENDING, 0, List.of());
   }
 
+  /** A pending staff account that already records the role it will hold once activated. */
+  public static IdentityAccount linkInstitutional(
+      UUID id, OidcIdentity identity, RoleAssignment initial) {
+    Objects.requireNonNull(initial, "initial");
+    if (initial.role() == InstitutionalRole.CITIZEN) {
+      throw new IllegalArgumentException("CITIZEN cannot be assigned to a staff account");
+    }
+    if (initial.revokedAt() != null) {
+      throw new IllegalArgumentException("a new assignment cannot be revoked");
+    }
+    return new IdentityAccount(
+        id, identity, IdentityChannel.STAFF, AccountStatus.PENDING, 0, List.of(initial));
+  }
+
   public static IdentityAccount restore(
       UUID id,
       OidcIdentity identity,

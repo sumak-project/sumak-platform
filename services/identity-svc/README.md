@@ -126,6 +126,32 @@ Choices made where the documentation is silent, pending review:
 - the page cursor is bound to actor and filters but not signed;
 - denied attempts are not recorded.
 
+## Institutional subject linking (RF-AUTH-18)
+
+`LinkInstitutionalUserService` backs `linkInstitutionalUser`. No GraphQL or gRPC
+adapter calls it yet. The actor must be an active Super Administrator. It creates
+a local `PENDING` staff account, its initial role, the `identity_person_link`
+row, an `IDENTITY_LINKED` security event, the `IdentityLinked` outbox row and
+the idempotency record in one transaction. It never creates a directory user.
+The role has no effect until the account is activated (see "Account status").
+
+The subject is proven through the `StaffDirectory` port, which supplies
+`staff_directory_ref`, `proof_ref`, `method` and `verified_at`. The only wired
+adapter, `UnavailableStaffDirectory`, rejects every subject: no directory
+integration or verification method is approved, so linking fails closed at
+runtime.
+
+Choices made where the documentation is silent, pending review:
+
+- `proof_ref` and `method` are not in the contract; the directory adapter owns
+  them and clients cannot supply them;
+- `expectedVersion` must be 0 because linking creates the account;
+- `CITIZEN` is rejected as initial role;
+- the initial assignment starts now and has no end;
+- an already linked identity or directory reference is rejected, as is an
+  unproven subject; denied attempts are not recorded;
+- `IdentityLinked` still carries version 0, below the envelope schema minimum 1.
+
 ## PostgreSQL integration evidence
 
 Identity database integration tests use Testcontainers with
