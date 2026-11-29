@@ -9,10 +9,12 @@
   "contractConsumers": {
     "contracts/graphql/identity-v1.graphqls": [
       ":services:identity-svc",
-      ":platform:api-gateway"
+      ":platform:api-gateway",
+      ":platform:bff-admin"
     ],
     "contracts/protobuf/identity/v1/identity_service.proto": [
-      ":services:identity-svc"
+      ":services:identity-svc",
+      ":platform:bff-admin"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc"
