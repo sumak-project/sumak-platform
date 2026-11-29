@@ -27,10 +27,12 @@ jobs:
       - name: Run fail-closed synthetic load workload
         id: load-stress
         continue-on-error: true
+        env:
+          LOAD_TARGET: ${{ inputs.target }}
         run: |
           python3 scripts/ci/run_load_stress_gate.py \
             --source-sha "${{ github.sha }}" \
-            --target "${{ inputs.target }}" \
+            --target "$LOAD_TARGET" \
             --evidence "$RUNNER_TEMP/load-stress-evidence-${{ github.sha }}.json"
       - name: Upload exact-SHA load evidence
         if: always()
