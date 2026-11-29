@@ -64,7 +64,10 @@ owns the objects, `config_migration` may assume it, and `config_runtime` has no 
 Supply credentials from the environment's secret store. Before starting the service, run the
 migration once with `SPRING_PROFILES_ACTIVE=migration`; it also needs the runtime variables, applies
 the migrations as `config_owner`, and exits. The service itself never migrates. Readiness includes
-the database check. The existing DEV deployment does not provide these variables yet (SCRUM-163).
+the database check. In DEV,
+`scripts/dev/deploy_dev_service.sh config <digest>` creates these variables from Secrets Manager,
+runs the migration Job and installs the chart
+([handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md)).
 
 Choices where the dictionary is silent or open:
 

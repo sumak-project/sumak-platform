@@ -12,3 +12,9 @@ output "owner_secret_arns" {
   description = "Credential placeholder secrets for the two database owners."
   value       = module.private_postgresql.owner_secret_arns
 }
+
+output "master_user_secret_arn" {
+  description = "AWS-managed master credential secret."
+  value       = module.private_postgresql.master_user_secret_arn
+  sensitive   = true
+}
