@@ -8,9 +8,11 @@ import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import ec.gob.sumak.identity.application.port.IdentityOperation;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.InstitutionalUserDirectory;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.application.port.StaffDirectory;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** In-memory ports for the institutional use cases. Synthetic data only. */
@@ -43,6 +46,8 @@ public final class InstitutionalFakes {
   public final PersonLinks personLinks = new PersonLinks();
   public final Directory staffDirectory = new Directory();
   public IdentityOperationTelemetry telemetry = passThroughTelemetry();
+  private boolean inTransaction;
+  public final Sessions sessions = new Sessions(() -> inTransaction);
 
   public static IdentityOperationTelemetry passThroughTelemetry() {
     return new IdentityOperationTelemetry() {
@@ -68,7 +73,12 @@ public final class InstitutionalFakes {
 
   public AssignInstitutionalRolesService assignService() {
     return new AssignInstitutionalRolesService(
-        accounts, receipts, outbox(), securityLog(), transaction(), clock(), telemetry);
+        accounts, receipts, outbox(), securityLog(), transaction(), clock(), telemetry, sessions);
+  }
+
+  public SetInstitutionalUserStatusService statusService() {
+    return new SetInstitutionalUserStatusService(
+        accounts, receipts, outbox(), securityLog(), transaction(), clock(), telemetry, sessions);
   }
 
   private IdentityEventOutbox outbox() {
@@ -116,11 +126,16 @@ public final class InstitutionalFakes {
     return Clock.fixed(NOW, ZoneOffset.UTC);
   }
 
-  private static IdentityTransaction transaction() {
+  private IdentityTransaction transaction() {
     return new IdentityTransaction() {
       @Override
       public <T> T required(Supplier<T> work) {
-        return work.get();
+        inTransaction = true;
+        try {
+          return work.get();
+        } finally {
+          inTransaction = false;
+        }
       }
     };
   }
@@ -158,6 +173,33 @@ public final class InstitutionalFakes {
       String outcome,
       Instant occurredAt,
       String reasonCode) {}
+
+  /** Records every termination request and whether a transaction was still open. */
+  public static final class Sessions implements IdentityProviderSessions {
+    public final List<OidcIdentity> terminated = new ArrayList<>();
+    public int callsInsideTransaction;
+    public boolean failing;
+    private final BooleanSupplier inTransaction;
+
+    public Sessions() {
+      this(() -> false);
+    }
+
+    public Sessions(BooleanSupplier inTransaction) {
+      this.inTransaction = inTransaction;
+    }
+
+    @Override
+    public void terminateSessions(OidcIdentity identity) {
+      terminated.add(identity);
+      if (inTransaction.getAsBoolean()) {
+        callsInsideTransaction++;
+      }
+      if (failing) {
+        throw new ProviderSessionTerminationException();
+      }
+    }
+  }
 
   /** Returns fresh copies so that unsaved mutations never leak into stored state. */
   public static final class Accounts implements IdentityAccountRepository {

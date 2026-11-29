@@ -6,11 +6,13 @@ import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import ec.gob.sumak.identity.application.port.IdentityOperation;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
+import ec.gob.sumak.identity.domain.OidcIdentity;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -19,9 +21,13 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
-/** Activates, suspends and reactivates institutional accounts (RF-AUTH-14). */
+/**
+ * Activates, suspends and reactivates institutional accounts (RF-AUTH-14). A suspension also ends
+ * the provider sessions, after the local change has committed.
+ */
 public final class SetInstitutionalUserStatusService {
   public static final String IDEMPOTENCY_OPERATION = "SetInstitutionalUserStatus";
 
@@ -32,6 +38,7 @@ public final class SetInstitutionalUserStatusService {
   private final IdentityTransaction transactions;
   private final Clock clock;
   private final IdentityOperationTelemetry telemetry;
+  private final IdentityProviderSessions sessions;
 
   public SetInstitutionalUserStatusService(
       IdentityAccountRepository accounts,
@@ -40,7 +47,8 @@ public final class SetInstitutionalUserStatusService {
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
       Clock clock,
-      IdentityOperationTelemetry telemetry) {
+      IdentityOperationTelemetry telemetry,
+      IdentityProviderSessions sessions) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.receipts = Objects.requireNonNull(receipts, "receipts");
     this.outbox = Objects.requireNonNull(outbox, "outbox");
@@ -48,17 +56,25 @@ public final class SetInstitutionalUserStatusService {
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
+    this.sessions = Objects.requireNonNull(sessions, "sessions");
   }
 
   public InstitutionalUserStatusResult setStatus(SetInstitutionalUserStatusCommand command) {
     Objects.requireNonNull(command, "command");
     return telemetry.observe(
         IdentityOperation.SET_INSTITUTIONAL_USER_STATUS,
-        () -> transactions.required(() -> setStatusAtomically(command)));
+        () -> {
+          var change = transactions.required(() -> setStatusAtomically(command));
+          // External call outside the transaction: the local denial never depends on the provider.
+          change.sessionsToEnd().ifPresent(sessions::terminateSessions);
+          return change.result();
+        });
   }
 
-  private InstitutionalUserStatusResult setStatusAtomically(
-      SetInstitutionalUserStatusCommand command) {
+  private record Change(
+      InstitutionalUserStatusResult result, Optional<OidcIdentity> sessionsToEnd) {}
+
+  private Change setStatusAtomically(SetInstitutionalUserStatusCommand command) {
     Instant now = clock.instant();
     // Authorization comes first: a replay by an actor who lost the role is denied too.
     SuperAdministratorGuard.require(accounts, command.actorAccountId(), now);
@@ -72,13 +88,15 @@ public final class SetInstitutionalUserStatusService {
         new InstitutionalUserStatusResult(
             command.targetAccountId(), command.status(), command.expectedVersion() + 1);
     if (receipts.claim(key, digest) instanceof CommandClaim.Completed) {
-      return result;
+      // A replayed suspension retries the termination that may have failed.
+      return new Change(
+          result,
+          command.status() == AccountStatus.SUSPENDED
+              ? Optional.of(target(command).oidcIdentity())
+              : Optional.empty());
     }
 
-    var account =
-        accounts
-            .findById(command.targetAccountId())
-            .orElseThrow(() -> new AccountNotFoundException(command.targetAccountId()));
+    var account = target(command);
     if (account.version() != command.expectedVersion()) {
       throw new OptimisticConcurrencyException(account.id(), command.expectedVersion());
     }
@@ -101,7 +119,17 @@ public final class SetInstitutionalUserStatusService {
               "authorizationVersion", account.version()));
     }
     receipts.complete(key, digest, account.id());
-    return result;
+    return new Change(
+        result,
+        account.status() == AccountStatus.SUSPENDED
+            ? Optional.of(account.oidcIdentity())
+            : Optional.empty());
+  }
+
+  private IdentityAccount target(SetInstitutionalUserStatusCommand command) {
+    return accounts
+        .findById(command.targetAccountId())
+        .orElseThrow(() -> new AccountNotFoundException(command.targetAccountId()));
   }
 
   private static String apply(IdentityAccount account, AccountStatus requested) {

@@ -19,6 +19,7 @@ import ec.gob.sumak.identity.application.port.IdentityAlreadyLinkedException;
 import ec.gob.sumak.identity.application.port.IdentityOperation;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.InstitutionalScope;
@@ -143,7 +144,8 @@ class IdentityTelemetryTest {
               }
             },
             Clock.fixed(InstitutionalFakes.NOW, ZoneOffset.UTC),
-            telemetry);
+            telemetry,
+            fakes.sessions);
     var command =
         new SetInstitutionalUserStatusCommand(
             actor, admin, AccountStatus.SUSPENDED, "POLICY_REVIEW", 0, UUID.randomUUID());
@@ -153,6 +155,22 @@ class IdentityTelemetryTest {
 
     assertObserved("SET_INSTITUTIONAL_USER_STATUS", "FAILURE", "AUTHORIZATION_DENIED", Level.WARN);
     assertNothingSensitive(actor.toString(), admin.toString());
+  }
+
+  @Test
+  void unconfirmedSessionTerminationIsClassified() {
+    UUID target = fakes.accounts.add(AccountStatus.ACTIVE, 1);
+    var command =
+        new SetInstitutionalUserStatusCommand(
+            admin, target, AccountStatus.SUSPENDED, "POLICY_REVIEW", 1, UUID.randomUUID());
+    fakes.sessions.failing = true;
+
+    assertThatThrownBy(() -> fakes.statusService().setStatus(command))
+        .isInstanceOf(ProviderSessionTerminationException.class);
+
+    assertObserved(
+        "SET_INSTITUTIONAL_USER_STATUS", "FAILURE", "SESSION_TERMINATION_FAILED", Level.WARN);
+    assertNothingSensitive(admin.toString(), target.toString(), "synthetic-" + target);
   }
 
   @Test

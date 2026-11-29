@@ -12,9 +12,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.identity.application.port.AccountNotFoundException;
+import ec.gob.sumak.identity.application.port.AuthorizationDeniedException;
 import ec.gob.sumak.identity.application.port.IdempotencyConflictException;
 import ec.gob.sumak.identity.application.port.IdempotencyKey;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.domain.IdentityChannel;
 import ec.gob.sumak.identity.domain.InstitutionalRole;
 import ec.gob.sumak.identity.domain.InstitutionalScope;
@@ -300,11 +302,62 @@ class AssignInstitutionalRolesServiceTest {
     assertThat(command.assignments()).containsExactly(item);
   }
 
+  @Test
+  void everyRoleChangeEndsTheTargetSessionsAfterTheTransaction() {
+    UUID target = fakes.accounts.add(ACTIVE, 1);
+    var identity = fakes.accounts.get(target).oidcIdentity();
+
+    service.assign(command(target, 1, role(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a")));
+    service.assign(command(target, 2));
+
+    assertThat(fakes.sessions.terminated).containsExactly(identity, identity);
+    assertThat(fakes.sessions.callsInsideTransaction).isZero();
+  }
+
+  @Test
+  void deniedActorNeverReachesTheProvider() {
+    UUID target = fakes.accounts.add(ACTIVE, 1);
+    var denied =
+        new AssignInstitutionalRolesCommand(
+            UUID.randomUUID(), target, List.of(), 1, UUID.randomUUID());
+
+    assertThatThrownBy(() -> service.assign(denied))
+        .isInstanceOf(AuthorizationDeniedException.class);
+    assertNothingWritten();
+  }
+
+  @Test
+  void providerFailureKeepsTheRolesAndAReplayRetriesOnlyTheTermination() {
+    UUID target = fakes.accounts.add(ACTIVE, 1);
+    var command = command(target, 1, role(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a"));
+    fakes.sessions.failing = true;
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      assertThatThrownBy(() -> service.assign(command))
+          .isInstanceOf(ProviderSessionTerminationException.class);
+    }
+    fakes.sessions.failing = false;
+    var result = service.assign(command);
+
+    assertThat(result.version()).isEqualTo(2);
+    assertThat(fakes.accounts.get(target).version()).isEqualTo(2);
+    assertThat(fakes.accounts.get(target).activeAssignments(NOW))
+        .containsExactlyElementsOf(result.roles());
+    var identity = fakes.accounts.get(target).oidcIdentity();
+    assertThat(fakes.sessions.terminated).containsExactly(identity, identity, identity);
+    assertThat(fakes.sessions.callsInsideTransaction).isZero();
+    assertThat(fakes.accounts.expectedVersions).containsExactly(1L);
+    assertThat(fakes.securityEvents).hasSize(1);
+    assertThat(fakes.events).hasSize(1);
+    assertThat(fakes.receipts.results).hasSize(1);
+  }
+
   private void assertNothingWritten() {
     assertThat(fakes.accounts.expectedVersions).isEmpty();
     assertThat(fakes.securityEvents).isEmpty();
     assertThat(fakes.events).isEmpty();
     assertThat(fakes.receipts.results).isEmpty();
+    assertThat(fakes.sessions.terminated).isEmpty();
   }
 
   private AssignInstitutionalRolesCommand command(UUID target, long version, RoleScope... roles) {

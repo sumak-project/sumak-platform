@@ -339,7 +339,8 @@ class IdentityRoleAssignmentIT {
         new JdbcIdentitySecurityEventLog(transaction),
         transaction,
         Clock.fixed(NOW, ZoneOffset.UTC),
-        InstitutionalFakes.passThroughTelemetry());
+        InstitutionalFakes.passThroughTelemetry(),
+        new InstitutionalFakes.Sessions());
   }
 
   private static RoleAssignment role(InstitutionalRole role) {

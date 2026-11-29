@@ -4,10 +4,14 @@ import ec.gob.sumak.identity.application.AuthenticateCallerService;
 import ec.gob.sumak.identity.application.port.AuthenticationFailureLog;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityProvider;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.infrastructure.oidc.KeycloakAdminSettings;
+import ec.gob.sumak.identity.infrastructure.oidc.KeycloakProviderSessions;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcSettings;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
+import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSessions;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,6 +48,23 @@ class OidcConfiguration {
             clockSkew,
             allowHttpJwks),
         clock);
+  }
+
+  /** Without an administration client no termination is confirmed; a partial set fails startup. */
+  @Bean
+  IdentityProviderSessions identityProviderSessions(
+      @Value("${sumak.identity.oidc.issuer:}") String issuer,
+      @Value("${sumak.identity.oidc.admin.realm-url:}") String realmUrl,
+      @Value("${sumak.identity.oidc.admin.token-uri:}") String tokenUri,
+      @Value("${sumak.identity.oidc.admin.client-id:}") String clientId,
+      @Value("${sumak.identity.oidc.admin.client-secret:}") String clientSecret,
+      @Value("${sumak.identity.oidc.admin.allow-http:false}") boolean allowHttp) {
+    if (Stream.of(realmUrl, tokenUri, clientId, clientSecret).allMatch(String::isBlank)) {
+      return new UnavailableIdentityProviderSessions();
+    }
+    return new KeycloakProviderSessions(
+        new KeycloakAdminSettings(
+            issuer, URI.create(realmUrl), URI.create(tokenUri), clientId, clientSecret, allowHttp));
   }
 
   @Bean

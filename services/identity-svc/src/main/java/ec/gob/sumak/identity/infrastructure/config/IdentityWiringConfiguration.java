@@ -10,6 +10,7 @@ import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.InstitutionalUserDirectory;
@@ -116,9 +117,10 @@ class IdentityWiringConfiguration {
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
       Clock clock,
-      IdentityOperationTelemetry telemetry) {
+      IdentityOperationTelemetry telemetry,
+      IdentityProviderSessions sessions) {
     return new SetInstitutionalUserStatusService(
-        accounts, receipts, outbox, securityEvents, transactions, clock, telemetry);
+        accounts, receipts, outbox, securityEvents, transactions, clock, telemetry, sessions);
   }
 
   @Bean
@@ -129,9 +131,10 @@ class IdentityWiringConfiguration {
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
       Clock clock,
-      IdentityOperationTelemetry telemetry) {
+      IdentityOperationTelemetry telemetry,
+      IdentityProviderSessions sessions) {
     return new AssignInstitutionalRolesService(
-        accounts, receipts, outbox, securityEvents, transactions, clock, telemetry);
+        accounts, receipts, outbox, securityEvents, transactions, clock, telemetry, sessions);
   }
 
   @Bean

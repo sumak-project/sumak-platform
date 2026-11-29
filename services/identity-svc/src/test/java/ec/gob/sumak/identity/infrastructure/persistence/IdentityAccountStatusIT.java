@@ -7,7 +7,9 @@ import ec.gob.sumak.identity.application.InstitutionalFakes;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusCommand;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
 import ec.gob.sumak.identity.domain.IdentityChannel;
@@ -26,6 +28,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -150,6 +153,45 @@ class IdentityAccountStatusIT {
     assertThat(count("idempotency_record")).isEqualTo(1);
   }
 
+  @Test
+  void sessionsEndAfterTheCommitAndAReplayRetriesAFailedTermination() throws SQLException {
+    var seenAtTermination = new ArrayList<String>();
+    var failing = new AtomicBoolean(true);
+    var service =
+        service(
+            null,
+            null,
+            identity -> {
+              try {
+                // a separate connection sees only committed state
+                seenAtTermination.addAll(
+                    rows(
+                        "SELECT concat_ws('|', status, row_version) FROM identity_account WHERE"
+                            + " id = '"
+                            + target
+                            + "'"));
+              } catch (SQLException failure) {
+                throw new IllegalStateException(failure);
+              }
+              if (failing.get()) {
+                throw new ProviderSessionTerminationException();
+              }
+            });
+    var command = command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 1);
+
+    assertThatThrownBy(() -> service.setStatus(command))
+        .isInstanceOf(ProviderSessionTerminationException.class);
+    assertAccount("SUSPENDED", 2);
+    failing.set(false);
+    assertThat(service.setStatus(command).version()).isEqualTo(2);
+
+    assertThat(seenAtTermination).containsExactly("SUSPENDED|2", "SUSPENDED|2");
+    assertAccount("SUSPENDED", 2);
+    assertThat(count("identity_security_event")).isEqualTo(1);
+    assertThat(count("outbox_event")).isEqualTo(1);
+    assertThat(count("idempotency_record")).isEqualTo(1);
+  }
+
   private void assertRollback(SetInstitutionalUserStatusService failing, String message)
       throws SQLException {
     var command = command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 1);
@@ -173,6 +215,13 @@ class IdentityAccountStatusIT {
 
   private static SetInstitutionalUserStatusService service(
       IdentitySecurityEventLog logOverride, IdentityEventOutbox outboxOverride) {
+    return service(logOverride, outboxOverride, new InstitutionalFakes.Sessions());
+  }
+
+  private static SetInstitutionalUserStatusService service(
+      IdentitySecurityEventLog logOverride,
+      IdentityEventOutbox outboxOverride,
+      IdentityProviderSessions sessions) {
     var transaction = new JdbcIdentityTransaction(dataSource);
     return new SetInstitutionalUserStatusService(
         new JdbcIdentityAccountRepository(transaction),
@@ -181,7 +230,8 @@ class IdentityAccountStatusIT {
         logOverride == null ? new JdbcIdentitySecurityEventLog(transaction) : logOverride,
         transaction,
         Clock.fixed(NOW, ZoneOffset.UTC),
-        InstitutionalFakes.passThroughTelemetry());
+        InstitutionalFakes.passThroughTelemetry(),
+        sessions);
   }
 
   private static void insert(UUID id, List<RoleAssignment> assignments) {

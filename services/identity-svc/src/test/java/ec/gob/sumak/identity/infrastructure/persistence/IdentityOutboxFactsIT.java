@@ -316,7 +316,8 @@ class IdentityOutboxFactsIT {
             new JdbcIdentitySecurityEventLog(transaction),
             transaction,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            InstitutionalFakes.passThroughTelemetry())
+            InstitutionalFakes.passThroughTelemetry(),
+            new InstitutionalFakes.Sessions())
         .assign(command);
   }
 
@@ -329,7 +330,8 @@ class IdentityOutboxFactsIT {
             new JdbcIdentitySecurityEventLog(transaction),
             transaction,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            InstitutionalFakes.passThroughTelemetry())
+            InstitutionalFakes.passThroughTelemetry(),
+            new InstitutionalFakes.Sessions())
         .setStatus(command);
   }
 }

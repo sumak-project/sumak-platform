@@ -7,6 +7,7 @@ import ec.gob.sumak.identity.application.port.IdentityAlreadyLinkedException;
 import ec.gob.sumak.identity.application.port.IdentityOperation;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
@@ -85,6 +86,7 @@ public final class ObservedIdentityOperationTelemetry implements IdentityOperati
       case OptimisticConcurrencyException e -> IdentityErrorCode.VERSION_CONFLICT;
       case IdentityAlreadyLinkedException e -> IdentityErrorCode.IDENTITY_ALREADY_LINKED;
       case StaffSubjectNotProvisionedException e -> IdentityErrorCode.SUBJECT_NOT_PROVISIONED;
+      case ProviderSessionTerminationException e -> IdentityErrorCode.SESSION_TERMINATION_FAILED;
       case IllegalArgumentException e -> IdentityErrorCode.INVALID_REQUEST;
       // Adapters wrap technical failures with a cause; domain rejections have none.
       case IllegalStateException e when e.getCause() == null -> IdentityErrorCode.INVALID_STATE;
