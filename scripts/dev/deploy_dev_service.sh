@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
-# Migrates and deploys identity-svc or config-svc to the private DEV cluster.
-# Requires: AWS_PROFILE for DEV, KUBECONFIG reaching the private API (SSM port
-# forwarding), jq, kubectl, helm, terraform output of the postgresql root in
-# DB_HOST, and the ECR image digest. Secret values are never printed.
-# config only: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two secrets are read
-# from the DEV integration account (NOTIFY_AWS_PROFILE).
+# Migrates and deploys identity-svc or config-svc to the private cluster.
+# Requires: AWS profile for the target account, KUBECONFIG reaching the private
+# API (SSM port forwarding), jq, kubectl, helm, terraform output of the
+# postgresql root in DB_HOST, and the ECR image digest. Secret values are never
+# printed. config only: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two
+# secrets are read from a separate integration account (NOTIFY_AWS_PROFILE).
+#
+# Environment parametrization (defaults preserve DEV behavior):
+#   SUMAK_ENV               environment name (default: dev; QA uses qa)
+#   SUMAK_ACCOUNT_ID        required account ID (default DEV 632080579751)
+#   SUMAK_REGION            AWS region (default us-east-1)
+#   SUMAK_NAMESPACE         Kubernetes namespace (default sumak-$SUMAK_ENV)
+#   SUMAK_PROFILE           AWS profile for secrets reads (default: AWS_PROFILE)
+#   NOTIFY_AWS_PROFILE      integration profile for n8n secrets (DEV default)
+#   NOTIFY_ACCOUNT_ID       integration account ID (DEV default 772355916718)
+# Realm, Kafka, Keycloak, image registry, secret prefix and Helm values are
+# derived from SUMAK_ENV; no DEV value leaks into another environment.
 set -euo pipefail
 
 service="${1:?usage: deploy_dev_service.sh identity|config sha256:<digest>}"
@@ -13,20 +24,30 @@ digest="${2:?missing image digest}"
 
 [[ "$service" == identity || "$service" == config ]] || { echo "unknown service" >&2; exit 1; }
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 632080579751 ]] || {
-  echo "not the DEV account" >&2; exit 1; }
+
+# Environment parametrization with DEV-preserving defaults.
+env_name="${SUMAK_ENV:-dev}"
+account="${SUMAK_ACCOUNT_ID:-632080579751}"
+region="${SUMAK_REGION:-us-east-1}"
+namespace="${SUMAK_NAMESPACE:-sumak-$env_name}"
+profile="${SUMAK_PROFILE:-${AWS_PROFILE:-}}"
+profile_args=()
+[[ -n "$profile" ]] && profile_args=(--profile "$profile")
+
+[[ "$(aws sts get-caller-identity "${profile_args[@]}" --query Account --output text)" == "$account" ]] || {
+  echo "not the $env_name account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-namespace=sumak-dev
 release="$service-svc"
 prefix="${service^^}"
-image="632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/$release@$digest"
+image="$account.dkr.ecr.$region.amazonaws.com/sumak/$env_name/$release@$digest"
 url="jdbc:postgresql://$DB_HOST:5432/sumak_$service?sslmode=require"
 
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
 
 secret_value() {
-  aws secretsmanager get-secret-value --secret-id "rds-core-dev/$service-$1" \
+  aws secretsmanager get-secret-value "${profile_args[@]}" \
+    --secret-id "rds-core-$env_name/$service-$1" \
     --query SecretString --output text
 }
 
@@ -44,7 +65,7 @@ apply_secret() {
 apply_secret "$release-db" "${prefix}_DB_USERNAME" "${prefix}_DB_PASSWORD" runtime
 
 env_args=(--from-literal="${prefix}_DB_URL=$url"
-  --from-literal=SUMAK_ENVIRONMENT=dev --from-literal=AWS_REGION=us-east-1)
+  --from-literal="SUMAK_ENVIRONMENT=$env_name" --from-literal="AWS_REGION=$region")
 if [[ "$service" == identity ]]; then
   # The service runs without DDL rights; the migration Job owns the schema.
   env_args+=(--from-literal=SPRING_FLYWAY_ENABLED=false)
@@ -62,7 +83,7 @@ else
   migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration},
     {name: CONFIG_OUTBOX_RELAY_ENABLED, value: "false"}]'
 fi
-# The optional DEV platform (deploy_dev_platform.sh) provides the broker and the
+# The optional platform (deploy_dev_platform.sh) provides the broker and the
 # demo OIDC issuer. Without it the relay stays off and every token is rejected.
 if kubectl get deployment kafka --namespace "$namespace" >/dev/null 2>&1; then
   env_args+=(--from-literal="${prefix}_OUTBOX_RELAY_ENABLED=true"
@@ -80,12 +101,12 @@ if [[ "$service" == identity ]] &&
   kubectl get secret keycloak-secrets --namespace "$namespace" >/dev/null 2>&1; then
   oidc=true
   keycloak="http://keycloak.$namespace.svc.cluster.local:8080"
-  realm="$keycloak/realms/sumak-dev"
+  realm="$keycloak/realms/sumak-$env_name"
   env_args+=(--from-literal="IDENTITY_OIDC_ISSUER=$realm"
     --from-literal=IDENTITY_OIDC_AUDIENCE=identity-svc
     --from-literal="IDENTITY_OIDC_JWKS_URI=$realm/protocol/openid-connect/certs"
     --from-literal=IDENTITY_OIDC_ALLOW_HTTP_JWKS=true
-    --from-literal="IDENTITY_OIDC_ADMIN_REALM_URL=$keycloak/admin/realms/sumak-dev"
+    --from-literal="IDENTITY_OIDC_ADMIN_REALM_URL=$keycloak/admin/realms/sumak-$env_name"
     --from-literal="IDENTITY_OIDC_ADMIN_TOKEN_URI=$realm/protocol/openid-connect/token"
     --from-literal=IDENTITY_OIDC_ADMIN_CLIENT_ID=identity-svc-admin
     --from-literal=IDENTITY_OIDC_ADMIN_ALLOW_HTTP=true)
@@ -94,9 +115,10 @@ notify=false
 if [[ "$service" == config && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
   [[ "$NOTIFY_WEBHOOK_URL" == https://* ]] || { echo "webhook URL must be HTTPS" >&2; exit 1; }
   notify_profile="${NOTIFY_AWS_PROFILE:-sumak-dev-integration}"
+  notify_account="${NOTIFY_ACCOUNT_ID:-772355916718}"
   [[ "$(aws sts get-caller-identity --profile "$notify_profile" \
-    --query Account --output text)" == 772355916718 ]] || {
-    echo "not the DEV integration account" >&2; exit 1; }
+    --query Account --output text)" == "$notify_account" ]] || {
+    echo "not the integration account" >&2; exit 1; }
   notify=true
   env_args+=(--from-literal=SUMAK_NOTIFY_WEBHOOK_ENABLED=true)
 fi
@@ -111,7 +133,7 @@ fi
 
 if [[ "$notify" == true ]]; then
   webhook_secret() {
-    aws ssm get-parameter --profile "$notify_profile" --name "/sumak/dev/n8n/$1" \
+    aws ssm get-parameter --profile "$notify_profile" --name "/sumak/$env_name/n8n/$1" \
       --with-decryption --query Parameter.Value --output text
   }
   jq -n --rawfile url <(printf '%s' "$NOTIFY_WEBHOOK_URL") \
@@ -169,7 +191,7 @@ kubectl logs --namespace "$namespace" "job/$job" --tail=15
 kubectl delete secret "$release-db-migration" --namespace "$namespace" >/dev/null
 
 helm upgrade "$release" "$root/infra/helm/service" --install --namespace "$namespace" \
-  --values "$root/config/dev/$release-values.yaml" --set-string "image.digest=$digest" \
+  --values "$root/config/$env_name/$release-values.yaml" --set-string "image.digest=$digest" \
   --atomic --cleanup-on-fail --wait --timeout 10m --history-max 5
 # Pods read the ConfigMap and Secret only at start.
 kubectl rollout restart "deployment/$release" --namespace "$namespace"

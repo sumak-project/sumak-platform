@@ -1,0 +1,36 @@
+# QA config-svc deployment values. The QA deploy script supplies the approved
+# ECR manifest digest with --set-string; tags are not accepted.
+# Mirrors config/dev/config-svc-values.yaml; QA-only, no DEV repository/secret.
+fullnameOverride: config-svc
+
+image:
+  repository: 043043557437.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/config-svc
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+extraPorts:
+  - name: grpc
+    port: 9090
+
+# Both objects are created by scripts/dev/deploy_dev_service.sh (SUMAK_ENV=qa).
+config:
+  existingConfigMap: config-svc-env
+  existingSecret: config-svc-db
+
+# Kafka/Keycloak needs (deploy script wires these into config-svc-env):
+#   CONFIG_KAFKA_BOOTSTRAP_SERVERS=kafka.sumak-qa.svc.cluster.local:9092
+#   CONFIG_OUTBOX_RELAY_ENABLED=true (when the demo Kafka platform is applied)
+#   CONFIG_IDENTITY_GRPC_TARGET=identity-svc.sumak-qa.svc.cluster.local:9090
+#   CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT=true (plaintext stays inside the cluster)
+#   CONFIG_AGE_DEMO_MIN=1 / CONFIG_AGE_DEMO_MAX=120 (no approved QA policy)
+# Identity authorizes every Config call; secrets stay in Kubernetes Secrets.
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
