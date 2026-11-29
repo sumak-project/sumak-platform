@@ -43,6 +43,17 @@ public record ConfigurationRuleRevision(
   }
 
   /**
+   * Whether this revision was published for {@code instant}: from inclusive, until exclusive. A
+   * superseded revision stays in force until its successor starts.
+   */
+  public boolean isEffectiveAt(Instant instant) {
+    Objects.requireNonNull(instant, "instant");
+    return status != ConfigurationRuleStatus.DRAFT
+        && !instant.isBefore(effectiveFrom)
+        && (effectiveUntil == null || instant.isBefore(effectiveUntil));
+  }
+
+  /**
    * Closes this revision where its successor starts. The successor must start strictly later, so
    * the value and the interval already in force are never rewritten.
    */

@@ -2,6 +2,7 @@ package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.PublishConfigurationRuleCommand;
 import ec.gob.sumak.config.application.port.ConfigurationPublicationStore;
+import ec.gob.sumak.config.application.port.ConfigurationRevisionQuery;
 import ec.gob.sumak.config.application.port.IdempotencyConflictException;
 import ec.gob.sumak.config.application.port.StaleConfigurationVersionException;
 import ec.gob.sumak.config.domain.ConfigurationRuleRevision;
@@ -13,15 +14,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * Deterministic adapter for local use and concurrency validation; no external broker is required.
  */
-public final class InMemoryConfigurationPublicationStore implements ConfigurationPublicationStore {
+public final class InMemoryConfigurationPublicationStore
+    implements ConfigurationPublicationStore, ConfigurationRevisionQuery {
   private final Map<String, List<ConfigurationRuleRevision>> history = new HashMap<>();
   private final Map<CommandKey, CommandReceipt> receipts = new HashMap<>();
   private final List<ConfigurationRulePublishedEvent> outbox = new ArrayList<>();
+
+  @Override
+  public synchronized List<ConfigurationRuleRevision> effectiveAt(
+      Set<String> ruleKeys, Instant asOf) {
+    Objects.requireNonNull(ruleKeys, "ruleKeys");
+    Objects.requireNonNull(asOf, "asOf");
+    return history.entrySet().stream()
+        .filter(entry -> ruleKeys.isEmpty() || ruleKeys.contains(entry.getKey()))
+        .flatMap(entry -> entry.getValue().stream())
+        .filter(revision -> revision.isEffectiveAt(asOf))
+        .toList();
+  }
 
   @Override
   public synchronized ConfigurationRuleRevision publish(

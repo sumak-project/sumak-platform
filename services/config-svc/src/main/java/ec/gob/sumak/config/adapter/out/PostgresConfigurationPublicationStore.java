@@ -2,6 +2,7 @@ package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.PublishConfigurationRuleCommand;
 import ec.gob.sumak.config.application.port.ConfigurationPublicationStore;
+import ec.gob.sumak.config.application.port.ConfigurationRevisionQuery;
 import ec.gob.sumak.config.application.port.IdempotencyConflictException;
 import ec.gob.sumak.config.application.port.StaleConfigurationVersionException;
 import ec.gob.sumak.config.application.port.UnknownConfigurationParameterException;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
  * the prior revision, insert and receipt completion. A stored value is never updated. The outbox
  * event is not appended yet (SCRUM-78).
  */
-public final class PostgresConfigurationPublicationStore implements ConfigurationPublicationStore {
+public final class PostgresConfigurationPublicationStore
+    implements ConfigurationPublicationStore, ConfigurationRevisionQuery {
   private static final String OPERATION = "PublishConfigurationRevision";
   private static final String INSERT_CLAIM =
       """
@@ -63,6 +66,13 @@ public final class PostgresConfigurationPublicationStore implements Configuratio
              r.effective_from, r.effective_until, r.approved_by_ref, r.approved_at
       FROM configuration_revision r
       JOIN configuration_parameter p ON p.id = r.parameter_id
+      """;
+  // Same half-open interval as ConfigurationRuleRevision.isEffectiveAt.
+  private static final String WHERE_EFFECTIVE =
+      """
+      WHERE r.state IN ('PUBLISHED', 'SUPERSEDED')
+        AND r.effective_from <= ?
+        AND (r.effective_until IS NULL OR r.effective_until > ?)
       """;
   private static final String LATEST_VERSION =
       "SELECT COALESCE(MAX(version), 0) FROM configuration_revision WHERE parameter_id = ?";
@@ -114,21 +124,47 @@ public final class PostgresConfigurationPublicationStore implements Configuratio
     }
   }
 
+  @Override
+  public List<ConfigurationRuleRevision> effectiveAt(Set<String> ruleKeys, Instant asOf) {
+    Objects.requireNonNull(ruleKeys, "ruleKeys");
+    Objects.requireNonNull(asOf, "asOf");
+    var sql = SELECT_REVISIONS + WHERE_EFFECTIVE;
+    if (!ruleKeys.isEmpty()) {
+      sql += " AND p.key = ANY (?)";
+    }
+    try (var connection = dataSource.getConnection();
+        var statement = connection.prepareStatement(sql)) {
+      statement.setObject(1, timestamp(asOf));
+      statement.setObject(2, timestamp(asOf));
+      if (!ruleKeys.isEmpty()) {
+        statement.setArray(3, connection.createArrayOf("varchar", ruleKeys.toArray()));
+      }
+      return revisions(statement);
+    } catch (SQLException failure) {
+      throw new IllegalStateException("failed to read effective configuration", failure);
+    }
+  }
+
   /** All revisions of a parameter, oldest first. */
   public List<ConfigurationRuleRevision> history(String ruleKey) {
     try (var connection = dataSource.getConnection();
         var statement =
             connection.prepareStatement(SELECT_REVISIONS + " WHERE p.key = ? ORDER BY r.version")) {
       statement.setString(1, Objects.requireNonNull(ruleKey, "ruleKey"));
-      try (var result = statement.executeQuery()) {
-        var revisions = new ArrayList<ConfigurationRuleRevision>();
-        while (result.next()) {
-          revisions.add(revision(result));
-        }
-        return List.copyOf(revisions);
-      }
+      return revisions(statement);
     } catch (SQLException failure) {
       throw new IllegalStateException("failed to read configuration history", failure);
+    }
+  }
+
+  private static List<ConfigurationRuleRevision> revisions(PreparedStatement statement)
+      throws SQLException {
+    try (var result = statement.executeQuery()) {
+      var revisions = new ArrayList<ConfigurationRuleRevision>();
+      while (result.next()) {
+        revisions.add(revision(result));
+      }
+      return List.copyOf(revisions);
     }
   }
 
