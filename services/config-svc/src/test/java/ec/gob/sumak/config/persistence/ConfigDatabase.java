@@ -98,6 +98,13 @@ final class ConfigDatabase {
     return DriverManager.getConnection(url(postgres), RUNTIME_USER, RUNTIME_PASSWORD);
   }
 
+  static Connection asRole(
+      PostgreSQLContainer<?> postgres, String database, String user, String password)
+      throws SQLException {
+    return DriverManager.getConnection(
+        url(postgres).replace("/sumak_config", "/" + database), user, password);
+  }
+
   static Connection asAdmin(PostgreSQLContainer<?> postgres) throws SQLException {
     return DriverManager.getConnection(
         url(postgres), postgres.getUsername(), postgres.getPassword());
