@@ -1,0 +1,38 @@
+package ec.gob.sumak.bffadmin.graphql;
+
+import ec.gob.sumak.bffadmin.support.FakeIdentityServer;
+import ec.gob.sumak.bffadmin.support.LocalIssuer;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+/**
+ * The application over HTTP, a loopback fake identity-svc and a loopback issuer, shared by all
+ * component tests of the JVM.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+abstract class ComponentTest {
+  static final FakeIdentityServer IDENTITY = new FakeIdentityServer();
+  static final LocalIssuer ISSUER = new LocalIssuer();
+
+  @LocalServerPort int port;
+  GraphQlTestClient client;
+
+  @DynamicPropertySource
+  static void backends(DynamicPropertyRegistry properties) {
+    properties.add("sumak.bff-admin.identity.grpc.target", IDENTITY::target);
+    properties.add("sumak.bff-admin.identity.grpc.query-deadline", () -> "PT1S");
+    properties.add("sumak.bff-admin.oidc.issuer", () -> LocalIssuer.ISSUER);
+    properties.add("sumak.bff-admin.oidc.audience", () -> LocalIssuer.AUDIENCE);
+    properties.add("sumak.bff-admin.oidc.jwks-uri", () -> ISSUER.jwksUri().toString());
+    properties.add("sumak.bff-admin.oidc.allow-http-jwks", () -> "true");
+  }
+
+  @BeforeEach
+  void connect() {
+    IDENTITY.reset();
+    client = new GraphQlTestClient(port);
+  }
+}

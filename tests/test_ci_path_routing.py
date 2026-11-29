@@ -65,9 +65,11 @@ class PathRoutingTest(unittest.TestCase):
             "contracts/graphql/identity-v1.graphqls": [
                 ":services:identity-svc",
                 ":platform:api-gateway",
+                ":platform:bff-admin",
             ],
             "contracts/protobuf/identity/v1/identity_service.proto": [
                 ":services:identity-svc",
+                ":platform:bff-admin",
             ],
         }
         self.assertEqual(

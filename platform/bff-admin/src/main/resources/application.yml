@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: bff-admin
+  graphql:
+    graphiql:
+      enabled: false
+    schema:
+      introspection:
+        enabled: ${BFF_ADMIN_GRAPHQL_INTROSPECTION_ENABLED:false}
+    # Empty means CORS stays off. Only exact origins are accepted.
+    cors:
+      allowed-origins: ${BFF_ADMIN_CORS_ALLOWED_ORIGINS:}
+      allowed-methods: POST
+      allowed-headers: Authorization,Content-Type
+
+server:
+  port: ${BFF_ADMIN_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState
+
+logging:
+  structured:
+    format:
+      console: ec.gob.sumak.bffadmin.telemetry.SanitizedJsonLogFormatter
+
+sumak:
+  bff-admin:
+    # Without issuer, audience and key set every token is rejected.
+    oidc:
+      issuer: ${BFF_ADMIN_OIDC_ISSUER:}
+      audience: ${BFF_ADMIN_OIDC_AUDIENCE:}
+      jwks-uri: ${BFF_ADMIN_OIDC_JWKS_URI:}
+      algorithms: ${BFF_ADMIN_OIDC_ALGORITHMS:RS256}
+      clock-skew: ${BFF_ADMIN_OIDC_CLOCK_SKEW:PT30S}
+      allow-http-jwks: ${BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS:false}
+    identity:
+      grpc:
+        target: ${BFF_ADMIN_IDENTITY_GRPC_TARGET:localhost:9090}
+        query-deadline: ${BFF_ADMIN_IDENTITY_GRPC_QUERY_DEADLINE:PT2S}
+        command-deadline: ${BFF_ADMIN_IDENTITY_GRPC_COMMAND_DEADLINE:PT5S}
+    graphql:
+      max-depth: ${BFF_ADMIN_GRAPHQL_MAX_DEPTH:8}
+      max-complexity: ${BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY:2000}
+      max-request-bytes: ${BFF_ADMIN_GRAPHQL_MAX_REQUEST_BYTES:65536}
+  telemetry:
+    environment: ${SUMAK_ENVIRONMENT:unknown}
+    region: ${AWS_REGION:unknown}
