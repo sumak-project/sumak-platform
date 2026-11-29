@@ -198,8 +198,9 @@ new update is refused. The docs do not define the following, so it was chosen he
 SCRUM-151 sends committed `ConfigurationRulePublished` events to the n8n webhook of
 [the reduced notification flow](../../integration/n8n/README.md), following
 [its contract](../../contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml). Synthetic data
-only. Evidence is local (unit, loopback HTTP and Testcontainers tests); runtime in AWS is `NOT_RUN`
-and the DEV deployment does not set these variables.
+only. Evidence: unit, loopback HTTP and Testcontainers tests, and one delivery in DEV recorded in
+[the n8n deployment notes](../../integration/n8n/DEPLOY_DEV.md). The DEV deployment sets these
+variables only when `NOTIFY_WEBHOOK_URL` is given to `scripts/dev/deploy_dev_service.sh`.
 
 | Variable | Default | Use |
 |---|---|---|

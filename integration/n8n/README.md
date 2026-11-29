@@ -2,9 +2,10 @@
 
 Design recorded by SCRUM-114. Contract:
 [`notify-telegram-v1.openapi.yaml`](../../contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml).
-The workflow export (SCRUM-150, SCRUM-106) is verified locally against a stub Telegram API. Delivery
-to the real Telegram API and any deployment in AWS are `NOT_RUN`. No credential is stored in the
-repository. The sender is SCRUM-151 in `services/config-svc`.
+The workflow export (SCRUM-150, SCRUM-106) is verified locally against a stub Telegram API. The DEV
+deployment and real delivery are recorded in [DEPLOY_DEV.md](DEPLOY_DEV.md); QA and PROD are
+`NOT_RUN`. No credential is stored in the repository. The sender is SCRUM-151 in
+`services/config-svc`. Operations: [RUNBOOK.md](RUNBOOK.md).
 
 ## Run locally
 
@@ -160,8 +161,8 @@ Deferred, not implemented:
 - signed outcome callbacks, dead-letter queue and automated reconciliation;
 - the `IncidentStatusChanged` trigger and the field-ingest workflow.
 
-Also pending: reachability from the service account to the n8n account is
-unverified.
+DEV reachability from the service account uses the private path of
+[n8n-connectivity](../../infra/accounts/sumak-dev/us-east-1/dev/n8n-connectivity/README.md).
 
 ## Decisions made for this design
 
