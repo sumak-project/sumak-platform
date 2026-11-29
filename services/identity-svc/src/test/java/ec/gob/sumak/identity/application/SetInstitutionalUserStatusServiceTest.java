@@ -17,6 +17,7 @@ import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
 import ec.gob.sumak.identity.domain.IdentityChannel;
@@ -44,6 +45,9 @@ class SetInstitutionalUserStatusServiceTest {
   private final Receipts receipts = new Receipts();
   private final List<Event> events = new ArrayList<>();
   private final List<SecurityEvent> securityEvents = new ArrayList<>();
+  private boolean inTransaction;
+  private final InstitutionalFakes.Sessions sessions =
+      new InstitutionalFakes.Sessions(() -> inTransaction);
   private final SetInstitutionalUserStatusService service = service();
   private final UUID admin = accounts.add(ACTIVE, 3, superAdmin(null, null));
 
@@ -217,6 +221,7 @@ class SetInstitutionalUserStatusServiceTest {
     assertThatThrownBy(() -> service.setStatus(suspend))
         .isInstanceOf(AuthorizationDeniedException.class);
     assertThat(accounts.expectedVersions).hasSize(1);
+    assertThat(sessions.terminated).hasSize(1);
   }
 
   @Test
@@ -270,6 +275,54 @@ class SetInstitutionalUserStatusServiceTest {
             new IdempotencyKey(secondAdmin.toString(), "SetInstitutionalUserStatus", commandId));
   }
 
+  @Test
+  void suspensionEndsTheTargetSessionsOnlyAfterTheTransaction() {
+    UUID target = accounts.add(ACTIVE, 1);
+
+    service.setStatus(command(admin, target, SUSPENDED, 1));
+
+    assertThat(sessions.terminated).containsExactly(accounts.get(target).oidcIdentity());
+    assertThat(sessions.callsInsideTransaction).isZero();
+  }
+
+  @Test
+  void activationAndReactivationKeepSessionsEvenWhenReplayed() {
+    for (var command :
+        List.of(
+            command(admin, accounts.add(PENDING, 0), ACTIVE, 0),
+            command(admin, accounts.add(SUSPENDED, 2), ACTIVE, 2))) {
+      service.setStatus(command);
+      service.setStatus(command);
+    }
+
+    assertThat(sessions.terminated).isEmpty();
+  }
+
+  @Test
+  void providerFailureKeepsTheSuspensionAndAReplayRetriesOnlyTheTermination() {
+    UUID target = accounts.add(ACTIVE, 1);
+    var suspend = command(admin, target, SUSPENDED, 1);
+    sessions.failing = true;
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      assertThatThrownBy(() -> service.setStatus(suspend))
+          .isInstanceOf(ProviderSessionTerminationException.class);
+    }
+    sessions.failing = false;
+    var result = service.setStatus(suspend);
+
+    assertThat(result).isEqualTo(new InstitutionalUserStatusResult(target, SUSPENDED, 2));
+    assertThat(accounts.get(target).status()).isEqualTo(SUSPENDED);
+    assertThat(accounts.get(target).version()).isEqualTo(2);
+    var identity = accounts.get(target).oidcIdentity();
+    assertThat(sessions.terminated).containsExactly(identity, identity, identity);
+    assertThat(sessions.callsInsideTransaction).isZero();
+    assertThat(accounts.expectedVersions).containsExactly(1L);
+    assertThat(securityEvents).hasSize(1);
+    assertThat(events).hasSize(1);
+    assertThat(receipts.results).hasSize(1);
+  }
+
   private void assertDenied(UUID actor) {
     UUID target = accounts.add(ACTIVE, 1);
     assertThatThrownBy(() -> service.setStatus(command(actor, target, SUSPENDED, 1)))
@@ -293,6 +346,7 @@ class SetInstitutionalUserStatusServiceTest {
     assertThat(securityEvents).isEmpty();
     assertThat(events).isEmpty();
     assertThat(receipts.results).isEmpty();
+    assertThat(sessions.terminated).isEmpty();
   }
 
   private SetInstitutionalUserStatusService service() {
@@ -315,7 +369,12 @@ class SetInstitutionalUserStatusServiceTest {
         new IdentityTransaction() {
           @Override
           public <T> T required(Supplier<T> work) {
-            return work.get();
+            inTransaction = true;
+            try {
+              return work.get();
+            } finally {
+              inTransaction = false;
+            }
           }
         };
     return new SetInstitutionalUserStatusService(
@@ -325,7 +384,8 @@ class SetInstitutionalUserStatusServiceTest {
         log,
         transaction,
         Clock.fixed(NOW, ZoneOffset.UTC),
-        InstitutionalFakes.passThroughTelemetry());
+        InstitutionalFakes.passThroughTelemetry(),
+        sessions);
   }
 
   private static SetInstitutionalUserStatusCommand command(

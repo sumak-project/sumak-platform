@@ -47,6 +47,13 @@ sumak:
       algorithms: ${IDENTITY_OIDC_ALGORITHMS:RS256}
       clock-skew: ${IDENTITY_OIDC_CLOCK_SKEW:PT30S}
       allow-http-jwks: ${IDENTITY_OIDC_ALLOW_HTTP_JWKS:false}
+      # Client that ends provider sessions; without it every termination fails.
+      admin:
+        realm-url: ${IDENTITY_OIDC_ADMIN_REALM_URL:}
+        token-uri: ${IDENTITY_OIDC_ADMIN_TOKEN_URI:}
+        client-id: ${IDENTITY_OIDC_ADMIN_CLIENT_ID:}
+        client-secret: ${IDENTITY_OIDC_ADMIN_CLIENT_SECRET:}
+        allow-http: ${IDENTITY_OIDC_ADMIN_ALLOW_HTTP:false}
     outbox:
       relay:
         enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}

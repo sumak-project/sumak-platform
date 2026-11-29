@@ -265,9 +265,50 @@ Demo decision: one Keycloak issuer per environment with synthetic users. No
 issuer is deployed yet.
 
 Limits: no gRPC or GraphQL adapter calls the service yet; the channel rule of
-RF-AUTH-13 is not checked against the token client; revocation and logout belong
-to SCRUM-62, so a token stays valid until it expires unless the account is no
-longer active.
+RF-AUTH-13 is not checked against the token client.
+
+## Session revocation and logout (RF-AUTH-17, SCRUM-62)
+
+Account status and role assignments are read from the database on every request,
+so a suspended account or a revoked role is denied on the next request even with
+an unexpired token. Tokens carry no `authorizationVersion`; consumers get it in
+the `AccountSuspended` and `RoleAssignmentChanged` facts.
+
+A suspension or any role change also ends the subject's provider sessions through
+the `IdentityProviderSessions` port, after the local change has committed. If the
+provider does not confirm, the command fails with
+`ProviderSessionTerminationException` (log code `SESSION_TERMINATION_FAILED`):
+local access stays revoked, and repeating the command with the same `commandId`
+retries only the termination. There is no automatic retry. A replayed command
+ends the sessions again, even if the account changed afterwards.
+
+The adapter calls the Keycloak administration API
+(`POST <realm-url>/users/<subject>/logout`) with the client credentials grant.
+The client needs permission to manage users of the realm; keep its secret in the
+environment's secret store.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `IDENTITY_OIDC_ADMIN_REALM_URL` | `https://<host>/admin/realms/<realm>` | empty |
+| `IDENTITY_OIDC_ADMIN_TOKEN_URI` | token endpoint of the realm | empty |
+| `IDENTITY_OIDC_ADMIN_CLIENT_ID` | confidential client | empty |
+| `IDENTITY_OIDC_ADMIN_CLIENT_SECRET` | its secret | empty |
+| `IDENTITY_OIDC_ADMIN_ALLOW_HTTP` | permit plain HTTP inside a cluster | `false` |
+
+With the four values empty, suspensions and role changes commit locally and then
+fail as above. Setting only some of them, or leaving the issuer empty, fails
+startup.
+
+Explicit logout is the standard OIDC logout between the client and Keycloak: the
+client ends the session at the provider and deletes its tokens. The service has
+no logout operation and stores no token or session. Limits:
+
+- after logout, an access token already issued is accepted until it expires, so
+  keep its lifetime short at the provider;
+- the inactivity period of RF-AUTH-17 is a provider session setting; no value is
+  approved;
+- closing realtime connections belongs to `realtime-gateway`;
+- no provider is deployed, so termination has not run against a real Keycloak.
 
 ## PostgreSQL integration evidence
 

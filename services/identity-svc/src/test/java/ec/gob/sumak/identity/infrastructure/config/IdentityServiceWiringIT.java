@@ -17,6 +17,7 @@ import ec.gob.sumak.identity.application.port.EventPublisher;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityProvider;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OutboxStore;
 import ec.gob.sumak.identity.application.port.StaffDirectory;
@@ -31,6 +32,7 @@ import ec.gob.sumak.identity.domain.RoleAssignment;
 import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
+import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSessions;
 import ec.gob.sumak.identity.infrastructure.telemetry.AuthenticationFailureTelemetry;
 import ec.gob.sumak.identity.infrastructure.telemetry.ObservedIdentityOperationTelemetry;
 import ec.gob.sumak.identity.security.LocalIssuer;
@@ -153,6 +155,8 @@ class IdentityServiceWiringIT {
         ConfigurableApplicationContext context = startApplication(postgres)) {
       assertThat(context.getBean(IdentityProvider.class))
           .isInstanceOf(UnavailableIdentityProvider.class);
+      assertThat(context.getBean(IdentityProviderSessions.class))
+          .isInstanceOf(UnavailableIdentityProviderSessions.class);
 
       assertThatThrownBy(
               () ->

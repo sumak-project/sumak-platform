@@ -4,8 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.identity.application.port.IdentityProvider;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
+import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
+import ec.gob.sumak.identity.domain.OidcIdentity;
+import ec.gob.sumak.identity.infrastructure.oidc.KeycloakProviderSessions;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
+import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSessions;
 import java.time.Clock;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
@@ -17,6 +22,8 @@ class OidcConfigurationTest {
   private static final String ISSUER = "https://issuer.example/realms/synthetic";
   private static final String AUDIENCE = "identity-svc-synthetic";
   private static final String JWKS = "https://issuer.example/jwks";
+  private static final String REALM = "https://issuer.example/admin/realms/synthetic";
+  private static final String TOKEN_URI = "https://issuer.example/token";
 
   @ParameterizedTest
   @ValueSource(strings = {"", "  "})
@@ -77,6 +84,50 @@ class OidcConfigurationTest {
                     true,
                     Clock.systemUTC()))
         .isInstanceOf(OidcIdentityProvider.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "  "})
+  void blankAdministrationClientBindsSessionsThatNeverConfirm(String blank) {
+    var sessions = sessions(ISSUER, blank, blank, blank, blank);
+
+    assertThat(sessions).isInstanceOf(UnavailableIdentityProviderSessions.class);
+    assertThatThrownBy(
+            () -> sessions.terminateSessions(new OidcIdentity(ISSUER, "synthetic-subject")))
+        .isInstanceOf(ProviderSessionTerminationException.class)
+        .hasNoCause();
+  }
+
+  @Test
+  void completeAdministrationClientBindsKeycloakSessions() {
+    assertThat(sessions(ISSUER, REALM, TOKEN_URI, "synthetic-client", "synthetic-secret"))
+        .isInstanceOf(KeycloakProviderSessions.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14})
+  void partialAdministrationClientFailsStartup(int present) {
+    assertThatThrownBy(
+            () ->
+                sessions(
+                    ISSUER,
+                    (present & 1) == 0 ? "" : REALM,
+                    (present & 2) == 0 ? "" : TOKEN_URI,
+                    (present & 4) == 0 ? "" : "synthetic-client",
+                    (present & 8) == 0 ? "" : "synthetic-secret"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void administrationClientWithoutAnIssuerFailsStartup() {
+    assertThatThrownBy(() -> sessions("", REALM, TOKEN_URI, "synthetic-client", "synthetic-secret"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  private static IdentityProviderSessions sessions(
+      String issuer, String realmUrl, String tokenUri, String clientId, String clientSecret) {
+    return new OidcConfiguration()
+        .identityProviderSessions(issuer, realmUrl, tokenUri, clientId, clientSecret, false);
   }
 
   private static IdentityProvider provider(

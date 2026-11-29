@@ -6,12 +6,14 @@ import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import ec.gob.sumak.identity.application.port.IdentityOperation;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
+import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
 import ec.gob.sumak.identity.domain.InstitutionalScope;
+import ec.gob.sumak.identity.domain.OidcIdentity;
 import ec.gob.sumak.identity.domain.RoleAssignment;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -27,7 +29,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-/** Replaces the institutional roles of a staff account (RF-AUTH-14, RF-AUTH-15). */
+/**
+ * Replaces the institutional roles of a staff account (RF-AUTH-14, RF-AUTH-15). Every role change
+ * also ends the provider sessions, after the local change has committed.
+ */
 public final class AssignInstitutionalRolesService {
   public static final String IDEMPOTENCY_OPERATION = "AssignInstitutionalRoles";
 
@@ -38,6 +43,7 @@ public final class AssignInstitutionalRolesService {
   private final IdentityTransaction transactions;
   private final Clock clock;
   private final IdentityOperationTelemetry telemetry;
+  private final IdentityProviderSessions sessions;
 
   public AssignInstitutionalRolesService(
       IdentityAccountRepository accounts,
@@ -46,7 +52,8 @@ public final class AssignInstitutionalRolesService {
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
       Clock clock,
-      IdentityOperationTelemetry telemetry) {
+      IdentityOperationTelemetry telemetry,
+      IdentityProviderSessions sessions) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.receipts = Objects.requireNonNull(receipts, "receipts");
     this.outbox = Objects.requireNonNull(outbox, "outbox");
@@ -54,16 +61,24 @@ public final class AssignInstitutionalRolesService {
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
+    this.sessions = Objects.requireNonNull(sessions, "sessions");
   }
 
   public InstitutionalUser assign(AssignInstitutionalRolesCommand command) {
     Objects.requireNonNull(command, "command");
     return telemetry.observe(
         IdentityOperation.ASSIGN_INSTITUTIONAL_ROLES,
-        () -> transactions.required(() -> assignAtomically(command)));
+        () -> {
+          var change = transactions.required(() -> assignAtomically(command));
+          // External call outside the transaction: the local denial never depends on the provider.
+          sessions.terminateSessions(change.sessionsToEnd());
+          return change.result();
+        });
   }
 
-  private InstitutionalUser assignAtomically(AssignInstitutionalRolesCommand command) {
+  private record Change(InstitutionalUser result, OidcIdentity sessionsToEnd) {}
+
+  private Change assignAtomically(AssignInstitutionalRolesCommand command) {
     Instant now = clock.instant();
     // Authorization comes first: a replay by an actor who lost the role is denied too.
     SuperAdministratorGuard.require(accounts, command.actorAccountId(), now);
@@ -83,10 +98,12 @@ public final class AssignInstitutionalRolesService {
             .mapToObj(index -> assignmentId(command, index))
             .toList();
     if (replay) {
-      return result(
-          account.id(),
-          ids.stream().map(id -> asGranted(byId(account, id))).toList(),
-          command.expectedVersion() + 1);
+      return new Change(
+          result(
+              account.id(),
+              ids.stream().map(id -> asGranted(byId(account, id))).toList(),
+              command.expectedVersion() + 1),
+          account.oidcIdentity());
     }
     if (account.version() != command.expectedVersion()) {
       throw new OptimisticConcurrencyException(account.id(), command.expectedVersion());
@@ -120,7 +137,7 @@ public final class AssignInstitutionalRolesService {
             "authorizationVersion", account.version(),
             "affectedScopeRef", affected.size() == 1 ? affected.get(0) : "GLOBAL"));
     receipts.complete(key, digest, account.id());
-    return result(account.id(), requested, account.version());
+    return new Change(result(account.id(), requested, account.version()), account.oidcIdentity());
   }
 
   private static InstitutionalUser result(
