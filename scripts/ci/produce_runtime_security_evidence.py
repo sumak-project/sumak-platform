@@ -52,6 +52,7 @@ def produce_runtime_security_evidence(
     claims = deepcopy(components)
     normalized: dict[str, dict[str, Any]] = {}
     all_pass = True
+    any_failed = False
     for component_id in required_components:
         claim = claims.get(component_id)
         if not isinstance(claim, dict):
@@ -69,6 +70,8 @@ def produce_runtime_security_evidence(
                     "Rejected runtime PASS: execution metadata is incomplete "
                     "or the command is a static scanner."
                 )
+            if claim.get("status") == "FAIL":
+                any_failed = True
         normalized[component_id] = claim
 
     return {
@@ -76,7 +79,7 @@ def produce_runtime_security_evidence(
         "gate": "security",
         "evidence_kind": "RUNTIME_SECURITY",
         "source_sha": source_sha,
-        "status": "PASS" if all_pass else "BLOCKED",
+        "status": "PASS" if all_pass else ("FAIL" if any_failed else "BLOCKED"),
         "components": normalized,
     }
 

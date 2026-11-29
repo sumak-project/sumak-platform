@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -35,6 +36,23 @@ def main() -> int:
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--duration", default="10s")
     parser.add_argument("--synthetic-dataset", default="synthetic-health-v1")
+    parser.add_argument("--max-p95-ms", type=float, default=2000.0)
+    parser.add_argument("--max-http-error-rate", type=float, default=0.0)
+    parser.add_argument(
+        "--resource-observation",
+        help="Sanitized, contemporaneous target resource observation (for example kubectl top output).",
+    )
+    parser.add_argument(
+        "--resource-observation-status",
+        choices=("OBSERVED", "BLOCKED_CAPACITY"),
+        default="OBSERVED",
+        help="Use BLOCKED_CAPACITY when the approved target cannot expose resource metrics.",
+    )
+    parser.add_argument(
+        "--k6-image",
+        default="grafana/k6:latest",
+        help="Docker image used when a local k6 binary is unavailable.",
+    )
     args = parser.parse_args()
     if not SHA.fullmatch(args.source_sha):
         parser.error("--source-sha must be a full lowercase 40-character Git SHA")
@@ -47,34 +65,68 @@ def main() -> int:
     command = "NOT_RUN"
     if args.target:
         k6 = shutil.which("k6")
-        if k6 is None:
-            status = "NOT_RUN"
-            observed_result = "k6 is unavailable; workload is NOT_RUN."
+        script = evidence.with_suffix(".js")
+        summary = evidence.with_suffix(".summary.json")
+        script.write_text(
+            WORKLOAD.replace("__VUS__", str(args.concurrency))
+            .replace("__DURATION__", args.duration)
+            .replace("__TARGET__", json.dumps(args.target)),
+            encoding="utf-8",
+        )
+        if k6 is not None:
+            invocation = [k6, "run", "--summary-export", str(summary), str(script)]
+        elif shutil.which("docker") is not None:
+            invocation = [
+                "docker", "run", "--rm", "--network", "host",
+                "--user", f"{os.getuid()}:{os.getgid()}",
+                "-v", f"{evidence.parent}:/evidence",
+                "-v", f"{script}:/workload.js:ro",
+                args.k6_image, "run", "--summary-export", f"/evidence/{summary.name}", "/workload.js",
+            ]
         else:
-            script = evidence.with_suffix(".js")
-            script.write_text(
-                WORKLOAD.replace("__VUS__", str(args.concurrency))
-                .replace("__DURATION__", args.duration)
-                .replace("__TARGET__", json.dumps(args.target)),
-                encoding="utf-8",
-            )
-            command = f"{k6} run --summary-export {evidence.with_suffix('.summary.json')} {script}"
-            completed = subprocess.run(command.split(), text=True, stdout=subprocess.PIPE,
+            invocation = []
+        if not invocation:
+            status = "NOT_RUN"
+            observed_result = "Neither k6 nor Docker is available; workload is NOT_RUN."
+        else:
+            command = " ".join(invocation)
+            completed = subprocess.run(invocation, text=True, stdout=subprocess.PIPE,
                                        stderr=subprocess.STDOUT, check=False)
             log.write_text(completed.stdout, encoding="utf-8")
             exit_status = completed.returncode
-            status = "PASS" if completed.returncode == 0 else "FAIL"
+            metrics = {}
+            if summary.exists():
+                metrics = json.loads(summary.read_text(encoding="utf-8")).get("metrics", {})
+            p95 = metrics.get("http_req_duration", {}).get("p(95)")
+            error_rate = metrics.get("http_req_failed", {}).get("value")
+            thresholds_ok = (
+                isinstance(p95, (int, float)) and p95 <= args.max_p95_ms
+                and isinstance(error_rate, (int, float)) and error_rate <= args.max_http_error_rate
+            )
+            if completed.returncode != 0:
+                status = "FAIL"
+            elif not thresholds_ok:
+                status = "FAIL"
+            elif not args.resource_observation or args.resource_observation_status != "OBSERVED":
+                status = "BLOCKED_CAPACITY"
+            else:
+                status = "PASS"
             observed_result = (
-                "Synthetic k6 workload completed; inspect summary for latency, error, and resource observations."
-                if completed.returncode == 0 else "Synthetic k6 workload failed; inspect sanitized log."
+                "Synthetic k6 workload completed within the configured latency and error thresholds."
+                if status == "PASS" else
+                "Synthetic k6 workload did not meet required execution, threshold, or resource-observation evidence."
             )
     document = {
         "version": 1, "gate": "load_stress", "source_sha": args.source_sha,
         "status": status, "command": command, "synthetic_dataset": args.synthetic_dataset,
         "concurrency": args.concurrency, "duration": args.duration,
-        "latency": "k6 summary export when executed", "error": "k6 summary export when executed",
-        "resource": "local Docker/host observation only", "observed_result": observed_result,
-        "evidence": [log.name] if log.exists() else [], "exit_status": exit_status,
+        "latency": {"max_p95_ms": args.max_p95_ms}, "error": {"max_http_error_rate": args.max_http_error_rate},
+        "resource": {
+            "status": args.resource_observation_status,
+            "observation": args.resource_observation or "NOT_RECORDED",
+        }, "observed_result": observed_result,
+        "evidence": [path.name for path in (log, evidence.with_suffix(".summary.json")) if path.exists()],
+        "exit_status": exit_status,
         "executed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "limits": "Local observations must not be used to claim institutional capacity.",
     }
