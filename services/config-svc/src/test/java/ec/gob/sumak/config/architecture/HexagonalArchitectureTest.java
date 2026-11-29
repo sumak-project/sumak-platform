@@ -1,26 +1,42 @@
 package ec.gob.sumak.config.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+import ec.gob.sumak.config.architecture.fixtures.adapter.in.LeakyInboundAdapter;
+import ec.gob.sumak.config.architecture.fixtures.adapter.out.LeakyController;
+import ec.gob.sumak.config.architecture.fixtures.adapter.out.LeakyOutboundAdapter;
+import ec.gob.sumak.config.architecture.fixtures.adapter.out.LeakyRestController;
+import ec.gob.sumak.config.architecture.fixtures.application.LeakyApplication;
+import ec.gob.sumak.config.architecture.fixtures.bootstrap.LeakyBootstrap;
+import ec.gob.sumak.config.architecture.fixtures.domain.LeakyDomain;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Fail-closed checks for config-svc's hexagonal skeleton. */
+/**
+ * Hexagonal boundaries for config-svc. Every rule takes the root package it applies to, so the same
+ * rule checks the production code and, as negative evidence, the violating classes in the {@code
+ * fixtures} test package. No rule may pass on an empty selection.
+ *
+ * <p>No JPA fixture exists: no JPA library is on the classpath.
+ */
 class HexagonalArchitectureTest {
 
   private static final String ROOT = "ec.gob.sumak.config";
-  private static final String DOMAIN = ROOT + ".domain..";
-  private static final String APPLICATION = ROOT + ".application..";
-  private static final String PORTS = ROOT + ".port..";
-  private static final String ADAPTERS = ROOT + ".adapter..";
+  private static final String FIXTURES = ROOT + ".architecture.fixtures";
 
   private static JavaClasses classes;
 
@@ -33,78 +49,151 @@ class HexagonalArchitectureTest {
             .importPackages(ROOT);
   }
 
-  @Test
-  void domainDoesNotDependOnFrameworkPersistenceOrAdapters() {
-    noClasses()
+  // Rules
+
+  static ArchRule domainDependsOnNoOuterLayer(String root) {
+    return noClasses()
         .that()
-        .resideInAPackage(DOMAIN)
+        .resideInAPackage(root + ".domain..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(root + ".application..", root + ".port..", root + ".adapter..");
+  }
+
+  static ArchRule applicationAndPortsDoNotDependOnAdapters(String root) {
+    return noClasses()
+        .that()
+        .resideInAnyPackage(root + ".application..", root + ".port..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(root + ".adapter..");
+  }
+
+  static ArchRule coreHasNoFrameworkDependencies(String root) {
+    return noClasses()
+        .that()
+        .resideInAnyPackage(root + ".domain..", root + ".application..", root + ".port..")
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
             "org.springframework..",
-            "jakarta.persistence..",
-            "org.hibernate..",
-            "org.apache.kafka..",
-            "io.grpc..",
-            "com.google.protobuf..",
-            "ec.gob.sumak.contracts..",
             "com.fasterxml.jackson..",
-            APPLICATION,
-            PORTS,
-            ADAPTERS)
-        .allowEmptyShould(true)
-        .check(classes);
+            "tools.jackson..",
+            "org.slf4j..",
+            "io.micrometer..");
   }
 
-  @Test
-  void applicationAndPortsDoNotDependOnAdaptersOrFrameworks() {
-    noClasses()
+  static ArchRule persistenceTypesStayInsideAdapters(String root) {
+    return noClasses()
         .that()
-        .resideInAnyPackage(APPLICATION, PORTS)
+        .resideOutsideOfPackage(root + ".adapter..")
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
-            ADAPTERS,
-            "org.springframework..",
+            "java.sql..",
+            "javax.sql..",
             "jakarta.persistence..",
             "org.hibernate..",
-            "org.apache.kafka..",
+            "org.springframework.jdbc..",
+            "org.flywaydb..",
+            "org.postgresql..");
+  }
+
+  static ArchRule transportTypesStayInsideAdapters(String root) {
+    return noClasses()
+        .that()
+        .resideOutsideOfPackage(root + ".adapter..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(
             "io.grpc..",
             "com.google.protobuf..",
-            "ec.gob.sumak.contracts..")
-        .allowEmptyShould(true)
-        .check(classes);
+            "com.google.rpc..",
+            "ec.gob.sumak.contracts..",
+            "org.apache.kafka..",
+            "io.netty..",
+            "java.net.http..");
   }
 
-  @Test
-  void inboundAdaptersDoNotDependOnOutboundAdapters() {
-    noClasses()
+  static ArchRule inboundAdaptersDoNotDependOnOutboundAdapters(String root) {
+    return noClasses()
         .that()
-        .resideInAPackage(ROOT + ".adapter.in..")
+        .resideInAPackage(root + ".adapter.in..")
         .should()
         .dependOnClassesThat()
-        .resideInAPackage(ROOT + ".adapter.out..")
-        .check(classes);
+        .resideInAPackage(root + ".adapter.out..");
+  }
+
+  /** Any other service package is foreign; only the generated contract types are shared. */
+  static ArchRule noForeignSumakImports(String root) {
+    return noClasses()
+        .should()
+        .dependOnClassesThat(
+            resideInAPackage("ec.gob.sumak..")
+                .and(resideOutsideOfPackages(root + "..", "ec.gob.sumak.contracts..")));
+  }
+
+  static ArchRule noRestOrJpaDependencies(String root) {
+    return noClasses()
+        .that()
+        .resideInAPackage(root + "..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(
+            "org.springframework.web..",
+            "jakarta.ws.rs..",
+            "javax.ws.rs..",
+            "jakarta.persistence..",
+            "org.hibernate..");
+  }
+
+  static ArchRule noMvcControllers(String root) {
+    return noClasses()
+        .that()
+        .resideInAPackage(root + "..")
+        .should()
+        .beAnnotatedWith("org.springframework.stereotype.Controller");
+  }
+
+  static ArchRule noPackageCycles(String root) {
+    return slices().matching(root + ".(*)..").should().beFreeOfCycles();
+  }
+
+  // Production code
+
+  @Test
+  void productionImportCoversEveryLayerAndNoTestClass() {
+    assertThat(classes.stream().map(JavaClass::getPackageName).distinct())
+        .contains(
+            ROOT,
+            ROOT + ".domain",
+            ROOT + ".application",
+            ROOT + ".application.port",
+            ROOT + ".adapter.in",
+            ROOT + ".adapter.out")
+        .noneMatch(name -> name.startsWith(ROOT + ".architecture"));
   }
 
   @Test
-  void serviceDoesNotImportForeignSumakModules() {
-    noClasses()
-        .should()
-        .dependOnClassesThat()
-        .resideInAnyPackage("ec.gob.sumak.identity..", "ec.gob.sumak.gateway..")
-        .allowEmptyShould(true)
-        .check(classes);
+  void layersDependInward() {
+    domainDependsOnNoOuterLayer(ROOT).check(classes);
+    applicationAndPortsDoNotDependOnAdapters(ROOT).check(classes);
+    coreHasNoFrameworkDependencies(ROOT).check(classes);
+    inboundAdaptersDoNotDependOnOutboundAdapters(ROOT).check(classes);
+    noPackageCycles(ROOT).check(classes);
   }
 
   @Test
-  void packageDependencyGraphIsAcyclic() {
-    slices()
-        .matching(ROOT + ".(*)..")
-        .should()
-        .beFreeOfCycles()
-        .allowEmptyShould(true)
-        .check(classes);
+  void persistenceAndTransportTypesStayInsideAdapters() {
+    persistenceTypesStayInsideAdapters(ROOT).check(classes);
+    transportTypesStayInsideAdapters(ROOT).check(classes);
+  }
+
+  @Test
+  void serviceBoundaryHasNoForeignModuleJpaOrRest() {
+    noForeignSumakImports(ROOT).check(classes);
+    noRestOrJpaDependencies(ROOT).check(classes);
+    noMvcControllers(ROOT).check(classes);
   }
 
   @Test
@@ -119,17 +208,65 @@ class HexagonalArchitectureTest {
                     () -> "Missing package declaration for " + layer));
   }
 
+  // Negative evidence: the same rules must fail on the violating fixtures
+
   @Test
-  void serviceHasNoBusinessRestOrPersistenceImplementation() {
-    noClasses()
-        .should()
-        .dependOnClassesThat()
-        .resideInAnyPackage(
-            "org.springframework.web..",
-            "jakarta.ws.rs..",
-            "javax.ws.rs..",
-            "jakarta.persistence..",
-            "org.hibernate..")
-        .check(classes);
+  void layerRulesRejectViolations() {
+    assertViolation(domainDependsOnNoOuterLayer(FIXTURES), "LeakyApplication>", LeakyDomain.class);
+    assertViolation(
+        applicationAndPortsDoNotDependOnAdapters(FIXTURES),
+        "LeakyOutboundAdapter>",
+        LeakyApplication.class);
+    assertViolation(
+        coreHasNoFrameworkDependencies(FIXTURES), "<org.slf4j.Logger>", LeakyDomain.class);
+    assertViolation(
+        inboundAdaptersDoNotDependOnOutboundAdapters(FIXTURES),
+        "LeakyOutboundAdapter>",
+        LeakyInboundAdapter.class);
+    assertViolation(
+        noPackageCycles(FIXTURES), "Cycle detected", LeakyDomain.class, LeakyApplication.class);
+  }
+
+  @Test
+  void adapterOnlyRulesRejectViolations() {
+    assertViolation(
+        persistenceTypesStayInsideAdapters(FIXTURES),
+        "<javax.sql.DataSource>",
+        LeakyBootstrap.class);
+    assertViolation(
+        persistenceTypesStayInsideAdapters(FIXTURES),
+        "<java.sql.Connection>",
+        LeakyApplication.class);
+    assertViolation(
+        transportTypesStayInsideAdapters(FIXTURES), "<io.grpc.Status>", LeakyBootstrap.class);
+    assertViolation(
+        transportTypesStayInsideAdapters(FIXTURES),
+        "<org.apache.kafka.common.KafkaException>",
+        LeakyApplication.class);
+    assertViolation(
+        transportTypesStayInsideAdapters(FIXTURES),
+        "<com.google.protobuf.Timestamp>",
+        LeakyDomain.class);
+  }
+
+  @Test
+  void serviceBoundaryRulesRejectViolations() {
+    // From the fixtures root, the real Config domain plays the part of a foreign module.
+    assertViolation(
+        noForeignSumakImports(FIXTURES),
+        "<ec.gob.sumak.config.domain.ConfigurationRuleStatus>",
+        LeakyOutboundAdapter.class);
+    assertViolation(
+        noRestOrJpaDependencies(FIXTURES),
+        "org.springframework.web.bind.annotation.RestController",
+        LeakyRestController.class);
+    assertViolation(noMvcControllers(FIXTURES), "LeakyController>", LeakyController.class);
+  }
+
+  private static void assertViolation(ArchRule rule, String evidence, Class<?>... fixtures) {
+    var violating = new ClassFileImporter().importClasses(fixtures);
+    assertThatThrownBy(() -> rule.check(violating))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining(evidence);
   }
 }
