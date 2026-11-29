@@ -168,6 +168,34 @@ but not how they are stored, so these were chosen:
 - Mapping these errors to GraphQL and gRPC, and checking the request context and authorization, are
   left to the adapter.
 
+## Notification webhook sender
+
+SCRUM-151 sends committed `ConfigurationRulePublished` events to the n8n webhook of
+[the reduced notification flow](../../integration/n8n/README.md), following
+[its contract](../../contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml). Synthetic data
+only. Evidence is local (unit, loopback HTTP and Testcontainers tests); runtime in AWS is `NOT_RUN`
+and the DEV deployment does not set these variables.
+
+| Variable | Default | Use |
+|---|---|---|
+| `SUMAK_NOTIFY_WEBHOOK_ENABLED` | `false` | starts the sender |
+| `SUMAK_NOTIFY_WEBHOOK_URL` | none | HTTPS URL of `/hooks/v1/notify-telegram`; never logged |
+| `SUMAK_NOTIFY_WEBHOOK_CREDENTIAL` | none | secret sent in `X-Sumak-Credential` |
+| `SUMAK_NOTIFY_WEBHOOK_HMAC_KEY` | none | different secret that signs the body |
+
+- Enabled with a missing value, a non-HTTPS URL or identical secrets, the service does not start.
+  The certificate must be trusted by the JVM; there is no option to skip verification.
+- Only the rule `AGE_THRESHOLDS` is sent, and only while the event is at most 5 minutes old. Older
+  events are never sent, so enabling the sender does not replay history.
+- The sender reads the outbox without changing its Kafka state, and works with the relay off. One
+  `idempotency_record` row per event (scope `notify-webhook`, `command_id` = `deliveryId`) claims
+  the delivery and stores `IN_PROGRESS`, `SENT`, `FAILED` or `UNKNOWN`. No migration is needed.
+- Attempts, timeouts and retry classification are those of the n8n README. The terminal reason code
+  is logged with the delivery and event ids; it is not stored.
+- A delivery is claimed once. If the instance stops mid-delivery, it is not resent and the record
+  becomes `UNKNOWN` after 6 minutes. A person reconciles `UNKNOWN` against the test chat; to replace
+  a delivery known not to have arrived, publish a new revision.
+
 ## Authoritative sources
 
 - `docs/00_Gobierno/04_Fuentes_verificadas_y_omisiones.md`

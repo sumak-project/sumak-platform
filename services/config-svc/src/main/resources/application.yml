@@ -20,6 +20,13 @@ sumak:
         enabled: ${CONFIG_OUTBOX_RELAY_ENABLED:false}
       kafka:
         bootstrap-servers: ${CONFIG_KAFKA_BOOTSTRAP_SERVERS:}
+    # Signed synthetic webhook to n8n (integration/n8n/README.md). Off by default.
+    notify:
+      webhook:
+        enabled: ${SUMAK_NOTIFY_WEBHOOK_ENABLED:false}
+        url: ${SUMAK_NOTIFY_WEBHOOK_URL:}
+        credential: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:}
+        hmac-key: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:}
 
 management:
   endpoints:
