@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.adapter.out;
 
+import ec.gob.sumak.config.application.AgeThresholdQueryService;
 import ec.gob.sumak.config.application.ConfigurationQueryService;
 import ec.gob.sumak.config.application.PublishConfigurationRuleService;
 import ec.gob.sumak.config.application.port.ConfigurationParameterRepository;
@@ -31,5 +32,10 @@ class ConfigPersistenceConfiguration {
   @Bean
   ConfigurationQueryService configurationQueryService(ConfigurationRevisionQuery revisions) {
     return new ConfigurationQueryService(revisions, Clock.systemUTC());
+  }
+
+  @Bean
+  AgeThresholdQueryService ageThresholdQueryService(ConfigurationQueryService configuration) {
+    return new AgeThresholdQueryService(configuration, Clock.systemUTC());
   }
 }

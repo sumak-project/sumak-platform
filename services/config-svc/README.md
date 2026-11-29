@@ -106,8 +106,8 @@ yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_R
 ## Effective-date queries
 
 SCRUM-84 adds `ConfigurationQueryService` for `Configuration(keys?, asOf?)` and
-`GetEffectiveRule(ruleCode, asOf)`. No inbound adapter calls it yet (SCRUM-161); age thresholds
-belong to SCRUM-87. Runtime evidence is `NOT_RUN`.
+`GetEffectiveRule(ruleCode, asOf)`. No inbound adapter calls it yet (SCRUM-161); age thresholds are
+described below. Runtime evidence is `NOT_RUN`.
 
 The docs do not define the selection rules, so these were chosen to match the stored intervals:
 
@@ -121,6 +121,25 @@ The docs do not define the selection rules, so these were chosen to match the st
   empty result. Mapping to transport errors is left to the adapter.
 - `enabled` does not filter results.
 - Queries only read; no revision or previously frozen reference changes.
+
+## Age thresholds
+
+SCRUM-87 adds `AgeThresholdQueryService` for `AgeThresholds(asOf?)`, built on the effective-date
+selection above. No inbound adapter calls it yet (SCRUM-161); runtime evidence is `NOT_RUN`.
+
+The docs name the three ages ([RF-CFG-01..03](../../docs/01_Producto/Requisitos_Trazados/RF_CFG.md))
+but not how they are stored, so these were chosen:
+
+- One parameter with key `AGE_THRESHOLDS` and type `INTEGER_SET`, with the members
+  `registrationAge`, `voteAge` and `incidentAge`. `ruleVersion` is the version of its revision in
+  force. Other members are not exposed; the survey threshold is deferred (`RF-CFG-04`).
+- No threshold has a default and no value is seeded. Nothing in force raises
+  `AgeThresholdsUnavailableException`. A value that is not an integer set, or an age that is missing,
+  negative or beyond a 32-bit integer, raises `InvalidAgeThresholdsException`; no partial result is
+  returned.
+- No eligibility range is applied. Writes of this parameter are not validated yet (SCRUM-80).
+- Mapping these errors to GraphQL and gRPC, and checking the request context and authorization, are
+  left to the adapter.
 
 ## Authoritative sources
 
