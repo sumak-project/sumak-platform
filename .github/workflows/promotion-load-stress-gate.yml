@@ -1,0 +1,47 @@
+name: Promotion Load Stress Gate
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Approved synthetic runtime health URL
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promotion-load-stress-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  load-stress:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run fail-closed synthetic load workload
+        id: load-stress
+        continue-on-error: true
+        run: |
+          python3 scripts/ci/run_load_stress_gate.py \
+            --source-sha "${{ github.sha }}" \
+            --target "${{ inputs.target }}" \
+            --evidence "$RUNNER_TEMP/load-stress-evidence-${{ github.sha }}.json"
+      - name: Upload exact-SHA load evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: load-stress-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/load-stress-evidence-${{ github.sha }}.*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enforce load stress result
+        if: always()
+        env:
+          GATE_OUTCOME: ${{ steps.load-stress.outcome }}
+        run: test "$GATE_OUTCOME" = success
