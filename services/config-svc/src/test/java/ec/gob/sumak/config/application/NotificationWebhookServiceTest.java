@@ -113,8 +113,9 @@ class NotificationWebhookServiceTest {
     assertThat(sent).hasSize(1);
     assertThat(delivery.state()).isEqualTo(State.UNKNOWN);
     assertThat(delivery.reason()).startsWith("MAX_AGE_EXCEEDED:");
-    assertThat(recorded).containsExactly(
-        new Recorded(State.UNKNOWN, "MAX_AGE_EXCEEDED:" + Outcome.RETRY_UNCERTAIN.name()));
+    assertThat(recorded)
+        .containsExactly(
+            new Recorded(State.UNKNOWN, "MAX_AGE_EXCEEDED:" + Outcome.RETRY_UNCERTAIN.name()));
   }
 
   @Test
@@ -134,8 +135,9 @@ class NotificationWebhookServiceTest {
 
     assertThat(delivery.state()).isEqualTo(State.FAILED);
     assertThat(delivery.reason()).startsWith("INTERRUPTED:");
-    assertThat(recorded).containsExactly(
-        new Recorded(State.FAILED, "INTERRUPTED:" + Outcome.RETRY_NOT_SENT.name()));
+    assertThat(recorded)
+        .containsExactly(
+            new Recorded(State.FAILED, "INTERRUPTED:" + Outcome.RETRY_NOT_SENT.name()));
     assertThat(Thread.currentThread().isInterrupted()).isTrue();
   }
 

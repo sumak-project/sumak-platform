@@ -98,8 +98,7 @@ public final class PostgresNotificationDeliveryStore implements NotificationDeli
   }
 
   @Override
-  public void record(
-      ConfigRuleNotification notification, State state, String terminalReasonCode) {
+  public void record(ConfigRuleNotification notification, State state, String terminalReasonCode) {
     if (terminalReasonCode == null || !terminalReasonCode.matches(REASON_CODE)) {
       throw new IllegalArgumentException("terminal reason code must be a fixed safe code");
     }
