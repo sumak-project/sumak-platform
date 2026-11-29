@@ -69,6 +69,13 @@ the database check. In DEV,
 runs the migration Job and installs the chart
 ([handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md)).
 
+The `*IT` classes run with `./gradlew :services:config-svc:integrationTest` (also part of
+`check`) and need Docker. They use `postgres:16-alpine` containers prepared with the DEV
+`bootstrap.sql`, migrate from an empty database and cover persisted values, constraint violations,
+outbox rollback, idempotency and role isolation: `config_runtime` runs no DDL, and the Config
+roles cannot connect to `sumak_identity`. Add `--rerun-tasks` when the output is used as
+evidence, so that no result is reused. Restore checks are not covered.
+
 Choices where the dictionary is silent or open:
 
 - Overlap of `PUBLISHED` revisions of one parameter is rejected by an exclusion constraint
