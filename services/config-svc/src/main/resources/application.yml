@@ -24,6 +24,11 @@ sumak:
       grpc-target: ${CONFIG_IDENTITY_GRPC_TARGET:}
       allow-plaintext: ${CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT:false}
       timeout: ${CONFIG_IDENTITY_GRPC_TIMEOUT:PT2S}
+    # Demo range accepted by UpdateAgeThresholds; no approved policy defines it. Both or neither.
+    age-thresholds:
+      demo-bounds:
+        min: ${CONFIG_AGE_DEMO_MIN:}
+        max: ${CONFIG_AGE_DEMO_MAX:}
     outbox:
       relay:
         enabled: ${CONFIG_OUTBOX_RELAY_ENABLED:false}

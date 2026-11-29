@@ -83,8 +83,8 @@ Choices where the dictionary is silent or open:
 ## Versioned parameters
 
 SCRUM-82 adds typed parameters and PostgreSQL adapters to register parameters and publish revisions,
-following [the CFG data dictionary](../../docs/10_Datos/config-svc.md). No inbound API calls them
-yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_RUN`.
+following [the CFG data dictionary](../../docs/10_Datos/config-svc.md). Age threshold updates are the only inbound
+caller. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_RUN`.
 
 - Value types: `INTEGER`, `DECIMAL`, `BOOLEAN`, `STRING`, `INTEGER_SET` (named integers under one
   version). The vocabulary was chosen here; the docs leave it undefined. Values have one canonical
@@ -163,8 +163,31 @@ but not how they are stored, so these were chosen:
   `AgeThresholdsUnavailableException`. A value that is not an integer set, or an age that is missing,
   negative or beyond a 32-bit integer, raises `InvalidAgeThresholdsException`; no partial result is
   returned.
-- No eligibility range is applied. Writes of this parameter are not validated yet (SCRUM-80).
+- Reads apply no eligibility range; updates are validated as described below.
 - The gRPC adapter maps these errors; GraphQL does not exist in this service.
+
+## Age threshold updates
+
+SCRUM-80 adds `UpdateAgeThresholdsService` behind `UpdateAgeThresholds`
+([RF-CFG-05](../../docs/01_Producto/Requisitos_Trazados/RF_CFG.md)). Only the Super Administrator
+may call it; the responsible account is the one Identity returns for the caller's token.
+
+| Variable | Default | Use |
+|---|---|---|
+| `CONFIG_AGE_DEMO_MIN`, `CONFIG_AGE_DEMO_MAX` | none | inclusive demo range of every age; set both or neither |
+
+The bounds are demo configuration, not an approved policy (DEV uses 1 and 120). Without them every
+new update is refused. The docs do not define the following, so it was chosen here:
+
+- At least one age is required. An omitted age keeps the value of revision `expected_version`; the
+  first publication (`expected_version` 0) needs all three and registers the parameter.
+- `effective_from` is required, may not precede the moment of publication, and must be later than
+  the start of the revision it replaces, even if that one is not yet in force.
+- A change is a new revision; stored values are never rewritten, so processes that froze a version
+  keep it. Consecutive revisions hold the previous value, new value, responsible account
+  (`approved_by_ref`) and date (`approved_at`); no operation exposes that history yet.
+- Repeating a `command_id` (a UUID) with the same change returns the first result; a different
+  change fails with `IDEMPOTENCY_CONFLICT`. The scope is the acting account.
 
 ## Notification webhook sender
 
@@ -213,7 +236,7 @@ DEV calls are recorded in [the handoff](../../infra/evidence/SCRUM-156-163-dev-d
 |---|---|---|
 | `Configuration`, `AgeThresholds` | any institutional role | effective-date queries below |
 | `GetEffectiveRule` | any institutional role | `as_of` required; `rule_ref` is the revision id |
-| `UpdateAgeThresholds` | Super Administrator | `UNIMPLEMENTED` until SCRUM-80; nothing is written |
+| `UpdateAgeThresholds` | Super Administrator | publishes a new `AGE_THRESHOLDS` revision (above) |
 | `FeatureAvailability` | any institutional role | `UNIMPLEMENTED`: no data source is defined |
 
 Authorization, chosen where the docs are silent:
@@ -230,9 +253,10 @@ Authorization, chosen where the docs are silent:
 
 Errors carry only a fixed reason in `ErrorInfo` (domain `config.sumak`): `INVALID_ARGUMENT`,
 `UNAUTHENTICATED`, `PERMISSION_DENIED`, `NOT_FOUND` (nothing in force), `FAILED_PRECONDITION`
-(unusable stored rule, number that a `Struct` cannot carry exactly), `UNIMPLEMENTED`, `UNAVAILABLE`
-(Identity or database) and `INTERNAL`. `ABORTED` is mapped for version conflicts but no served
-operation writes yet. A call whose deadline expired starts no further work; database statements have
+(unusable stored rule, number that a `Struct` cannot carry exactly, reused command id,
+`BOUNDS_NOT_CONFIGURED`), `UNIMPLEMENTED`, `UNAVAILABLE` (Identity or database) and `INTERNAL`.
+Updates also report `AGE_OUT_OF_BOUNDS`, `INCOMPLETE_FIRST_PUBLICATION` and
+`EFFECTIVE_FROM_IN_PAST` as `INVALID_ARGUMENT`, and `ABORTED` for version conflicts. A call whose deadline expired starts no further work; database statements have
 no timeout of their own. `GetEffectiveRule` parameters are the members of an integer set, or one
 member `value` for the other types.
 

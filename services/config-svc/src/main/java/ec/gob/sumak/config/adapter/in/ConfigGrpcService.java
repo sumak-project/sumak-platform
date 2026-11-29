@@ -3,6 +3,7 @@ package ec.gob.sumak.config.adapter.in;
 import ec.gob.sumak.config.application.AgeThresholdQueryService;
 import ec.gob.sumak.config.application.AuthorizeConfigAccessService;
 import ec.gob.sumak.config.application.ConfigurationQueryService;
+import ec.gob.sumak.config.application.UpdateAgeThresholdsService;
 import ec.gob.sumak.contracts.config.v1.AgeThresholdsRequest;
 import ec.gob.sumak.contracts.config.v1.AgeThresholdsResponse;
 import ec.gob.sumak.contracts.config.v1.ConfigServiceGrpc;
@@ -19,6 +20,8 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -34,11 +37,14 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
   private final AuthorizeConfigAccessService access;
   private final ConfigurationQueryService configuration;
   private final AgeThresholdQueryService ageThresholds;
+  private final UpdateAgeThresholdsService ageThresholdUpdates;
 
   public ConfigGrpcService(
       AuthorizeConfigAccessService access,
       ConfigurationQueryService configuration,
-      AgeThresholdQueryService ageThresholds) {
+      AgeThresholdQueryService ageThresholds,
+      UpdateAgeThresholdsService ageThresholdUpdates) {
+    this.ageThresholdUpdates = ageThresholdUpdates;
     this.access = access;
     this.configuration = configuration;
     this.ageThresholds = ageThresholds;
@@ -87,16 +93,17 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
         });
   }
 
-  /** The update use case does not exist yet (SCRUM-80), so nothing is written. */
+  /** Only an authorized account reaches the use case, which records it as responsible. */
   @Override
   public void updateAgeThresholds(
       UpdateAgeThresholdsRequest request, StreamObserver<UpdateAgeThresholdsResponse> observer) {
+    var actor = new AtomicReference<UUID>();
     handle(
         observer,
-        access::requireAgeThresholdUpdate,
-        () -> {
-          throw GrpcErrorMapper.status(Status.Code.UNIMPLEMENTED, "NOT_IMPLEMENTED");
-        });
+        token -> actor.set(access.requireAgeThresholdUpdate(token)),
+        () ->
+            ConfigMessageMapper.update(
+                ageThresholdUpdates.update(ConfigMessageMapper.command(request, actor.get()))));
   }
 
   /** No source of feature availability is defined yet, so none is reported. */

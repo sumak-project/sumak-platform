@@ -70,6 +70,8 @@ if [[ "$service" == config ]]; then
   # Identity authorizes every Config call. Plaintext stays inside the cluster.
   env_args+=(--from-literal="CONFIG_IDENTITY_GRPC_TARGET=identity-svc.$namespace.svc.cluster.local:9090"
     --from-literal=CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT=true)
+  # Demo age range for UpdateAgeThresholds; no approved policy defines it.
+  env_args+=(--from-literal=CONFIG_AGE_DEMO_MIN=1 --from-literal=CONFIG_AGE_DEMO_MAX=120)
 fi
 oidc=false
 if [[ "$service" == identity ]] &&

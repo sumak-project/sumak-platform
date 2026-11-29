@@ -1,6 +1,7 @@
 package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.PublishConfigurationRuleCommand;
+import ec.gob.sumak.config.application.port.ConfigurationHistory;
 import ec.gob.sumak.config.application.port.ConfigurationPublicationStore;
 import ec.gob.sumak.config.application.port.ConfigurationRevisionQuery;
 import ec.gob.sumak.config.application.port.IdempotencyConflictException;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -33,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  * updated.
  */
 public final class PostgresConfigurationPublicationStore
-    implements ConfigurationPublicationStore, ConfigurationRevisionQuery {
+    implements ConfigurationPublicationStore, ConfigurationRevisionQuery, ConfigurationHistory {
   private static final String OPERATION = "PublishConfigurationRevision";
   private static final String INSERT_CLAIM =
       """
@@ -156,7 +158,25 @@ public final class PostgresConfigurationPublicationStore
     }
   }
 
-  /** All revisions of a parameter, oldest first. */
+  @Override
+  public Optional<ConfigurationRuleRevision> replay(PublishConfigurationRuleCommand command) {
+    Objects.requireNonNull(command, "command");
+    try (var connection = dataSource.getConnection()) {
+      try (var statement = connection.prepareStatement(SELECT_CLAIM)) {
+        setKey(statement, 1, command);
+        try (var result = statement.executeQuery()) {
+          if (!result.next()) {
+            return Optional.empty();
+          }
+        }
+      }
+      return Optional.of(priorResult(connection, command));
+    } catch (SQLException failure) {
+      throw new IllegalStateException("failed to read the command receipt", failure);
+    }
+  }
+
+  @Override
   public List<ConfigurationRuleRevision> history(String ruleKey) {
     try (var connection = dataSource.getConnection();
         var statement =

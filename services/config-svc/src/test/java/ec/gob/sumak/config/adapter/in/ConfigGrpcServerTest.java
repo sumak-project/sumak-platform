@@ -5,16 +5,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.protobuf.Timestamp;
 import com.google.rpc.ErrorInfo;
+import ec.gob.sumak.config.application.AgeBounds;
 import ec.gob.sumak.config.application.AgeThresholdQueryService;
 import ec.gob.sumak.config.application.AuthorizeConfigAccessService;
 import ec.gob.sumak.config.application.ConfigurationQueryService;
-import ec.gob.sumak.config.application.port.CallerAuthority;
+import ec.gob.sumak.config.application.PublishConfigurationRuleCommand;
+import ec.gob.sumak.config.application.PublishConfigurationRuleService;
+import ec.gob.sumak.config.application.UpdateAgeThresholdsService;
+import ec.gob.sumak.config.application.port.Caller;
 import ec.gob.sumak.config.application.port.CallerAuthorityUnavailableException;
+import ec.gob.sumak.config.application.port.ConfigurationHistory;
+import ec.gob.sumak.config.application.port.ConfigurationParameterRepository;
+import ec.gob.sumak.config.application.port.ConfigurationPublicationStore;
 import ec.gob.sumak.config.application.port.ConfigurationRevisionQuery;
 import ec.gob.sumak.config.application.port.IdempotencyConflictException;
 import ec.gob.sumak.config.application.port.InstitutionalRole;
 import ec.gob.sumak.config.application.port.RoleGrant;
 import ec.gob.sumak.config.application.port.StaleConfigurationVersionException;
+import ec.gob.sumak.config.domain.ConfigurationParameter;
 import ec.gob.sumak.config.domain.ConfigurationRuleRevision;
 import ec.gob.sumak.config.domain.ConfigurationRuleStatus;
 import ec.gob.sumak.config.domain.ParameterValue;
@@ -42,10 +50,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,13 +65,15 @@ import org.junit.jupiter.api.Test;
 /** Contract and security behaviour of the Config gRPC adapter over an in-process transport. */
 class ConfigGrpcServerTest {
 
+  private static final UUID ACTOR = new UUID(0, 9);
   private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
   private static final Timestamp AS_OF =
       Timestamp.newBuilder().setSeconds(NOW.getEpochSecond()).build();
 
-  private volatile CallerAuthority authority =
+  private volatile Function<String, List<RoleGrant>> authority =
       token -> List.of(new RoleGrant(InstitutionalRole.SUPER_ADMINISTRATOR, "GLOBAL"));
   private volatile ConfigurationRevisionQuery store = (keys, asOf) -> List.of(ages());
+  private WritableStore writes = new WritableStore();
   private ConfigGrpcServer server;
   private ManagedChannel channel;
 
@@ -71,9 +85,15 @@ class ConfigGrpcServerTest {
         new ConfigurationQueryService((keys, asOf) -> store.effectiveAt(keys, asOf), clock);
     var service =
         new ConfigGrpcService(
-            new AuthorizeConfigAccessService(token -> authority.activeRoles(token)),
+            new AuthorizeConfigAccessService(token -> new Caller(ACTOR, authority.apply(token))),
             configuration,
-            new AgeThresholdQueryService(configuration, clock));
+            new AgeThresholdQueryService(configuration, clock),
+            new UpdateAgeThresholdsService(
+                writes,
+                writes,
+                new PublishConfigurationRuleService(writes.publications, clock),
+                new AgeBounds(1, 120),
+                clock));
     server =
         new ConfigGrpcServer(InProcessServerBuilder.forName(name), service, Duration.ofSeconds(1));
     server.start();
@@ -271,15 +291,73 @@ class ConfigGrpcServerTest {
   }
 
   @Test
-  void operationsWithoutAUseCaseAreUnimplementedAfterAuthorization() {
-    assertFailure(
-        () -> stub().updateAgeThresholds(UpdateAgeThresholdsRequest.getDefaultInstance()),
-        Status.Code.UNIMPLEMENTED,
-        "NOT_IMPLEMENTED");
+  void featureAvailabilityIsUnimplementedAfterAuthorization() {
     assertFailure(
         () -> stub().featureAvailability(FeatureAvailabilityRequest.getDefaultInstance()),
         Status.Code.UNIMPLEMENTED,
         "NOT_IMPLEMENTED");
+  }
+
+  @Test
+  void theSuperAdministratorPublishesAndTheAccountIsRecorded() {
+    var response = stub().updateAgeThresholds(update().build());
+
+    assertThat(response.getVersion()).isEqualTo(1);
+    assertThat(response.getStatus()).isEqualTo(ConfigurationState.CONFIGURATION_STATE_PUBLISHED);
+    assertThat(writes.history(AgeThresholdQueryService.RULE_CODE))
+        .singleElement()
+        .satisfies(revision -> assertThat(revision.approvedByRef()).isEqualTo(ACTOR));
+    assertThat(stub().updateAgeThresholds(update().build())).isEqualTo(response);
+  }
+
+  @Test
+  void aDeniedUpdateWritesNothing() {
+    authority =
+        token ->
+            List.of(new RoleGrant(InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR, "GLOBAL"));
+
+    assertFailure(
+        () -> stub().updateAgeThresholds(update().build()),
+        Status.Code.PERMISSION_DENIED,
+        "AUTHORIZATION_DENIED");
+    assertThat(writes.history(AgeThresholdQueryService.RULE_CODE)).isEmpty();
+    assertThat(writes.registered).isEmpty();
+  }
+
+  @Test
+  void invalidUpdatesHaveStableReasonsAndWriteNothing() {
+    assertInvalid(update().clearCommandId(), "INVALID_REQUEST");
+    assertInvalid(update().setCommandId("1-2-3-4-5"), "INVALID_REQUEST");
+    assertInvalid(update().clearEffectiveFrom(), "INVALID_REQUEST");
+    assertInvalid(update().setExpectedVersion(-1), "INVALID_REQUEST");
+    assertInvalid(
+        update().clearRegistrationAge().clearVoteAge().clearIncidentAge(), "INVALID_REQUEST");
+    assertInvalid(update().clearVoteAge(), "INCOMPLETE_FIRST_PUBLICATION");
+    assertInvalid(update().setVoteAge(121), "AGE_OUT_OF_BOUNDS");
+    assertInvalid(update().setIncidentAge(0), "AGE_OUT_OF_BOUNDS");
+    assertInvalid(
+        update().setEffectiveFrom(AS_OF.toBuilder().setSeconds(AS_OF.getSeconds() - 1)),
+        "EFFECTIVE_FROM_IN_PAST");
+    assertFailure(
+        () -> stub().updateAgeThresholds(update().setExpectedVersion(4).build()),
+        Status.Code.ABORTED,
+        "VERSION_CONFLICT");
+    assertThat(writes.history(AgeThresholdQueryService.RULE_CODE)).isEmpty();
+    assertThat(writes.registered).isEmpty();
+  }
+
+  private void assertInvalid(UpdateAgeThresholdsRequest.Builder request, String reason) {
+    assertFailure(
+        () -> stub().updateAgeThresholds(request.build()), Status.Code.INVALID_ARGUMENT, reason);
+  }
+
+  private static UpdateAgeThresholdsRequest.Builder update() {
+    return UpdateAgeThresholdsRequest.newBuilder()
+        .setRegistrationAge(16)
+        .setVoteAge(18)
+        .setIncidentAge(14)
+        .setEffectiveFrom(AS_OF)
+        .setCommandId(new UUID(0, 5).toString());
   }
 
   @Test
@@ -386,5 +464,54 @@ class ConfigGrpcServerTest {
                       });
               assertThat(failure.toString()).doesNotContain("secret");
             });
+  }
+
+  /** In-memory writes behind the update use case. */
+  private static final class WritableStore
+      implements ConfigurationParameterRepository, ConfigurationHistory {
+    final InMemoryStore publications = new InMemoryStore();
+    final Map<String, ConfigurationParameter> registered = new HashMap<>();
+
+    @Override
+    public void register(ConfigurationParameter parameter) {
+      registered.put(parameter.key(), parameter);
+    }
+
+    @Override
+    public Optional<ConfigurationParameter> findByKey(String key) {
+      return Optional.ofNullable(registered.get(key));
+    }
+
+    @Override
+    public List<ConfigurationRuleRevision> history(String ruleKey) {
+      return publications.results.values().stream().toList();
+    }
+
+    @Override
+    public Optional<ConfigurationRuleRevision> replay(PublishConfigurationRuleCommand command) {
+      return Optional.ofNullable(publications.results.get(command.commandId()));
+    }
+  }
+
+  private static final class InMemoryStore implements ConfigurationPublicationStore {
+    final Map<UUID, ConfigurationRuleRevision> results = new LinkedHashMap<>();
+
+    @Override
+    public ConfigurationRuleRevision publish(
+        PublishConfigurationRuleCommand command, Instant publishedAt) {
+      var revision =
+          new ConfigurationRuleRevision(
+              command.revisionId(),
+              command.ruleKey(),
+              command.expectedVersion() + 1,
+              command.value(),
+              ConfigurationRuleStatus.PUBLISHED,
+              command.effectiveFrom(),
+              null,
+              command.actorRef(),
+              publishedAt);
+      results.put(command.commandId(), revision);
+      return revision;
+    }
   }
 }
