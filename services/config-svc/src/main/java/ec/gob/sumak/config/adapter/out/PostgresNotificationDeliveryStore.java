@@ -27,12 +27,13 @@ public final class PostgresNotificationDeliveryStore implements NotificationDeli
   private static final String DESTINATION_REF = "SPRINT1_TEST_CHAT";
   private static final String CHANNEL = "TELEGRAM";
   private static final String RULE_CODE = "AGE_THRESHOLDS";
+  private static final String REASON_CODE = "[A-Z0-9_]+(?::[A-Z0-9_]+)?";
   // Longer than any delivery: a claim this old belongs to an instance that stopped.
   private static final Duration ABANDONED_AFTER = Duration.ofMinutes(6);
   private static final String EXPIRE_ABANDONED =
       """
       UPDATE idempotency_record
-      SET status = 'UNKNOWN'
+      SET status = 'UNKNOWN', terminal_reason_code = 'ABANDONED_IN_PROGRESS'
       WHERE scope_key = ? AND operation = ? AND status = 'IN_PROGRESS' AND created_at < ?
       """;
   private static final String NEXT =
@@ -60,7 +61,7 @@ public final class PostgresNotificationDeliveryStore implements NotificationDeli
   private static final String RECORD =
       """
       UPDATE idempotency_record
-      SET status = ?
+      SET status = ?, terminal_reason_code = ?
       WHERE scope_key = ? AND operation = ? AND command_id = ?
       """;
   private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -97,13 +98,18 @@ public final class PostgresNotificationDeliveryStore implements NotificationDeli
   }
 
   @Override
-  public void record(ConfigRuleNotification notification, State state) {
+  public void record(
+      ConfigRuleNotification notification, State state, String terminalReasonCode) {
+    if (terminalReasonCode == null || !terminalReasonCode.matches(REASON_CODE)) {
+      throw new IllegalArgumentException("terminal reason code must be a fixed safe code");
+    }
     try (var connection = dataSource.getConnection();
         var statement = connection.prepareStatement(RECORD)) {
       statement.setString(1, state.name());
-      statement.setString(2, SCOPE);
-      statement.setString(3, notification.destinationRef());
-      statement.setObject(4, notification.deliveryId());
+      statement.setString(2, terminalReasonCode);
+      statement.setString(3, SCOPE);
+      statement.setString(4, notification.destinationRef());
+      statement.setObject(5, notification.deliveryId());
       statement.executeUpdate();
     } catch (SQLException failure) {
       throw new IllegalStateException("failed to record a notification delivery", failure);

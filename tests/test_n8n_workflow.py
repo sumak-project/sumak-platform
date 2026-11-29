@@ -19,7 +19,7 @@ class N8nWorkflowTest(unittest.TestCase):
 
     def test_only_expected_nodes_so_nothing_calls_back_or_queries_a_database(self):
         types = {node["type"].removeprefix("n8n-nodes-base.") for node in self.nodes.values()}
-        self.assertEqual(types, {"webhook", "code", "if", "telegram", "respondToWebhook"})
+        self.assertEqual(types, {"webhook", "code", "if", "httpRequest", "respondToWebhook"})
         code = " ".join(n["parameters"].get("jsCode", "") for n in self.nodes.values())
         self.assertEqual(set(re.findall(r"require\('([^']+)'\)", code)), {"crypto", "fs"})
         self.assertNotRegex(code, r"httpRequest|fetch\(")
@@ -30,12 +30,15 @@ class N8nWorkflowTest(unittest.TestCase):
         self.assertEqual(parameters["httpMethod"], "POST")
         self.assertTrue(parameters["options"]["rawBody"])
 
-    def test_telegram_uses_a_credential_reference_one_try_and_the_configured_chat(self):
-        telegram = self.nodes["Send Telegram message"]
-        self.assertEqual(set(telegram["credentials"]["telegramApi"]), {"id", "name"})
-        self.assertFalse(telegram["retryOnFail"])
+    def test_sender_uses_explicit_timeout_one_try_and_environment_token(self):
+        sender = self.nodes["Send Telegram message"]
+        self.assertEqual(sender["typeVersion"], 4)
+        self.assertEqual(sender["parameters"]["options"]["timeout"], 5000)
+        self.assertFalse(sender["retryOnFail"])
+        self.assertNotIn("credentials", sender)
         self.assertEqual(
-            telegram["parameters"]["chatId"], "={{ $env.SUMAK_TELEGRAM_TEST_CHAT_ID }}"
+            sender["parameters"]["url"],
+            "={{ $env.TELEGRAM_API_BASE_URL }}/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
         )
 
     def test_executions_are_not_saved(self):

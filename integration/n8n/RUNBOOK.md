@@ -56,9 +56,10 @@ owner if the instance or its parameters are lost.
 ## Failed or unknown deliveries
 
 The sender records one `idempotency_record` row per event (scope
-`notify-webhook`) and logs the reason code. A delivery failure never rolls back
-the configuration change, and nothing is resent automatically after the bounded
-attempts. There is no dead-letter queue.
+`notify-webhook`), including its terminal state and fixed `terminal_reason_code`.
+The record contains no URL, secret, payload, chat identifier or remote error
+text. A delivery failure never rolls back the configuration change, and nothing
+is resent automatically after the bounded attempts. There is no dead-letter queue.
 
 | State or reason | Action |
 | --- | --- |
@@ -71,14 +72,18 @@ To send again a notification known not to have arrived, publish a new revision.
 
 ## Rotate secrets
 
-- Telegram token or chat id: `scripts/set_dev_telegram_secrets.py`.
+- Telegram token or chat id: `scripts/set_dev_telegram_secrets.py` — `NOT_RUN`
+  (SCRUM-108).
 - Webhook credential or HMAC key: overwrite the two `/sumak/dev/n8n/webhook-*`
   parameters without echoing them, restart n8n, then redeploy config with
-  `NOTIFY_WEBHOOK_URL` (see the [DEV handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md)).
-  Deliveries fail with 401 between both steps.
-- A leaked bot token must also be revoked in `@BotFather`.
+   `NOTIFY_WEBHOOK_URL` (see the [DEV handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md)).
+   Deliveries fail with 401 between both steps. Rotation procedure execution:
+   `NOT_RUN` (SCRUM-108).
+- A leaked bot token must also be revoked in `@BotFather` — `NOT_RUN`
+  (SCRUM-108).
 
 ## Disable
 
-Redeploy config without `NOTIFY_WEBHOOK_URL` to stop the sender. Only events at
-most 5 minutes old are sent, so enabling it later does not replay history.
+Redeploy config without `NOTIFY_WEBHOOK_URL` to stop the sender — `NOT_RUN`
+(SCRUM-108). Only events at most 5 minutes old are sent, so enabling it later
+does not replay history.

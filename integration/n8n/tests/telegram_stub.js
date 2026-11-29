@@ -25,6 +25,7 @@ http.createServer((request, response) => {
     if (version === 502) return failure(502, 'Bad Gateway');
     if (version === 599) return request.socket.destroy();
     if (version === 700) return setTimeout(sent, 4000);
+    if (version === 701) return setTimeout(sent, 7000);
     return sent();
   });
 }).listen(8081, '0.0.0.0');

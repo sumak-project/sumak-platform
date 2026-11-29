@@ -93,12 +93,13 @@ class ConfigNotificationDeliveryIT {
     assertThat(claimed.effectiveFrom()).isEqualTo(FROM.plusSeconds(version));
     assertThat(claimed.occurredAt()).isEqualTo(now);
     assertThat(deliveryRecords())
-        .containsExactly(claimed.deliveryId() + "|" + eventId + "|IN_PROGRESS");
+        .containsExactly(claimed.deliveryId() + "|" + eventId + "|IN_PROGRESS|null");
     assertThat(deliveries.claimNext(now, now.minus(MAX_AGE))).isEmpty();
 
-    deliveries.record(claimed, State.SENT);
+    deliveries.record(claimed, State.SENT, "SENT");
 
-    assertThat(deliveryRecords()).containsExactly(claimed.deliveryId() + "|" + eventId + "|SENT");
+    assertThat(deliveryRecords())
+        .containsExactly(claimed.deliveryId() + "|" + eventId + "|SENT|SENT");
     // The Kafka delivery of the same event is untouched.
     assertThat(select("SELECT state || '|' || attempts FROM outbox_event"))
         .containsExactly("PENDING|0");
@@ -121,7 +122,10 @@ class ConfigNotificationDeliveryIT {
     var later = now.plus(Duration.ofMinutes(7));
 
     assertThat(deliveries.claimNext(later, now.minus(MAX_AGE))).isEmpty();
-    assertThat(deliveryRecords()).singleElement().asString().endsWith("|UNKNOWN");
+    assertThat(deliveryRecords())
+        .singleElement()
+        .asString()
+        .endsWith("|UNKNOWN|ABANDONED_IN_PROGRESS");
   }
 
   @Test
@@ -168,6 +172,19 @@ class ConfigNotificationDeliveryIT {
                     + "' AND version = "
                     + version))
         .containsExactly("PUBLISHED");
+    assertThat(deliveryRecords())
+        .singleElement()
+        .asString()
+        .endsWith("|FAILED|ATTEMPTS_EXHAUSTED:HTTP_429");
+  }
+
+  @Test
+  void rejectsAnUnsafeTerminalReasonCode() throws SQLException {
+    publish(ages, now);
+    var claimed = deliveries.claimNext(now, now.minus(MAX_AGE)).orElseThrow();
+
+    assertThatThrownBy(() -> deliveries.record(claimed, State.FAILED, "UNSAFE FREE FORM"))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
@@ -239,7 +256,8 @@ class ConfigNotificationDeliveryIT {
 
   private static List<String> deliveryRecords() throws SQLException {
     return select(
-        "SELECT concat_ws('|', command_id, resource_ref, status) FROM idempotency_record "
+        "SELECT command_id || '|' || resource_ref || '|' || status || '|' "
+            + "|| coalesce(terminal_reason_code, 'null') FROM idempotency_record "
             + "WHERE scope_key = 'notify-webhook'");
   }
 

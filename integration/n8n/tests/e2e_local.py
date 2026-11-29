@@ -147,7 +147,7 @@ def security_cases() -> None:
     check("replay sent once", len(calls()) == before + 1, len(calls()) - before)
 
 
-def delivery_cases() -> str:
+def delivery_cases(env: str) -> str:
     delivery = str(uuid.uuid4())
     before = len(calls())
     response = post(request(delivery, 7))
@@ -166,14 +166,36 @@ def delivery_cases() -> str:
           response == (409, {"errorCode": "IDEMPOTENCY_CONFLICT"}), response)
 
     for version, outcome in ((400, "FAILED"), (403, "FAILED"), (500, "UNKNOWN"),
-                             (502, "UNKNOWN"), (599, "UNKNOWN")):
+                             (502, "UNKNOWN"), (599, "UNKNOWN"), (701, "UNKNOWN")):
         identifier, before = str(uuid.uuid4()), len(calls())
+        started = time.monotonic()
         first = post(request(identifier, version))
         second = post(request(identifier, version))
-        check(f"Telegram case {version} is {outcome} and not resent",
+        label = f"Telegram case {version} is {outcome} and not resent"
+        if version == 701:
+            check("HTTP sender timeout is enforced", time.monotonic() - started < 10,
+                  time.monotonic() - started)
+        check(label,
               first == (200, result(identifier, outcome, False))
               and second == (200, result(identifier, outcome, True))
               and len(calls()) == before + 1, (first, second, len(calls()) - before))
+        if version == 701:
+            query_record = (
+                "const fs=require('fs');const p='/home/node/.n8n/sumak-notify/deliveries/"
+                + identifier + ".json';console.log(fs.readFileSync(p,'utf8'))"
+            )
+            stored_record = compose(env, "exec", "-T", "n8n", "node", "-e", query_record)
+            try:
+                record = json.loads(stored_record.strip().splitlines()[-1])
+                safe_record = (
+                    record.get("state") == "UNKNOWN"
+                    and set(record) == {"digest", "state", "attempt", "startedAt"}
+                    and not any(value in stored_record for value in (TOKEN, CHAT_ID, KEY))
+                )
+            except (ValueError, IndexError):
+                safe_record = False
+            check("timeout terminal record is persisted without sensitive contents",
+                  safe_record, stored_record)
 
     identifier, before = str(uuid.uuid4()), len(calls())
     first = post(request(identifier, 429))
@@ -206,7 +228,7 @@ def main() -> int:
             compose(env, "up", "-d")
             wait_ready()
             security_cases()
-            delivery = delivery_cases()
+            delivery = delivery_cases(env)
 
             compose(env, "restart", "n8n")
             wait_ready()

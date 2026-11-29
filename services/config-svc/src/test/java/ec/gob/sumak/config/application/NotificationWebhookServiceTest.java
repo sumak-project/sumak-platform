@@ -38,7 +38,7 @@ class NotificationWebhookServiceTest {
           OCCURRED_AT);
   private final ArrayDeque<ConfigRuleNotification> pending =
       new ArrayDeque<>(List.of(notification));
-  private final List<State> recorded = new ArrayList<>();
+  private final List<Recorded> recorded = new ArrayList<>();
   private final List<Duration> pauses = new ArrayList<>();
   private final List<ConfigRuleNotification> sent = new ArrayList<>();
   private final ArrayDeque<Attempt> attempts = new ArrayDeque<>();
@@ -64,7 +64,7 @@ class NotificationWebhookServiceTest {
     var delivery = service(0.5).deliverNext().orElseThrow();
 
     assertThat(delivery.state()).isEqualTo(state);
-    assertThat(recorded).containsExactly(state);
+    assertThat(recorded).containsExactly(new Recorded(state, outcome.name()));
     assertThat(sent).hasSize(1);
     assertThat(pauses).isEmpty();
   }
@@ -77,7 +77,7 @@ class NotificationWebhookServiceTest {
 
     assertThat(sent).containsExactly(notification, notification, notification);
     assertThat(pauses).containsExactly(Duration.ofSeconds(2), Duration.ofSeconds(8));
-    assertThat(recorded).containsExactly(State.SENT);
+    assertThat(recorded).containsExactly(new Recorded(State.SENT, Outcome.SENT.name()));
   }
 
   @ParameterizedTest
@@ -100,7 +100,7 @@ class NotificationWebhookServiceTest {
     assertThat(sent).hasSize(3);
     assertThat(delivery.state()).isEqualTo(state);
     assertThat(delivery.reason()).startsWith("ATTEMPTS_EXHAUSTED:");
-    assertThat(recorded).containsExactly(state);
+    assertThat(recorded).containsExactly(new Recorded(state, "ATTEMPTS_EXHAUSTED:" + last.name()));
   }
 
   @Test
@@ -113,6 +113,8 @@ class NotificationWebhookServiceTest {
     assertThat(sent).hasSize(1);
     assertThat(delivery.state()).isEqualTo(State.UNKNOWN);
     assertThat(delivery.reason()).startsWith("MAX_AGE_EXCEEDED:");
+    assertThat(recorded).containsExactly(
+        new Recorded(State.UNKNOWN, "MAX_AGE_EXCEEDED:" + Outcome.RETRY_UNCERTAIN.name()));
   }
 
   @Test
@@ -132,6 +134,8 @@ class NotificationWebhookServiceTest {
 
     assertThat(delivery.state()).isEqualTo(State.FAILED);
     assertThat(delivery.reason()).startsWith("INTERRUPTED:");
+    assertThat(recorded).containsExactly(
+        new Recorded(State.FAILED, "INTERRUPTED:" + Outcome.RETRY_NOT_SENT.name()));
     assertThat(Thread.currentThread().isInterrupted()).isTrue();
   }
 
@@ -165,11 +169,13 @@ class NotificationWebhookServiceTest {
       }
 
       @Override
-      public void record(ConfigRuleNotification claimed, State state) {
-        recorded.add(state);
+      public void record(ConfigRuleNotification claimed, State state, String terminalReasonCode) {
+        recorded.add(new Recorded(state, terminalReasonCode));
       }
     };
   }
+
+  private record Recorded(State state, String terminalReasonCode) {}
 
   private static final class MutableClock extends Clock {
     private Instant now;
