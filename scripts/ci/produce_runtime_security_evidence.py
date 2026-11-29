@@ -39,7 +39,9 @@ def _is_runtime_pass(component: Any) -> bool:
 
 
 def produce_runtime_security_evidence(
-    source_sha: str, components: dict[str, Any]
+    source_sha: str,
+    components: dict[str, Any],
+    required_components: tuple[str, ...] = REQUIRED_COMPONENTS,
 ) -> dict[str, Any]:
     """Return evidence whose aggregate status is derived, never caller supplied."""
     if not isinstance(source_sha, str) or not COMMIT_SHA.fullmatch(source_sha):
@@ -50,7 +52,7 @@ def produce_runtime_security_evidence(
     claims = deepcopy(components)
     normalized: dict[str, dict[str, Any]] = {}
     all_pass = True
-    for component_id in REQUIRED_COMPONENTS:
+    for component_id in required_components:
         claim = claims.get(component_id)
         if not isinstance(claim, dict):
             claim = {

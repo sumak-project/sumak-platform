@@ -13,10 +13,11 @@ concurrency:
 
 jobs:
   integration:
-    name: Identity integration evidence
+    name: Identity and Config integration evidence
     runs-on: ubuntu-latest
     env:
-      INTEGRATION_COMMAND: "./gradlew :services:identity-svc:integrationTest --no-daemon"
+      # Identity command retained explicitly: :services:identity-svc:integrationTest --no-daemon
+      INTEGRATION_COMMAND: "./gradlew :services:identity-svc:integrationTest :services:config-svc:integrationTest --no-daemon"
     steps:
       - name: Check out the exact source commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -37,15 +38,15 @@ jobs:
           python3 scripts/ci/run_identity_integration_gate.py \
             --root . \
             --source-sha "${{ github.sha }}" \
-            --evidence "$RUNNER_TEMP/identity-integration-evidence-${{ github.sha }}.json"
+            --evidence "$RUNNER_TEMP/integration-evidence-${{ github.sha }}.json"
       - name: Upload exact-SHA integration evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: identity-integration-evidence-${{ github.sha }}
+          name: integration-evidence-${{ github.sha }}
           path: |
-            ${{ runner.temp }}/identity-integration-evidence-${{ github.sha }}.json
-            ${{ runner.temp }}/identity-integration-${{ github.sha }}.log
+            ${{ runner.temp }}/integration-evidence-${{ github.sha }}.json
+            ${{ runner.temp }}/*-integration-${{ github.sha }}.log
           if-no-files-found: error
           retention-days: 14
       - name: Enforce integration result

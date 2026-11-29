@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run bounded local Identity security tests and emit fail-closed evidence."""
+"""Run bounded local Identity and Config security tests and emit fail-closed evidence."""
 
 from __future__ import annotations
 
@@ -11,11 +11,23 @@ from pathlib import Path
 from produce_runtime_security_evidence import produce_runtime_security_evidence
 
 
-COMMAND_TEXT = (
+IDENTITY_COMMAND = (
     "./gradlew :services:identity-svc:test --no-daemon "
     "--tests ec.gob.sumak.identity.security.AuthorizationDenialTest "
     "--tests ec.gob.sumak.identity.domain.OidcIdentityTest "
     "--tests ec.gob.sumak.identity.domain.RoleAssignmentTest"
+)
+CONFIG_COMMAND = (
+    "./gradlew :services:config-svc:test --no-daemon "
+    "--tests ec.gob.sumak.config.application.AuthorizeConfigAccessServiceTest "
+    "--tests ec.gob.sumak.config.adapter.out.IdentityGrpcCallerAuthorityTest"
+)
+REQUIRED_COMPONENTS = (
+    "local_identity_authorization_oidc",
+    "local_config_authorization",
+    "live_oidc_federation",
+    "deployed_abac_endpoint",
+    "dast",
 )
 
 
@@ -30,67 +42,55 @@ def main() -> int:
     evidence_path = args.evidence.resolve()
     log_path = evidence_path.with_name(f"runtime-security-{args.source_sha}.log")
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
-
-    completed = subprocess.run(
-        COMMAND_TEXT.split(),
-        cwd=root,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=False,
+    identity = subprocess.run(
+        IDENTITY_COMMAND.split(), cwd=root, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, check=False,
     )
-    log_path.write_text(completed.stdout, encoding="utf-8")
-    local_pass = completed.returncode == 0
+    config = subprocess.run(
+        CONFIG_COMMAND.split(), cwd=root, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, check=False,
+    )
+    log_path.write_text(
+        f"$ {IDENTITY_COMMAND}\n{identity.stdout}\n"
+        f"$ {CONFIG_COMMAND}\n{config.stdout}",
+        encoding="utf-8",
+    )
     components = {
         "local_identity_authorization_oidc": {
-            "evidence_type": "RUNTIME",
-            "executed": True,
-            "status": "PASS" if local_pass else "FAIL",
-            "command": COMMAND_TEXT,
-            "target_scope": (
-                "identity-svc local synthetic authorization denials, role "
-                "assignment, and OIDC issuer/audience/environment isolation"
-            ),
-            "observed_result": (
-                "Selected local synthetic Identity security tests passed."
-                if local_pass
-                else "Selected local synthetic Identity security tests failed."
-            ),
-            "evidence": log_path.name,
-            "exit_status": completed.returncode,
+            "evidence_type": "RUNTIME", "executed": True,
+            "status": "PASS" if identity.returncode == 0 else "FAIL",
+            "command": IDENTITY_COMMAND,
+            "target_scope": "identity-svc local synthetic authorization denials, role assignment, and OIDC issuer/audience/environment isolation",
+            "observed_result": "Selected local synthetic Identity security tests passed." if identity.returncode == 0 else "Selected local synthetic Identity security tests failed.",
+            "evidence": log_path.name, "exit_status": identity.returncode,
+        },
+        "local_config_authorization": {
+            "evidence_type": "RUNTIME", "executed": True,
+            "status": "PASS" if config.returncode == 0 else "FAIL",
+            "command": CONFIG_COMMAND,
+            "target_scope": "config-svc local synthetic authorization denials and Identity gRPC caller authority",
+            "observed_result": "Selected local synthetic Config security tests passed." if config.returncode == 0 else "Selected local synthetic Config security tests failed.",
+            "evidence": log_path.name, "exit_status": config.returncode,
         },
         "live_oidc_federation": {
-            "evidence_type": "RUNTIME",
-            "executed": False,
-            "status": "BLOCKED",
-            "command": "NOT_RUN",
-            "target_scope": "live DEV OIDC broker and institutional federation",
+            "evidence_type": "RUNTIME", "executed": False, "status": "BLOCKED",
+            "command": "NOT_RUN", "target_scope": "live DEV OIDC broker and institutional federation",
             "observed_result": "No implemented live federation target or approved credentials.",
             "evidence": "SCRUM-146",
         },
         "deployed_abac_endpoint": {
-            "evidence_type": "RUNTIME",
-            "executed": False,
-            "status": "BLOCKED",
-            "command": "NOT_RUN",
-            "target_scope": "deployed DEV ABAC-protected endpoint",
-            "observed_result": "No deployed runtime target is available.",
-            "evidence": "SCRUM-146",
+            "evidence_type": "RUNTIME", "executed": False, "status": "BLOCKED",
+            "command": "NOT_RUN", "target_scope": "deployed DEV ABAC-protected endpoint",
+            "observed_result": "No deployed runtime target is available.", "evidence": "SCRUM-146",
         },
         "dast": {
-            "evidence_type": "RUNTIME",
-            "executed": False,
-            "status": "NOT_RUN",
-            "command": "NOT_RUN",
-            "target_scope": "deployed DEV synthetic attack surface",
-            "observed_result": "No deployed DAST target is available.",
-            "evidence": "SCRUM-146",
+            "evidence_type": "RUNTIME", "executed": False, "status": "NOT_RUN",
+            "command": "NOT_RUN", "target_scope": "deployed DEV synthetic attack surface",
+            "observed_result": "No deployed DAST target is available.", "evidence": "SCRUM-146",
         },
     }
-    evidence = produce_runtime_security_evidence(args.source_sha, components)
-    evidence_path.write_text(
-        json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    evidence = produce_runtime_security_evidence(args.source_sha, components, REQUIRED_COMPONENTS)
+    evidence_path.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"{evidence['status']}: runtime-security evidence written to {evidence_path}")
     return 0 if evidence["status"] == "PASS" else 1
 
