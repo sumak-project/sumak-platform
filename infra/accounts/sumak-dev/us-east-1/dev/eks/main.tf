@@ -77,3 +77,8 @@ module "managed_node_group" {
     Tier        = "application"
   }
 }
+
+resource "aws_eks_addon" "metrics_server" {
+  cluster_name = module.control_plane.cluster_name
+  addon_name   = "metrics-server"
+}
