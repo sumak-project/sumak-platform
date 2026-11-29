@@ -84,7 +84,7 @@ Choices where the dictionary is silent or open:
 
 SCRUM-82 adds typed parameters and PostgreSQL adapters to register parameters and publish revisions,
 following [the CFG data dictionary](../../docs/10_Datos/config-svc.md). Age threshold updates are the only inbound
-caller. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_RUN`.
+caller. Test evidence is local (unit and Testcontainers); the DEV calls are in the handoff.
 
 - Value types: `INTEGER`, `DECIMAL`, `BOOLEAN`, `STRING`, `INTEGER_SET` (named integers under one
   version). The vocabulary was chosen here; the docs leave it undefined. Values have one canonical
@@ -134,7 +134,7 @@ Testcontainers tests). Delivery to the DEV demo broker was observed in
 ## Effective-date queries
 
 SCRUM-84 adds `ConfigurationQueryService` for `Configuration(keys?, asOf?)` and
-`GetEffectiveRule(ruleCode, asOf)`. The gRPC adapter calls it; age thresholds are described below. Runtime evidence is `NOT_RUN`.
+`GetEffectiveRule(ruleCode, asOf)`. The gRPC adapter calls it; age thresholds are described below. DEV reads are in the handoff.
 
 The docs do not define the selection rules, so these were chosen to match the stored intervals:
 
