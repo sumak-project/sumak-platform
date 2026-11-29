@@ -96,7 +96,7 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         for service in ("identity-svc", "config-svc"):
             with self.subTest(service=service):
                 self.assertIn(f":services:{service}:test", source)
-        for status in ("BLOCKED", "NOT_RUN"):
+        for status in ("NOT_RUN", "FAIL"):
             self.assertIn(status, source)
 
 

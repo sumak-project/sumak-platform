@@ -1,0 +1,28 @@
+{
+  "command": "docker run --rm --network host --user 1000:1000 -v /home/david/Documentos/sumak-platform-evidence/infra/evidence:/evidence -v /home/david/Documentos/sumak-platform-evidence/infra/evidence/SCRUM-148-dev-load-162c1a463534ff1eca043664727c5555757d739c.js:/workload.js:ro grafana/k6:latest run --summary-export /evidence/SCRUM-148-dev-load-162c1a463534ff1eca043664727c5555757d739c.summary.json /workload.js",
+  "concurrency": 5,
+  "duration": "30s",
+  "error": {
+    "max_http_error_rate": 0.0
+  },
+  "evidence": [
+    "SCRUM-148-dev-load-162c1a463534ff1eca043664727c5555757d739c.log",
+    "SCRUM-148-dev-load-162c1a463534ff1eca043664727c5555757d739c.summary.json"
+  ],
+  "executed_at": "2026-11-29T16:16:53Z",
+  "exit_status": 0,
+  "gate": "load_stress",
+  "latency": {
+    "max_p95_ms": 2000.0
+  },
+  "limits": "Local observations must not be used to claim institutional capacity.",
+  "observed_result": "Synthetic k6 workload did not meet required execution, threshold, or resource-observation evidence.",
+  "resource": {
+    "observation": "Kubernetes Metrics API was unavailable at the approved DEV target; kubectl top pods returned \"Metrics API not available\". Pod readiness was observed separately.",
+    "status": "BLOCKED_CAPACITY"
+  },
+  "source_sha": "162c1a463534ff1eca043664727c5555757d739c",
+  "status": "BLOCKED_CAPACITY",
+  "synthetic_dataset": "synthetic-dev-health-v1",
+  "version": 1
+}
