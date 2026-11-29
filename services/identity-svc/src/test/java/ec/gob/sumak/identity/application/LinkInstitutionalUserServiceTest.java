@@ -45,7 +45,8 @@ class LinkInstitutionalUserServiceTest {
     assertThatNullPointerException()
         .isThrownBy(
             () ->
-                new LinkInstitutionalUserService(null, null, null, null, null, null, null, clock));
+                new LinkInstitutionalUserService(
+                    null, null, null, null, null, null, null, clock, null));
     assertThatNullPointerException()
         .isThrownBy(
             () ->
@@ -57,7 +58,8 @@ class LinkInstitutionalUserServiceTest {
                     null,
                     null,
                     null,
-                    clock))
+                    clock,
+                    null))
         .withMessage("directory");
     assertThatNullPointerException().isThrownBy(() -> service.link(null));
   }

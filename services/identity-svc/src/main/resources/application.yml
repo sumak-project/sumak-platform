@@ -30,3 +30,13 @@ management:
           include: readinessState,db
         startup:
           include: livenessState
+
+logging:
+  structured:
+    format:
+      console: ec.gob.sumak.identity.infrastructure.telemetry.SanitizedJsonLogFormatter
+
+sumak:
+  telemetry:
+    environment: ${SUMAK_ENVIRONMENT:unknown}
+    region: ${AWS_REGION:unknown}

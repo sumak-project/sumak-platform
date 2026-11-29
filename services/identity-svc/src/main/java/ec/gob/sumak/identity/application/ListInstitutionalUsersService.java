@@ -1,6 +1,8 @@
 package ec.gob.sumak.identity.application;
 
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
+import ec.gob.sumak.identity.application.port.IdentityOperation;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.InstitutionalUserDirectory;
 import ec.gob.sumak.identity.domain.IdentityAccount;
@@ -20,21 +22,25 @@ public final class ListInstitutionalUsersService {
   private final InstitutionalUserDirectory directory;
   private final IdentityTransaction transactions;
   private final Clock clock;
+  private final IdentityOperationTelemetry telemetry;
 
   public ListInstitutionalUsersService(
       IdentityAccountRepository accounts,
       InstitutionalUserDirectory directory,
       IdentityTransaction transactions,
-      Clock clock) {
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.directory = Objects.requireNonNull(directory, "directory");
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
   }
 
   public InstitutionalUsersPage list(InstitutionalUsersQuery query) {
     Objects.requireNonNull(query, "query");
-    return transactions.required(() -> read(query));
+    return telemetry.observe(
+        IdentityOperation.LIST_INSTITUTIONAL_USERS, () -> transactions.required(() -> read(query)));
   }
 
   private InstitutionalUsersPage read(InstitutionalUsersQuery query) {

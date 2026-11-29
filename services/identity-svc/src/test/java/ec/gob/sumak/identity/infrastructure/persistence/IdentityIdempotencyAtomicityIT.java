@@ -3,6 +3,7 @@ package ec.gob.sumak.identity.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.gob.sumak.identity.application.InstitutionalFakes;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserCommand;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
 import ec.gob.sumak.identity.application.port.IdempotencyConflictException;
@@ -300,7 +301,8 @@ class IdentityIdempotencyAtomicityIT {
         outbox,
         new JdbcIdentitySecurityEventLog(transaction),
         transaction,
-        Clock.fixed(now, ZoneOffset.UTC));
+        Clock.fixed(now, ZoneOffset.UTC),
+        InstitutionalFakes.passThroughTelemetry());
   }
 
   private static IdentityAccount load(UUID id) {

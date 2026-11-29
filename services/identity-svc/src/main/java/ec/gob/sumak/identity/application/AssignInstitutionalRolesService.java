@@ -4,6 +4,8 @@ import ec.gob.sumak.identity.application.port.AccountNotFoundException;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityOperation;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
@@ -35,6 +37,7 @@ public final class AssignInstitutionalRolesService {
   private final IdentitySecurityEventLog securityEvents;
   private final IdentityTransaction transactions;
   private final Clock clock;
+  private final IdentityOperationTelemetry telemetry;
 
   public AssignInstitutionalRolesService(
       IdentityAccountRepository accounts,
@@ -42,18 +45,22 @@ public final class AssignInstitutionalRolesService {
       IdentityEventOutbox outbox,
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
-      Clock clock) {
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.receipts = Objects.requireNonNull(receipts, "receipts");
     this.outbox = Objects.requireNonNull(outbox, "outbox");
     this.securityEvents = Objects.requireNonNull(securityEvents, "securityEvents");
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
   }
 
   public InstitutionalUser assign(AssignInstitutionalRolesCommand command) {
     Objects.requireNonNull(command, "command");
-    return transactions.required(() -> assignAtomically(command));
+    return telemetry.observe(
+        IdentityOperation.ASSIGN_INSTITUTIONAL_ROLES,
+        () -> transactions.required(() -> assignAtomically(command)));
   }
 
   private InstitutionalUser assignAtomically(AssignInstitutionalRolesCommand command) {

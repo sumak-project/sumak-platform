@@ -3,6 +3,7 @@ package ec.gob.sumak.identity.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.gob.sumak.identity.application.InstitutionalFakes;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusCommand;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
@@ -179,7 +180,8 @@ class IdentityAccountStatusIT {
         outboxOverride == null ? new JdbcIdentityEventOutbox(transaction) : outboxOverride,
         logOverride == null ? new JdbcIdentitySecurityEventLog(transaction) : logOverride,
         transaction,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock.fixed(NOW, ZoneOffset.UTC),
+        InstitutionalFakes.passThroughTelemetry());
   }
 
   private static void insert(UUID id, List<RoleAssignment> assignments) {

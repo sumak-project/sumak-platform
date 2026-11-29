@@ -6,7 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.gob.sumak.identity.IdentityServiceApplication;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserCommand;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
+import ec.gob.sumak.identity.application.MyAdminIdentityService;
+import ec.gob.sumak.identity.application.port.AuthorizationDeniedException;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.StaffDirectory;
 import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
@@ -18,11 +21,18 @@ import ec.gob.sumak.identity.domain.InstitutionalScope;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import ec.gob.sumak.identity.domain.RoleAssignment;
 import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
+import ec.gob.sumak.identity.infrastructure.telemetry.AuthenticationFailureTelemetry;
+import ec.gob.sumak.identity.infrastructure.telemetry.ObservedIdentityOperationTelemetry;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -131,6 +141,59 @@ class IdentityServiceWiringIT {
 
       assertThat(get(context, "/health/ready").statusCode()).isEqualTo(503);
       assertThat(get(context, "/health/live").statusCode()).isEqualTo(200);
+    }
+  }
+
+  @Test
+  void observesOperationsWithTimerAndTracerCorrelatedJsonLog() throws Exception {
+    var captured = new ByteArrayOutputStream();
+    PrintStream original = System.out;
+    try (PostgreSQLContainer<?> postgres = startPostgres()) {
+      System.setOut(new PrintStream(captured, true, StandardCharsets.UTF_8));
+      String traceId;
+      try (ConfigurableApplicationContext context = startApplication(postgres)) {
+        assertThat(context.getBean(IdentityOperationTelemetry.class))
+            .isInstanceOf(ObservedIdentityOperationTelemetry.class);
+        var tracer = context.getBean(Tracer.class);
+        var span = tracer.nextSpan().name("synthetic-request").start();
+        var actor = UUID.randomUUID();
+        try (var scope = tracer.withSpan(span)) {
+          traceId = span.context().traceId();
+          assertThatThrownBy(() -> context.getBean(MyAdminIdentityService.class).get(actor))
+              .isInstanceOf(AuthorizationDeniedException.class);
+        } finally {
+          span.end();
+        }
+
+        var timer =
+            context
+                .getBean(MeterRegistry.class)
+                .get(ObservedIdentityOperationTelemetry.OBSERVATION_NAME)
+                .tags(
+                    "operation",
+                    "MY_ADMIN_IDENTITY",
+                    "outcome",
+                    "FAILURE",
+                    "error_code",
+                    "AUTHORIZATION_DENIED")
+                .timer();
+        assertThat(timer.count()).isEqualTo(1);
+        assertThat(context.getBean(AuthenticationFailureTelemetry.class)).isNotNull();
+      } finally {
+        System.setOut(original);
+      }
+
+      assertThat(traceId).matches("[0-9a-f]{32}").isNotEqualTo("0".repeat(32));
+      assertThat(captured.toString(StandardCharsets.UTF_8).lines())
+          .filteredOn(line -> line.contains("identity operation completed"))
+          .singleElement()
+          .asString()
+          .startsWith("{")
+          .contains(
+              "\"trace_id\":\"" + traceId + "\"",
+              "\"span_id\":",
+              "\"operation\":\"MY_ADMIN_IDENTITY\"",
+              "\"error_code\":\"AUTHORIZATION_DENIED\"");
     }
   }
 

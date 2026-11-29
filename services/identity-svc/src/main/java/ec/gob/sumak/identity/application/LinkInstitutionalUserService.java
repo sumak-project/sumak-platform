@@ -4,6 +4,8 @@ import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityAlreadyLinkedException;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityOperation;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
@@ -40,6 +42,7 @@ public final class LinkInstitutionalUserService {
   private final IdentitySecurityEventLog securityEvents;
   private final IdentityTransaction transactions;
   private final Clock clock;
+  private final IdentityOperationTelemetry telemetry;
 
   public LinkInstitutionalUserService(
       IdentityAccountRepository accounts,
@@ -49,7 +52,8 @@ public final class LinkInstitutionalUserService {
       IdentityEventOutbox outbox,
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
-      Clock clock) {
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.personLinks = Objects.requireNonNull(personLinks, "personLinks");
     this.directory = Objects.requireNonNull(directory, "directory");
@@ -58,11 +62,14 @@ public final class LinkInstitutionalUserService {
     this.securityEvents = Objects.requireNonNull(securityEvents, "securityEvents");
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
   }
 
   public InstitutionalUser link(LinkInstitutionalUserCommand command) {
     Objects.requireNonNull(command, "command");
-    return transactions.required(() -> linkAtomically(command));
+    return telemetry.observe(
+        IdentityOperation.LINK_INSTITUTIONAL_USER,
+        () -> transactions.required(() -> linkAtomically(command)));
   }
 
   private InstitutionalUser linkAtomically(LinkInstitutionalUserCommand command) {

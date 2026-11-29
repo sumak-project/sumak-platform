@@ -105,13 +105,15 @@ class SubjectLinkDenialTest {
   }
 
   @Test
-  void serviceCodeDoesNotLog() {
+  void onlyTheSanitizingTelemetryAdapterMayLog() {
     var classes =
         new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("ec.gob.sumak.identity");
 
     noClasses()
+        .that()
+        .resideOutsideOfPackage("ec.gob.sumak.identity.infrastructure.telemetry..")
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
@@ -119,6 +121,14 @@ class SubjectLinkDenialTest {
             "java.util.logging..",
             "org.apache.logging..",
             "org.apache.commons.logging..")
+        .check(classes);
+    // The logging package never sees commands or domain objects, which carry subjects.
+    noClasses()
+        .that()
+        .resideInAPackage("ec.gob.sumak.identity.infrastructure.telemetry..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("ec.gob.sumak.identity.domain..", "ec.gob.sumak.identity.application")
         .check(classes);
     noClasses()
         .should()

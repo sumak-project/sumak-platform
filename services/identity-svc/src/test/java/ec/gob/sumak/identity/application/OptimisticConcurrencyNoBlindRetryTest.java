@@ -118,7 +118,8 @@ class OptimisticConcurrencyNoBlindRetryTest {
             return work.get();
           }
         },
-        FIXED_CLOCK);
+        FIXED_CLOCK,
+        InstitutionalFakes.passThroughTelemetry());
   }
 
   private static final class CountingConflictRepository implements IdentityAccountRepository {

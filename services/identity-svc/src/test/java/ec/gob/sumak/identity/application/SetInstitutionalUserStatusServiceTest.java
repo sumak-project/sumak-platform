@@ -319,7 +319,13 @@ class SetInstitutionalUserStatusServiceTest {
           }
         };
     return new SetInstitutionalUserStatusService(
-        accounts, receipts, outbox, log, transaction, Clock.fixed(NOW, ZoneOffset.UTC));
+        accounts,
+        receipts,
+        outbox,
+        log,
+        transaction,
+        Clock.fixed(NOW, ZoneOffset.UTC),
+        InstitutionalFakes.passThroughTelemetry());
   }
 
   private static SetInstitutionalUserStatusCommand command(

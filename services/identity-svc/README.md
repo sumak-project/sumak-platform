@@ -152,6 +152,44 @@ Choices made where the documentation is silent, pending review:
   unproven subject; denied attempts are not recorded;
 - `IdentityLinked` still carries version 0, below the envelope schema minimum 1.
 
+## Observability (SCRUM-70)
+
+Console output is one JSON object per line (`SanitizedJsonLogFormatter`). Set
+`SUMAK_ENVIRONMENT` and `AWS_REGION` to fill `environment` and `region`; both
+default to `unknown`.
+
+| Log field | Source |
+|---|---|
+| `timestamp_utc`, `severity`, `logger`, `message` | log event; the message is redacted |
+| `service`, `environment`, `region` | configuration |
+| `trace_id`, `span_id`, `request_id` | MDC; `request_id` only if it is a UUID |
+| `operation`, `outcome`, `error_code`, `duration_ms`, `reason` | allowlisted key-values |
+| `exception_types`, `root_cause_frames` | types and frames, never exception messages |
+
+Every other MDC entry or key-value is dropped.
+
+| Signal | Labels or attributes |
+|---|---|
+| timer and span `identity.operation` | `operation`, `outcome`, `error_code`, `error` |
+| log `identity.operation` (INFO, WARN, ERROR) | the same, plus `duration_ms` |
+| counter `identity.authentication.failures` and WARN log | `reason` |
+
+`operation` is one of the five use cases above. `error_code` is a value of
+`IdentityErrorCode`, so link, role and status failures are told apart without
+identifiers. The failure object is never attached to the span.
+
+Limits:
+
+- no exporter, collector, metrics endpoint, retention or alert threshold is
+  configured, so metrics and spans stay in process;
+- no gRPC adapter exists; extracting the incoming trace context belongs to it;
+- `AuthenticationFailureTelemetry` has no caller until token validation
+  (SCRUM-63);
+- redaction is pattern based and cannot recognise an arbitrary subject or name
+  in free text: never put one in a log message;
+- the `event_id` and `aggregate_version` log fields of the observability
+  document are not emitted.
+
 ## PostgreSQL integration evidence
 
 Identity database integration tests use Testcontainers with

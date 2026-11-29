@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.identity.application.AssignInstitutionalRolesCommand;
 import ec.gob.sumak.identity.application.AssignInstitutionalRolesService;
+import ec.gob.sumak.identity.application.InstitutionalFakes;
 import ec.gob.sumak.identity.application.InstitutionalUsersQuery;
 import ec.gob.sumak.identity.application.ListInstitutionalUsersService;
 import ec.gob.sumak.identity.application.RoleScope;
@@ -278,7 +279,8 @@ class IdentityRoleAssignmentIT {
             accounts,
             new JdbcInstitutionalUserDirectory(transaction, accounts),
             transaction,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            InstitutionalFakes.passThroughTelemetry());
 
     var seen = new ArrayList<UUID>();
     var sizes = new ArrayList<Integer>();
@@ -336,7 +338,8 @@ class IdentityRoleAssignmentIT {
         outboxOverride == null ? new JdbcIdentityEventOutbox(transaction) : outboxOverride,
         new JdbcIdentitySecurityEventLog(transaction),
         transaction,
-        Clock.fixed(NOW, ZoneOffset.UTC));
+        Clock.fixed(NOW, ZoneOffset.UTC),
+        InstitutionalFakes.passThroughTelemetry());
   }
 
   private static RoleAssignment role(InstitutionalRole role) {
