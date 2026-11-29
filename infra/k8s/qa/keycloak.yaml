@@ -1,0 +1,60 @@
+# QA-only demo OIDC issuer with synthetic users. Plain HTTP inside the cluster,
+# embedded database in an emptyDir: a restart re-imports the realm.
+# The image name in capitals is replaced by scripts/qa/deploy_qa_platform.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: keycloak, namespace: sumak-qa}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: keycloak}}
+  template:
+    metadata: {labels: {app: keycloak}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        # The embedded database and the realm import need a writable data directory.
+        - name: realm
+          image: KEYCLOAK_IMAGE
+          command: [sh, -c, "mkdir -p /data/import && cp /realm/*.json /data/import/"]
+          securityContext: &hardened
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 10001
+            capabilities: {drop: [ALL]}
+          volumeMounts: [{name: data, mountPath: /data}, {name: realm, mountPath: /realm}]
+      containers:
+        - name: keycloak
+          image: KEYCLOAK_IMAGE
+          args:
+            - start
+            - --optimized
+            - --http-enabled=true
+            - --hostname=http://keycloak.sumak-qa.svc.cluster.local:8080
+            - --import-realm
+          envFrom: [{secretRef: {name: keycloak-secrets}}]
+          ports: [{name: http, containerPort: 8080}, {name: management, containerPort: 9000}]
+          securityContext: *hardened
+          startupProbe: {httpGet: {path: /health/started, port: management}, periodSeconds: 5, failureThreshold: 60}
+          readinessProbe: {httpGet: {path: /health/ready, port: management}}
+          livenessProbe: {httpGet: {path: /health/live, port: management}}
+          resources:
+            requests: {cpu: 200m, memory: 768Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /opt/keycloak/data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: data, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        - {name: realm, configMap: {name: keycloak-realm}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: keycloak, namespace: sumak-qa}
+spec:
+  type: ClusterIP
+  selector: {app: keycloak}
+  ports: [{name: http, port: 8080, targetPort: http}]
