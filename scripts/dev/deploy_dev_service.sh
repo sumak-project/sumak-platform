@@ -51,14 +51,44 @@ if [[ "$service" == identity ]]; then
   migration_env='[{name: SPRING_FLYWAY_ENABLED, value: "true"},
     {name: SPRING_FLYWAY_INIT_SQLS, value: "SET ROLE identity_owner"},
     {name: SPRING_MAIN_WEB_APPLICATION_TYPE, value: none},
-    {name: IDENTITY_GRPC_ENABLED, value: "false"}]'
+    {name: IDENTITY_GRPC_ENABLED, value: "false"},
+    {name: IDENTITY_OUTBOX_RELAY_ENABLED, value: "false"}]'
 else
   migration_user_key=CONFIG_DB_MIGRATION_USERNAME
   migration_password_key=CONFIG_DB_MIGRATION_PASSWORD
-  migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration}]'
+  # A running relay would keep the one-off migration process alive.
+  migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration},
+    {name: CONFIG_OUTBOX_RELAY_ENABLED, value: "false"}]'
+fi
+# The optional DEV platform (deploy_dev_platform.sh) provides the broker and the
+# demo OIDC issuer. Without it the relay stays off and every token is rejected.
+if kubectl get deployment kafka --namespace "$namespace" >/dev/null 2>&1; then
+  env_args+=(--from-literal="${prefix}_OUTBOX_RELAY_ENABLED=true"
+    --from-literal="${prefix}_KAFKA_BOOTSTRAP_SERVERS=kafka.$namespace.svc.cluster.local:9092")
+fi
+oidc=false
+if [[ "$service" == identity ]] &&
+  kubectl get secret keycloak-secrets --namespace "$namespace" >/dev/null 2>&1; then
+  oidc=true
+  keycloak="http://keycloak.$namespace.svc.cluster.local:8080"
+  realm="$keycloak/realms/sumak-dev"
+  env_args+=(--from-literal="IDENTITY_OIDC_ISSUER=$realm"
+    --from-literal=IDENTITY_OIDC_AUDIENCE=identity-svc
+    --from-literal="IDENTITY_OIDC_JWKS_URI=$realm/protocol/openid-connect/certs"
+    --from-literal=IDENTITY_OIDC_ALLOW_HTTP_JWKS=true
+    --from-literal="IDENTITY_OIDC_ADMIN_REALM_URL=$keycloak/admin/realms/sumak-dev"
+    --from-literal="IDENTITY_OIDC_ADMIN_TOKEN_URI=$realm/protocol/openid-connect/token"
+    --from-literal=IDENTITY_OIDC_ADMIN_CLIENT_ID=identity-svc-admin
+    --from-literal=IDENTITY_OIDC_ADMIN_ALLOW_HTTP=true)
 fi
 kubectl create configmap "$release-env" --namespace "$namespace" "${env_args[@]}" \
   --dry-run=client -o yaml | kubectl apply -f -
+
+if [[ "$oidc" == true ]]; then
+  kubectl get secret keycloak-secrets --namespace "$namespace" -o json |
+    jq '{stringData:{IDENTITY_OIDC_ADMIN_CLIENT_SECRET:(.data.IDENTITY_ADMIN_CLIENT_SECRET|@base64d)}}' |
+    kubectl patch secret "$release-db" --namespace "$namespace" --patch-file /dev/stdin >/dev/null
+fi
 
 apply_secret "$release-db-migration" "$migration_user_key" "$migration_password_key" migration
 
@@ -106,3 +136,6 @@ kubectl delete secret "$release-db-migration" --namespace "$namespace" >/dev/nul
 helm upgrade "$release" "$root/infra/helm/service" --install --namespace "$namespace" \
   --values "$root/config/dev/$release-values.yaml" --set-string "image.digest=$digest" \
   --atomic --cleanup-on-fail --wait --timeout 10m --history-max 5
+# Pods read the ConfigMap and Secret only at start.
+kubectl rollout restart "deployment/$release" --namespace "$namespace"
+kubectl rollout status "deployment/$release" --namespace "$namespace" --timeout=5m
