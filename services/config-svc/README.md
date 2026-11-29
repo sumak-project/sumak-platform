@@ -94,9 +94,15 @@ yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_R
 - Idempotency scope is the acting account plus `commandId`, with a SHA-256 digest of the request
   that excludes the revision id. The same digest returns the first result; a different digest
   conflicts. Failed publications leave no record. No expiry is set.
+- Concurrency (SCRUM-83): publishers of one parameter are serialized by the parameter row lock, and
+  `expectedVersion` is compared with the latest revision after the lock is held. Of two writers with
+  the same expected version, one commits and the other gets `StaleConfigurationVersionException`
+  (gRPC `ABORTED` once an adapter exists) and leaves no revision or receipt. Nothing is retried
+  automatically. The transaction sets `READ COMMITTED` itself, whatever the database default.
+  `row_version` counts updates but is not the concurrency token.
 - Not covered: `enabled` is stored but not enforced; authorization is not enforced; the PostgreSQL
-  adapter does not append the outbox event yet (SCRUM-78); concurrency evidence belongs to
-  SCRUM-83; effective-date queries to SCRUM-84 and SCRUM-87.
+  adapter does not append the outbox event yet (SCRUM-78); effective-date queries belong to
+  SCRUM-84 and SCRUM-87.
 
 ## Authoritative sources
 
