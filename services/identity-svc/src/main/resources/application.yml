@@ -39,6 +39,14 @@ logging:
 sumak:
   # Without a broker the relay stays off and events remain pending in the outbox.
   identity:
+    # Per environment; without issuer, audience and key set every token is rejected.
+    oidc:
+      issuer: ${IDENTITY_OIDC_ISSUER:}
+      audience: ${IDENTITY_OIDC_AUDIENCE:}
+      jwks-uri: ${IDENTITY_OIDC_JWKS_URI:}
+      algorithms: ${IDENTITY_OIDC_ALGORITHMS:RS256}
+      clock-skew: ${IDENTITY_OIDC_CLOCK_SKEW:PT30S}
+      allow-http-jwks: ${IDENTITY_OIDC_ALLOW_HTTP_JWKS:false}
     outbox:
       relay:
         enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}

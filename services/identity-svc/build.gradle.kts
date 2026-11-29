@@ -22,6 +22,8 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
     implementation("org.apache.kafka:kafka-clients")
+    // JWT access-token validation only; the Spring Security filter chain is not used.
+    implementation("org.springframework.security:spring-security-oauth2-jose")
     constraints {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")

@@ -217,8 +217,9 @@ class IdentityTelemetryTest {
   }
 
   @ParameterizedTest
-  @EnumSource(AuthenticationFailureTelemetry.Reason.class)
-  void authenticationFailuresAreCountedAndLogged(AuthenticationFailureTelemetry.Reason reason) {
+  @EnumSource(ec.gob.sumak.identity.application.port.AuthenticationFailedException.Reason.class)
+  void authenticationFailuresAreCountedAndLogged(
+      ec.gob.sumak.identity.application.port.AuthenticationFailedException.Reason reason) {
     var authentication = new AuthenticationFailureTelemetry(meters);
     try (var capture = new LogCapture("identity.authentication")) {
       authentication.record(reason);

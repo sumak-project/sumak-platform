@@ -410,6 +410,11 @@ class SetInstitutionalUserStatusServiceTest {
     }
 
     @Override
+    public Optional<IdentityAccount> findByOidcIdentity(OidcIdentity identity) {
+      return Optional.empty();
+    }
+
+    @Override
     public boolean existsByOidcIdentity(OidcIdentity identity) {
       return false;
     }

@@ -221,12 +221,53 @@ Limits:
 - no exporter, collector, metrics endpoint, retention or alert threshold is
   configured, so metrics and spans stay in process;
 - no gRPC adapter exists; extracting the incoming trace context belongs to it;
-- `AuthenticationFailureTelemetry` has no caller until token validation
-  (SCRUM-63);
+- `AuthenticationFailureTelemetry` is fed by `AuthenticateCallerService`, which
+  no transport adapter calls yet;
 - redaction is pattern based and cannot recognise an arbitrary subject or name
   in free text: never put one in a log message;
 - the `event_id` and `aggregate_version` log fields of the observability
   document are not emitted.
+
+## Access-token validation (RF-AUTH-18, SCRUM-63)
+
+`AuthenticateCallerService` turns an access token into the internal account id and
+channel. `IdentityProvider` is the replaceable port; `OidcIdentityProvider` is
+its OIDC adapter. Sources: `docs/08_Seguridad/01_Identidad_y_privacidad.md` and
+`docs/10_Datos/identity-svc.md`.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `IDENTITY_OIDC_ISSUER` | exact `iss` value of the environment | empty |
+| `IDENTITY_OIDC_AUDIENCE` | value that `aud` must contain | empty |
+| `IDENTITY_OIDC_JWKS_URI` | provider key set URL | empty |
+| `IDENTITY_OIDC_ALGORITHMS` | comma-separated asymmetric allowlist | `RS256` |
+| `IDENTITY_OIDC_CLOCK_SKEW` | tolerance for `exp` and `nbf`, at most 2 minutes | `PT30S` |
+| `IDENTITY_OIDC_ALLOW_HTTP_JWKS` | permit a plain HTTP key set inside a cluster | `false` |
+
+With the first three empty the service starts and rejects every token. Setting
+only some of them fails startup.
+
+A token is accepted only if the signature, algorithm, issuer, audience, expiry,
+not-before (when present) and subject are valid, and it is an access token:
+header `typ=at+jwt` or claim `typ=Bearer` (Keycloak). The `(issuer, subject)`
+pair must match an `ACTIVE` account; accounts are never created here and token
+roles are ignored.
+
+| Rejection reason | Case |
+|---|---|
+| `MISSING_CREDENTIALS` | no token |
+| `INVALID_CREDENTIALS` | malformed, oversized, ID token, wrong signature, algorithm or environment |
+| `EXPIRED_CREDENTIALS` | otherwise valid but expired |
+| `ACCOUNT_NOT_AUTHORIZED` | unknown, pending or suspended account |
+| `PROVIDER_UNAVAILABLE` | not configured, or the key set cannot be read |
+
+Demo decision: one Keycloak issuer per environment with synthetic users. No
+issuer is deployed yet.
+
+Limits: no gRPC or GraphQL adapter calls the service yet; the channel rule of
+RF-AUTH-13 is not checked against the token client; revocation and logout belong
+to SCRUM-62, so a token stays valid until it expires unless the account is no
+longer active.
 
 ## PostgreSQL integration evidence
 
