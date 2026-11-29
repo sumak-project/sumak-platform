@@ -66,6 +66,11 @@ if kubectl get deployment kafka --namespace "$namespace" >/dev/null 2>&1; then
   env_args+=(--from-literal="${prefix}_OUTBOX_RELAY_ENABLED=true"
     --from-literal="${prefix}_KAFKA_BOOTSTRAP_SERVERS=kafka.$namespace.svc.cluster.local:9092")
 fi
+if [[ "$service" == config ]]; then
+  # Identity authorizes every Config call. Plaintext stays inside the cluster.
+  env_args+=(--from-literal="CONFIG_IDENTITY_GRPC_TARGET=identity-svc.$namespace.svc.cluster.local:9090"
+    --from-literal=CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT=true)
+fi
 oidc=false
 if [[ "$service" == identity ]] &&
   kubectl get secret keycloak-secrets --namespace "$namespace" >/dev/null 2>&1; then

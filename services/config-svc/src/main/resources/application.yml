@@ -15,6 +15,15 @@ spring:
 # Without a broker the relay stays off and events remain pending in the outbox.
 sumak:
   config:
+    grpc:
+      enabled: ${CONFIG_GRPC_ENABLED:true}
+      port: ${CONFIG_GRPC_PORT:9090}
+      shutdown-grace: ${CONFIG_GRPC_SHUTDOWN_GRACE:PT10S}
+    # Identity validates caller tokens and returns roles; without a target every call is refused.
+    identity:
+      grpc-target: ${CONFIG_IDENTITY_GRPC_TARGET:}
+      allow-plaintext: ${CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT:false}
+      timeout: ${CONFIG_IDENTITY_GRPC_TIMEOUT:PT2S}
     outbox:
       relay:
         enabled: ${CONFIG_OUTBOX_RELAY_ENABLED:false}

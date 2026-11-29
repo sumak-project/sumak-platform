@@ -45,6 +45,9 @@ class HexagonalArchitectureTest {
             "jakarta.persistence..",
             "org.hibernate..",
             "org.apache.kafka..",
+            "io.grpc..",
+            "com.google.protobuf..",
+            "ec.gob.sumak.contracts..",
             "com.fasterxml.jackson..",
             APPLICATION,
             PORTS,
@@ -65,8 +68,22 @@ class HexagonalArchitectureTest {
             "org.springframework..",
             "jakarta.persistence..",
             "org.hibernate..",
-            "org.apache.kafka..")
+            "org.apache.kafka..",
+            "io.grpc..",
+            "com.google.protobuf..",
+            "ec.gob.sumak.contracts..")
         .allowEmptyShould(true)
+        .check(classes);
+  }
+
+  @Test
+  void inboundAdaptersDoNotDependOnOutboundAdapters() {
+    noClasses()
+        .that()
+        .resideInAPackage(ROOT + ".adapter.in..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage(ROOT + ".adapter.out..")
         .check(classes);
   }
 

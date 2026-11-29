@@ -69,6 +69,7 @@ class PathRoutingTest(unittest.TestCase):
             ],
             "contracts/protobuf/identity/v1/identity_service.proto": [
                 ":services:identity-svc",
+                ":services:config-svc",
                 ":platform:bff-admin",
             ],
         }

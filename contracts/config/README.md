@@ -46,8 +46,9 @@ event contract is in `contracts/events/config-v1.asyncapi.yaml`.
 ## Authorization
 
 The GraphQL directives only declare requirements. `config-svc` must enforce the
-action and institutional scope, and restrict updates to the Super Administrator;
-enforcement is not implemented by this contract slice.
+action and institutional scope, and restrict updates to the Super Administrator.
+The gRPC enforcement and its limits are described in
+[the service README](../../services/config-svc/README.md); no GraphQL enforcement exists here.
 
 ## Evidence status
 
