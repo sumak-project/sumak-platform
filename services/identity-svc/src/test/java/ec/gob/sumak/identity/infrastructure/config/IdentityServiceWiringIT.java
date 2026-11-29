@@ -7,10 +7,13 @@ import ec.gob.sumak.identity.IdentityServiceApplication;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserCommand;
 import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
 import ec.gob.sumak.identity.application.MyAdminIdentityService;
+import ec.gob.sumak.identity.application.OutboxRelayService;
 import ec.gob.sumak.identity.application.port.AuthorizationDeniedException;
+import ec.gob.sumak.identity.application.port.EventPublisher;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.application.port.OutboxStore;
 import ec.gob.sumak.identity.application.port.StaffDirectory;
 import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
 import ec.gob.sumak.identity.domain.AccountStatus;
@@ -63,6 +66,10 @@ class IdentityServiceWiringIT {
       assertThat(flyway.info().applied()).hasSize(3);
       assertThat(flyway.info().pending()).isEmpty();
       assertThat(context.getBean(LinkInstitutionalUserService.class)).isNotNull();
+      // the outbox relay is off by default, so no Kafka bean exists without a broker
+      assertThat(context.getBeanNamesForType(OutboxRelayService.class)).isEmpty();
+      assertThat(context.getBeanNamesForType(EventPublisher.class)).isEmpty();
+      assertThat(context.getBeanNamesForType(OutboxStore.class)).isEmpty();
 
       for (String path :
           new String[] {"/health/live", "/health/ready", "/health/startup", "/version"}) {
@@ -99,7 +106,7 @@ class IdentityServiceWiringIT {
                         new OidcIdentity("https://issuer.example", "synthetic-admin"),
                         IdentityChannel.STAFF,
                         AccountStatus.ACTIVE,
-                        0,
+                        IdentityAccount.INITIAL_VERSION,
                         List.of(role)),
                     -1);
                 return null;

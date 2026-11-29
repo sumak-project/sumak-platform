@@ -70,7 +70,7 @@ class LinkInstitutionalUserServiceTest {
 
     assertThat(result.accountRef()).isNotNull().isNotEqualTo(admin);
     assertThat(result.status()).isEqualTo(AccountStatus.PENDING);
-    assertThat(result.version()).isZero();
+    assertThat(result.version()).isEqualTo(1);
     assertThat(result.roles())
         .singleElement()
         .satisfies(
@@ -117,14 +117,14 @@ class LinkInstitutionalUserServiceTest {
               assertThat(event.type()).isEqualTo("IdentityLinked");
               assertThat(event.schemaVersion()).isEqualTo(1);
               assertThat(event.aggregateRef()).isEqualTo(result.accountRef());
-              assertThat(event.aggregateVersion()).isZero();
+              assertThat(event.aggregateVersion()).isEqualTo(1);
               assertThat(event.occurredAt()).isEqualTo(NOW);
               assertThat(event.payload())
                   .containsOnlyKeys("accountRef", "channel", "status", "version")
                   .containsEntry("accountRef", result.accountRef().toString())
                   .containsEntry("channel", "STAFF")
                   .containsEntry("status", "PENDING")
-                  .containsEntry("version", 0L);
+                  .containsEntry("version", 1L);
               assertThat(event.payload().toString()).doesNotContain(SUBJECT, ISSUER);
             });
     assertThat(fakes.receipts.results.values())

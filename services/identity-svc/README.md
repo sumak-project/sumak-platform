@@ -51,15 +51,15 @@ the documented lengths and takes table locks.
 V3 backfills existing outbox rows with `identity_account` / `KAFKA` and existing
 inbox rows with producer `legacy` and an all-zero digest. Published or processed
 rows get state `PUBLISHED` / `PROCESSED`; the data model only defines the
-`PENDING` and `RECEIVED` defaults. No outbox relay or inbox consumer exists yet.
+`PENDING` and `RECEIVED` defaults. No inbox consumer exists yet.
 
 Accepted differences from `docs/10_Datos/identity-svc.md`:
 
 | Documented | Implemented | Reason |
 |---|---|---|
 | `outbox_event.event_id` | `id` | renaming breaks the existing adapter |
-| `row_version` default 1 | default 0 | domain versions start at 0 |
-| `aggregate_version > 0` | `>= 0` | new aggregates are at version 0 |
+| `row_version` default 1 | column default 0 | new accounts are inserted with version 1 |
+| `aggregate_version > 0` | `>= 0` | V1 constraint kept; the application writes versions from 1 |
 | `granted_by_ref` uuid | `TEXT` | the domain models it as a string |
 | idempotency without `account_id`, `result` | both kept, nullable | used by the receipt adapter |
 
@@ -150,7 +150,45 @@ Choices made where the documentation is silent, pending review:
 - the initial assignment starts now and has no end;
 - an already linked identity or directory reference is rejected, as is an
   unproven subject; denied attempts are not recorded;
-- `IdentityLinked` still carries version 0, below the envelope schema minimum 1.
+- a linked account is created at version 1, the envelope schema minimum.
+
+## Outbox events and relay (SCRUM-71)
+
+`IdentityLinked`, `RoleAssignmentChanged` and `AccountSuspended` are stored in
+the state change transaction. Each payload carries the envelope fields (`eventId`,
+`occurredAt`, `aggregateId`, `aggregateVersion`) and the fields of
+[the event contract](../../contracts/events/identity-v1.asyncapi.yaml), with no
+issuer, subject or directory reference. A relay sends them to Kafka. Evidence is
+local (unit and Testcontainers tests); no DEV broker exists, so delivery in AWS
+is `BLOCKED` and runtime `NOT_RUN`.
+
+| Variable | Default | Use |
+|---|---|---|
+| `IDENTITY_OUTBOX_RELAY_ENABLED` | `false` | starts the relay; while off, events stay `PENDING` |
+| `IDENTITY_KAFKA_BOOTSTRAP_SERVERS` | none | required when the relay is enabled |
+
+- Topics `sumak.identity.identity-linked.v1`,
+  `sumak.identity.role-assignment-changed.v1` and
+  `sumak.identity.account-suspended.v1`; key `accountRef`.
+- Delivery is at least once. A row becomes `PUBLISHED` only after the broker
+  acknowledges it (`acks=all`, idempotent producer). Retries keep the same
+  `eventId`, with a delay doubling from 1 s to 60 s and no attempt limit.
+- Instances lease rows (`SKIP LOCKED`, 2 min lease). Only the lowest pending
+  version of an account is eligible, so a failing event holds back later events
+  of that account. An expired lease can cause a duplicate; consumers deduplicate
+  by `eventId`.
+
+Choices made where the documentation is silent or conflicting, pending review:
+
+- the key is `accountRef`; the event matrix names `subjectRef` for
+  `IdentityLinked`, which is not sent;
+- the message holds only the frozen v1 contract fields; the common envelope
+  fields of the communication document (`eventType`, `producer`, `environment`
+  and others) are not in that contract;
+- pending rows written before this change lack the envelope and would be
+  relayed as they are; no environment holds such rows;
+- not covered: Kafka TLS, authentication and ACLs, an environment topic prefix,
+  dead-letter quarantine, outbox metrics and purge.
 
 ## Observability (SCRUM-70)
 

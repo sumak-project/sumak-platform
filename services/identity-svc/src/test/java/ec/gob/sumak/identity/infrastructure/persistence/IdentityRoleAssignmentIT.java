@@ -81,11 +81,11 @@ class IdentityRoleAssignmentIT {
     var service = assignService(null);
     var works = scope(WORKS_AND_FINANCE_ADMINISTRATOR, "WORKS:w-1");
 
-    service.assign(command(0, works));
-    service.assign(command(1, works, scope(INCIDENTS_AND_COMPLAINTS_OPERATOR, "GEO:a")));
-    var last = service.assign(command(2, works));
+    service.assign(command(1, works));
+    service.assign(command(2, works, scope(INCIDENTS_AND_COMPLAINTS_OPERATOR, "GEO:a")));
+    var last = service.assign(command(3, works));
 
-    assertThat(last.version()).isEqualTo(3);
+    assertThat(last.version()).isEqualTo(4);
     assertThat(
             rows(
                 "SELECT concat_ws('|', role_code, scope_type, scope_ref, count(*),"
@@ -98,14 +98,14 @@ class IdentityRoleAssignmentIT {
             "WORKS_AND_FINANCE_ADMINISTRATOR|WORKS|w-1|3|1");
     assertThat(load(target).activeAssignments(NOW)).containsExactlyElementsOf(last.roles());
 
-    service.assign(command(3));
+    service.assign(command(4));
     assertThat(load(target).activeAssignments(NOW)).isEmpty();
-    assertThat(load(target).version()).isEqualTo(4);
+    assertThat(load(target).version()).isEqualTo(5);
   }
 
   @Test
   void partialUniqueIndexRejectsASecondUnrevokedRowForTheSameRoleAndScope() throws SQLException {
-    assignService(null).assign(command(0, scope(SUPER_ADMINISTRATOR, "GLOBAL")));
+    assignService(null).assign(command(1, scope(SUPER_ADMINISTRATOR, "GLOBAL")));
 
     assertThatThrownBy(
             () ->
@@ -127,8 +127,8 @@ class IdentityRoleAssignmentIT {
         new RoleScope(
             SUPER_ADMINISTRATOR, InstitutionalScope.parse("GLOBAL"), NOW.plusSeconds(3600), null);
 
-    service.assign(command(0, later));
     service.assign(command(1, later));
+    service.assign(command(2, later));
 
     assertThat(
             rows(
@@ -142,7 +142,7 @@ class IdentityRoleAssignmentIT {
 
   @Test
   void commitsSecurityEventOutboxFactAndReceiptTogether() throws SQLException {
-    assignService(null).assign(command(0, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "BUDG:b-1")));
+    assignService(null).assign(command(1, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "BUDG:b-1")));
 
     assertThat(
             rows(
@@ -152,7 +152,7 @@ class IdentityRoleAssignmentIT {
                     + " payload->>'authorizationVersion', payload->>'accountRef',"
                     + " payload->>'affectedScopeRef') FROM outbox_event"))
         .containsExactly(
-            "RoleAssignmentChanged|1|%s|1|identity_account|KAFKA|PENDING|number|1|%s|BUDG:b-1"
+            "RoleAssignmentChanged|1|%s|2|identity_account|KAFKA|PENDING|number|2|%s|BUDG:b-1"
                 .formatted(target, target));
     assertThat(
             rows("SELECT concat_ws('|', account_id, kind, outcome) FROM identity_security_event"))
@@ -169,7 +169,7 @@ class IdentityRoleAssignmentIT {
     var service = assignService(null);
     var command =
         command(
-            0,
+            1,
             scope(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a"),
             scope(INCIDENTS_AND_COMPLAINTS_OPERATOR, "GEO:b"));
 
@@ -177,7 +177,7 @@ class IdentityRoleAssignmentIT {
     var replay = service.assign(command);
 
     assertThat(replay).isEqualTo(first);
-    assertThat(load(target).version()).isEqualTo(1);
+    assertThat(load(target).version()).isEqualTo(2);
     assertThat(count("role_assignment")).isEqualTo(3);
     assertThat(count("identity_security_event")).isEqualTo(1);
     assertThat(count("outbox_event")).isEqualTo(1);
@@ -187,12 +187,12 @@ class IdentityRoleAssignmentIT {
   @Test
   void staleVersionConflictsAndLeavesNoTrace() throws SQLException {
     var service = assignService(null);
-    service.assign(command(0, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a")));
+    service.assign(command(1, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a")));
 
-    assertThatThrownBy(() -> service.assign(command(0)))
+    assertThatThrownBy(() -> service.assign(command(1)))
         .isInstanceOf(OptimisticConcurrencyException.class);
 
-    assertThat(load(target).version()).isEqualTo(1);
+    assertThat(load(target).version()).isEqualTo(2);
     assertThat(load(target).activeAssignments(NOW)).hasSize(1);
     assertThat(count("identity_security_event")).isEqualTo(1);
     assertThat(count("outbox_event")).isEqualTo(1);
@@ -201,23 +201,23 @@ class IdentityRoleAssignmentIT {
 
   @Test
   void outboxFailureRollsBackRolesSecurityEventAndReceipt() throws SQLException {
-    assignService(null).assign(command(0, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a")));
+    assignService(null).assign(command(1, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:a")));
     var before = load(target).assignments();
     IdentityEventOutbox failing =
         (eventId, type, schemaVersion, aggregateRef, aggregateVersion, occurredAt, payload) -> {
           throw new IllegalStateException("synthetic outbox failure");
         };
-    var command = command(1);
+    var command = command(2);
 
     assertThatThrownBy(() -> assignService(failing).assign(command))
         .hasMessage("synthetic outbox failure");
 
-    assertThat(load(target).version()).isEqualTo(1);
+    assertThat(load(target).version()).isEqualTo(2);
     assertThat(load(target).assignments()).isEqualTo(before);
     assertThat(count("identity_security_event")).isEqualTo(1);
     assertThat(count("idempotency_record")).isEqualTo(1);
     // the rolled-back command key is free, so the same command succeeds later
-    assertThat(assignService(null).assign(command).version()).isEqualTo(2);
+    assertThat(assignService(null).assign(command).version()).isEqualTo(3);
   }
 
   @Test
@@ -362,7 +362,7 @@ class IdentityRoleAssignmentIT {
             new OidcIdentity("https://issuer.example", "synthetic-" + id),
             channel,
             status,
-            0,
+            IdentityAccount.INITIAL_VERSION,
             List.of(assignments));
     transaction.required(
         () -> {

@@ -4,6 +4,7 @@ import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -40,15 +41,30 @@ public final class JdbcIdentityEventOutbox implements IdentityEventOutbox {
       statement.setObject(4, Objects.requireNonNull(aggregateRef, "aggregateRef"));
       statement.setLong(5, aggregateVersion);
       statement.setTimestamp(6, Timestamp.from(Objects.requireNonNull(occurredAt, "occurredAt")));
-      statement.setString(7, toJson(payload));
+      statement.setString(
+          7, toJson(withEnvelope(payload, eventId, aggregateRef, aggregateVersion, occurredAt)));
       statement.executeUpdate();
     } catch (SQLException failure) {
       throw new IllegalStateException("failed to append identity outbox event", failure);
     }
   }
 
+  /** Adds the envelope fields required by {@code contracts/events/identity-v1.asyncapi.yaml}. */
+  private static Map<String, Object> withEnvelope(
+      Map<String, ?> payload,
+      UUID eventId,
+      UUID aggregateRef,
+      long aggregateVersion,
+      Instant occurredAt) {
+    var message = new HashMap<String, Object>(Objects.requireNonNull(payload, "payload"));
+    message.put("eventId", eventId.toString());
+    message.put("aggregateId", aggregateRef.toString());
+    message.put("aggregateVersion", aggregateVersion);
+    message.put("occurredAt", occurredAt.toString());
+    return message;
+  }
+
   private static String toJson(Map<String, ?> payload) {
-    Objects.requireNonNull(payload, "payload");
     return payload.entrySet().stream()
         .sorted(Map.Entry.comparingByKey())
         .map(entry -> "\"" + escape(entry.getKey()) + "\":" + toJsonValue(entry.getValue()))

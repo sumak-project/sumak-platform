@@ -76,7 +76,7 @@ class LinkInstitutionalUserIdempotencyTest {
     var first = service.link(command);
     var account = fakes.accounts.get(first.accountRef());
     account.activate();
-    fakes.accounts.save(account, 0);
+    fakes.accounts.save(account, 1);
     fakes
         .assignService()
         .assign(
@@ -89,7 +89,7 @@ class LinkInstitutionalUserIdempotencyTest {
                         InstitutionalScope.parse("GEO:a"),
                         null,
                         null)),
-                1,
+                2,
                 UUID.randomUUID()));
     int saves = fakes.accounts.expectedVersions.size();
     int events = fakes.events.size();
@@ -100,13 +100,13 @@ class LinkInstitutionalUserIdempotencyTest {
 
     assertThat(replay).isEqualTo(first);
     assertThat(replay.status()).isEqualTo(AccountStatus.PENDING);
-    assertThat(replay.version()).isZero();
+    assertThat(replay.version()).isEqualTo(1);
     assertThat(fakes.accounts.expectedVersions).hasSize(saves);
     assertThat(fakes.events).hasSize(events);
     assertThat(fakes.securityEvents).hasSize(securityEvents);
     assertThat(fakes.receipts.results).hasSize(receipts);
     assertThat(fakes.personLinks.stored).hasSize(1);
-    assertThat(fakes.accounts.get(first.accountRef()).version()).isEqualTo(2);
+    assertThat(fakes.accounts.get(first.accountRef()).version()).isEqualTo(3);
   }
 
   @Test

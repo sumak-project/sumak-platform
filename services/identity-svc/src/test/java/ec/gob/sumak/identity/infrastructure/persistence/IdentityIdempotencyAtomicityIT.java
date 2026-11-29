@@ -84,7 +84,7 @@ class IdentityIdempotencyAtomicityIT {
             new OidcIdentity(ISSUER, "synthetic-admin"),
             IdentityChannel.STAFF,
             AccountStatus.ACTIVE,
-            0,
+            IdentityAccount.INITIAL_VERSION,
             List.of(
                 new RoleAssignment(
                     UUID.randomUUID(),
@@ -151,7 +151,7 @@ class IdentityIdempotencyAtomicityIT {
                     + " id = '"
                     + accountRef
                     + "'"))
-        .containsExactly("PENDING|STAFF|0");
+        .containsExactly("PENDING|STAFF|1");
     assertThat(
             rows(
                 "SELECT concat_ws('|', role_code, scope_type, scope_ref, granted_by_ref,"
@@ -181,16 +181,16 @@ class IdentityIdempotencyAtomicityIT {
         () -> {
           var account = accounts.findById(first.accountRef()).orElseThrow();
           account.activate();
-          accounts.save(account, 0);
-          account.replaceAssignments(List.of(), NOW);
           accounts.save(account, 1);
+          account.replaceAssignments(List.of(), NOW);
+          accounts.save(account, 2);
           return null;
         });
 
     var replay = service.link(command);
 
     assertThat(replay).isEqualTo(first);
-    assertThat(load(first.accountRef()).version()).isEqualTo(2);
+    assertThat(load(first.accountRef()).version()).isEqualTo(3);
     assertCounts(1);
   }
 
@@ -247,7 +247,7 @@ class IdentityIdempotencyAtomicityIT {
         .hasMessage("synthetic outbox failure");
 
     assertCounts(0);
-    assertThat(serviceWith(null).link(command).version()).isZero();
+    assertThat(serviceWith(null).link(command).version()).isEqualTo(1);
     assertCounts(1);
   }
 

@@ -111,8 +111,8 @@ public final class JdbcIdentityAccountRepository implements IdentityAccountRepos
   }
 
   private void insert(IdentityAccount account) {
-    if (account.version() != 0) {
-      throw new IllegalArgumentException("new identity account must start at version 0");
+    if (account.version() != IdentityAccount.INITIAL_VERSION) {
+      throw new IllegalArgumentException("new identity account must start at version 1");
     }
     try (var statement = transactions.connection().prepareStatement(INSERT)) {
       statement.setObject(1, account.id());

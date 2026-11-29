@@ -88,10 +88,10 @@ class IdentityAccountStatusIT {
       throws SQLException {
     var service = service(null, null);
 
-    service.setStatus(command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 0));
-    assertAccount("SUSPENDED", 1);
-    service.setStatus(command(AccountStatus.ACTIVE, "REVIEW_CLOSED", 1));
-    assertAccount("ACTIVE", 2);
+    service.setStatus(command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 1));
+    assertAccount("SUSPENDED", 2);
+    service.setStatus(command(AccountStatus.ACTIVE, "REVIEW_CLOSED", 2));
+    assertAccount("ACTIVE", 3);
 
     assertThat(
             rows(
@@ -106,7 +106,7 @@ class IdentityAccountStatusIT {
                     + " jsonb_typeof(payload->'authorizationVersion'),"
                     + " payload->>'authorizationVersion', payload->>'accountRef',"
                     + " payload->>'status') FROM outbox_event"))
-        .containsExactly("AccountSuspended|%s|1|number|1|%s|SUSPENDED".formatted(target, target));
+        .containsExactly("AccountSuspended|%s|2|number|2|%s|SUSPENDED".formatted(target, target));
     assertThat(
             rows(
                 "SELECT concat_ws('|', scope_key, operation, status, resource_ref) FROM"
@@ -138,13 +138,13 @@ class IdentityAccountStatusIT {
   @Test
   void replayReturnsSameResultWithoutSecondEffect() throws SQLException {
     var service = service(null, null);
-    var command = command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 0);
+    var command = command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 1);
 
     var first = service.setStatus(command);
     var replay = service.setStatus(command);
 
     assertThat(replay).isEqualTo(first);
-    assertAccount("SUSPENDED", 1);
+    assertAccount("SUSPENDED", 2);
     assertThat(count("identity_security_event")).isEqualTo(1);
     assertThat(count("outbox_event")).isEqualTo(1);
     assertThat(count("idempotency_record")).isEqualTo(1);
@@ -152,17 +152,17 @@ class IdentityAccountStatusIT {
 
   private void assertRollback(SetInstitutionalUserStatusService failing, String message)
       throws SQLException {
-    var command = command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 0);
+    var command = command(AccountStatus.SUSPENDED, "POLICY_REVIEW", 1);
 
     assertThatThrownBy(() -> failing.setStatus(command)).hasMessage(message);
 
-    assertAccount("ACTIVE", 0);
+    assertAccount("ACTIVE", 1);
     assertThat(count("identity_security_event")).isZero();
     assertThat(count("outbox_event")).isZero();
     assertThat(count("idempotency_record")).isZero();
 
     // the rolled-back command key is free, so the same command succeeds later
-    assertThat(service(null, null).setStatus(command).version()).isEqualTo(1);
+    assertThat(service(null, null).setStatus(command).version()).isEqualTo(2);
   }
 
   private SetInstitutionalUserStatusCommand command(
@@ -193,7 +193,7 @@ class IdentityAccountStatusIT {
             new OidcIdentity("https://issuer.example", "synthetic-" + id),
             IdentityChannel.STAFF,
             AccountStatus.ACTIVE,
-            0,
+            IdentityAccount.INITIAL_VERSION,
             assignments);
     transaction.required(
         () -> {
