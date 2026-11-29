@@ -18,7 +18,7 @@ import org.apache.kafka.common.serialization.StringSerializer;
 
 /** Sends the stored payload to its topic of {@code contracts/events/identity-v1.asyncapi.yaml}. */
 public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
-  private static final Map<String, String> TOPICS =
+  static final Map<String, String> TOPICS =
       Map.of(
           "IdentityLinked", "sumak.identity.identity-linked.v1",
           "RoleAssignmentChanged", "sumak.identity.role-assignment-changed.v1",
