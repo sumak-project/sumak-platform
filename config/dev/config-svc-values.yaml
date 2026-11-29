@@ -9,6 +9,10 @@ image:
 
 replicaCount: 1
 
+extraPorts:
+  - name: grpc
+    port: 9090
+
 # Both objects are created by scripts/dev/deploy_dev_service.sh.
 config:
   existingConfigMap: config-svc-env

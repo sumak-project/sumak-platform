@@ -22,9 +22,9 @@ versioned outbox record, and stores an idempotent command receipt under one sync
 operation. Stale concurrent publishers fail without blind retry, while published history remains
 available. No business REST API is exposed.
 
-The in-memory adapter is not production persistence or broker delivery. GraphQL and gRPC adapters,
-authorization,
-observability, recovery exercises, and measured load/stress validation remain future work.
+The in-memory adapter is not production persistence or broker delivery. The gRPC adapter and its
+authorization are described below; GraphQL, observability, recovery exercises, and measured
+load/stress validation remain future work.
 
 ## Architecture boundaries
 
@@ -100,10 +100,10 @@ yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_R
 - Concurrency (SCRUM-83): publishers of one parameter are serialized by the parameter row lock, and
   `expectedVersion` is compared with the latest revision after the lock is held. Of two writers with
   the same expected version, one commits and the other gets `StaleConfigurationVersionException`
-  (gRPC `ABORTED` once an adapter exists) and leaves no revision or receipt. Nothing is retried
+  (gRPC `ABORTED`) and leaves no revision or receipt. Nothing is retried
   automatically. The transaction sets `READ COMMITTED` itself, whatever the database default.
   `row_version` counts updates but is not the concurrency token.
-- Not covered: `enabled` is stored but not enforced; authorization is not enforced.
+- Not covered: `enabled` is stored but not enforced.
 
 ## Outbox and `ConfigurationRulePublished`
 
@@ -133,8 +133,7 @@ Testcontainers tests); no DEV broker exists, so delivery in AWS is `BLOCKED` and
 ## Effective-date queries
 
 SCRUM-84 adds `ConfigurationQueryService` for `Configuration(keys?, asOf?)` and
-`GetEffectiveRule(ruleCode, asOf)`. No inbound adapter calls it yet (SCRUM-161); age thresholds are
-described below. Runtime evidence is `NOT_RUN`.
+`GetEffectiveRule(ruleCode, asOf)`. The gRPC adapter calls it; age thresholds are described below. Runtime evidence is `NOT_RUN`.
 
 The docs do not define the selection rules, so these were chosen to match the stored intervals:
 
@@ -152,7 +151,7 @@ The docs do not define the selection rules, so these were chosen to match the st
 ## Age thresholds
 
 SCRUM-87 adds `AgeThresholdQueryService` for `AgeThresholds(asOf?)`, built on the effective-date
-selection above. No inbound adapter calls it yet (SCRUM-161); runtime evidence is `NOT_RUN`.
+selection above. The gRPC adapter calls it.
 
 The docs name the three ages ([RF-CFG-01..03](../../docs/01_Producto/Requisitos_Trazados/RF_CFG.md))
 but not how they are stored, so these were chosen:
@@ -165,8 +164,7 @@ but not how they are stored, so these were chosen:
   negative or beyond a 32-bit integer, raises `InvalidAgeThresholdsException`; no partial result is
   returned.
 - No eligibility range is applied. Writes of this parameter are not validated yet (SCRUM-80).
-- Mapping these errors to GraphQL and gRPC, and checking the request context and authorization, are
-  left to the adapter.
+- The gRPC adapter maps these errors; GraphQL does not exist in this service.
 
 ## Notification webhook sender
 
@@ -195,6 +193,47 @@ and the DEV deployment does not set these variables.
 - A delivery is claimed once. If the instance stops mid-delivery, it is not resent and the record
   becomes `UNKNOWN` after 6 minutes. A person reconciles `UNKNOWN` against the test chat; to replace
   a delivery known not to have arrived, publish a new revision.
+
+## gRPC adapter
+
+SCRUM-161 serves [`sumak.config.v1.ConfigService`](../../contracts/protobuf/config/v1/config_service.proto)
+with the standard gRPC health service. Stubs are generated at build time. No business REST exists.
+
+| Variable | Default | Use |
+|---|---|---|
+| `CONFIG_GRPC_ENABLED` | `true` | opens the listener (never in the `migration` profile) |
+| `CONFIG_GRPC_PORT` | `9090` | listener port |
+| `CONFIG_GRPC_SHUTDOWN_GRACE` | `PT10S` | time given to calls in flight |
+| `CONFIG_IDENTITY_GRPC_TARGET` | none | Identity gRPC target; without it every call is `UNAVAILABLE` |
+| `CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT` | `false` | plaintext to Identity instead of TLS |
+| `CONFIG_IDENTITY_GRPC_TIMEOUT` | `PT2S` | upper bound of the authorization call |
+
+| Operation | Allowed caller | Behavior |
+|---|---|---|
+| `Configuration`, `AgeThresholds` | any institutional role | effective-date queries below |
+| `GetEffectiveRule` | any institutional role | `as_of` required; `rule_ref` is the revision id |
+| `UpdateAgeThresholds` | Super Administrator | `UNIMPLEMENTED` until SCRUM-80; nothing is written |
+| `FeatureAvailability` | any institutional role | `UNIMPLEMENTED`: no data source is defined |
+
+Authorization, chosen where the docs are silent:
+
+- The caller sends `authorization: Bearer <access token>`. Config forwards it to Identity
+  `MyAdminIdentity` on every call; Identity validates the token and account and returns the active
+  roles. Nothing is cached, and any other failure refuses the request.
+- Citizen, unknown and unscoped assignments grant nothing. Any institutional scope is accepted,
+  because parameters apply to the whole canton and no narrower rule is approved.
+- No service credential is defined, so internal callers of `GetEffectiveRule` must propagate a staff
+  token; service principals are refused.
+- Config does not check the token audience itself; Identity accepts tokens issued for its audience.
+- The listener is plaintext. Service-to-service TLS or mTLS is not defined or configured.
+
+Errors carry only a fixed reason in `ErrorInfo` (domain `config.sumak`): `INVALID_ARGUMENT`,
+`UNAUTHENTICATED`, `PERMISSION_DENIED`, `NOT_FOUND` (nothing in force), `FAILED_PRECONDITION`
+(unusable stored rule, number that a `Struct` cannot carry exactly), `UNIMPLEMENTED`, `UNAVAILABLE`
+(Identity or database) and `INTERNAL`. `ABORTED` is mapped for version conflicts but no served
+operation writes yet. A call whose deadline expired starts no further work; database statements have
+no timeout of their own. `GetEffectiveRule` parameters are the members of an integer set, or one
+member `value` for the other types.
 
 ## Authoritative sources
 
