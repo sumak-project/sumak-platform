@@ -69,7 +69,12 @@ aws ssm delete-parameters --profile sumak-dev-integration --region us-east-1 \
 - Delivery from `config-svc` in `sumak-dev` (14:09 UTC): a synthetic `UpdateAgeThresholds`
   publication (version 3) was recorded `SENT` by the sender. Network path:
   [n8n-connectivity](../../infra/accounts/sumak-dev/us-east-1/dev/n8n-connectivity/README.md).
-  `NOT_RUN`: retries and failure paths in AWS.
+
+- n8n outage (14:21 UTC): with `sumak-n8n.service` stopped, a publication (version 4) succeeded and
+  the sender recorded `UNKNOWN` (`ATTEMPTS_EXHAUSTED:NETWORK_ERROR`). After the restart, version 5
+  was recorded `SENT`; version 4 was not resent.
+- Local end-to-end check against a stub Telegram API (same day): 35 passed, 0 failed.
+- `NOT_RUN` in AWS: Telegram outage, rate limit, load.
 
 ## State and known gaps
 
