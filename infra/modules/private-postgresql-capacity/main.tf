@@ -3,6 +3,15 @@ locals {
     ManagedBy = "Terraform"
     Tier      = "data"
   })
+
+  # Owners may share one security group (EKS pods use the cluster security
+  # group), and AWS rejects duplicate rules, so create one rule per group.
+  owners_by_security_group = {
+    for owner, id in var.owner_security_group_ids : id => owner...
+  }
+  owner_ingress = {
+    for id, owners in local.owners_by_security_group : join("-", sort(owners)) => id
+  }
 }
 
 resource "aws_db_subnet_group" "this" {
@@ -19,11 +28,11 @@ resource "aws_security_group" "this" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "owner" {
-  for_each = var.owner_security_group_ids
+  for_each = local.owner_ingress
 
   security_group_id            = aws_security_group.this.id
   referenced_security_group_id = each.value
-  description                  = "${each.key} service to its owned PostgreSQL database."
+  description                  = "${each.key} service access to owned PostgreSQL databases."
   from_port                    = 5432
   to_port                      = 5432
   ip_protocol                  = "tcp"
@@ -36,7 +45,7 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name         = "rds.force_ssl"
     value        = "1"
-    apply_method = "immediate"
+    apply_method = "pending-reboot"
   }
 
   tags = local.common_tags

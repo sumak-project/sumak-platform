@@ -51,6 +51,8 @@ health, and rollback remain `NOT_RUN`.
 
 ## Values contract
 
+- `extraPorts`: additional named TCP ports on the pod and Service (gRPC).
+- `tmpVolume`: `emptyDir` mounted at `/tmp`; the root filesystem is read-only.
 - `image.repository` and `image.digest`: immutable workload image reference.
 - `config.existingConfigMap` / `config.existingSecret`: references only; this
   chart never stores secret values.

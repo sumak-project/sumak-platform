@@ -34,6 +34,14 @@ securityContext:
 
 containerPort: 8080
 
+# Additional TCP ports (for example gRPC), exposed on the pod and the Service.
+extraPorts: []
+
+# Writable scratch space; the root filesystem stays read-only.
+tmpVolume:
+  enabled: true
+  sizeLimit: 64Mi
+
 service:
   type: ClusterIP
   port: 8080

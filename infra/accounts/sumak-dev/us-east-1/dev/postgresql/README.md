@@ -4,6 +4,14 @@ This root declares plan-only private PostgreSQL capacity for the Identity and
 Config service owners. It does not deploy QA/PROD resources or the isolated
 ballot store.
 
+## Scripted bootstrap
+
+`scripts/dev/bootstrap_dev_database.sh` performs steps 4 and 5 once, through an
+SSM port forward on the bastion (`admin.tf` opens only that path). The pods use
+the EKS cluster security group, so both owner variables receive it. Database
+isolation between the two services therefore relies on roles and credentials,
+not on network rules.
+
 ## Safe workflow
 
 1. Confirm the `sumak-dev` account mapping and run

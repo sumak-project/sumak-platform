@@ -51,6 +51,27 @@
     "podSecurityContext": {"type": "object"},
     "securityContext": {"type": "object"},
     "containerPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "extraPorts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "port"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,14}$"},
+          "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+        }
+      }
+    },
+    "tmpVolume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "sizeLimit"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "sizeLimit": {"type": "string", "minLength": 1}
+      }
+    },
     "service": {
       "type": "object",
       "additionalProperties": false,

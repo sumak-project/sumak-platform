@@ -31,6 +31,15 @@ the classpath.
 
 The second command rejects Gradle project dependencies between modules.
 
+## DEV deployment
+
+Image: `services/identity-svc/Dockerfile` (glibc builder for the gRPC code
+generator, non-root runtime). `scripts/dev/deploy_dev_service.sh identity
+<digest>` runs Flyway in a one-off Job as `identity_migration` (`SET ROLE
+identity_owner`) and installs the chart with `config/dev/identity-svc-values.yaml`.
+The service runs with `SPRING_FLYWAY_ENABLED=false` and `identity_runtime`.
+Evidence: [DEV deploy handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md).
+
 ## Run locally
 
 Use synthetic data only. The service needs a PostgreSQL 16 database and three
