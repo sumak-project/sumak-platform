@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.adapter.out;
 
+import ec.gob.sumak.config.application.port.Caller;
 import ec.gob.sumak.config.application.port.CallerAuthority;
 import ec.gob.sumak.config.application.port.CallerAuthorityUnavailableException;
 import ec.gob.sumak.config.application.port.CallerRejectedException;
@@ -14,8 +15,8 @@ import io.grpc.Metadata;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.MetadataUtils;
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -41,25 +42,34 @@ final class IdentityGrpcCallerAuthority implements CallerAuthority {
   }
 
   @Override
-  public List<RoleGrant> activeRoles(String accessToken) {
+  public Caller authenticate(String accessToken) {
     var headers = new Metadata();
     headers.put(AUTHORIZATION, "Bearer " + accessToken);
     // The cause is dropped on purpose: remote details must not reach our callers or logs.
     try {
-      return IdentityServiceGrpc.newBlockingStub(channel)
-          .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
-          .withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
-          .myAdminIdentity(MyAdminIdentityRequest.getDefaultInstance())
-          .getRolesList()
-          .stream()
-          .flatMap(IdentityGrpcCallerAuthority::grant)
-          .toList();
+      var identity =
+          IdentityServiceGrpc.newBlockingStub(channel)
+              .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+              .withDeadlineAfter(timeout.toMillis(), TimeUnit.MILLISECONDS)
+              .myAdminIdentity(MyAdminIdentityRequest.getDefaultInstance());
+      return new Caller(
+          accountRef(identity.getAccountRef()),
+          identity.getRolesList().stream().flatMap(IdentityGrpcCallerAuthority::grant).toList());
     } catch (StatusRuntimeException failure) {
       throw switch (failure.getStatus().getCode()) {
         case UNAUTHENTICATED -> new CallerRejectedException(Reason.UNAUTHENTICATED);
         case PERMISSION_DENIED -> new CallerRejectedException(Reason.PERMISSION_DENIED);
         default -> new CallerAuthorityUnavailableException();
       };
+    }
+  }
+
+  /** Without a usable account there is no one to record as responsible. */
+  private static UUID accountRef(String value) {
+    try {
+      return UUID.fromString(value);
+    } catch (IllegalArgumentException malformed) {
+      throw new CallerAuthorityUnavailableException();
     }
   }
 

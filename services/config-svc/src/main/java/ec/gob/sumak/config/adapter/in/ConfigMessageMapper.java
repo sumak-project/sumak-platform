@@ -4,6 +4,7 @@ import com.google.protobuf.Struct;
 import com.google.protobuf.Timestamp;
 import com.google.protobuf.Value;
 import ec.gob.sumak.config.application.AgeThresholds;
+import ec.gob.sumak.config.application.UpdateAgeThresholdsCommand;
 import ec.gob.sumak.config.domain.ConfigurationRuleRevision;
 import ec.gob.sumak.config.domain.ParameterValue;
 import ec.gob.sumak.contracts.config.v1.AgeThresholdsResponse;
@@ -11,9 +12,13 @@ import ec.gob.sumak.contracts.config.v1.ConfigurationResponse;
 import ec.gob.sumak.contracts.config.v1.ConfigurationState;
 import ec.gob.sumak.contracts.config.v1.GetEffectiveRuleResponse;
 import ec.gob.sumak.contracts.config.v1.ParameterVersion;
+import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsRequest;
+import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Translates between contract messages and application types. A value the application cannot accept
@@ -29,6 +34,9 @@ final class ConfigMessageMapper {
   // Struct member that carries a value which is not itself a set of named members.
   private static final String SCALAR_MEMBER = "value";
 
+  private static final Pattern UUID_FORM =
+      Pattern.compile("\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}");
+
   private ConfigMessageMapper() {}
 
   static Instant instant(Timestamp source) {
@@ -39,6 +47,31 @@ final class ConfigMessageMapper {
       throw new IllegalArgumentException("timestamp is out of range");
     }
     return Instant.ofEpochSecond(source.getSeconds(), source.getNanos());
+  }
+
+  static UpdateAgeThresholdsCommand command(UpdateAgeThresholdsRequest request, UUID actorRef) {
+    if (!request.hasEffectiveFrom()) {
+      throw new IllegalArgumentException("effective_from is required");
+    }
+    var commandId = request.getCommandId();
+    if (!UUID_FORM.matcher(commandId).matches()) {
+      throw new IllegalArgumentException("command_id must be a UUID");
+    }
+    return new UpdateAgeThresholdsCommand(
+        UUID.fromString(commandId),
+        actorRef,
+        request.hasRegistrationAge() ? request.getRegistrationAge() : null,
+        request.hasVoteAge() ? request.getVoteAge() : null,
+        request.hasIncidentAge() ? request.getIncidentAge() : null,
+        instant(request.getEffectiveFrom()),
+        request.getExpectedVersion());
+  }
+
+  static UpdateAgeThresholdsResponse update(ConfigurationRuleRevision revision) {
+    return UpdateAgeThresholdsResponse.newBuilder()
+        .setVersion(revision.version())
+        .setStatus(state(revision))
+        .build();
   }
 
   static ConfigurationResponse configuration(List<ConfigurationRuleRevision> revisions) {
@@ -78,11 +111,15 @@ final class ConfigMessageMapper {
             .setValueType(revision.value().type().name())
             .setValue(revision.value().toJson())
             .setEffectiveFrom(timestamp(revision.effectiveFrom()))
-            .setState(ConfigurationState.valueOf(STATE_PREFIX + revision.status().name()));
+            .setState(state(revision));
     if (revision.effectiveUntil() != null) {
       parameter.setEffectiveUntil(timestamp(revision.effectiveUntil()));
     }
     return parameter.build();
+  }
+
+  private static ConfigurationState state(ConfigurationRuleRevision revision) {
+    return ConfigurationState.valueOf(STATE_PREFIX + revision.status().name());
   }
 
   private static Struct struct(ParameterValue value) {

@@ -44,6 +44,16 @@
       "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
     },
     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "demo-works-admin",
+      "enabled": true,
+      "firstName": "Demo",
+      "lastName": "Works",
+      "email": "demo-works-admin@example.invalid",
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
+    },
+    {
       "username": "service-account-identity-svc-admin",
       "enabled": true,
       "serviceAccountClientId": "identity-svc-admin",

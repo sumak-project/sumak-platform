@@ -34,11 +34,13 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /** Runs the Identity client against an in-process stand-in of the Identity contract. */
 class IdentityGrpcCallerAuthorityTest {
+  private static final java.util.UUID ACCOUNT = new java.util.UUID(0, 9);
 
   private final AtomicReference<String> authorization = new AtomicReference<>();
   private volatile Status failure;
   private volatile boolean silent;
-  private volatile MyAdminIdentityResponse response = MyAdminIdentityResponse.getDefaultInstance();
+  private volatile MyAdminIdentityResponse response =
+      MyAdminIdentityResponse.newBuilder().setAccountRef(ACCOUNT.toString()).build();
   private Server server;
   private ManagedChannel channel;
   private IdentityGrpcCallerAuthority authority;
@@ -91,17 +93,26 @@ class IdentityGrpcCallerAuthorityTest {
   void forwardsTheTokenAndKeepsOnlyScopedInstitutionalRoles() {
     response =
         MyAdminIdentityResponse.newBuilder()
+            .setAccountRef(ACCOUNT.toString())
             .addRoles(role("INSTITUTIONAL_ROLE_SUPER_ADMINISTRATOR", "GLOBAL"))
             .addRoles(role("INSTITUTIONAL_ROLE_CITIZEN", "GLOBAL"))
             .addRoles(role("INSTITUTIONAL_ROLE_UNSPECIFIED", "GLOBAL"))
             .addRoles(role("INSTITUTIONAL_ROLE_WORKS_AND_FINANCE_ADMINISTRATOR", ""))
             .build();
 
-    List<RoleGrant> roles = authority.activeRoles("synthetic-token");
+    List<RoleGrant> roles = authority.authenticate("synthetic-token").roles();
 
     assertThat(roles)
         .containsExactly(new RoleGrant(InstitutionalRole.SUPER_ADMINISTRATOR, "GLOBAL"));
     assertThat(authorization.get()).isEqualTo("Bearer synthetic-token");
+  }
+
+  @Test
+  void anAnswerWithoutAUsableAccountFailsClosed() {
+    response = MyAdminIdentityResponse.newBuilder().setAccountRef("not-an-account").build();
+
+    assertThatThrownBy(() -> authority.authenticate("synthetic-token"))
+        .isInstanceOf(CallerAuthorityUnavailableException.class);
   }
 
   @Test
@@ -121,7 +132,7 @@ class IdentityGrpcCallerAuthorityTest {
   void anyOtherFailureFailsClosed(Status.Code code) {
     failure = code.toStatus();
 
-    assertThatThrownBy(() -> authority.activeRoles("synthetic-token"))
+    assertThatThrownBy(() -> authority.authenticate("synthetic-token"))
         .isInstanceOf(CallerAuthorityUnavailableException.class)
         .hasNoCause();
   }
@@ -131,14 +142,14 @@ class IdentityGrpcCallerAuthorityTest {
     silent = true;
     var impatient = new IdentityGrpcCallerAuthority(channel, Duration.ofMillis(100));
 
-    assertThatThrownBy(() -> impatient.activeRoles("synthetic-token"))
+    assertThatThrownBy(() -> impatient.authenticate("synthetic-token"))
         .isInstanceOf(CallerAuthorityUnavailableException.class);
   }
 
   private void assertRejected(Status status, CallerRejectedException.Reason reason) {
     failure = status;
 
-    assertThatThrownBy(() -> authority.activeRoles("synthetic-token"))
+    assertThatThrownBy(() -> authority.authenticate("synthetic-token"))
         .isInstanceOfSatisfying(
             CallerRejectedException.class,
             rejected -> assertThat(rejected.reason()).isEqualTo(reason));

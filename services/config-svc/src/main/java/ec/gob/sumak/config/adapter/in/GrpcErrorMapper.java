@@ -2,6 +2,7 @@ package ec.gob.sumak.config.adapter.in;
 
 import com.google.protobuf.Any;
 import com.google.rpc.ErrorInfo;
+import ec.gob.sumak.config.application.AgeThresholdUpdateRejectedException;
 import ec.gob.sumak.config.application.AgeThresholdsUnavailableException;
 import ec.gob.sumak.config.application.InvalidAgeThresholdsException;
 import ec.gob.sumak.config.application.port.CallerAuthorityUnavailableException;
@@ -40,6 +41,12 @@ final class GrpcErrorMapper {
           status(Code.FAILED_PRECONDITION, "INVALID_STORED_RULE");
       case UnrepresentableValueException invalid ->
           status(Code.FAILED_PRECONDITION, "UNREPRESENTABLE_VALUE");
+      case AgeThresholdUpdateRejectedException rejected ->
+          status(
+              rejected.reason() == AgeThresholdUpdateRejectedException.Reason.BOUNDS_NOT_CONFIGURED
+                  ? Code.FAILED_PRECONDITION
+                  : Code.INVALID_ARGUMENT,
+              rejected.reason().name());
       case StaleConfigurationVersionException stale -> status(Code.ABORTED, "VERSION_CONFLICT");
       case IdempotencyConflictException conflict ->
           status(Code.FAILED_PRECONDITION, "IDEMPOTENCY_CONFLICT");

@@ -3,6 +3,7 @@ package ec.gob.sumak.config.adapter.in;
 import ec.gob.sumak.config.application.AgeThresholdQueryService;
 import ec.gob.sumak.config.application.AuthorizeConfigAccessService;
 import ec.gob.sumak.config.application.ConfigurationQueryService;
+import ec.gob.sumak.config.application.UpdateAgeThresholdsService;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,8 +21,9 @@ class GrpcServerConfiguration {
   ConfigGrpcService configGrpcService(
       AuthorizeConfigAccessService access,
       ConfigurationQueryService configuration,
-      AgeThresholdQueryService ageThresholds) {
-    return new ConfigGrpcService(access, configuration, ageThresholds);
+      AgeThresholdQueryService ageThresholds,
+      UpdateAgeThresholdsService ageThresholdUpdates) {
+    return new ConfigGrpcService(access, configuration, ageThresholds, ageThresholdUpdates);
   }
 
   @Bean
