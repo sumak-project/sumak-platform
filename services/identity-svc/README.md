@@ -333,6 +333,32 @@ no logout operation and stores no token or session. Limits:
 - closing realtime connections belongs to `realtime-gateway`;
 - no provider is deployed, so termination has not run against a real Keycloak.
 
+## Contract and OIDC compatibility tests
+
+| Concern | Evidence |
+|---|---|
+| Token validation: valid, invalid, expired, rejected, provider unavailable | `AccessTokenValidationTest`, `AuthenticateCallerServiceTest`, `OidcConfigurationTest` |
+| gRPC behaviour | `IdentityGrpcServerTest` |
+| Every contract RPC implemented; role and status enums equal to the domain | `IdentityGrpcContractTest` |
+| Event type to topic map equals the AsyncAPI messages, addresses and `send` operations | `KafkaEventPublisherContractTest` |
+| Outbox payloads match the AsyncAPI schemas | `IdentityOutboxFactsIT` (Docker) |
+| BFF serves the versioned GraphQL file and only its operations | `bff-admin` `LimitsAndSurfaceTest` |
+| GraphQL and Protobuf fields, scalar kinds, lists and enums agree | `bff-admin` `ProtobufParityTest`, which lists its exceptions |
+
+```bash
+./gradlew :services:identity-svc:check :platform:bff-admin:check
+python3 -m unittest tests.test_identity_contract_design
+python3 -m unittest discover -s tests
+```
+
+Limits:
+
+- tokens come from a local test issuer; nothing ran against a real provider;
+- the official contract compilers run only in CI when contracts change;
+- breaking-change detection and contract lint are `NOT_RUN`;
+- Gradle does not declare the AsyncAPI file as a test input; after editing only
+  that file, add `--rerun-tasks` locally.
+
 ## PostgreSQL integration evidence
 
 Identity database integration tests use Testcontainers with
