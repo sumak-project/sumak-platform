@@ -83,6 +83,10 @@ Rollback (config-svc, 11:34 UTC): `helm rollback config-svc 1` restored digest
 `sha256:3f9b2929...` with ready 200; rolling forward to revision 2 restored
 `sha256:2ba44d02...` with ready 200. No schema change between them.
 
+CI's Terraform job (Trivy config scan, KSV-0014) required a read-only root
+filesystem for Kafka. After that change (11:40 UTC) the authenticated calls were
+repeated and a second `RoleAssignmentChanged` (version 3) was consumed.
+
 The first identity migration Job with the relay enabled did not exit and was
 deleted; the script now disables the relay in migration Jobs.
 
