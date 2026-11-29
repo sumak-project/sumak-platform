@@ -24,6 +24,10 @@ recovered it from `Client.InternalError` launch failures.
 `postgresql` inputs: network and security group outputs of the `network`, `eks`
 (cluster security group, for both services) and `bastion` stacks.
 
+For the n8n sender, apply the `n8n-connectivity` root and run step 5 for config
+with `NOTIFY_WEBHOOK_URL=<webhook_url output of the n8n root>`. Omitting it on a
+later redeploy turns the sender off.
+
 ## Exceptions
 
 - Deployment runs from an operator workstation through SSM port forwarding, not

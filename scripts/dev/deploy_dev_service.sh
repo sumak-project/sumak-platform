@@ -3,6 +3,8 @@
 # Requires: AWS_PROFILE for DEV, KUBECONFIG reaching the private API (SSM port
 # forwarding), jq, kubectl, helm, terraform output of the postgresql root in
 # DB_HOST, and the ECR image digest. Secret values are never printed.
+# config only: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two secrets are read
+# from the DEV integration account (NOTIFY_AWS_PROFILE).
 set -euo pipefail
 
 service="${1:?usage: deploy_dev_service.sh identity|config sha256:<digest>}"
@@ -88,6 +90,16 @@ if [[ "$service" == identity ]] &&
     --from-literal=IDENTITY_OIDC_ADMIN_CLIENT_ID=identity-svc-admin
     --from-literal=IDENTITY_OIDC_ADMIN_ALLOW_HTTP=true)
 fi
+notify=false
+if [[ "$service" == config && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
+  [[ "$NOTIFY_WEBHOOK_URL" == https://* ]] || { echo "webhook URL must be HTTPS" >&2; exit 1; }
+  notify_profile="${NOTIFY_AWS_PROFILE:-sumak-dev-integration}"
+  [[ "$(aws sts get-caller-identity --profile "$notify_profile" \
+    --query Account --output text)" == 772355916718 ]] || {
+    echo "not the DEV integration account" >&2; exit 1; }
+  notify=true
+  env_args+=(--from-literal=SUMAK_NOTIFY_WEBHOOK_ENABLED=true)
+fi
 kubectl create configmap "$release-env" --namespace "$namespace" "${env_args[@]}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
@@ -95,6 +107,22 @@ if [[ "$oidc" == true ]]; then
   kubectl get secret keycloak-secrets --namespace "$namespace" -o json |
     jq '{stringData:{IDENTITY_OIDC_ADMIN_CLIENT_SECRET:(.data.IDENTITY_ADMIN_CLIENT_SECRET|@base64d)}}' |
     kubectl patch secret "$release-db" --namespace "$namespace" --patch-file /dev/stdin >/dev/null
+fi
+
+if [[ "$notify" == true ]]; then
+  webhook_secret() {
+    aws ssm get-parameter --profile "$notify_profile" --name "/sumak/dev/n8n/$1" \
+      --with-decryption --query Parameter.Value --output text
+  }
+  jq -n --rawfile url <(printf '%s' "$NOTIFY_WEBHOOK_URL") \
+    --rawfile credential <(webhook_secret webhook-credential) \
+    --rawfile hmac <(webhook_secret webhook-hmac-key) \
+    'def value: rtrimstr("\n") | if length == 0 then error("empty webhook setting") else @base64 end;
+     {data:{SUMAK_NOTIFY_WEBHOOK_URL:($url|value),
+       SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:($credential|value),
+       SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:($hmac|value)}}' |
+    kubectl patch secret "$release-db" --namespace "$namespace" --patch-file /dev/stdin >/dev/null
+  echo "secret/$release-db webhook settings applied"
 fi
 
 apply_secret "$release-db-migration" "$migration_user_key" "$migration_password_key" migration
