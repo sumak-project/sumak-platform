@@ -65,3 +65,5 @@ after evidence validation. The approval job performs no merge itself: branch
 protection must require its successful check before a human-authorized merge.
 This orchestration performs no AWS, deployment, smoke-test, rollback, branch
 protection, or production operation.
+
+- ZAP baseline rules: `zap-baseline-rules.tsv` reclassifies only informational rule 10049 (Content Cacheability) as INFO, by human reviewer decision on 2026-11-29. It is not a gate waiver.

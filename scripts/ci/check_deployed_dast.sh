@@ -6,12 +6,15 @@ set -euo pipefail
 : "${DAST_OUTPUT_DIR:?set DAST_OUTPUT_DIR}"
 mkdir -p "$DAST_OUTPUT_DIR"
 image="${ZAP_IMAGE:-zaproxy/zap-stable:latest}"
+rules="$(cd "$(dirname "$0")/../.." && pwd)/config/quality-gates/zap-baseline-rules.tsv"
 set +e
-docker run --rm --network host -v "$DAST_OUTPUT_DIR:/zap/wrk:rw" "$image" \
-  zap-baseline.py -t "$IDENTITY_HTTP_URL" -J identity-zap.json -r identity-zap.html
+docker run --rm --network host -v "$DAST_OUTPUT_DIR:/zap/wrk:rw" \
+  -v "$rules:/zap/wrk/zap-baseline-rules.tsv:ro" "$image" \
+  zap-baseline.py -c zap-baseline-rules.tsv -t "$IDENTITY_HTTP_URL" -J identity-zap.json -r identity-zap.html
 identity_status=$?
-docker run --rm --network host -v "$DAST_OUTPUT_DIR:/zap/wrk:rw" "$image" \
-  zap-baseline.py -t "$CONFIG_HTTP_URL" -J config-zap.json -r config-zap.html
+docker run --rm --network host -v "$DAST_OUTPUT_DIR:/zap/wrk:rw" \
+  -v "$rules:/zap/wrk/zap-baseline-rules.tsv:ro" "$image" \
+  zap-baseline.py -c zap-baseline-rules.tsv -t "$CONFIG_HTTP_URL" -J config-zap.json -r config-zap.html
 config_status=$?
 set -e
 if [[ "$identity_status" -ne 0 || "$config_status" -ne 0 ]]; then

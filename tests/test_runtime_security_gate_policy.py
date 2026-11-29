@@ -26,5 +26,13 @@ class RuntimeSecurityGatePolicyTests(unittest.TestCase):
                 self.assertIn(required, source)
 
 
+class ZapClassificationTest(unittest.TestCase):
+    def test_only_cacheability_rule_is_reclassified(self):
+        root = Path(__file__).resolve().parents[1]
+        lines = (root / "config/quality-gates/zap-baseline-rules.tsv").read_text(encoding="utf-8").splitlines()
+        rules = [line.split("\t")[:2] for line in lines if line and not line.startswith("#")]
+        self.assertEqual([["10049", "INFO"]], rules)
+
+
 if __name__ == "__main__":
     unittest.main()
