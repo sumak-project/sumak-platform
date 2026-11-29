@@ -103,6 +103,11 @@ caller. Test evidence is local (unit and Testcontainers); the DEV calls are in t
   (gRPC `ABORTED`) and leaves no revision or receipt. Nothing is retried
   automatically. The transaction sets `READ COMMITTED` itself, whatever the database default.
   `row_version` counts updates but is not the concurrency token.
+- State transitions: the documented lifecycle is `DRAFT` to `PUBLISHED` to `SUPERSEDED`. The
+  service implements only publication (a new revision is created as `PUBLISHED`) and
+  `PUBLISHED` to `SUPERSEDED`; superseding a `DRAFT` or an already `SUPERSEDED` revision is
+  rejected. No operation creates or publishes a draft, so `DRAFT` to `PUBLISHED` is not
+  modelled. A stored `DRAFT` is never effective.
 - Not covered: `enabled` is stored but not enforced.
 
 ## Outbox and `ConfigurationRulePublished`
