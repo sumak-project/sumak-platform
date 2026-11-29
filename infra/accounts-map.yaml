@@ -40,7 +40,7 @@ accounts:
     group: PROD
     region: us-east-1
     role: LabRole
-    accountId: PENDING_ASSIGNMENT
+    accountId: "369879349549"
   - name: sumak-prod-integration
     profile: sumak-prod-integration
     group: PROD
