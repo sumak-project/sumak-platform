@@ -29,4 +29,27 @@ Synthetic data only. QA and PROD were not touched.
 
 ## Evidence
 
-Recorded after execution; see the section below.
+Observed 2026-11-29 about 11:00-11:10 UTC by an operator session.
+
+| Item | identity-svc | config-svc |
+|---|---|---|
+| Source of the image | `07ad0a4` | `23e4269` |
+| ECR digest | `sha256:3fbc0d5674b9fe11a2df3758df46fa49c6a4c25cd02d4b1c8e80874764125c91` | `sha256:3f9b29292aaa5d96a67636857803f3e404cf4de55cdc50267a702e8e7a7663fc` |
+| Trivy HIGH/CRITICAL | 0 findings | 0 findings |
+| Migration Job | completed, Flyway 1-3 | completed, Flyway 1 |
+| Pod | 1/1 Running, 0 restarts | 1/1 Running, 0 restarts |
+| `/health/live`, `ready`, `startup` | 200 `UP` | 200 `UP` |
+
+- gRPC (identity, port 9090): health `SERVING`; `MyAdminIdentity` without a
+  token returned `UNAUTHENTICATED`.
+- RDS `rds-core-dev` (PostgreSQL 16.13, private, encrypted): each runtime role
+  can connect only to its own database, has no schema `CREATE` and is not a
+  member of the owner role; runtime connections use TLSv1.3.
+- Nodegroup `sumak-dev-general`: recovered after scaling 0 to 3; 3 nodes Ready.
+- Terraform: `admin-access` and `postgresql` applied; final `postgresql` plan
+  shows no changes.
+- The first `postgresql` apply was interrupted by a client timeout while RDS was
+  being created; the instance was imported into state and reconciled.
+
+`NOT_RUN`: authenticated calls (no OIDC issuer), Kafka delivery (relay off),
+rollback, restore, load, GitHub deployment workflows.
