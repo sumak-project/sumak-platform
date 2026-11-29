@@ -79,10 +79,14 @@ Observed 2026-11-29 about 11:00-11:10 UTC by an operator session.
 | `AssignInstitutionalRoles` (same role, version 1 to 2) | succeeded, including provider session termination |
 | Outbox `RoleAssignmentChanged` | `PUBLISHED`; consumed from `sumak.identity.role-assignment-changed.v1` |
 
+Rollback (config-svc, 11:34 UTC): `helm rollback config-svc 1` restored digest
+`sha256:3f9b2929...` with ready 200; rolling forward to revision 2 restored
+`sha256:2ba44d02...` with ready 200. No schema change between them.
+
 The first identity migration Job with the relay enabled did not exit and was
 deleted; the script now disables the relay in migration Jobs.
 
 `NOT_RUN`: config-svc event delivery and queries (no inbound adapter), n8n
-webhook from DEV (disabled), other identity mutations, rollback, restore, load,
-GitHub deployment workflows. Subject linking stays fail-closed (no staff
+webhook from DEV (disabled), other identity mutations, identity rollback,
+database restore, load, GitHub deployment workflows. Subject linking stays fail-closed (no staff
 directory).
