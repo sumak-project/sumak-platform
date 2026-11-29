@@ -1,0 +1,42 @@
+name: Promotion Evidence Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      evidence_b64:
+        description: Base64 of the promotion-evidence.json produced for this exact dev commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promotion-evidence-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate exact-SHA evidence
+        env:
+          EVIDENCE_B64: ${{ inputs.evidence_b64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$EVIDENCE_B64" | base64 --decode >"$RUNNER_TEMP/promotion-evidence.json"
+          python3 config/quality-gates/validate_promotion.py \
+            "$RUNNER_TEMP/promotion-evidence.json" \
+            --expected-commit "$GITHUB_SHA" \
+            --defer-manual-approval
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: promotion-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/promotion-evidence.json
+          if-no-files-found: error
+          retention-days: 30
