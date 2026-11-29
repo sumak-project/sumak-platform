@@ -66,7 +66,7 @@ Accepted differences from `docs/10_Datos/identity-svc.md`:
 ## Account status (RF-AUTH-14)
 
 `SetInstitutionalUserStatusService` is the application use case behind
-`setInstitutionalUserStatus`. No GraphQL or gRPC adapter calls it yet.
+`setInstitutionalUserStatus`. The gRPC adapter calls it; no GraphQL adapter exists.
 
 | Requested | Current | Security event | Kafka fact (outbox) |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Choices made where the documentation is silent, pending review:
 | `MyAdminIdentityService` | `myAdminIdentity` | any active staff account |
 | `ListInstitutionalUsersService` | `institutionalUsers` | active Super Administrator |
 
-No GraphQL or gRPC adapter calls them yet. The adapter must take the actor from
+The gRPC adapter calls them and takes the actor from
 the authenticated principal. An assignment replaces every unrevoked role of an
 active staff account; an empty list revokes all. `CITIZEN`, duplicates, ended
 periods, unknown scopes and stale versions are rejected. The change, security
@@ -128,8 +128,8 @@ Choices made where the documentation is silent, pending review:
 
 ## Institutional subject linking (RF-AUTH-18)
 
-`LinkInstitutionalUserService` backs `linkInstitutionalUser`. No GraphQL or gRPC
-adapter calls it yet. The actor must be an active Super Administrator. It creates
+`LinkInstitutionalUserService` backs `linkInstitutionalUser`, called by the gRPC
+adapter. The actor must be an active Super Administrator. It creates
 a local `PENDING` staff account, its initial role, the `identity_person_link`
 row, an `IDENTITY_LINKED` security event, the `IdentityLinked` outbox row and
 the idempotency record in one transaction. It never creates a directory user.
@@ -220,9 +220,9 @@ Limits:
 
 - no exporter, collector, metrics endpoint, retention or alert threshold is
   configured, so metrics and spans stay in process;
-- no gRPC adapter exists; extracting the incoming trace context belongs to it;
+- the gRPC adapter does not extract the incoming trace context;
 - `AuthenticationFailureTelemetry` is fed by `AuthenticateCallerService`, which
-  no transport adapter calls yet;
+  the gRPC adapter calls;
 - redaction is pattern based and cannot recognise an arbitrary subject or name
   in free text: never put one in a log message;
 - the `event_id` and `aggregate_version` log fields of the observability
@@ -264,7 +264,7 @@ roles are ignored.
 Demo decision: one Keycloak issuer per environment with synthetic users. No
 issuer is deployed yet.
 
-Limits: no gRPC or GraphQL adapter calls the service yet; the channel rule of
+Limits: no GraphQL adapter exists; the channel rule of
 RF-AUTH-13 is not checked against the token client.
 
 ## Session revocation and logout (RF-AUTH-17, SCRUM-62)
@@ -336,3 +336,46 @@ python3 scripts/ci/run_identity_integration_gate.py \
 The runner reports the SQL component independently. It returns a blocking
 overall result while Kafka/Rabbit integration is absent. A successful SQL
 command alone is never an overall integration `PASS`.
+
+## gRPC adapter
+
+`IdentityGrpcService` serves `sumak.auth.v1.IdentityService`
+(`contracts/protobuf/identity/v1/identity_service.proto`, unchanged). Stubs are
+generated at build time with the protobuf and gRPC versions managed by Spring
+Boot and are not committed.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `IDENTITY_GRPC_ENABLED` | `true` | start the server |
+| `IDENTITY_GRPC_PORT` | `9090` | listening port |
+| `IDENTITY_GRPC_SHUTDOWN_GRACE` | `PT10S` | wait for calls in flight on shutdown |
+
+Calls carry the access token in the `authorization: Bearer <token>` metadata
+entry. The actor is always derived from it, and each use case authorizes the
+action. `grpc.health.v1.Health` is served without a token on the same port.
+
+Failures carry `google.rpc.ErrorInfo` (domain `identity.sumak`); the status
+message equals the reason and never contains exception text or identifiers.
+
+| Status | Reason |
+|---|---|
+| `UNAUTHENTICATED` | `UNAUTHENTICATED` |
+| `UNAVAILABLE` | `AUTHENTICATION_UNAVAILABLE`, `SESSION_TERMINATION_FAILED` |
+| `PERMISSION_DENIED` | `AUTHORIZATION_DENIED` |
+| `NOT_FOUND` | `ACCOUNT_NOT_FOUND` |
+| `INVALID_ARGUMENT` | `INVALID_REQUEST` |
+| `ABORTED` | `VERSION_CONFLICT` |
+| `ALREADY_EXISTS` | `IDENTITY_ALREADY_LINKED` |
+| `FAILED_PRECONDITION` | `IDEMPOTENCY_CONFLICT`, `SUBJECT_NOT_PROVISIONED`, `INVALID_STATE` |
+| `INTERNAL` | `INTERNAL` |
+
+A call whose deadline expired or was cancelled does not start the use case,
+including when that happens during authentication. Work already started is not
+interrupted. `SetInstitutionalUserStatus` returns the unrevoked roles of the
+account; a replay returns the original status and version with the roles
+recorded at replay time.
+
+Limits: the listener is plaintext (no TLS/mTLS or service credential), health
+does not reflect database readiness, `request_id` is not logged, incoming trace
+context is not extracted, and inbound messages are limited to 64 KiB.
+
