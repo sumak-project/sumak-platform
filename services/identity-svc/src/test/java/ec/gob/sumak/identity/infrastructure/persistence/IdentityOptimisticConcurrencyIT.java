@@ -203,7 +203,7 @@ class IdentityOptimisticConcurrencyIT {
     account.activate();
     transaction.required(
         () -> {
-          repository.save(account, 0);
+          repository.save(account, 1);
           return null;
         });
     account.assign(
@@ -219,7 +219,7 @@ class IdentityOptimisticConcurrencyIT {
         grantedAt);
     transaction.required(
         () -> {
-          repository.save(account, 1);
+          repository.save(account, 2);
           return null;
         });
 
@@ -236,7 +236,7 @@ class IdentityOptimisticConcurrencyIT {
     reloaded.revokeAssignment(assignmentId, grantedAt.plusSeconds(1));
     transaction.required(
         () -> {
-          repository.save(reloaded, 2);
+          repository.save(reloaded, 3);
           return null;
         });
 

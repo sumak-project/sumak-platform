@@ -21,6 +21,12 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-tracing-bridge-otel")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
+    implementation("org.apache.kafka:kafka-clients")
+    constraints {
+        // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
+        implementation("at.yawk.lz4:lz4-java:1.11.4")
+        implementation("org.xerial.snappy:snappy-java:1.1.10.9")
+    }
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")
@@ -31,6 +37,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
+    testImplementation("org.testcontainers:kafka:1.21.4")
 }
 
 tasks.named<Test>("test") {

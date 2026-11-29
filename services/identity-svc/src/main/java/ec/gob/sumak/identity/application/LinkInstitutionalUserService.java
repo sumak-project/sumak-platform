@@ -146,7 +146,8 @@ public final class LinkInstitutionalUserService {
             granted.validUntil(),
             null,
             granted.grantedByRef());
-    return new InstitutionalUser(accountId, AccountStatus.PENDING, List.of(original), 0);
+    return new InstitutionalUser(
+        accountId, AccountStatus.PENDING, List.of(original), IdentityAccount.INITIAL_VERSION);
   }
 
   private static UUID assignmentId(LinkInstitutionalUserCommand command) {

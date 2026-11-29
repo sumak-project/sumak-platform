@@ -33,14 +33,14 @@ class IdentityAccountTest {
   // ---- construction / invariants ----
 
   @Test
-  void linkInstitutionalStartsPendingStaffWithVersionZeroAndNoAssignments() {
+  void linkInstitutionalStartsPendingStaffAtInitialVersionWithNoAssignments() {
     var account = IdentityAccount.linkInstitutional(ACCOUNT_ID, IDENTITY);
 
     assertThat(account.id()).isEqualTo(ACCOUNT_ID);
     assertThat(account.oidcIdentity()).isEqualTo(IDENTITY);
     assertThat(account.channel()).isEqualTo(IdentityChannel.STAFF);
     assertThat(account.status()).isEqualTo(AccountStatus.PENDING);
-    assertThat(account.version()).isZero();
+    assertThat(account.version()).isEqualTo(1);
     assertThat(account.assignments()).isEmpty();
   }
 
@@ -123,7 +123,7 @@ class IdentityAccountTest {
     account.activate();
 
     assertThat(account.status()).isEqualTo(AccountStatus.ACTIVE);
-    assertThat(account.version()).isEqualTo(1);
+    assertThat(account.version()).isEqualTo(2);
   }
 
   @Test

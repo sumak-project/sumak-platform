@@ -9,6 +9,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 public final class IdentityAccount {
+  /** Version of a newly created account; event contracts require aggregate versions from 1. */
+  public static final long INITIAL_VERSION = 1;
+
   private final UUID id;
   private final OidcIdentity oidcIdentity;
   private final IdentityChannel channel;
@@ -36,7 +39,7 @@ public final class IdentityAccount {
 
   public static IdentityAccount linkInstitutional(UUID id, OidcIdentity identity) {
     return new IdentityAccount(
-        id, identity, IdentityChannel.STAFF, AccountStatus.PENDING, 0, List.of());
+        id, identity, IdentityChannel.STAFF, AccountStatus.PENDING, INITIAL_VERSION, List.of());
   }
 
   /** A pending staff account that already records the role it will hold once activated. */
@@ -50,7 +53,12 @@ public final class IdentityAccount {
       throw new IllegalArgumentException("a new assignment cannot be revoked");
     }
     return new IdentityAccount(
-        id, identity, IdentityChannel.STAFF, AccountStatus.PENDING, 0, List.of(initial));
+        id,
+        identity,
+        IdentityChannel.STAFF,
+        AccountStatus.PENDING,
+        INITIAL_VERSION,
+        List.of(initial));
   }
 
   public static IdentityAccount restore(

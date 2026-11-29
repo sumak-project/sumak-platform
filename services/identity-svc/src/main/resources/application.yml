@@ -37,6 +37,13 @@ logging:
       console: ec.gob.sumak.identity.infrastructure.telemetry.SanitizedJsonLogFormatter
 
 sumak:
+  # Without a broker the relay stays off and events remain pending in the outbox.
+  identity:
+    outbox:
+      relay:
+        enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      kafka:
+        bootstrap-servers: ${IDENTITY_KAFKA_BOOTSTRAP_SERVERS:}
   telemetry:
     environment: ${SUMAK_ENVIRONMENT:unknown}
     region: ${AWS_REGION:unknown}
