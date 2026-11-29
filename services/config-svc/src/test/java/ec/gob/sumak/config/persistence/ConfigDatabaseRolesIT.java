@@ -78,7 +78,7 @@ class ConfigDatabaseRolesIT {
                   "SELECT concat_ws('|', version, installed_by, success) "
                       + "FROM flyway_schema_history WHERE version IS NOT NULL"))
           // installed_by is current_user, so it shows the SET ROLE of the migration session
-          .containsExactly("1|config_owner|t");
+          .containsExactlyInAnyOrder("1|config_owner|t", "2|config_owner|t");
     }
   }
 
