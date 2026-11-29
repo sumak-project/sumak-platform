@@ -15,7 +15,7 @@ Synthetic data only. QA and PROD were not touched.
 6. Optional platform: apply the `ecr-platform` root, build, scan and push
    `infra/images/{kafka,keycloak}`, run
    `scripts/dev/deploy_dev_platform.sh <kafka digest> <keycloak digest>`, run
-   `infra/k8s/dev/seed_demo_superadmin.sql` on `sumak_identity`, then repeat
+   `infra/k8s/dev/seed_demo_superadmin.sql` on `sumak_identity` (adds both demo users), then repeat
    step 5 so the services receive the broker and issuer settings.
 
 After a Learner Lab restart, check the nodegroup; scaling it to 0 and back to 3
@@ -109,6 +109,35 @@ Calls through a port forward to port 9090, with a token of `demo-superadmin`:
 
 `NOT_RUN` for this release: a response with data, a caller without the required
 role, Identity unavailable (those two are covered only by local tests), rollback.
+
+### Age threshold updates (SCRUM-80, 12:27-12:36 UTC)
+
+config-svc redeployed from `4512a46`, digest
+`sha256:8a3340bbed04d2135ea58793ba18917f7735dcf6cc9dde824c6f5a79f2e0c8f6`
+(Trivy 0.70.0 HIGH/CRITICAL: 0 findings; Helm revision 6; 1/1 Running; `live`,
+`ready`, `startup` 200; demo age bounds 1-120; no new migration). The demo realm
+was reapplied, Keycloak restarted and the seed rerun to add the synthetic
+`demo-works-admin` (Works and Finance Administrator). All data is synthetic.
+
+| Call (gRPC through a port forward) | Result |
+|---|---|
+| `AgeThresholds` before any publication | `NOT_FOUND` |
+| `UpdateAgeThresholds` without a token | `UNAUTHENTICATED` |
+| Same, `demo-works-admin`, before and after data | `PERMISSION_DENIED`; thresholds unchanged |
+| Out of bounds, incomplete first publication, past `effective_from` | `INVALID_ARGUMENT` with its reason |
+| `demo-superadmin`, first publication 16/18/14 | version 1, `PUBLISHED` |
+| Replay; reused command id; stale expected version | version 1; `IDEMPOTENCY_CONFLICT`; `ABORTED` |
+| Partial update (vote age 17) | version 2; version 1 stays in force until its start |
+| `AgeThresholds` now and `as_of` version 1 | 16/17/14 v2 and 16/18/14 v1 |
+| `Configuration`, `GetEffectiveRule`; read by `demo-works-admin` | data returned |
+| Database | two revisions with value, responsible account and dates; 2 command receipts |
+| Outbox | both `ConfigurationRulePublished` rows `PUBLISHED`, 0 retries |
+| Kafka `sumak.config.configuration-rule-published.v1` | versions 1 and 2 consumed, keyed by `ruleId` |
+
+The relay was already enabled by the deploy script. One producer `WARN` about
+topic metadata appeared at the first send, when the topic did not exist yet.
+`NOT_RUN` for this release: rollback, Identity unavailable, load, restore, n8n
+webhook from DEV.
 
 `NOT_RUN` at the earlier deployment: config-svc event delivery and queries, n8n
 webhook from DEV (disabled), other identity mutations, identity rollback,

@@ -84,7 +84,7 @@ Choices where the dictionary is silent or open:
 
 SCRUM-82 adds typed parameters and PostgreSQL adapters to register parameters and publish revisions,
 following [the CFG data dictionary](../../docs/10_Datos/config-svc.md). Age threshold updates are the only inbound
-caller. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_RUN`.
+caller. Test evidence is local (unit and Testcontainers); the DEV calls are in the handoff.
 
 - Value types: `INTEGER`, `DECIMAL`, `BOOLEAN`, `STRING`, `INTEGER_SET` (named integers under one
   version). The vocabulary was chosen here; the docs leave it undefined. Values have one canonical
@@ -110,7 +110,8 @@ caller. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NO
 SCRUM-78 appends the event in the publication transaction and adds a relay to Kafka, following
 [the event contract](../../contracts/events/config-v1.asyncapi.yaml). The event name was decided in
 SCRUM-85 (the data dictionary still says `ParameterChanged`). Evidence is local (unit and
-Testcontainers tests); no DEV broker exists, so delivery in AWS is `BLOCKED` and runtime `NOT_RUN`.
+Testcontainers tests). Delivery to the DEV demo broker was observed in
+[the handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md).
 
 | Variable | Default | Use |
 |---|---|---|
@@ -133,7 +134,7 @@ Testcontainers tests); no DEV broker exists, so delivery in AWS is `BLOCKED` and
 ## Effective-date queries
 
 SCRUM-84 adds `ConfigurationQueryService` for `Configuration(keys?, asOf?)` and
-`GetEffectiveRule(ruleCode, asOf)`. The gRPC adapter calls it; age thresholds are described below. Runtime evidence is `NOT_RUN`.
+`GetEffectiveRule(ruleCode, asOf)`. The gRPC adapter calls it; age thresholds are described below. DEV reads are in the handoff.
 
 The docs do not define the selection rules, so these were chosen to match the stored intervals:
 
@@ -167,6 +168,9 @@ but not how they are stored, so these were chosen:
 - The gRPC adapter maps these errors; GraphQL does not exist in this service.
 
 ## Age threshold updates
+
+DEV calls, including a denied caller, are recorded in
+[the handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md).
 
 SCRUM-80 adds `UpdateAgeThresholdsService` behind `UpdateAgeThresholds`
 ([RF-CFG-05](../../docs/01_Producto/Requisitos_Trazados/RF_CFG.md)). Only the Super Administrator
