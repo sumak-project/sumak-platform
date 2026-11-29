@@ -24,6 +24,10 @@ class LoadStressGatePolicyTests(unittest.TestCase):
             "error",
             "resource",
             "k6",
+            "docker",
+            "--user",
+            "max_p95_ms",
+            "max_http_error_rate",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, source.lower())
@@ -35,6 +39,8 @@ class LoadStressGatePolicyTests(unittest.TestCase):
         self.assertIn("BLOCKED_CAPACITY", source)
         self.assertIn("NOT_RUN", source)
         self.assertIn("FAIL", source)
+        self.assertIn("resource_observation", source)
+        self.assertIn("resource_observation_status", source)
         self.assertRegex(source, r"(?i)(institutional|capacity).{0,160}(not|never|must not)")
 
     def test_promotion_policy_keeps_load_stress_mandatory(self):

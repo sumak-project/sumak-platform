@@ -126,6 +126,13 @@ class RuntimeSecurityEvidenceTests(unittest.TestCase):
             "PASS",
         )
 
+    def test_executed_component_failure_reports_a_failed_gate(self):
+        components = passing_components()
+        components["dast"]["status"] = "FAIL"
+        self.assertEqual(
+            produce_runtime_security_evidence(COMMIT, components)["status"], "FAIL"
+        )
+
     def test_missing_execution_metadata_fails_closed(self):
         for field in ("command", "target_scope", "observed_result", "evidence"):
             with self.subTest(field=field):

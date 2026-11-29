@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -36,6 +37,12 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--live-oidc-command",
+                        help="Sanitized command that runs the approved live synthetic OIDC check.")
+    parser.add_argument("--deployed-abac-command",
+                        help="Sanitized command that runs approved deployed ABAC positive and negative calls.")
+    parser.add_argument("--dast-command",
+                        help="Sanitized command that runs approved deployed-endpoint DAST.")
     args = parser.parse_args()
 
     root = args.root.resolve()
@@ -55,6 +62,31 @@ def main() -> int:
         f"$ {CONFIG_COMMAND}\n{config.stdout}",
         encoding="utf-8",
     )
+    def runtime_component(component_id: str, command: str | None, target_scope: str) -> dict[str, object]:
+        if not command:
+            return {
+                "evidence_type": "RUNTIME", "executed": False, "status": "NOT_RUN",
+                "command": "NOT_RUN", "target_scope": target_scope,
+                "observed_result": "Required approved runtime command was not supplied.",
+                "evidence": log_path.name,
+            }
+        completed = subprocess.run(
+            shlex.split(command), cwd=root, text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, check=False,
+        )
+        with log_path.open("a", encoding="utf-8") as log:
+            log.write(f"\n$ {command}\n{completed.stdout}\n")
+        return {
+            "evidence_type": "RUNTIME", "executed": True,
+            "status": "PASS" if completed.returncode == 0 else "FAIL",
+            "command": command, "target_scope": target_scope,
+            "observed_result": (
+                "Approved live synthetic runtime check completed successfully."
+                if completed.returncode == 0 else "Approved live synthetic runtime check failed; inspect sanitized log."
+            ),
+            "evidence": log_path.name, "exit_status": completed.returncode,
+        }
+
     components = {
         "local_identity_authorization_oidc": {
             "evidence_type": "RUNTIME", "executed": True,
@@ -72,22 +104,15 @@ def main() -> int:
             "observed_result": "Selected local synthetic Config security tests passed." if config.returncode == 0 else "Selected local synthetic Config security tests failed.",
             "evidence": log_path.name, "exit_status": config.returncode,
         },
-        "live_oidc_federation": {
-            "evidence_type": "RUNTIME", "executed": False, "status": "BLOCKED",
-            "command": "NOT_RUN", "target_scope": "live DEV OIDC broker and institutional federation",
-            "observed_result": "No implemented live federation target or approved credentials.",
-            "evidence": "SCRUM-146",
-        },
-        "deployed_abac_endpoint": {
-            "evidence_type": "RUNTIME", "executed": False, "status": "BLOCKED",
-            "command": "NOT_RUN", "target_scope": "deployed DEV ABAC-protected endpoint",
-            "observed_result": "No deployed runtime target is available.", "evidence": "SCRUM-146",
-        },
-        "dast": {
-            "evidence_type": "RUNTIME", "executed": False, "status": "NOT_RUN",
-            "command": "NOT_RUN", "target_scope": "deployed DEV synthetic attack surface",
-            "observed_result": "No deployed DAST target is available.", "evidence": "SCRUM-146",
-        },
+        "live_oidc_federation": runtime_component(
+            "live_oidc_federation", args.live_oidc_command,
+            "live DEV demo Keycloak issuer, audience, and signature validation"),
+        "deployed_abac_endpoint": runtime_component(
+            "deployed_abac_endpoint", args.deployed_abac_command,
+            "deployed DEV Config gRPC authorized access and authorization denial"),
+        "dast": runtime_component(
+            "dast", args.dast_command,
+            "deployed DEV Identity and Config HTTP endpoints"),
     }
     evidence = produce_runtime_security_evidence(args.source_sha, components, REQUIRED_COMPONENTS)
     evidence_path.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
