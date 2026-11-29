@@ -71,6 +71,32 @@ Separate migration credentials can be set with `SPRING_FLYWAY_USER` and
 The service exposes no business REST API. Startup fails if the database is
 unreachable, so the orchestrator restarts it.
 
+## OCI image
+
+Build from the repository root:
+
+```bash
+docker build -f services/identity-svc/Dockerfile -t sumak/identity-svc:local .
+```
+
+For a hardened local run, use only a synthetic PostgreSQL database and provide
+the database variables through the environment. The runtime must remain UID/GID
+`10001:10001`, with a read-only root filesystem and a writable `/tmp` tmpfs:
+
+```bash
+docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --user 10001:10001 --cap-drop ALL --security-opt no-new-privileges \
+  -p 8080:8080 \
+  -e IDENTITY_DB_URL=jdbc:postgresql://host.docker.internal:5432/sumak_identity \
+  -e IDENTITY_DB_USERNAME=identity_runtime \
+  -e IDENTITY_DB_PASSWORD='<synthetic-password>' \
+  sumak/identity-svc:local
+```
+
+Check `/health/live`, `/health/ready`, and `/health/startup` after startup.
+See [SCRUM-153 image evidence](../../infra/evidence/SCRUM-153-identity-image.md)
+for the executed local command record and limitations.
+
 ## Database migrations
 
 | Version | Content |
@@ -440,4 +466,3 @@ recorded at replay time.
 Limits: the listener is plaintext (no TLS/mTLS or service credential), health
 does not reflect database readiness, `request_id` is not logged, incoming trace
 context is not extracted, and inbound messages are limited to 64 KiB.
-
