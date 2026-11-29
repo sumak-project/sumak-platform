@@ -67,3 +67,5 @@ This orchestration performs no AWS, deployment, smoke-test, rollback, branch
 protection, or production operation.
 
 - ZAP baseline rules: `zap-baseline-rules.tsv` reclassifies only informational rule 10049 (Content Cacheability) as INFO, by human reviewer decision on 2026-11-29. It is not a gate waiver.
+
+- `promotion-evidence-publish.yml` (manual, `dev` only) validates operator-produced evidence against the exact commit and publishes the `promotion-evidence-<sha>` artifact that the QA gate consumes. The QA reviewer must check the referenced evidence before approving.
