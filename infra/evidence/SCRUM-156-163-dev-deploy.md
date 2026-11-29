@@ -12,6 +12,14 @@ Synthetic data only. QA and PROD were not touched.
 4. Build, scan (`trivy image --severity HIGH,CRITICAL --exit-code 1`) and push
    each image to `sumak/dev/<service>` as `git-<sha>`.
 5. `DB_HOST=<endpoint> scripts/dev/deploy_dev_service.sh identity|config <digest>`.
+6. Optional platform: apply the `ecr-platform` root, build, scan and push
+   `infra/images/{kafka,keycloak}`, run
+   `scripts/dev/deploy_dev_platform.sh <kafka digest> <keycloak digest>`, run
+   `infra/k8s/dev/seed_demo_superadmin.sql` on `sumak_identity`, then repeat
+   step 5 so the services receive the broker and issuer settings.
+
+After a Learner Lab restart, check the nodegroup; scaling it to 0 and back to 3
+recovered it from `Client.InternalError` launch failures.
 
 `postgresql` inputs: network and security group outputs of the `network`, `eks`
 (cluster security group, for both services) and `bastion` stacks.
@@ -26,6 +34,13 @@ Synthetic data only. QA and PROD were not touched.
 - Services connect with `sslmode=require` (encrypted, server certificate not
   verified). The bootstrap used `verify-full`.
 - PostgreSQL ingress is shared by both services (EKS cluster security group).
+- Kafka and Keycloak are demo components: plain HTTP and PLAINTEXT inside the
+  cluster, no authentication on Kafka, no persistence or replication. Keycloak
+  uses an embedded database; a restart re-imports the realm. Its secret
+  `keycloak-secrets` was generated in the cluster and holds the demo password.
+- Third-party images are repackaged to pass the scan: Keycloak 26.8.2 on the
+  patched Alpine JRE with Guava 33.7.2, and `kafka-native` with Alpine updates.
+  The unmodified official images had HIGH or CRITICAL findings.
 
 ## Evidence
 
@@ -51,5 +66,23 @@ Observed 2026-11-29 about 11:00-11:10 UTC by an operator session.
 - The first `postgresql` apply was interrupted by a client timeout while RDS was
   being created; the instance was imported into state and reconciled.
 
-`NOT_RUN`: authenticated calls (no OIDC issuer), Kafka delivery (relay off),
-rollback, restore, load, GitHub deployment workflows.
+### Platform and end-to-end check (about 11:25-11:35 UTC)
+
+| Item | Result |
+|---|---|
+| Kafka image `sha256:2d2765883d98ecea28e827d85fb01ec7137995b0b800b84c56db135032ae8481` | Trivy 0 findings; pod Running |
+| Keycloak image `sha256:907d0dabb8cac6b5dbf7bf528a88c8dffd331377e38d41209f609672a20e9dbe` | Trivy 0 findings; pod Running |
+| config-svc redeployed from `77eea41`, digest `sha256:2ba44d028eff36a3382d10138d515dfbcb5bf31e0791950a939f81e188f0c40c` | Trivy 0 findings; ready 200 |
+| identity-svc restarted with OIDC and relay | ready 200 |
+| Password grant for the synthetic `demo-superadmin` | token issued |
+| `MyAdminIdentity`, `InstitutionalUsers` | seeded Super Administrator returned |
+| `AssignInstitutionalRoles` (same role, version 1 to 2) | succeeded, including provider session termination |
+| Outbox `RoleAssignmentChanged` | `PUBLISHED`; consumed from `sumak.identity.role-assignment-changed.v1` |
+
+The first identity migration Job with the relay enabled did not exit and was
+deleted; the script now disables the relay in migration Jobs.
+
+`NOT_RUN`: config-svc event delivery and queries (no inbound adapter), n8n
+webhook from DEV (disabled), other identity mutations, rollback, restore, load,
+GitHub deployment workflows. Subject linking stays fail-closed (no staff
+directory).

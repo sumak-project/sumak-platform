@@ -51,11 +51,14 @@ if [[ "$service" == identity ]]; then
   migration_env='[{name: SPRING_FLYWAY_ENABLED, value: "true"},
     {name: SPRING_FLYWAY_INIT_SQLS, value: "SET ROLE identity_owner"},
     {name: SPRING_MAIN_WEB_APPLICATION_TYPE, value: none},
-    {name: IDENTITY_GRPC_ENABLED, value: "false"}]'
+    {name: IDENTITY_GRPC_ENABLED, value: "false"},
+    {name: IDENTITY_OUTBOX_RELAY_ENABLED, value: "false"}]'
 else
   migration_user_key=CONFIG_DB_MIGRATION_USERNAME
   migration_password_key=CONFIG_DB_MIGRATION_PASSWORD
-  migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration}]'
+  # A running relay would keep the one-off migration process alive.
+  migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration},
+    {name: CONFIG_OUTBOX_RELAY_ENABLED, value: "false"}]'
 fi
 # The optional DEV platform (deploy_dev_platform.sh) provides the broker and the
 # demo OIDC issuer. Without it the relay stays off and every token is rejected.

@@ -38,6 +38,8 @@ generator, non-root runtime). `scripts/dev/deploy_dev_service.sh identity
 <digest>` runs Flyway in a one-off Job as `identity_migration` (`SET ROLE
 identity_owner`) and installs the chart with `config/dev/identity-svc-values.yaml`.
 The service runs with `SPRING_FLYWAY_ENABLED=false` and `identity_runtime`.
+When `deploy_dev_platform.sh` has installed the demo Keycloak and Kafka, the
+script also sets the OIDC, administration client and outbox relay variables.
 Evidence: [DEV deploy handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md).
 
 ## Run locally
