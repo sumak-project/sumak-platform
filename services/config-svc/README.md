@@ -32,6 +32,12 @@ Dependencies point inward. The domain must not import Spring, persistence, messa
 transport types. This module must not depend on another service module or share domain and
 persistence classes across bounded contexts. Integrations will use versioned contracts.
 
+`HexagonalArchitectureTest` (run by `test`) keeps persistence and transport types inside
+`adapter`, forbids imports from any other `ec.gob.sumak` package except the generated
+`contracts` types, and forbids business REST and JPA. Each rule also runs against violating
+classes under `src/test/java/ec/gob/sumak/config/architecture/fixtures` and must fail there;
+there is no JPA fixture because no JPA library is on the classpath.
+
 ## Local commands
 
 From the repository root:
