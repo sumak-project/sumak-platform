@@ -90,7 +90,27 @@ repeated and a second `RoleAssignmentChanged` (version 3) was consumed.
 The first identity migration Job with the relay enabled did not exit and was
 deleted; the script now disables the relay in migration Jobs.
 
-`NOT_RUN`: config-svc event delivery and queries (no inbound adapter), n8n
+### Config gRPC adapter (SCRUM-161, about 12:05-12:10 UTC)
+
+config-svc redeployed from `d5db20d`, digest
+`sha256:ea8479d6f35f1bf56153e33589117d354753e025e74e4714bbba90d8d86b6804`
+(Trivy HIGH/CRITICAL: 0 findings; Helm revision 5; 1/1 Running; `live`, `ready`,
+`startup` 200). The deploy script now sets the Identity target with plaintext.
+Calls through a port forward to port 9090, with a token of `demo-superadmin`:
+
+| Call | Result |
+|---|---|
+| gRPC health of `ConfigService` | `SERVING` |
+| `Configuration` | OK, empty (no revision published) |
+| `AgeThresholds`, `GetEffectiveRule` | `NOT_FOUND` (nothing in force) |
+| `GetEffectiveRule` without `as_of` | `INVALID_ARGUMENT` |
+| `FeatureAvailability`, `UpdateAgeThresholds` | `UNIMPLEMENTED` after authorization |
+| `Configuration` without a token, or with an altered token | `UNAUTHENTICATED` |
+
+`NOT_RUN` for this release: a response with data, a caller without the required
+role, Identity unavailable (those two are covered only by local tests), rollback.
+
+`NOT_RUN` at the earlier deployment: config-svc event delivery and queries, n8n
 webhook from DEV (disabled), other identity mutations, identity rollback,
 database restore, load, GitHub deployment workflows. Subject linking stays fail-closed (no staff
 directory).
