@@ -36,3 +36,15 @@ module "kafka_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "caddy_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/caddy"
+
+  tags = {
+    Artifact    = "caddy"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
