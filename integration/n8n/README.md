@@ -26,19 +26,18 @@ The webhook is `http://127.0.0.1:5679/hooks/v1/notify-telegram` (`N8N_PORT` chan
 is plain HTTP on loopback for local use. The sender accepts only HTTPS, so it cannot call this
 compose setup; a deployment needs a trusted TLS endpoint in front of n8n.
 
-The container imports [the export](workflows/sumak-notify-telegram.json) and the Telegram credential
-`SUMAK Telegram test bot` on every start, so editor changes are overwritten. To import into another
-n8n 2.49.8, create a Telegram credential, import the file, select the credential in the Telegram
-node, publish the workflow and set the environment variables of `docker-compose.yml`.
+The container imports [the export](workflows/sumak-notify-telegram.json) on every start, so editor
+changes are overwritten. To import into another n8n 2.49.8, import the file, publish the workflow
+and set the environment variables of `docker-compose.yml`.
 
 ## Verification
 
 `python3 integration/n8n/tests/e2e_local.py` (from the repository root) starts a throwaway project
 on free ports with a stub Telegram API and removes it afterwards. It covers authentication, replay,
 size and schema rejection, the rendered message, duplicates and conflicts, outcome classification,
-concurrent duplicates, persistence across a restart, an unresolvable Telegram host and recovery,
-secrets in logs and removal of execution data. `python3 -m unittest tests.test_n8n_workflow` checks
-the export without Docker.
+the enforced Telegram timeout, concurrent duplicates, persistence across a restart, an unresolvable
+Telegram host and recovery, secrets in logs and removal of execution data.
+`python3 -m unittest tests.test_n8n_workflow` checks the export without Docker.
 
 ## Implementation notes and known gaps
 
@@ -50,10 +49,11 @@ the export without Docker.
   environment and files. Run nothing else on that instance.
 - Execution data is not saved. n8n still writes it during the run; the compose settings delete it
   within about a minute.
-- **Gap:** the 5 s timeout for the Telegram call is not enforced, because the Telegram node has no
-  timeout option. A hanging call leaves the delivery `IN_PROGRESS`, read as `UNKNOWN` after 60 s.
-- **Gap:** the Telegram node reports no HTTP status, so outcomes are classified from the error text.
-  Anything unrecognised is `UNKNOWN` and never resent.
+- The HTTP Request node enforces a 5000 ms Telegram timeout and has no internal retry. Its export
+  contains environment-variable names only, never the Telegram token. Execution data is disabled and
+  removed; logs and delivery records exclude the token. A timeout or any unrecognised result is
+  `UNKNOWN` and is never resent.
+- Known permanent and pre-send transient errors are classified from n8n's sanitized node error.
 - The workflow does not rate limit, so it never answers 429 itself.
 - **Deviation:** n8n parses the body before the workflow runs. Unparseable JSON gets n8n's own 422
   response, before authentication and not the contract's 400. It never reaches Telegram, and the
@@ -115,7 +115,7 @@ by a person looking at the test chat; it is never resent automatically.
 - Retry on network error, timeout, 202, 429, 502, 503 and 504, with the same
   `deliveryId` and a new `sentAt`, `nonce` and signature. Do not retry 400, 401,
   403, 404, 409, 413 or 422.
-- n8n -> Telegram: one call per accepted request, timeout 5 s, no internal retry.
+- n8n -> Telegram: one HTTP Request call per accepted request, timeout 5 s, no internal retry.
 - Exhausted attempts: the sender records `FAILED` when the last response proves
   nothing was sent (429 or `RETRY`), otherwise `UNKNOWN`, with a reason code.
 - Delivery failure never fails or rolls back the configuration change.

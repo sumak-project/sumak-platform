@@ -120,7 +120,8 @@ class ConfigSchemaMigrationIT {
                 "resource_ref|uuid|NULL",
                 "status|character varying(16)|NN|'PENDING'::character varying",
                 "created_at|timestamp with time zone|NN|now()",
-                "expires_at|timestamp with time zone|NULL"));
+                "expires_at|timestamp with time zone|NULL",
+                "terminal_reason_code|character varying(120)|NULL"));
     try (Connection c = ConfigDatabase.asAdmin(POSTGRES);
         Statement s = c.createStatement()) {
       for (var table : expected.entrySet()) {

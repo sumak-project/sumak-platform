@@ -215,9 +215,11 @@ variables only when `NOTIFY_WEBHOOK_URL` is given to `scripts/dev/deploy_dev_ser
   events are never sent, so enabling the sender does not replay history.
 - The sender reads the outbox without changing its Kafka state, and works with the relay off. One
   `idempotency_record` row per event (scope `notify-webhook`, `command_id` = `deliveryId`) claims
-  the delivery and stores `IN_PROGRESS`, `SENT`, `FAILED` or `UNKNOWN`. No migration is needed.
+  the delivery and stores `IN_PROGRESS`, `SENT`, `FAILED` or `UNKNOWN`.
 - Attempts, timeouts and retry classification are those of the n8n README. The terminal reason code
-  is logged with the delivery and event ids; it is not stored.
+  is stored as `terminal_reason_code` with the terminal state for operational inspection, and is
+  logged with the delivery and event ids. It is a fixed code only; it contains no URL, credential,
+  payload, chat identifier or remote error text.
 - A delivery is claimed once. If the instance stops mid-delivery, it is not resent and the record
   becomes `UNKNOWN` after 6 minutes. A person reconciles `UNKNOWN` against the test chat; to replace
   a delivery known not to have arrived, publish a new revision.

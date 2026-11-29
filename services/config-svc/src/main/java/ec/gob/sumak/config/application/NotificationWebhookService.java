@@ -112,7 +112,7 @@ public final class NotificationWebhookService {
   }
 
   private Delivery finish(ConfigRuleNotification notification, State state, String reason) {
-    store.record(notification, state);
+    store.record(notification, state, reason);
     return new Delivery(notification, state, reason);
   }
 }

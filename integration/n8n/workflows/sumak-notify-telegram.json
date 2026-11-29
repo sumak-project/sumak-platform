@@ -71,26 +71,21 @@
     {
       "id": "sumak-send-telegram-message",
       "name": "Send Telegram message",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
       "position": [
         660,
         -100
       ],
       "parameters": {
-        "resource": "message",
-        "operation": "sendMessage",
-        "chatId": "={{ $env.SUMAK_TELEGRAM_TEST_CHAT_ID }}",
-        "text": "={{ $json.text }}",
-        "additionalFields": {
-          "appendAttribution": false,
-          "parse_mode": "HTML"
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "sumakTelegramBot1",
-          "name": "SUMAK Telegram test bot"
+        "method": "POST",
+        "url": "={{ $env.TELEGRAM_API_BASE_URL }}/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $env.SUMAK_TELEGRAM_TEST_CHAT_ID, text: $json.text, parse_mode: 'HTML' }) }}",
+        "options": {
+          "timeout": 5000
         }
       },
       "onError": "continueRegularOutput",
@@ -106,7 +101,7 @@
         -100
       ],
       "parameters": {
-        "jsCode": "// Stores the outcome of the single Telegram call. Rules: integration/n8n/README.md.\nconst crypto = require('crypto');\nconst fs = require('fs');\n\nconst DIR = $env.SUMAK_NOTIFY_STATE_DIR || '/home/node/.n8n/sumak-notify';\nconst claimed = $('Verify and claim').first().json;\nconst answer = $input.first().json;\n\nlet outcome = 'UNKNOWN';\nif (answer.ok === true && answer.result && answer.result.message_id !== undefined) {\n  outcome = 'SENT';\n} else {\n  // The Telegram node reports only a description or message, without the HTTP status.\n  const error = String(answer.error || '');\n  const notSent = new RegExp('too many requests|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|refused the connection'\n    + '|connection cannot be established|DNS server returned an error', 'i');\n  if (notSent.test(error)) {\n    outcome = 'RETRY';\n  } else if (/^(bad request|unauthorized|forbidden|not found)\\b/i.test(error)) {\n    outcome = 'FAILED';\n  }\n}\n\nconst path = `${DIR}/deliveries/${claimed.deliveryId}.json`;\nconst temporary = `${path}.${crypto.randomBytes(8).toString('hex')}.tmp`;\nfs.writeFileSync(temporary, JSON.stringify({\n  digest: claimed.digest, state: outcome, attempt: claimed.attempt, startedAt: Date.now(),\n}));\nfs.renameSync(temporary, path);\n\nreturn [{\n  json: {\n    status: outcome === 'RETRY' ? 503 : 200,\n    body: { deliveryId: claimed.deliveryId, outcome, duplicate: false },\n  },\n}];\n"
+        "jsCode": "// Stores the outcome of the single Telegram call. Rules: integration/n8n/README.md.\nconst crypto = require('crypto');\nconst fs = require('fs');\n\nconst DIR = $env.SUMAK_NOTIFY_STATE_DIR || '/home/node/.n8n/sumak-notify';\nconst claimed = $('Verify and claim').first().json;\nconst answer = $input.first().json;\n\nlet outcome = 'UNKNOWN';\nif (answer.ok === true && answer.result && answer.result.message_id !== undefined) {\n  outcome = 'SENT';\n} else {\n  // The Telegram node reports only a description or message, without the HTTP status.\n  const remote = answer.error;\n  const status = Number(remote && (remote.httpCode || remote.statusCode || remote.status));\n  const error = typeof remote === 'object'\n    ? [remote.message, remote.description, remote.code].filter(Boolean).join(' ')\n    : String(remote || '');\n  const notSent = new RegExp('too many requests|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|refused the connection'\n    + '|connection cannot be established|DNS server returned an error', 'i');\n  if (status === 429 || notSent.test(error)) {\n    outcome = 'RETRY';\n  } else if ([400, 401, 403, 404].includes(status)\n      || /^(bad request|unauthorized|forbidden|not found)\\b/i.test(error)) {\n    outcome = 'FAILED';\n  }\n}\n\nconst path = `${DIR}/deliveries/${claimed.deliveryId}.json`;\nconst temporary = `${path}.${crypto.randomBytes(8).toString('hex')}.tmp`;\nfs.writeFileSync(temporary, JSON.stringify({\n  digest: claimed.digest, state: outcome, attempt: claimed.attempt, startedAt: Date.now(),\n}));\nfs.renameSync(temporary, path);\n\nreturn [{\n  json: {\n    status: outcome === 'RETRY' ? 503 : 200,\n    body: { deliveryId: claimed.deliveryId, outcome, duplicate: false },\n  },\n}];\n"
       }
     },
     {
