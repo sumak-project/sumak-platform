@@ -2,6 +2,8 @@ package ec.gob.sumak.identity.application;
 
 import ec.gob.sumak.identity.application.port.AuthorizationDeniedException;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
+import ec.gob.sumak.identity.application.port.IdentityOperation;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityChannel;
@@ -19,17 +21,24 @@ public final class MyAdminIdentityService {
   private final IdentityAccountRepository accounts;
   private final IdentityTransaction transactions;
   private final Clock clock;
+  private final IdentityOperationTelemetry telemetry;
 
   public MyAdminIdentityService(
-      IdentityAccountRepository accounts, IdentityTransaction transactions, Clock clock) {
+      IdentityAccountRepository accounts,
+      IdentityTransaction transactions,
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
   }
 
   public AdminIdentity get(UUID actorAccountId) {
     Objects.requireNonNull(actorAccountId, "actorAccountId");
-    return transactions.required(() -> read(actorAccountId));
+    return telemetry.observe(
+        IdentityOperation.MY_ADMIN_IDENTITY,
+        () -> transactions.required(() -> read(actorAccountId)));
   }
 
   private AdminIdentity read(UUID actorAccountId) {

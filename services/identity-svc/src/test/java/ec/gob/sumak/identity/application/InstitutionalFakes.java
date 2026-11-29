@@ -5,6 +5,8 @@ import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdempotencyKey;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityOperation;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
@@ -40,6 +42,16 @@ public final class InstitutionalFakes {
   public int directoryCalls;
   public final PersonLinks personLinks = new PersonLinks();
   public final Directory staffDirectory = new Directory();
+  public IdentityOperationTelemetry telemetry = passThroughTelemetry();
+
+  public static IdentityOperationTelemetry passThroughTelemetry() {
+    return new IdentityOperationTelemetry() {
+      @Override
+      public <T> T observe(IdentityOperation operation, Supplier<T> action) {
+        return action.get();
+      }
+    };
+  }
 
   public LinkInstitutionalUserService linkService() {
     return new LinkInstitutionalUserService(
@@ -50,12 +62,13 @@ public final class InstitutionalFakes {
         outbox(),
         securityLog(),
         transaction(),
-        clock());
+        clock(),
+        telemetry);
   }
 
   public AssignInstitutionalRolesService assignService() {
     return new AssignInstitutionalRolesService(
-        accounts, receipts, outbox(), securityLog(), transaction(), clock());
+        accounts, receipts, outbox(), securityLog(), transaction(), clock(), telemetry);
   }
 
   private IdentityEventOutbox outbox() {
@@ -78,7 +91,7 @@ public final class InstitutionalFakes {
   }
 
   public MyAdminIdentityService myAdminIdentityService() {
-    return new MyAdminIdentityService(accounts, transaction(), clock());
+    return new MyAdminIdentityService(accounts, transaction(), clock(), telemetry);
   }
 
   public ListInstitutionalUsersService listService() {
@@ -95,7 +108,8 @@ public final class InstitutionalFakes {
               .limit(limit)
               .toList();
         };
-    return new ListInstitutionalUsersService(accounts, directory, transaction(), clock());
+    return new ListInstitutionalUsersService(
+        accounts, directory, transaction(), clock(), telemetry);
   }
 
   private static Clock clock() {

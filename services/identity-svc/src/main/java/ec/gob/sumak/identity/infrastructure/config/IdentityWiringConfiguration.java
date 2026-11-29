@@ -8,6 +8,7 @@ import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
@@ -21,6 +22,10 @@ import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityPersonLinkRe
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentitySecurityEventLog;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityTransaction;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcInstitutionalUserDirectory;
+import ec.gob.sumak.identity.infrastructure.telemetry.AuthenticationFailureTelemetry;
+import ec.gob.sumak.identity.infrastructure.telemetry.ObservedIdentityOperationTelemetry;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +38,16 @@ class IdentityWiringConfiguration {
   @Bean
   Clock clock() {
     return Clock.systemUTC();
+  }
+
+  @Bean
+  IdentityOperationTelemetry identityOperationTelemetry(ObservationRegistry observations) {
+    return new ObservedIdentityOperationTelemetry(observations);
+  }
+
+  @Bean
+  AuthenticationFailureTelemetry authenticationFailureTelemetry(MeterRegistry meters) {
+    return new AuthenticationFailureTelemetry(meters);
   }
 
   @Bean
@@ -74,9 +89,18 @@ class IdentityWiringConfiguration {
       IdentityEventOutbox outbox,
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
-      Clock clock) {
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     return new LinkInstitutionalUserService(
-        accounts, personLinks, directory, receipts, outbox, securityEvents, transactions, clock);
+        accounts,
+        personLinks,
+        directory,
+        receipts,
+        outbox,
+        securityEvents,
+        transactions,
+        clock,
+        telemetry);
   }
 
   @Bean
@@ -91,9 +115,10 @@ class IdentityWiringConfiguration {
       IdentityEventOutbox outbox,
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
-      Clock clock) {
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     return new SetInstitutionalUserStatusService(
-        accounts, receipts, outbox, securityEvents, transactions, clock);
+        accounts, receipts, outbox, securityEvents, transactions, clock, telemetry);
   }
 
   @Bean
@@ -103,15 +128,19 @@ class IdentityWiringConfiguration {
       IdentityEventOutbox outbox,
       IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
-      Clock clock) {
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
     return new AssignInstitutionalRolesService(
-        accounts, receipts, outbox, securityEvents, transactions, clock);
+        accounts, receipts, outbox, securityEvents, transactions, clock, telemetry);
   }
 
   @Bean
   MyAdminIdentityService myAdminIdentityService(
-      IdentityAccountRepository accounts, IdentityTransaction transactions, Clock clock) {
-    return new MyAdminIdentityService(accounts, transactions, clock);
+      IdentityAccountRepository accounts,
+      IdentityTransaction transactions,
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
+    return new MyAdminIdentityService(accounts, transactions, clock, telemetry);
   }
 
   @Bean
@@ -125,7 +154,8 @@ class IdentityWiringConfiguration {
       IdentityAccountRepository accounts,
       InstitutionalUserDirectory directory,
       IdentityTransaction transactions,
-      Clock clock) {
-    return new ListInstitutionalUsersService(accounts, directory, transactions, clock);
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
+    return new ListInstitutionalUsersService(accounts, directory, transactions, clock, telemetry);
   }
 }
