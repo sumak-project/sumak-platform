@@ -22,7 +22,7 @@ versioned outbox record, and stores an idempotent command receipt under one sync
 operation. Stale concurrent publishers fail without blind retry, while published history remains
 available. No business REST API is exposed.
 
-The in-memory adapter is not production persistence or broker delivery. Effective-date queries, the
+The in-memory adapter is not production persistence or broker delivery. The
 PostgreSQL outbox append, a leased outbox relay, GraphQL and gRPC contracts, authorization,
 observability, recovery exercises, and measured load/stress validation remain future work.
 
@@ -101,8 +101,26 @@ yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_R
   automatically. The transaction sets `READ COMMITTED` itself, whatever the database default.
   `row_version` counts updates but is not the concurrency token.
 - Not covered: `enabled` is stored but not enforced; authorization is not enforced; the PostgreSQL
-  adapter does not append the outbox event yet (SCRUM-78); effective-date queries belong to
-  SCRUM-84 and SCRUM-87.
+  adapter does not append the outbox event yet (SCRUM-78).
+
+## Effective-date queries
+
+SCRUM-84 adds `ConfigurationQueryService` for `Configuration(keys?, asOf?)` and
+`GetEffectiveRule(ruleCode, asOf)`. No inbound adapter calls it yet (SCRUM-161); age thresholds
+belong to SCRUM-87. Runtime evidence is `NOT_RUN`.
+
+The docs do not define the selection rules, so these were chosen to match the stored intervals:
+
+- A revision is in force from `effectiveFrom` (inclusive) to `effectiveUntil` (exclusive).
+- A superseded revision stays in force until its successor starts. A revision published for a
+  future date is not returned before that date. The returned state is the stored one, so the
+  revision in force can read `SUPERSEDED`.
+- `Configuration` without `asOf` reads the current instant; without keys (null or empty) it reads
+  every key. Results are ordered by key, and keys with nothing in force are omitted.
+- `GetEffectiveRule` requires `asOf`; `ruleCode` is the parameter key. No revision in force is an
+  empty result. Mapping to transport errors is left to the adapter.
+- `enabled` does not filter results.
+- Queries only read; no revision or previously frozen reference changes.
 
 ## Authoritative sources
 
