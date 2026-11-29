@@ -2,6 +2,7 @@ package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.PublishConfigurationRuleCommand;
 import ec.gob.sumak.config.application.port.ConfigurationPublicationStore;
+import ec.gob.sumak.config.application.port.IdempotencyConflictException;
 import ec.gob.sumak.config.application.port.StaleConfigurationVersionException;
 import ec.gob.sumak.config.domain.ConfigurationRuleRevision;
 import ec.gob.sumak.config.domain.ConfigurationRuleStatus;
@@ -19,7 +20,7 @@ import java.util.UUID;
  */
 public final class InMemoryConfigurationPublicationStore implements ConfigurationPublicationStore {
   private final Map<String, List<ConfigurationRuleRevision>> history = new HashMap<>();
-  private final Map<UUID, CommandReceipt> receipts = new HashMap<>();
+  private final Map<CommandKey, CommandReceipt> receipts = new HashMap<>();
   private final List<ConfigurationRulePublishedEvent> outbox = new ArrayList<>();
 
   @Override
@@ -27,10 +28,12 @@ public final class InMemoryConfigurationPublicationStore implements Configuratio
       PublishConfigurationRuleCommand command, Instant publishedAt) {
     Objects.requireNonNull(command, "command");
     Objects.requireNonNull(publishedAt, "publishedAt");
-    var priorReceipt = receipts.get(command.commandId());
+    var key = new CommandKey(command.scopeKey(), command.commandId());
+    var priorReceipt = receipts.get(key);
     if (priorReceipt != null) {
-      if (!priorReceipt.command().equals(command)) {
-        throw new IllegalArgumentException("commandId was already used with different input");
+      if (!priorReceipt.requestDigest().equals(command.requestDigest())) {
+        throw new IdempotencyConflictException(
+            "command key was already used with a different request digest");
       }
       return priorReceipt.result();
     }
@@ -43,29 +46,22 @@ public final class InMemoryConfigurationPublicationStore implements Configuratio
           command.ruleKey(), command.expectedVersion(), actualVersion);
     }
 
-    for (int index = 0; index < revisions.size(); index++) {
-      var revision = revisions.get(index);
-      if (revision.status() == ConfigurationRuleStatus.PUBLISHED) {
-        revisions.set(
-            index,
-            new ConfigurationRuleRevision(
-                revision.revisionId(),
-                revision.ruleKey(),
-                revision.version(),
-                ConfigurationRuleStatus.SUPERSEDED,
-                revision.effectiveFrom(),
-                revision.publishedAt()));
-      }
-    }
-
     var published =
         new ConfigurationRuleRevision(
             command.revisionId(),
             command.ruleKey(),
             actualVersion + 1,
+            command.value(),
             ConfigurationRuleStatus.PUBLISHED,
             command.effectiveFrom(),
+            null,
+            command.actorRef(),
             publishedAt);
+    revisions.replaceAll(
+        revision ->
+            revision.status() == ConfigurationRuleStatus.PUBLISHED
+                ? revision.supersededAt(command.effectiveFrom())
+                : revision);
     revisions.add(published);
     outbox.add(
         new ConfigurationRulePublishedEvent(
@@ -74,7 +70,7 @@ public final class InMemoryConfigurationPublicationStore implements Configuratio
             published.ruleKey(),
             published.version(),
             publishedAt));
-    receipts.put(command.commandId(), new CommandReceipt(command, published));
+    receipts.put(key, new CommandReceipt(command.requestDigest(), published));
     return published;
   }
 
@@ -92,8 +88,9 @@ public final class InMemoryConfigurationPublicationStore implements Configuratio
     return List.copyOf(outbox);
   }
 
-  private record CommandReceipt(
-      PublishConfigurationRuleCommand command, ConfigurationRuleRevision result) {}
+  private record CommandKey(String scopeKey, UUID commandId) {}
+
+  private record CommandReceipt(String requestDigest, ConfigurationRuleRevision result) {}
 
   public record ConfigurationRulePublishedEvent(
       UUID eventId, UUID revisionId, String ruleKey, long version, Instant occurredAt) {}

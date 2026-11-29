@@ -22,8 +22,8 @@ versioned outbox record, and stores an idempotent command receipt under one sync
 operation. Stale concurrent publishers fail without blind retry, while published history remains
 available. No business REST API is exposed.
 
-The in-memory adapter is not production persistence or broker delivery. the PostgreSQL adapter,
-effective-date queries, a leased outbox relay, GraphQL and gRPC contracts, authorization,
+The in-memory adapter is not production persistence or broker delivery. Effective-date queries, the
+PostgreSQL outbox append, a leased outbox relay, GraphQL and gRPC contracts, authorization,
 observability, recovery exercises, and measured load/stress validation remain future work.
 
 ## Architecture boundaries
@@ -49,7 +49,8 @@ database, broker, cloud resource, or credentials.
 ## Database
 
 SCRUM-89 adds the Flyway migration `V1__create_config_schema.sql` for the six tables of the CFG data
-dictionary. No application code reads or writes them yet.
+dictionary. The PostgreSQL adapters described below use `configuration_parameter`,
+`configuration_revision` and `idempotency_record`; no application code uses the other tables yet.
 
 Roles come from `infra/accounts/sumak-dev/us-east-1/dev/postgresql/bootstrap.sql`: `config_owner`
 owns the objects, `config_migration` may assume it, and `config_runtime` has no DDL.
@@ -75,6 +76,27 @@ Choices where the dictionary is silent or open:
 - Historical value immutability is not enforced by the database.
 - The bootstrap default privileges also give `config_runtime` data access to
   `flyway_schema_history`.
+
+## Versioned parameters
+
+SCRUM-82 adds typed parameters and PostgreSQL adapters to register parameters and publish revisions,
+following [the CFG data dictionary](../../docs/10_Datos/config-svc.md). No inbound API calls them
+yet. Evidence is local (unit and Testcontainers tests); runtime in AWS is `NOT_RUN`.
+
+- Value types: `INTEGER`, `DECIMAL`, `BOOLEAN`, `STRING`, `INTEGER_SET` (named integers under one
+  version). The vocabulary was chosen here; the docs leave it undefined. Values have one canonical
+  JSON form and must not hold secrets.
+- Publication is one transaction: command claim, parameter row lock, expected-version check, closing
+  of the prior revision and insert. The prior revision becomes `SUPERSEDED` with `effective_until`
+  equal to the new start; its value is not changed.
+- A new revision must start strictly later than the one it replaces. Any other backdating policy is
+  undefined. Instants are kept at microsecond precision.
+- Idempotency scope is the acting account plus `commandId`, with a SHA-256 digest of the request
+  that excludes the revision id. The same digest returns the first result; a different digest
+  conflicts. Failed publications leave no record. No expiry is set.
+- Not covered: `enabled` is stored but not enforced; authorization is not enforced; the PostgreSQL
+  adapter does not append the outbox event yet (SCRUM-78); concurrency evidence belongs to
+  SCRUM-83; effective-date queries to SCRUM-84 and SCRUM-87.
 
 ## Authoritative sources
 

@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import ec.gob.sumak.config.adapter.out.InMemoryConfigurationPublicationStore;
+import ec.gob.sumak.config.application.port.IdempotencyConflictException;
 import ec.gob.sumak.config.application.port.StaleConfigurationVersionException;
 import ec.gob.sumak.config.domain.ConfigurationRuleStatus;
+import ec.gob.sumak.config.domain.ParameterValue;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 class ConfigurationPublicationConcurrencyTest {
   private static final Instant NOW = Instant.parse("2026-06-01T12:00:00Z");
+  private static final UUID ACTOR = UUID.fromString("99999999-9999-9999-9999-999999999999");
   private static final String RULE_KEY = "voting.registration-window";
 
   @Test
@@ -62,11 +65,17 @@ class ConfigurationPublicationConcurrencyTest {
     assertEquals(1, store.history(RULE_KEY).size());
     assertEquals(1, store.outboxEvents().size());
     assertThrows(
-        IllegalArgumentException.class,
+        IdempotencyConflictException.class,
         () ->
             service.publish(
                 new PublishConfigurationRuleCommand(
-                    command.commandId(), UUID.randomUUID(), RULE_KEY, 1, NOW.plusSeconds(60))));
+                    command.commandId(),
+                    command.actorRef(),
+                    UUID.randomUUID(),
+                    RULE_KEY,
+                    1,
+                    command.value(),
+                    NOW.plusSeconds(60))));
   }
 
   @Test
@@ -109,9 +118,11 @@ class ConfigurationPublicationConcurrencyTest {
   private static PublishConfigurationRuleCommand command(String commandId, long expectedVersion) {
     return new PublishConfigurationRuleCommand(
         UUID.fromString(commandId),
+        ACTOR,
         UUID.randomUUID(),
         RULE_KEY,
         expectedVersion,
-        NOW.plusSeconds(30));
+        new ParameterValue.IntegerValue(30),
+        NOW.plusSeconds(30 + expectedVersion));
   }
 }
