@@ -8,12 +8,16 @@ import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.InstitutionalUserDirectory;
+import ec.gob.sumak.identity.application.port.StaffDirectory;
+import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcCommandReceiptRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityAccountRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityEventOutbox;
+import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityPersonLinkRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentitySecurityEventLog;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityTransaction;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcInstitutionalUserDirectory;
@@ -52,13 +56,27 @@ class IdentityWiringConfiguration {
   }
 
   @Bean
+  IdentityPersonLinkRepository identityPersonLinkRepository(JdbcIdentityTransaction transactions) {
+    return new JdbcIdentityPersonLinkRepository(transactions);
+  }
+
+  @Bean
+  StaffDirectory staffDirectory() {
+    return new UnavailableStaffDirectory();
+  }
+
+  @Bean
   LinkInstitutionalUserService linkInstitutionalUserService(
       IdentityAccountRepository accounts,
+      IdentityPersonLinkRepository personLinks,
+      StaffDirectory directory,
       CommandReceiptRepository receipts,
       IdentityEventOutbox outbox,
+      IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
       Clock clock) {
-    return new LinkInstitutionalUserService(accounts, receipts, outbox, transactions, clock);
+    return new LinkInstitutionalUserService(
+        accounts, personLinks, directory, receipts, outbox, securityEvents, transactions, clock);
   }
 
   @Bean

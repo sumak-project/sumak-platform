@@ -8,8 +8,13 @@ import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdempotencyKey;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
+import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
+import ec.gob.sumak.identity.domain.IdentityChannel;
+import ec.gob.sumak.identity.domain.InstitutionalRole;
+import ec.gob.sumak.identity.domain.InstitutionalScope;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import java.time.Clock;
 import java.time.Instant;
@@ -19,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,16 +53,17 @@ class OptimisticConcurrencyNoBlindRetryTest {
     var accounts = new CountingConflictRepository();
     var receipts = new NoopReceiptRepository();
     var outbox = new RecordingOutbox();
-    var service = new LinkInstitutionalUserService(accounts, receipts, outbox, FIXED_CLOCK);
+    var service = service(accounts, receipts, outbox);
 
-    assertThatThrownBy(() -> service.link(ISSUER, SUBJECT, UUID.randomUUID()))
+    assertThatThrownBy(() -> service.link(command()))
         .isInstanceOf(OptimisticConcurrencyException.class);
 
     // no blind retry: exactly one save attempt
     assertThat(accounts.saveAttempts).isEqualTo(1);
     // no re-read + re-apply loop before giving up: identity checked once, no re-read after conflict
     assertThat(accounts.existsByOidcIdentityCalls).isEqualTo(1);
-    assertThat(accounts.findByIdCalls).isZero();
+    // the only read by id is the actor authorization check
+    assertThat(accounts.findByIdCalls).isEqualTo(1);
     // no partial effects leak outside the (rolled-back) transaction
     assertThat(outbox.appended).isEmpty();
     assertThat(receipts.recorded).isEmpty();
@@ -65,12 +72,10 @@ class OptimisticConcurrencyNoBlindRetryTest {
   @Test
   void conflictIsNotSwallowedAsIdempotentSuccessOrAlreadyLinked() {
     var accounts = new CountingConflictRepository();
-    var service =
-        new LinkInstitutionalUserService(
-            accounts, new NoopReceiptRepository(), new RecordingOutbox(), FIXED_CLOCK);
+    var service = service(accounts, new NoopReceiptRepository(), new RecordingOutbox());
 
     // conflict must NOT be translated into a silent replay/success...
-    assertThatThrownBy(() -> service.link(ISSUER, SUBJECT, UUID.randomUUID()))
+    assertThatThrownBy(() -> service.link(command()))
         .isInstanceOf(OptimisticConcurrencyException.class)
         // ...nor masked as the domain "already linked" error
         .hasMessageNotContaining("already linked");
@@ -78,6 +83,43 @@ class OptimisticConcurrencyNoBlindRetryTest {
   }
 
   // ---- fakes ----
+
+  private static final UUID ACTOR = UUID.randomUUID();
+
+  private static LinkInstitutionalUserCommand command() {
+    return new LinkInstitutionalUserCommand(
+        ACTOR,
+        ISSUER,
+        SUBJECT,
+        InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR,
+        InstitutionalScope.parse("GLOBAL"),
+        0,
+        UUID.randomUUID());
+  }
+
+  private static LinkInstitutionalUserService service(
+      IdentityAccountRepository accounts,
+      CommandReceiptRepository receipts,
+      IdentityEventOutbox outbox) {
+    var fakes = new InstitutionalFakes();
+    fakes.staffDirectory.provision(ISSUER, SUBJECT, "synthetic-staff-ref");
+    return new LinkInstitutionalUserService(
+        accounts,
+        fakes.personLinks,
+        fakes.staffDirectory,
+        receipts,
+        outbox,
+        (eventId, accountId, kind, outcome, occurredAt, reasonCode) -> {
+          throw new AssertionError("no security event after a failed save");
+        },
+        new IdentityTransaction() {
+          @Override
+          public <T> T required(Supplier<T> work) {
+            return work.get();
+          }
+        },
+        FIXED_CLOCK);
+  }
 
   private static final class CountingConflictRepository implements IdentityAccountRepository {
     int saveAttempts;
@@ -87,7 +129,14 @@ class OptimisticConcurrencyNoBlindRetryTest {
     @Override
     public Optional<IdentityAccount> findById(UUID accountId) {
       findByIdCalls++;
-      return Optional.empty();
+      return Optional.of(
+          IdentityAccount.restore(
+              ACTOR,
+              new OidcIdentity(ISSUER, "synthetic-admin"),
+              IdentityChannel.STAFF,
+              AccountStatus.ACTIVE,
+              0,
+              List.of(InstitutionalFakes.assignment(InstitutionalRole.SUPER_ADMINISTRATOR))));
     }
 
     @Override

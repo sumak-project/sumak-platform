@@ -2,118 +2,170 @@ package ec.gob.sumak.identity.application;
 
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
+import ec.gob.sumak.identity.application.port.IdentityAlreadyLinkedException;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
+import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
+import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.application.port.StaffDirectory;
+import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
+import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
 import ec.gob.sumak.identity.domain.OidcIdentity;
+import ec.gob.sumak.identity.domain.RoleAssignment;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Supplier;
 
+/**
+ * Links an already provisioned institutional subject to a new pending staff account (RF-AUTH-18).
+ * The initial role takes effect only once the account is activated.
+ */
 public final class LinkInstitutionalUserService {
-  public static final String IDEMPOTENCY_SCOPE_KEY = "identity-svc";
-  public static final String IDEMPOTENCY_OPERATION_LINK_INSTITUTIONAL_USER =
-      "LinkInstitutionalUser";
+  public static final String IDEMPOTENCY_OPERATION = "LinkInstitutionalUser";
 
   private final IdentityAccountRepository accounts;
+  private final IdentityPersonLinkRepository personLinks;
+  private final StaffDirectory directory;
   private final CommandReceiptRepository receipts;
   private final IdentityEventOutbox outbox;
+  private final IdentitySecurityEventLog securityEvents;
   private final IdentityTransaction transactions;
   private final Clock clock;
 
   public LinkInstitutionalUserService(
       IdentityAccountRepository accounts,
+      IdentityPersonLinkRepository personLinks,
+      StaffDirectory directory,
       CommandReceiptRepository receipts,
       IdentityEventOutbox outbox,
+      IdentitySecurityEventLog securityEvents,
       IdentityTransaction transactions,
       Clock clock) {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
+    this.personLinks = Objects.requireNonNull(personLinks, "personLinks");
+    this.directory = Objects.requireNonNull(directory, "directory");
     this.receipts = Objects.requireNonNull(receipts, "receipts");
     this.outbox = Objects.requireNonNull(outbox, "outbox");
+    this.securityEvents = Objects.requireNonNull(securityEvents, "securityEvents");
     this.transactions = Objects.requireNonNull(transactions, "transactions");
     this.clock = Objects.requireNonNull(clock, "clock");
   }
 
-  public LinkInstitutionalUserService(
-      IdentityAccountRepository accounts,
-      CommandReceiptRepository receipts,
-      IdentityEventOutbox outbox,
-      Clock clock) {
-    this(
-        accounts,
-        receipts,
-        outbox,
-        new IdentityTransaction() {
-          @Override
-          public <T> T required(Supplier<T> work) {
-            return work.get();
-          }
-        },
-        clock);
-  }
-
-  public UUID link(String issuer, String staffSubject, UUID commandId) {
-    Objects.requireNonNull(commandId, "commandId");
-    var legacyResult = receipts.resultFor(commandId);
-    if (legacyResult.isPresent()) {
-      return legacyResult.get();
-    }
-    return link(
-        new LinkInstitutionalUserCommand(IDEMPOTENCY_SCOPE_KEY, issuer, staffSubject, commandId));
-  }
-
-  public UUID link(LinkInstitutionalUserCommand command) {
+  public InstitutionalUser link(LinkInstitutionalUserCommand command) {
     Objects.requireNonNull(command, "command");
-    var identity = new OidcIdentity(command.issuer(), command.staffSubject());
+    return transactions.required(() -> linkAtomically(command));
+  }
+
+  private InstitutionalUser linkAtomically(LinkInstitutionalUserCommand command) {
+    // PostgreSQL keeps microseconds; a replay must read back the instant first returned.
+    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    // Authorization comes first: a replay by an actor who lost the role is denied too.
+    SuperAdministratorGuard.require(accounts, command.actorAccountId(), now);
+
     var key =
         new CommandKey(
-            command.scopeKey(), IDEMPOTENCY_OPERATION_LINK_INSTITUTIONAL_USER, command.commandId());
-    var digest = requestDigest(identity);
-    return transactions.required(() -> linkAtomically(identity, key, digest));
-  }
-
-  private UUID linkAtomically(OidcIdentity identity, CommandKey key, String digest) {
-    var claim = receipts.claim(key, digest);
-    if (claim instanceof CommandClaim.Completed completed) {
-      return completed.resourceRef();
+            command.actorAccountId().toString(), IDEMPOTENCY_OPERATION, command.commandId());
+    var digest = requestDigest(command);
+    // The assignment id derives from the command, so a replay returns the original result.
+    UUID assignmentId = assignmentId(command);
+    if (receipts.claim(key, digest) instanceof CommandClaim.Completed completed) {
+      return replayed(completed.resourceRef(), assignmentId);
     }
+
+    var identity = new OidcIdentity(command.issuer(), command.staffSubject());
     if (accounts.existsByOidcIdentity(identity)) {
-      throw new IllegalStateException("identity is already linked");
+      throw new IdentityAlreadyLinkedException();
+    }
+    var proof = directory.verify(identity).orElseThrow(StaffSubjectNotProvisionedException::new);
+    if (personLinks.existsByStaffDirectoryRef(proof.staffDirectoryRef())) {
+      throw new IdentityAlreadyLinkedException();
     }
 
-    var account = IdentityAccount.linkInstitutional(UUID.randomUUID(), identity);
+    var initial =
+        new RoleAssignment(
+            assignmentId,
+            command.initialRole(),
+            command.scope().type(),
+            command.scope().ref(),
+            now,
+            null,
+            null,
+            command.actorAccountId().toString());
+    var account = IdentityAccount.linkInstitutional(UUID.randomUUID(), identity, initial);
     accounts.save(account, -1);
-    Instant occurredAt = clock.instant();
+    personLinks.addStaffLink(account.id(), proof);
+    securityEvents.append(UUID.randomUUID(), account.id(), "IDENTITY_LINKED", "SUCCESS", now, null);
     outbox.append(
         UUID.randomUUID(),
         "IdentityLinked",
         1,
         account.id(),
         account.version(),
-        occurredAt,
+        now,
         Map.of(
             "accountRef", account.id().toString(),
             "channel", account.channel().name(),
             "status", account.status().name(),
             "version", account.version()));
     receipts.complete(key, digest, account.id());
-    return account.id();
+    return new InstitutionalUser(
+        account.id(), account.status(), List.of(initial), account.version());
   }
 
-  private static String requestDigest(OidcIdentity identity) {
+  /** The original result, whatever happened to the account afterwards. */
+  private InstitutionalUser replayed(UUID accountId, UUID assignmentId) {
+    var granted =
+        accounts.findById(accountId).stream()
+            .flatMap(account -> account.assignments().stream())
+            .filter(assignment -> assignment.id().equals(assignmentId))
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("completed command lost its assignment"));
+    var original =
+        new RoleAssignment(
+            granted.id(),
+            granted.role(),
+            granted.scopeType(),
+            granted.scopeRef(),
+            granted.validFrom(),
+            granted.validUntil(),
+            null,
+            granted.grantedByRef());
+    return new InstitutionalUser(accountId, AccountStatus.PENDING, List.of(original), 0);
+  }
+
+  private static UUID assignmentId(LinkInstitutionalUserCommand command) {
+    String seed = command.actorAccountId() + "\n" + command.commandId() + "\nlink";
+    return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static String requestDigest(LinkInstitutionalUserCommand command) {
+    // Length prefixes keep free-text fields from colliding across boundaries.
+    String canonical =
+        command.issuer().length()
+            + ":"
+            + command.issuer()
+            + command.staffSubject().length()
+            + ":"
+            + command.staffSubject()
+            + command.initialRole().name()
+            + "|"
+            + command.scope().text()
+            + "|"
+            + command.expectedVersion();
     try {
-      var digest = MessageDigest.getInstance("SHA-256");
-      digest.update(identity.issuer().getBytes(StandardCharsets.UTF_8));
-      digest.update((byte) '\n');
-      digest.update(identity.subject().getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(digest.digest());
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(canonical.getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException exception) {
       throw new IllegalStateException("SHA-256 is unavailable", exception);
     }
