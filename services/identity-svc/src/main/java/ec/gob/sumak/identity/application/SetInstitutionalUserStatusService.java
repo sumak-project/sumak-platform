@@ -1,7 +1,6 @@
 package ec.gob.sumak.identity.application;
 
 import ec.gob.sumak.identity.application.port.AccountNotFoundException;
-import ec.gob.sumak.identity.application.port.AuthorizationDeniedException;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
@@ -10,7 +9,6 @@ import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.OptimisticConcurrencyException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
-import ec.gob.sumak.identity.domain.InstitutionalRole;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -56,7 +54,7 @@ public final class SetInstitutionalUserStatusService {
       SetInstitutionalUserStatusCommand command) {
     Instant now = clock.instant();
     // Authorization comes first: a replay by an actor who lost the role is denied too.
-    requireSuperAdministrator(command.actorAccountId(), now);
+    SuperAdministratorGuard.require(accounts, command.actorAccountId(), now);
 
     var key =
         new CommandKey(
@@ -97,17 +95,6 @@ public final class SetInstitutionalUserStatusService {
     }
     receipts.complete(key, digest, account.id());
     return result;
-  }
-
-  private void requireSuperAdministrator(UUID actorAccountId, Instant now) {
-    boolean allowed =
-        accounts
-            .findById(actorAccountId)
-            .map(actor -> actor.holdsActiveRole(InstitutionalRole.SUPER_ADMINISTRATOR, now))
-            .orElse(false);
-    if (!allowed) {
-      throw new AuthorizationDeniedException("actor may not change institutional account status");
-    }
   }
 
   private static String apply(IdentityAccount account, AccountStatus requested) {

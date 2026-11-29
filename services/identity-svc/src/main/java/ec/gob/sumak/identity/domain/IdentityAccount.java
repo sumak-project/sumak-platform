@@ -3,6 +3,7 @@ package ec.gob.sumak.identity.domain;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -100,6 +101,48 @@ public final class IdentityAccount {
       }
     }
     throw new IllegalArgumentException("role assignment does not belong to account");
+  }
+
+  /**
+   * Replaces every unrevoked assignment with the requested set in a single version step. An empty
+   * set revokes all roles. No incompatible-role policy is approved, so none is applied.
+   */
+  public void replaceAssignments(List<RoleAssignment> requested, Instant now) {
+    Objects.requireNonNull(requested, "requested");
+    Objects.requireNonNull(now, "now");
+    ensureActive();
+    if (channel != IdentityChannel.STAFF) {
+      throw new IllegalStateException("institutional roles require a staff account");
+    }
+    var keys = new HashSet<String>();
+    for (var assignment : requested) {
+      if (assignment.role() == InstitutionalRole.CITIZEN) {
+        throw new IllegalArgumentException("CITIZEN cannot be assigned to a staff account");
+      }
+      if (assignment.validUntil() != null && !assignment.validUntil().isAfter(now)) {
+        throw new IllegalArgumentException("assignment period has already ended");
+      }
+      if (assignment.revokedAt() != null) {
+        throw new IllegalArgumentException("a new assignment cannot be revoked");
+      }
+      if (!keys.add(
+          assignment.role() + "|" + assignment.scopeType() + "|" + assignment.scopeRef())) {
+        throw new IllegalArgumentException("duplicate role and scope in request");
+      }
+    }
+    // A not yet started assignment is revoked as of its start, which revoke() requires.
+    assignments.replaceAll(
+        existing ->
+            existing.revoke(now.isBefore(existing.validFrom()) ? existing.validFrom() : now));
+    assignments.addAll(requested);
+    version++;
+  }
+
+  /** Assignments in force at the given instant; none unless the account is active. */
+  public List<RoleAssignment> activeAssignments(Instant now) {
+    return status == AccountStatus.ACTIVE
+        ? assignments.stream().filter(assignment -> assignment.isActiveAt(now)).toList()
+        : List.of();
   }
 
   public boolean isAuthorized(
