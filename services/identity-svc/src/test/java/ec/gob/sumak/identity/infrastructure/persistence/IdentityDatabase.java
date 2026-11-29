@@ -76,6 +76,20 @@ final class IdentityDatabase {
     return DriverManager.getConnection(url(), RUNTIME_USER, RUNTIME_PASSWORD);
   }
 
+  Connection asRuntime(String databaseName) throws SQLException {
+    return DriverManager.getConnection(url(databaseName), RUNTIME_USER, RUNTIME_PASSWORD);
+  }
+
+  Connection asMigration(String databaseName) throws SQLException {
+    return DriverManager.getConnection(url(databaseName), MIGRATION_USER, MIGRATION_PASSWORD);
+  }
+
+  /** The other owner's runtime role, the positive control of the cross-owner denial. */
+  Connection asConfigRuntime(String databaseName) throws SQLException {
+    return DriverManager.getConnection(
+        url(databaseName), "config_runtime", "synthetic-config-runtime");
+  }
+
   List<String> select(String sql) throws SQLException {
     try (var connection = asRuntime();
         var statement = connection.createStatement();
@@ -108,10 +122,15 @@ final class IdentityDatabase {
   }
 
   private String url() {
+    return url("sumak_identity");
+  }
+
+  private String url(String databaseName) {
     return "jdbc:postgresql://"
         + postgres.getHost()
         + ":"
         + postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)
-        + "/sumak_identity";
+        + "/"
+        + databaseName;
   }
 }
