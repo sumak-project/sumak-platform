@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -130,6 +131,57 @@ class ValidatePromotionTests(unittest.TestCase):
             any("digest" in error.lower() and "expected" in error.lower() for error in digest_errors),
             f"expected actionable digest binding error, received: {digest_errors}",
         )
+
+    def test_expected_service_digests_are_bound_exactly_and_fail_closed(self):
+        self.assertIn(
+            "expected_digests",
+            inspect.signature(validate).parameters,
+            "validator must accept the complete expected service-digest set",
+        )
+        document = valid_evidence()
+        expected = {
+            "identity-svc": "sha256:" + "b" * 64,
+            "config-svc": "sha256:" + "c" * 64,
+        }
+        document["artifact_digests"] = dict(expected)
+
+        self.assertEqual(
+            validate(document, expected_digests=expected),
+            [],
+        )
+
+        for invalid in (
+            {**expected, "config-svc": "sha256:" + "d" * 64},
+            {"identity-svc": expected["identity-svc"]},
+            {**expected, "unexpected-svc": "sha256:" + "e" * 64},
+        ):
+            with self.subTest(digests=invalid):
+                candidate = deepcopy(document)
+                candidate["artifact_digests"] = invalid
+                self.assertTrue(
+                    validate(candidate, expected_digests=expected),
+                    "promotion must reject missing, extra, or mismatched service digests",
+                )
+
+    def test_malformed_service_digest_cannot_be_accepted(self):
+        self.assertIn(
+            "expected_digests",
+            inspect.signature(validate).parameters,
+            "validator must validate service-digest evidence",
+        )
+        document = valid_evidence()
+        document["artifact_digests"] = {
+            "identity-svc": "sha256:" + "b" * 63,
+            "config-svc": "sha256:" + "c" * 64,
+        }
+        errors = validate(
+            document,
+            expected_digests={
+                "identity-svc": "sha256:" + "b" * 63,
+                "config-svc": "sha256:" + "c" * 64,
+            },
+        )
+        self.assertTrue(errors, "invalid OCI digest syntax must block promotion")
 
     def test_missing_or_invalid_manual_approval_is_rejected(self):
         cases = (
