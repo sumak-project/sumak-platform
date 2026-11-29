@@ -78,7 +78,8 @@ public final class ObservedIdentityOperationTelemetry implements IdentityOperati
     };
   }
 
-  static IdentityErrorCode classify(RuntimeException failure) {
+  /** Shared with transport adapters so that logs and responses classify failures alike. */
+  public static IdentityErrorCode classify(RuntimeException failure) {
     return switch (failure) {
       case AuthorizationDeniedException e -> IdentityErrorCode.AUTHORIZATION_DENIED;
       case AccountNotFoundException e -> IdentityErrorCode.ACCOUNT_NOT_FOUND;

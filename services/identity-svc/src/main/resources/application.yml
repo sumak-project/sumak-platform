@@ -39,6 +39,10 @@ logging:
 sumak:
   # Without a broker the relay stays off and events remain pending in the outbox.
   identity:
+    grpc:
+      enabled: ${IDENTITY_GRPC_ENABLED:true}
+      port: ${IDENTITY_GRPC_PORT:9090}
+      shutdown-grace: ${IDENTITY_GRPC_SHUTDOWN_GRACE:PT10S}
     # Per environment; without issuer, audience and key set every token is rejected.
     oidc:
       issuer: ${IDENTITY_OIDC_ISSUER:}

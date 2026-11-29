@@ -3,6 +3,8 @@ package ec.gob.sumak.identity.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.gob.sumak.contracts.auth.v1.IdentityServiceGrpc;
+import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityRequest;
 import ec.gob.sumak.identity.IdentityServiceApplication;
 import ec.gob.sumak.identity.application.AuthenticateCallerService;
 import ec.gob.sumak.identity.application.AuthenticatedCaller;
@@ -30,12 +32,19 @@ import ec.gob.sumak.identity.domain.InstitutionalScope;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import ec.gob.sumak.identity.domain.RoleAssignment;
 import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
+import ec.gob.sumak.identity.infrastructure.grpc.IdentityGrpcServer;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSessions;
 import ec.gob.sumak.identity.infrastructure.telemetry.AuthenticationFailureTelemetry;
 import ec.gob.sumak.identity.infrastructure.telemetry.ObservedIdentityOperationTelemetry;
 import ec.gob.sumak.identity.security.LocalIssuer;
+import io.grpc.ManagedChannelBuilder;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import io.grpc.health.v1.HealthCheckRequest;
+import io.grpc.health.v1.HealthCheckResponse.ServingStatus;
+import io.grpc.health.v1.HealthGrpc;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.io.ByteArrayOutputStream;
@@ -50,6 +59,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -85,6 +95,36 @@ class IdentityServiceWiringIT {
       for (String path :
           new String[] {"/health/live", "/health/ready", "/health/startup", "/version"}) {
         assertThat(get(context, path).statusCode()).as(path).isEqualTo(200);
+      }
+    }
+  }
+
+  @Test
+  void servesGrpcOnTheNetworkWithOpenHealthAndAuthenticatedBusinessCalls() throws Exception {
+    try (PostgreSQLContainer<?> postgres = startPostgres();
+        ConfigurableApplicationContext context = startApplication(postgres)) {
+      var server = context.getBean(IdentityGrpcServer.class);
+      assertThat(server.isRunning()).isTrue();
+      var channel =
+          ManagedChannelBuilder.forAddress("localhost", server.port()).usePlaintext().build();
+      try {
+        var health =
+            HealthGrpc.newBlockingStub(channel)
+                .withDeadlineAfter(15, TimeUnit.SECONDS)
+                .check(HealthCheckRequest.getDefaultInstance());
+        assertThat(health.getStatus()).isEqualTo(ServingStatus.SERVING);
+
+        var identity =
+            IdentityServiceGrpc.newBlockingStub(channel).withDeadlineAfter(15, TimeUnit.SECONDS);
+        assertThatThrownBy(
+                () -> identity.myAdminIdentity(MyAdminIdentityRequest.getDefaultInstance()))
+            .isInstanceOfSatisfying(
+                StatusRuntimeException.class,
+                failure ->
+                    assertThat(failure.getStatus().getCode())
+                        .isEqualTo(Status.Code.UNAUTHENTICATED));
+      } finally {
+        channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
       }
     }
   }
@@ -301,6 +341,7 @@ class IdentityServiceWiringIT {
         Stream.concat(
             Stream.of(
                 "--server.port=0",
+                "--sumak.identity.grpc.port=0",
                 "--IDENTITY_DB_URL=" + postgres.getJdbcUrl(),
                 "--IDENTITY_DB_USERNAME=" + postgres.getUsername(),
                 "--IDENTITY_DB_PASSWORD=" + postgres.getPassword()),

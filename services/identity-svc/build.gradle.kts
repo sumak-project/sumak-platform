@@ -2,6 +2,7 @@ plugins {
     id("sumak.java-conventions")
     id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.6"
+    id("com.google.protobuf") version "0.10.1"
 }
 
 description = "Institutional identity and scoped authorization service"
@@ -21,6 +22,12 @@ dependencies {
     runtimeOnly("io.micrometer:micrometer-tracing-bridge-otel")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
+    // gRPC and Protobuf versions come from the Spring Boot dependency management.
+    implementation("io.grpc:grpc-netty-shaded")
+    implementation("io.grpc:grpc-protobuf")
+    implementation("io.grpc:grpc-stub")
+    implementation("io.grpc:grpc-services")
+    implementation("com.google.protobuf:protobuf-java")
     implementation("org.apache.kafka:kafka-clients")
     // JWT access-token validation only; the Spring Security filter chain is not used.
     implementation("org.springframework.security:spring-security-oauth2-jose")
@@ -28,18 +35,56 @@ dependencies {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")
         implementation("org.xerial.snappy:snappy-java:1.1.10.9")
+        // Patched transitive gRPC Guava (CVE-2026-102554)
+        implementation("com.google.guava:guava:33.7.2-jre")
     }
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("io.grpc:grpc-inprocess")
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)
     testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
     testImplementation("org.testcontainers:kafka:1.21.4")
+}
+
+// Stubs are generated from the versioned contract at build time and never committed.
+sourceSets {
+    main {
+        proto {
+            setSrcDirs(listOf(rootProject.file("contracts/protobuf/identity")))
+        }
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${dependencyManagement.importedProperties["protobuf-java.version"]}"
+    }
+    plugins {
+        create("grpc") {
+            artifact = "io.grpc:protoc-gen-grpc-java:${dependencyManagement.importedProperties["grpc-java.version"]}"
+        }
+    }
+    generateProtoTasks {
+        all().configureEach {
+            plugins {
+                maybeCreate("grpc").apply {
+                    option("@generated=omit")
+                }
+            }
+        }
+    }
+}
+
+spotless {
+    java {
+        target("src/**/*.java")
+    }
 }
 
 tasks.named<Test>("test") {

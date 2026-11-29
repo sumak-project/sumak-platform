@@ -56,11 +56,11 @@ class SetInstitutionalUserStatusServiceTest {
     UUID target = accounts.add(PENDING, 0);
 
     assertThat(service.setStatus(command(admin, target, ACTIVE, 0)))
-        .isEqualTo(new InstitutionalUserStatusResult(target, ACTIVE, 1));
+        .isEqualTo(new InstitutionalUserStatusResult(target, ACTIVE, List.of(), 1));
     assertThat(service.setStatus(command(admin, target, SUSPENDED, 1)))
-        .isEqualTo(new InstitutionalUserStatusResult(target, SUSPENDED, 2));
+        .isEqualTo(new InstitutionalUserStatusResult(target, SUSPENDED, List.of(), 2));
     assertThat(service.setStatus(command(admin, target, ACTIVE, 2)))
-        .isEqualTo(new InstitutionalUserStatusResult(target, ACTIVE, 3));
+        .isEqualTo(new InstitutionalUserStatusResult(target, ACTIVE, List.of(), 3));
 
     assertThat(accounts.get(target).status()).isEqualTo(ACTIVE);
     assertThat(accounts.get(target).version()).isEqualTo(3);
@@ -311,7 +311,8 @@ class SetInstitutionalUserStatusServiceTest {
     sessions.failing = false;
     var result = service.setStatus(suspend);
 
-    assertThat(result).isEqualTo(new InstitutionalUserStatusResult(target, SUSPENDED, 2));
+    assertThat(result)
+        .isEqualTo(new InstitutionalUserStatusResult(target, SUSPENDED, List.of(), 2));
     assertThat(accounts.get(target).status()).isEqualTo(SUSPENDED);
     assertThat(accounts.get(target).version()).isEqualTo(2);
     var identity = accounts.get(target).oidcIdentity();

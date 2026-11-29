@@ -83,16 +83,15 @@ public final class SetInstitutionalUserStatusService {
         new CommandKey(
             command.actorAccountId().toString(), IDEMPOTENCY_OPERATION, command.commandId());
     var digest = requestDigest(command);
-    // The digest binds target, status and expected version, so a replay has the original result.
-    var result =
-        new InstitutionalUserStatusResult(
-            command.targetAccountId(), command.status(), command.expectedVersion() + 1);
     if (receipts.claim(key, digest) instanceof CommandClaim.Completed) {
-      // A replayed suspension retries the termination that may have failed.
+      // The digest binds target, status and expected version, so a replay reports the original
+      // ones; the roles are those recorded now. A replayed suspension retries the termination
+      // that may have failed.
+      var current = target(command);
       return new Change(
-          result,
+          result(current, command.status(), command.expectedVersion() + 1),
           command.status() == AccountStatus.SUSPENDED
-              ? Optional.of(target(command).oidcIdentity())
+              ? Optional.of(current.oidcIdentity())
               : Optional.empty());
     }
 
@@ -120,10 +119,16 @@ public final class SetInstitutionalUserStatusService {
     }
     receipts.complete(key, digest, account.id());
     return new Change(
-        result,
+        result(account, command.status(), account.version()),
         account.status() == AccountStatus.SUSPENDED
             ? Optional.of(account.oidcIdentity())
             : Optional.empty());
+  }
+
+  private static InstitutionalUserStatusResult result(
+      IdentityAccount account, AccountStatus status, long version) {
+    var roles = account.assignments().stream().filter(item -> item.revokedAt() == null).toList();
+    return new InstitutionalUserStatusResult(account.id(), status, roles, version);
   }
 
   private IdentityAccount target(SetInstitutionalUserStatusCommand command) {
