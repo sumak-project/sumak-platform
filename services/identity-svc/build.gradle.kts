@@ -35,6 +35,8 @@ dependencies {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")
         implementation("org.xerial.snappy:snappy-java:1.1.10.9")
+        // Patched transitive gRPC Guava (CVE-2026-102554)
+        implementation("com.google.guava:guava:33.7.2-jre")
     }
 
     testImplementation("org.junit.jupiter:junit-jupiter")
