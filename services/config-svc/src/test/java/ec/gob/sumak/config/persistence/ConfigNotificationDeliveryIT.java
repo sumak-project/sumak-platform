@@ -175,10 +175,7 @@ class ConfigNotificationDeliveryIT {
     try (var context = start(Map.of())) {
       assertThat(context.getBeanNamesForType(NotificationWebhookService.class)).isEmpty();
     }
-    assertThatThrownBy(
-            () ->
-                start(Map.of("SUMAK_NOTIFY_WEBHOOK_ENABLED", "true"))
-                    .close())
+    assertThatThrownBy(() -> start(Map.of("SUMAK_NOTIFY_WEBHOOK_ENABLED", "true")).close())
         .rootCause()
         .hasMessageContaining("requires a URL");
     try (var context =

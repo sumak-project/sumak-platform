@@ -204,8 +204,7 @@ class SignedWebhookGatewayTest {
     var url = url();
     server.stop(0);
 
-    try (var gateway =
-        new SignedWebhookGateway(url, CREDENTIAL, HMAC_KEY, Duration.ofSeconds(2))) {
+    try (var gateway = new SignedWebhookGateway(url, CREDENTIAL, HMAC_KEY, Duration.ofSeconds(2))) {
       var attempt = gateway.send(NOTIFICATION, SENT_AT);
 
       assertThat(attempt.outcome()).isEqualTo(Outcome.RETRY_UNCERTAIN);

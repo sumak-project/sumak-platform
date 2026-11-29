@@ -15,8 +15,8 @@ import java.util.function.DoubleSupplier;
 
 /**
  * Delivers committed configuration events to the notification webhook with the bounds of {@code
- * integration/n8n/README.md}. It runs after the publication transaction, so a delivery problem never
- * fails or rolls back a configuration change.
+ * integration/n8n/README.md}. It runs after the publication transaction, so a delivery problem
+ * never fails or rolls back a configuration change.
  */
 public final class NotificationWebhookService {
   private static final int MAX_ATTEMPTS = 3;
