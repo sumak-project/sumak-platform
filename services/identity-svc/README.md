@@ -6,6 +6,29 @@ The service owns institutional identity and scoped authorization persistence.
 It must not import another service's domain, persistence, or JPA types.
 Cross-service collaboration uses versioned contracts.
 
+`HexagonalArchitectureTest` enforces this on the production classes:
+
+- domain and application are free of outer layers, frameworks, transport,
+  persistence, logging and metrics libraries; packages have no cycles;
+- Protobuf and contract classes stay in the gRPC adapter, JOSE in OIDC, Kafka in
+  messaging and `java.sql` in persistence; wiring may also use the gRPC runtime,
+  Spring Security and `javax.sql`;
+- adapters depend on each other only through telemetry (wiring excepted), and
+  nothing outside wiring and bootstrap depends on them;
+- no other SUMAK module (contracts excepted), JPA, business REST or MVC
+  controller.
+
+The same rules must fail on the classes in the test package
+`architecture/fixtures`. The JPA rule has no fixture because no JPA library is on
+the classpath.
+
+```bash
+./gradlew :services:identity-svc:test --tests '*HexagonalArchitectureTest'
+./gradlew :services:identity-svc:architectureBoundaryCheck
+```
+
+The second command rejects Gradle project dependencies between modules.
+
 ## Run locally
 
 Use synthetic data only. The service needs a PostgreSQL 16 database and three
