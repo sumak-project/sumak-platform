@@ -94,6 +94,8 @@ public final class PostgresConfigurationPublicationStore implements Configuratio
     Objects.requireNonNull(command, "command");
     Objects.requireNonNull(publishedAt, "publishedAt");
     try (var connection = dataSource.getConnection()) {
+      // A writer that waited for the row lock must see the version committed meanwhile.
+      connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
       connection.setAutoCommit(false);
       try {
         var result = publish(connection, command, publishedAt);
