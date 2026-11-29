@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Local end-to-end check of the workflow against a stub Telegram API. Requires Docker.
+
+Runs a throwaway compose project on free loopback ports with synthetic secrets and removes its
+containers and volume afterwards. It proves nothing about the real Telegram API.
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import datetime as dt
+import json
+import os
+import pathlib
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import send_test  # noqa: E402
+
+PROJECT = f"sumak-n8n-e2e-{os.getpid()}"
+CHAT_ID = "-1000000000001"
+TOKEN = "123456:synthetic-" + secrets.token_hex(8)
+failures: list[str] = []
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+N8N_PORT, STUB_PORT = free_port(), free_port()
+CREDENTIAL, KEY = secrets.token_hex(32), secrets.token_hex(32)
+URL = f"http://127.0.0.1:{N8N_PORT}/hooks/v1/notify-telegram"
+
+
+def check(name: str, condition: bool, detail: object = "") -> None:
+    print(("PASS " if condition else "FAIL ") + name + ("" if condition else f": {detail}"))
+    if not condition:
+        failures.append(name)
+
+
+def compose(env_file: str, *arguments: str) -> str:
+    command = [
+        "docker", "compose", "-p", PROJECT, "--project-directory", str(ROOT),
+        "--env-file", env_file, "-f", str(ROOT / "docker-compose.yml"),
+        "-f", str(ROOT / "tests/docker-compose.stub.yml"), *arguments,
+    ]
+    # The shell environment would otherwise override the synthetic env file.
+    clean = {
+        k: v for k, v in os.environ.items()
+        if not k.startswith(("SUMAK_", "TELEGRAM_", "N8N_", "STUB_"))
+    }
+    result = subprocess.run(command, capture_output=True, text=True, env=clean, check=False)
+    if result.returncode:
+        raise RuntimeError(f"compose {arguments[0]} failed: {result.stderr[-2000:]}")
+    return result.stdout + result.stderr
+
+
+def calls() -> list[dict]:
+    with urllib.request.urlopen(f"http://127.0.0.1:{STUB_PORT}/calls", timeout=5) as response:
+        return json.load(response)
+
+
+def post(body: bytes, credential: str = CREDENTIAL, key: str = KEY) -> tuple[int, dict]:
+    status, text = send_test.post(URL, body, credential, key)
+    try:
+        return status, json.loads(text)
+    except ValueError:
+        return status, {"raw": text}
+
+
+def request(delivery_id: str | None = None, version: int = 1, **changes) -> bytes:
+    body = send_test.notification(delivery_id or str(uuid.uuid4()), version)
+    variables = changes.pop("variables", {})
+    body.update(changes)
+    body["variables"].update(variables)
+    return json.dumps(body).encode()
+
+
+def wait_ready() -> None:
+    """A signed but disallowed request answers 422 once the workflow is published."""
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        try:
+            calls()  # The stub must be listening too.
+            if post(request(templateCode="NOT_A_TEMPLATE"))[0] == 422:
+                return
+        except OSError:
+            pass
+        time.sleep(2)
+    raise RuntimeError("n8n did not become ready")
+
+
+def result(delivery_id: str, outcome: str, duplicate: bool) -> dict:
+    return {"deliveryId": delivery_id, "outcome": outcome, "duplicate": duplicate}
+
+
+def security_cases() -> None:
+    before = len(calls())
+    shifted = lambda s: (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=s)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+    cases = [
+        ("wrong credential", post(request(), credential="wrong"), 401, "UNAUTHENTICATED"),
+        ("wrong signing key", post(request(), key="wrong"), 401, "UNAUTHENTICATED"),
+        ("stale sentAt", post(request(sentAt=shifted(-330))), 401, "STALE_OR_REPLAYED"),
+        ("future sentAt", post(request(sentAt=shifted(330))), 401, "STALE_OR_REPLAYED"),
+        ("oversized body", post(request(padding="x" * 5000)), 413, "PAYLOAD_TOO_LARGE"),
+        ("extra field", post(request(chatId="1")), 400, "MALFORMED_REQUEST"),
+        ("bad nonce", post(request(nonce="abc")), 400, "MALFORMED_REQUEST"),
+        ("bad delivery id", post(request("not-a-uuid")), 400, "MALFORMED_REQUEST"),
+        ("unknown template", post(request(templateCode="FREE_TEXT")), 422, "NOT_ALLOWED"),
+        ("unknown destination", post(request(destinationRef="OTHER")), 422, "NOT_ALLOWED"),
+        ("unknown rule", post(request(variables={"ruleCode": "OTHER"})), 422, "NOT_ALLOWED"),
+        ("extra variable", post(request(variables={"note": "free text"})), 422, "NOT_ALLOWED"),
+        ("invalid version", post(request(variables={"ruleVersion": 0})), 422, "NOT_ALLOWED"),
+        ("markup in time", post(request(variables={"effectiveFrom": "<b>x</b>"})),
+         422, "NOT_ALLOWED"),
+    ]
+    for name, (status, body), expected, code in cases:
+        check(name, status == expected and body == {"errorCode": code}, (status, body))
+    try:
+        unsigned = urllib.request.Request(URL, data=request(), method="POST",
+                                          headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(unsigned, timeout=10)
+        check("missing headers", False, "accepted")
+    except urllib.error.HTTPError as error:
+        check("missing headers", error.code == 401, error.code)
+    status, body = post(b"{not json")
+    # n8n rejects unparseable JSON before the workflow runs, with 422 instead of the contract's 400.
+    check("invalid JSON rejected", status == 422, (status, body))
+    check("no rejected request reached Telegram", len(calls()) == before, calls()[before:])
+    replayed = request()
+    first = post(replayed)
+    second = post(replayed)
+    check("reused nonce", first[0] == 200 and second == (401, {"errorCode": "STALE_OR_REPLAYED"}),
+          (first, second))
+    check("replay sent once", len(calls()) == before + 1, len(calls()) - before)
+
+
+def delivery_cases() -> str:
+    delivery = str(uuid.uuid4())
+    before = len(calls())
+    response = post(request(delivery, 7))
+    check("valid request is SENT", response == (200, result(delivery, "SENT", False)), response)
+    sent = calls()[before:]
+    check("one templated message to the test chat",
+          len(sent) == 1 and sent[0]["chat_id"] == CHAT_ID and sent[0]["text"]
+          == "[SUMAK LOCAL] Rule AGE_THRESHOLDS version 7 published. "
+             "Effective from 2026-11-30T05:00:00Z.", sent)
+    repeats = [post(request(delivery, 7)) for _ in range(5)]
+    check("five duplicates send nothing",
+          repeats == [(200, result(delivery, "SENT", True))] * 5 and len(calls()) == before + 1,
+          repeats)
+    response = post(request(delivery, 8))
+    check("same id, other content is a conflict",
+          response == (409, {"errorCode": "IDEMPOTENCY_CONFLICT"}), response)
+
+    for version, outcome in ((400, "FAILED"), (403, "FAILED"), (500, "UNKNOWN"),
+                             (502, "UNKNOWN"), (599, "UNKNOWN")):
+        identifier, before = str(uuid.uuid4()), len(calls())
+        first = post(request(identifier, version))
+        second = post(request(identifier, version))
+        check(f"Telegram case {version} is {outcome} and not resent",
+              first == (200, result(identifier, outcome, False))
+              and second == (200, result(identifier, outcome, True))
+              and len(calls()) == before + 1, (first, second, len(calls()) - before))
+
+    identifier, before = str(uuid.uuid4()), len(calls())
+    first = post(request(identifier, 429))
+    second = post(request(identifier, 429))
+    check("rate limit is RETRY and a repeat sends again",
+          first == (503, result(identifier, "RETRY", False)) and second == first
+          and len(calls()) == before + 2, (first, second, len(calls()) - before))
+
+    identifier, before = str(uuid.uuid4()), len(calls())
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        burst = list(pool.map(lambda _: post(request(identifier, 700)), range(8)))
+    statuses = sorted(status for status, _ in burst)
+    check("concurrent duplicates send once",
+          statuses == [200] + [202] * 7 and len(calls()) == before + 1,
+          (statuses, len(calls()) - before))
+    return delivery
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory() as directory:
+        env_file = pathlib.Path(directory) / "e2e.env"
+        env_file.write_text("\n".join([
+            f"N8N_PORT={N8N_PORT}", f"STUB_PORT={STUB_PORT}", f"TELEGRAM_BOT_TOKEN={TOKEN}",
+            f"SUMAK_TELEGRAM_TEST_CHAT_ID={CHAT_ID}",
+            f"SUMAK_NOTIFY_WEBHOOK_CREDENTIAL={CREDENTIAL}",
+            f"SUMAK_NOTIFY_WEBHOOK_HMAC_KEY={KEY}", "",
+        ]), encoding="utf-8")
+        env = str(env_file)
+        try:
+            compose(env, "up", "-d")
+            wait_ready()
+            security_cases()
+            delivery = delivery_cases()
+
+            compose(env, "restart", "n8n")
+            wait_ready()
+            before = len(calls())
+            response = post(request(delivery, 7))
+            check("dedup record survives a restart",
+                  response == (200, result(delivery, "SENT", True)) and len(calls()) == before,
+                  response)
+
+            compose(env, "stop", "telegram-stub")
+            identifier = str(uuid.uuid4())
+            response = post(request(identifier))
+            check("unresolvable Telegram host is RETRY",
+                  response == (503, result(identifier, "RETRY", False)), response)
+            compose(env, "start", "telegram-stub")
+            time.sleep(2)
+            identifier = str(uuid.uuid4())
+            response = post(request(identifier))
+            check("a new delivery succeeds after recovery",
+                  response == (200, result(identifier, "SENT", False)), response)
+
+            logs = compose(env, "logs", "--no-color", "n8n")
+            check("logs hold no secret or chat id",
+                  not any(v in logs for v in (TOKEN, CREDENTIAL, KEY, CHAT_ID)))
+            query = (
+                "const{DatabaseSync}=require('node:sqlite');"
+                "const d=new DatabaseSync('/home/node/.n8n/database.sqlite',{readOnly:true});"
+                "console.log('left='+d.prepare('select count(*) c from execution_data').get().c)"
+            )
+            deadline = time.monotonic() + 150
+            while True:
+                stored = compose(env, "exec", "-T", "n8n", "node", "-e", query)
+                if "left=0" in stored or time.monotonic() > deadline:
+                    break
+                time.sleep(10)
+            check("execution data is removed", "left=0" in stored, stored)
+        finally:
+            if failures:
+                print(compose(env, "logs", "--no-color", "--tail", "40", "n8n"))
+            compose(env, "down", "-v", "--remove-orphans")
+    print(f"{len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
