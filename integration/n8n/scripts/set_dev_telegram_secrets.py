@@ -8,25 +8,27 @@ import getpass
 import json
 import subprocess
 import sys
+import tempfile
 
 PREFIX = "/sumak/dev/n8n"
 
 
-def run(profile: str, *args: str, stdin: str | None = None) -> None:
+def run(profile: str, *args: str) -> None:
     subprocess.run(
         ["aws", "--profile", profile, "--region", "us-east-1", *args],
         check=True,
         stdout=subprocess.DEVNULL,
-        input=stdin,
-        text=True,
     )
 
 
 def put_secret(profile: str, name: str, value: str) -> None:
-    """Pass the value on stdin so it never appears in the process arguments."""
+    """Pass the value in an owner-only temporary file, not in the process arguments."""
     request = {"Name": name, "Value": value, "Type": "SecureString", "Overwrite": True}
-    run(profile, "ssm", "put-parameter", "--cli-input-json", "file:///dev/stdin",
-        stdin=json.dumps(request))
+    # NamedTemporaryFile is created with mode 0600 and removed on exit.
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json") as file:
+        json.dump(request, file)
+        file.flush()
+        run(profile, "ssm", "put-parameter", "--cli-input-json", f"file://{file.name}")
 
 
 def main() -> int:
@@ -44,7 +46,7 @@ def main() -> int:
         put_secret(arguments.profile, f"{PREFIX}/telegram-test-chat-id", chat_id)
         run(arguments.profile, "ssm", "send-command", "--instance-ids", arguments.instance_id,
             "--document-name", "AWS-RunShellScript", "--parameters",
-            "commands=sudo systemctl restart sumak-n8n.service", "--output", "text")
+            json.dumps({"commands": ["sudo systemctl restart sumak-n8n.service"]}), "--output", "text")
     except subprocess.CalledProcessError:
         print("Unable to update parameters or request the SSM restart.", file=sys.stderr)
         return 1
