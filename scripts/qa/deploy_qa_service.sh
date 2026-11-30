@@ -4,7 +4,7 @@
 # forwarding), jq, kubectl, helm, terraform output of the postgresql root in
 # DB_HOST, and the ECR image digest. Secret values are never printed.
 # config only: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two secrets are read
-# from the QA integration account (NOTIFY_AWS_PROFILE).
+# from the non-production n8n account (NOTIFY_AWS_PROFILE).
 set -euo pipefail
 
 service="${1:?usage: deploy_qa_service.sh identity|config sha256:<digest>}"
@@ -93,10 +93,10 @@ fi
 notify=false
 if [[ "$service" == config && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
   [[ "$NOTIFY_WEBHOOK_URL" == https://* ]] || { echo "webhook URL must be HTTPS" >&2; exit 1; }
-  notify_profile="${NOTIFY_AWS_PROFILE:-sumak-qa-integration}"
+  notify_profile="${NOTIFY_AWS_PROFILE:-sumak-dev-integration}"
   [[ "$(aws sts get-caller-identity --profile "$notify_profile" \
     --query Account --output text)" == 772355916718 ]] || {
-    echo "not the QA integration account" >&2; exit 1; }
+    echo "not the non-production n8n account" >&2; exit 1; }
   notify=true
   env_args+=(--from-literal=SUMAK_NOTIFY_WEBHOOK_ENABLED=true)
 fi

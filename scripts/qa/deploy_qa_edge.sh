@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Deploys bff-admin or api-gateway to the private QA cluster. Deploy bff-admin
 # first, after identity-svc, config-svc and deploy_qa_platform.sh.
+# api-gateway only: NOTIFY_WEBHOOK_URL enables the login notification. Its two
+# secrets are read from the non-production n8n account (NOTIFY_AWS_PROFILE) and
+# kept in the Secret api-gateway-notify, which later runs keep using.
 # Requires: AWS_PROFILE for QA, KUBECONFIG reaching the private API (SSM port
 # forwarding), jq, kubectl, helm, openssl and the ECR image digest.
 set -euo pipefail
@@ -58,11 +61,38 @@ else
     echo "secret/api-gateway-tls created"
   fi
 fi
+notify_args=()
+if [[ "$component" == api-gateway && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
+  [[ "$NOTIFY_WEBHOOK_URL" == https://* ]] || { echo "webhook URL must be HTTPS" >&2; exit 1; }
+  notify_profile="${NOTIFY_AWS_PROFILE:-sumak-dev-integration}"
+  [[ "$(aws sts get-caller-identity --profile "$notify_profile" \
+    --query Account --output text)" == 772355916718 ]] || {
+    echo "not the non-production n8n account" >&2; exit 1; }
+  webhook_secret() {
+    aws ssm get-parameter --profile "$notify_profile" --region us-east-1 \
+      --name "/sumak/qa/n8n/$1" --with-decryption --query Parameter.Value --output text
+  }
+  # Values pass through file descriptors, never through process arguments.
+  jq -n --arg namespace "$namespace" --rawfile url <(printf '%s' "$NOTIFY_WEBHOOK_URL") \
+    --rawfile credential <(webhook_secret webhook-credential) \
+    --rawfile hmac <(webhook_secret webhook-hmac-key) \
+    'def value: rtrimstr("\n") | if length == 0 then error("empty webhook setting") else @base64 end;
+     {apiVersion:"v1",kind:"Secret",metadata:{name:"api-gateway-notify",namespace:$namespace},
+       data:{SUMAK_NOTIFY_WEBHOOK_URL:($url|value),
+         SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:($credential|value),
+         SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:($hmac|value)}}' |
+    kubectl apply --server-side --force-conflicts -f - >/dev/null
+  echo "secret/api-gateway-notify applied"
+fi
+if [[ "$component" == api-gateway ]] &&
+  kubectl get secret api-gateway-notify --namespace "$namespace" >/dev/null 2>&1; then
+  notify_args=(--set-string config.existingSecret=api-gateway-notify)
+fi
 kubectl create configmap "$component-env" --namespace "$namespace" "${env_args[@]}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 helm upgrade "$component" "$root/infra/helm/service" --install --namespace "$namespace" \
-  --values "$root/config/qa/$component-values.yaml" --set-string "image.digest=$digest" \
+  --values "$root/config/qa/$component-values.yaml" --set-string "image.digest=$digest" "${notify_args[@]}" \
   --atomic --cleanup-on-fail --wait --timeout 10m --history-max 5
 # Pods read the ConfigMap and certificate only at start.
 kubectl rollout restart "deployment/$component" --namespace "$namespace"

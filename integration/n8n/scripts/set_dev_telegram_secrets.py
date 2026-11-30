@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set DEV Telegram placeholders with hidden input and restart n8n through SSM."""
+"""Set the Telegram values of one environment with hidden input and restart n8n through SSM."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-PREFIX = "/sumak/dev/n8n"
+PROFILES = {"dev": "sumak-dev-integration", "qa": "sumak-dev-integration", "prod": "sumak-prod-core"}
 
 
 def run(profile: str, *args: str) -> None:
@@ -34,17 +34,20 @@ def put_secret(profile: str, name: str, value: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--instance-id", required=True)
-    parser.add_argument("--profile", default="sumak-dev-integration")
+    parser.add_argument("--environment", choices=sorted(PROFILES), default="dev")
+    parser.add_argument("--profile", help="defaults to the profile that hosts the environment")
     arguments = parser.parse_args()
+    profile = arguments.profile or PROFILES[arguments.environment]
+    prefix = f"/sumak/{arguments.environment}/n8n"
     token = getpass.getpass("Telegram bot token: ").strip()
     chat_id = getpass.getpass("Synthetic test chat ID: ").strip()
     if not token or not chat_id:
         print("Both values are required.", file=sys.stderr)
         return 2
     try:
-        put_secret(arguments.profile, f"{PREFIX}/telegram-bot-token", token)
-        put_secret(arguments.profile, f"{PREFIX}/telegram-test-chat-id", chat_id)
-        run(arguments.profile, "ssm", "send-command", "--instance-ids", arguments.instance_id,
+        put_secret(profile, f"{prefix}/telegram-bot-token", token)
+        put_secret(profile, f"{prefix}/telegram-test-chat-id", chat_id)
+        run(profile, "ssm", "send-command", "--instance-ids", arguments.instance_id,
             "--document-name", "AWS-RunShellScript", "--parameters",
             json.dumps({"commands": ["sudo systemctl restart sumak-n8n.service"]}), "--output", "text")
     except subprocess.CalledProcessError:

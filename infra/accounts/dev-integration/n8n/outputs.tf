@@ -1,14 +1,24 @@
 output "instance_id" {
   description = "SSM-managed n8n instance ID."
-  value       = aws_instance.n8n.id
+  value       = module.n8n.instance_id
 }
 
 output "webhook_url" {
-  description = "Public HTTPS endpoint; only POST /hooks/v1/notify-telegram is routed."
-  value       = "https://${aws_eip.n8n.public_ip}.sslip.io/hooks/v1/notify-telegram"
+  description = "Webhook URL; only the notification paths are routed."
+  value       = module.n8n.webhook_url
+}
+
+output "additional_webhook_urls" {
+  description = "Webhook URL of each additional environment."
+  value       = module.n8n.additional_webhook_urls
 }
 
 output "ssm_port_forwarding" {
-  description = "Use this command to access the n8n editor locally through SSM."
-  value       = "aws ssm start-session --target ${aws_instance.n8n.id} --document-name AWS-StartPortForwardingSession --parameters '{\"portNumber\":[\"5678\"],\"localPortNumber\":[\"5678\"]}'"
+  description = "Reaches the n8n editor locally through SSM."
+  value       = module.n8n.ssm_port_forwarding
+}
+
+output "bootstrap_script" {
+  description = "First-boot script; parameter names only, no secret."
+  value       = module.n8n.bootstrap_script
 }

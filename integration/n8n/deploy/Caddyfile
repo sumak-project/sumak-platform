@@ -7,7 +7,7 @@ http://{$N8N_PUBLIC_HOST} {
 https://{$N8N_PUBLIC_HOST} {
 	@notify {
 		method POST
-		path /hooks/v1/notify-telegram
+		path /hooks/v1/notify-telegram /hooks/v1/qa/notify-telegram
 	}
 	handle @notify {
 		reverse_proxy n8n:5678

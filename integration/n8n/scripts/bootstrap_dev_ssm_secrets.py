@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Create missing DEV n8n SecureString parameters without printing their values."""
+"""Create missing n8n SecureString parameters of one environment without printing their values.
+
+DEV (default) and PROD get the host and notification parameters. QA is served by the DEV host,
+so it gets only its own webhook secrets and Telegram placeholders.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,8 @@ import secrets
 import subprocess
 import sys
 
-PREFIX = "/sumak/dev/n8n"
+PROFILES = {"dev": "sumak-dev-integration", "qa": "sumak-dev-integration", "prod": "sumak-prod-core"}
+HOST_ONLY = ("postgres-password", "encryption-key")
 
 
 def aws(profile: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -41,8 +46,11 @@ def put(profile: str, name: str, value: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", default="sumak-dev-integration")
+    parser.add_argument("--environment", choices=sorted(PROFILES), default="dev")
+    parser.add_argument("--profile", help="defaults to the profile that hosts the environment")
     arguments = parser.parse_args()
+    profile = arguments.profile or PROFILES[arguments.environment]
+    prefix = f"/sumak/{arguments.environment}/n8n"
     generated = {
         "postgres-password": secrets.token_urlsafe(32),
         "encryption-key": secrets.token_urlsafe(48),
@@ -53,10 +61,12 @@ def main() -> int:
     }
     try:
         for suffix, value in generated.items():
-            name = f"{PREFIX}/{suffix}"
-            if not exists(arguments.profile, name):
-                put(arguments.profile, name, value)
-        print("DEV n8n SecureString parameter names are ready; no values were displayed.")
+            if arguments.environment == "qa" and suffix in HOST_ONLY:
+                continue
+            name = f"{prefix}/{suffix}"
+            if not exists(profile, name):
+                put(profile, name, value)
+        print(f"{prefix} SecureString parameters are ready; no values were displayed.")
     except RuntimeError as error:
         print(str(error), file=sys.stderr)
         return 1
