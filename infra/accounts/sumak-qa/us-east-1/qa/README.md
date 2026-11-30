@@ -42,3 +42,21 @@ Run `terraform fmt -check -recursive infra`, backend-free `init` and `validate`
 for each root, inspect each plan, run `trivy config infra` and
 `python3 -m unittest discover -s tests -v`. See
 `infra/evidence/SCRUM-157-qa-runtime.md` for exact ordered commands and results.
+
+## Public ingress (SCRUM-136, deployed)
+
+Root `public-ingress`; status and operation notes in
+`infra/evidence/SCRUM-136-qa-public-ingress.md`. Postman steps
+(same calls verified with curl and grpcurl; Postman itself not run):
+
+1. `POST https://100.57.125.187.sslip.io/realms/sumak-qa/protocol/openid-connect/token`,
+   `x-www-form-urlencoded`: `grant_type=password`, `client_id=sumak-qa-cli`,
+   `username=demo-superadmin`, `password` from the `keycloak-secrets` secret
+   (keep it in a Postman secret variable).
+2. New gRPC request to `100.57.125.187.sslip.io:443` with TLS; import
+   `contracts/protobuf/identity/v1/identity_service.proto` or
+   `contracts/protobuf/config/v1/config_service.proto` (reflection is not exposed).
+3. Metadata `authorization: Bearer <access_token>`; call
+   `sumak.auth.v1.IdentityService/MyAdminIdentity` or
+   `sumak.config.v1.ConfigService/AgeThresholds`.
+
