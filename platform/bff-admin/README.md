@@ -1,10 +1,16 @@
 # Admin BFF
 
 GraphQL backend for the administration client. It exposes
-`contracts/graphql/identity-v1.graphqls` (packaged at build time, never copied)
-and calls `sumak.auth.v1.IdentityService` over gRPC
-(`contracts/protobuf/identity`). It has no database, domain rules or business
-REST, and no dependency on identity-svc code.
+`contracts/graphql/identity-v1.graphqls` and `config-v1.graphqls` (packaged at
+build time, never copied) and calls `sumak.auth.v1.IdentityService` and
+`sumak.config.v1.ConfigService` over gRPC (`contracts/protobuf`). It has no
+database, domain rules or business REST, and no dependency on service code.
+
+Each contract is a complete schema, so they are merged at startup
+(`ContractSchema`): the identical `schema`, `DateTime` and directive
+declarations are kept once (only the schema description of the first file
+remains) and the second `Query` and `Mutation` become type extensions. Any other
+conflict fails startup.
 
 ## Operations
 
@@ -17,11 +23,18 @@ REST, and no dependency on identity-svc code.
 | `linkInstitutionalUser` | `LinkInstitutionalUser` | 5 s |
 | `assignInstitutionalRoles` | `AssignInstitutionalRoles` | 5 s |
 | `setInstitutionalUserStatus` | `SetInstitutionalUserStatus` | 5 s |
+| `configuration` | `Configuration` | 2 s |
+| `ageThresholds` | `AgeThresholds` | 2 s |
+| `featureAvailability` | `FeatureAvailability` | 2 s |
+| `updateAgeThresholds` | `UpdateAgeThresholds` | 5 s |
+
+config-svc does not implement `FeatureAvailability` yet (`UNIMPLEMENTED`), so
+`featureAvailability` answers `INTERNAL`.
 
 The BFF verifies the token (signature, algorithm allowlist, issuer, audience,
 `exp`, `nbf`, access-token type), forwards it as `authorization` metadata and
-sets a generated `RequestContext.request_id`. **identity-svc authorizes every
-action**; `@requiresAction` and `@requiresInstitutionalScope` are not enforced
+sets a generated `RequestContext.request_id`. **identity-svc and config-svc
+authorize every action**; `@requiresAction` and `@requiresInstitutionalScope` are not enforced
 here. All calls of one HTTP request share a 5 s budget. There are no retries.
 After `DEADLINE_EXCEEDED` or `UNAVAILABLE` a command outcome is unknown: replay
 it with the same `commandId`.
@@ -32,8 +45,13 @@ it with the same `commandId`.
 ./gradlew :platform:bff-admin:bootRun
 ```
 
-Health: `/health`, `/health/live`, `/health/ready` (process readiness only; it
-does not probe identity-svc or the OIDC provider).
+Health: `/health`, `/health/live`, `/health/ready`, `/health/startup` (process
+state only; none probes a backend or the OIDC provider).
+
+Both gRPC channels balance `round_robin` over the addresses of their target. Use
+`dns:///<headless-service>:<port>` to reach every instance. DNS is resolved again
+only when connections fail or are closed, so new instances may not receive calls
+until then.
 
 | Variable | Default |
 |---|---|
@@ -45,11 +63,23 @@ does not probe identity-svc or the OIDC provider).
 | `BFF_ADMIN_IDENTITY_GRPC_TARGET` | `localhost:9090` |
 | `BFF_ADMIN_IDENTITY_GRPC_QUERY_DEADLINE` | `PT2S` (max 5 s) |
 | `BFF_ADMIN_IDENTITY_GRPC_COMMAND_DEADLINE` | `PT5S` (max 5 s) |
+| `BFF_ADMIN_CONFIG_GRPC_TARGET` | `localhost:9091` (config-svc defaults to 9090; set `CONFIG_GRPC_PORT=9091` locally) |
+| `BFF_ADMIN_CONFIG_GRPC_QUERY_DEADLINE` | `PT2S` (max 5 s) |
+| `BFF_ADMIN_CONFIG_GRPC_COMMAND_DEADLINE` | `PT5S` (max 5 s) |
 | `BFF_ADMIN_GRAPHQL_MAX_DEPTH` | `8` |
 | `BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY` | `2000` |
 | `BFF_ADMIN_GRAPHQL_MAX_REQUEST_BYTES` | `65536` |
 | `BFF_ADMIN_GRAPHQL_INTROSPECTION_ENABLED` | `false` |
 | `BFF_ADMIN_CORS_ALLOWED_ORIGINS` | empty: CORS off. Comma-separated exact origins |
+
+## Image
+
+Non-root (UID 10001), port 8080. Build from the repository root; the contracts
+are part of the build context:
+
+```bash
+docker build -f platform/bff-admin/Dockerfile -t sumak/bff-admin:local .
+```
 
 ## Errors
 
@@ -84,8 +114,8 @@ All operations are non-null, so a failed response has `data: null`.
 
 - Bearer tokens only; the cookie session (and with it CSRF protection) is
   deferred.
-- The gRPC channel is plaintext, so the token is readable on that network path.
-  It must stay inside a trusted network until TLS or mTLS is added.
+- The gRPC channels are plaintext, so the token is readable on those network
+  paths. They must stay inside a trusted network until TLS or mTLS is added.
 - The gRPC response has no per-edge cursor. Resume a listing from
   `pageInfo.endCursor` only. The last `edges.cursor` equals it; the others are
   `-`, which identity-svc rejects. A per-user cursor needs an additive protobuf
@@ -93,8 +123,8 @@ All operations are non-null, so a failed response has `data: null`.
 - Mutations in one document run serially. If a later one fails, `data` is null
   although earlier ones were applied; send one mutation per request.
 - Persisted operations, rate limiting, metrics and tracing are not implemented.
-- No container image or DEV deployment. Runtime against a real identity-svc and
-  OIDC provider: `NOT_RUN`.
+- The image is built locally only: not published or deployed. Runtime against
+  real identity-svc, config-svc and OIDC provider: `NOT_RUN`.
 
 ## Validation
 
@@ -103,5 +133,5 @@ All operations are non-null, so a failed response has `data: null`.
 python3 -m unittest discover -s tests -v
 ```
 
-Component tests run over HTTP against a loopback fake gRPC server and issuer
+Component tests run over HTTP against loopback fake gRPC servers and an issuer
 with tokens signed by a key generated at runtime. Synthetic data only.

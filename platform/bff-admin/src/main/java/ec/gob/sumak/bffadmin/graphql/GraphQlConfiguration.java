@@ -6,6 +6,7 @@ import graphql.analysis.MaxQueryDepthInstrumentation;
 import graphql.execution.instrumentation.Instrumentation;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.graphql.autoconfigure.GraphQlSourceBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.graphql.execution.RuntimeWiringConfigurer;
@@ -14,6 +15,13 @@ import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 class GraphQlConfiguration {
   /** Cost of a root field, which is one backend call. */
   private static final int OPERATION_COST = 100;
+
+  /** Replaces the default schema location: the contracts must be merged before they load. */
+  @Bean
+  GraphQlSourceBuilderCustomizer contractSchema() {
+    var schema = ContractSchema.load();
+    return builder -> builder.schemaResources(schema);
+  }
 
   @Bean
   RuntimeWiringConfigurer scalars() {

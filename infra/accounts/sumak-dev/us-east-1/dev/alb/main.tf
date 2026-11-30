@@ -25,23 +25,30 @@ data "terraform_remote_state" "network_boundaries" {
   }
 }
 
+data "aws_eks_cluster" "this" {
+  name = "sumak-dev"
+}
+
+data "aws_eks_node_group" "general" {
+  cluster_name    = "sumak-dev"
+  node_group_name = "sumak-dev-general"
+}
+
 module "alb" {
   source = "../../../../../modules/alb"
 
-  name              = "sumak-dev"
-  vpc_id            = data.terraform_remote_state.network_boundaries.outputs.network_vpc_id
-  subnet_ids        = values(data.terraform_remote_state.network_boundaries.outputs.network_subnet_ids_by_tier["public"])
-  security_group_id = [data.terraform_remote_state.network_boundaries.outputs.alb_security_group_id]
+  name                   = "sumak-dev"
+  vpc_id                 = data.terraform_remote_state.network_boundaries.outputs.network_vpc_id
+  subnet_ids             = values(data.terraform_remote_state.network_boundaries.outputs.network_subnet_ids_by_tier["public"])
+  node_security_group_id = data.aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
+  autoscaling_group_name = data.aws_eks_node_group.general.resources[0].autoscaling_groups[0].name
 
-  listener_port         = var.listener_port
-  target_port           = var.target_port
-  target_protocol       = var.target_protocol
-  health_check_path     = var.health_check_path
-  health_check_interval = var.health_check_interval
-  deregistration_delay  = var.deregistration_delay
-  idle_timeout          = var.idle_timeout
-  enable_https_listener = var.enable_https_listener
-  certificate_arn       = var.certificate_arn
+  # Must match service.nodePort in config/dev/api-gateway-values.yaml.
+  node_port = 30443
+
+  certificate_arn         = var.certificate_arn
+  operator_ingress_cidrs  = var.operator_ingress_cidrs
+  origin_pull_trust_store = var.origin_pull_trust_store
 
   tags = {
     Environment = "dev"

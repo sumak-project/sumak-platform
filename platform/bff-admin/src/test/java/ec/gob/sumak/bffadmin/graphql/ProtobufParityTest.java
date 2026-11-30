@@ -18,6 +18,14 @@ import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityRequest;
 import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityResponse;
 import ec.gob.sumak.contracts.auth.v1.RoleAssignment;
 import ec.gob.sumak.contracts.auth.v1.SetInstitutionalUserStatusRequest;
+import ec.gob.sumak.contracts.config.v1.AgeThresholdsRequest;
+import ec.gob.sumak.contracts.config.v1.AgeThresholdsResponse;
+import ec.gob.sumak.contracts.config.v1.ConfigurationRequest;
+import ec.gob.sumak.contracts.config.v1.ConfigurationState;
+import ec.gob.sumak.contracts.config.v1.Feature;
+import ec.gob.sumak.contracts.config.v1.FeatureAvailabilityRequest;
+import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsRequest;
+import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsResponse;
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLInputObjectType;
@@ -42,7 +50,7 @@ import org.springframework.graphql.execution.GraphQlSource;
  * ({@code edges.node} is {@code users}, {@code pageInfo} holds {@code end_cursor} and {@code
  * has_next_page}, and {@code edges.cursor} has no wire field); enum values carry a prefix and an
  * {@code UNSPECIFIED} zero value only in Protobuf; GraphQL {@code Int} carries {@code int64}
- * versions (narrowed by the BFF). Nullability is not compared.
+ * versions (narrowed by the BFF); {@code keys} is a repeated string. Nullability is not compared.
  */
 class ProtobufParityTest extends ComponentTest {
   /** Proto request field without a GraphQL counterpart. */
@@ -100,6 +108,32 @@ class ProtobufParityTest extends ComponentTest {
     assertThat(outputFields("AccountSummaryConnection")).containsOnlyKeys("edges", "pageInfo");
     page.put("users", GraphQLList.list(edge.get("node")));
     assertFields(page, InstitutionalUsersResponse.getDescriptor(), Set.of());
+  }
+
+  @Test
+  void configurationContractMatchesItsMessages() {
+    assertEnum("ConfigurationState", ConfigurationState.getDescriptor(), "CONFIGURATION_STATE_");
+    assertObject(
+        "ParameterVersion", ec.gob.sumak.contracts.config.v1.ParameterVersion.getDescriptor());
+    assertObject("AgeThresholds", AgeThresholdsResponse.getDescriptor());
+    assertObject("AgeThresholdsUpdate", UpdateAgeThresholdsResponse.getDescriptor());
+    assertObject("FeatureAvailability", Feature.getDescriptor());
+    assertInput(
+        "UpdateAgeThresholdsInput", UpdateAgeThresholdsRequest.getDescriptor(), REQUEST_ONLY);
+    assertArguments("configuration", ConfigurationRequest.getDescriptor());
+    assertArguments("ageThresholds", AgeThresholdsRequest.getDescriptor());
+    assertArguments("featureAvailability", FeatureAvailabilityRequest.getDescriptor());
+  }
+
+  private void assertArguments(String query, Descriptor request) {
+    var arguments = new LinkedHashMap<String, GraphQLType>();
+    graphQl
+        .schema()
+        .getQueryType()
+        .getFieldDefinition(query)
+        .getArguments()
+        .forEach(argument -> arguments.put(argument.getName(), argument.getType()));
+    assertFields(arguments, request, REQUEST_ONLY);
   }
 
   private void assertEnum(String type, EnumDescriptor descriptor, String prefix) {

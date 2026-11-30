@@ -27,6 +27,8 @@ target/
 
 # Terraform local state and plans
 **/.terraform/
+# Operator addresses for the public entry
+**/operator.auto.tfvars
 *.tfstate
 *.tfstate.*
 *.tfplan

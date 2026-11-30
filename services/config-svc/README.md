@@ -32,6 +32,12 @@ Dependencies point inward. The domain must not import Spring, persistence, messa
 transport types. This module must not depend on another service module or share domain and
 persistence classes across bounded contexts. Integrations will use versioned contracts.
 
+`HexagonalArchitectureTest` (run by `test`) keeps persistence and transport types inside
+`adapter`, forbids imports from any other `ec.gob.sumak` package except the generated
+`contracts` types, and forbids business REST and JPA. Each rule also runs against violating
+classes under `src/test/java/ec/gob/sumak/config/architecture/fixtures` and must fail there;
+there is no JPA fixture because no JPA library is on the classpath.
+
 ## Local commands
 
 From the repository root:
@@ -68,6 +74,13 @@ the database check. In DEV,
 `scripts/dev/deploy_dev_service.sh config <digest>` creates these variables from Secrets Manager,
 runs the migration Job and installs the chart
 ([handoff](../../infra/evidence/SCRUM-156-163-dev-deploy.md)).
+
+The `*IT` classes run with `./gradlew :services:config-svc:integrationTest` (also part of
+`check`) and need Docker. They use `postgres:16-alpine` containers prepared with the DEV
+`bootstrap.sql`, migrate from an empty database and cover persisted values, constraint violations,
+outbox rollback, idempotency and role isolation: `config_runtime` runs no DDL, and the Config
+roles cannot connect to `sumak_identity`. Add `--rerun-tasks` when the output is used as
+evidence, so that no result is reused. Restore checks are not covered.
 
 Choices where the dictionary is silent or open:
 

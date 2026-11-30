@@ -34,6 +34,10 @@ securityContext:
 
 containerPort: 8080
 
+# Off: the injected <SERVICE>_PORT variables collide with workload settings (a
+# Service named bff-admin overrides BFF_ADMIN_PORT).
+enableServiceLinks: false
+
 # Additional TCP ports (for example gRPC), exposed on the pod and the Service.
 extraPorts: []
 
@@ -46,6 +50,12 @@ service:
   type: ClusterIP
   port: 8080
   annotations: {}
+  # Optional fixed port (30000-32767), used only with type NodePort.
+  # nodePort: 30443
+
+# Existing kubernetes.io/tls Secret mounted read-only at /etc/tls. The workload
+# enables TLS through its own settings; set probes.*.scheme to HTTPS with it.
+tlsSecret: ""
 
 config:
   existingConfigMap: ""

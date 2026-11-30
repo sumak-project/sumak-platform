@@ -1,5 +1,15 @@
 variable "name" {
-  description = "Name of the application load balancer and target group."
+  description = "Name of the application load balancer and prefix of its resources."
+  type        = string
+
+  validation {
+    condition     = length(var.name) <= 24
+    error_message = "name must leave room for the 32 character target group name."
+  }
+}
+
+variable "vpc_id" {
+  description = "VPC that hosts the node group."
   type        = string
 }
 
@@ -13,41 +23,68 @@ variable "subnet_ids" {
   }
 }
 
-variable "security_group_id" {
-  description = "Existing ALB security group IDs; this bounded stack passes exactly one."
-  type        = list(string)
+variable "node_security_group_id" {
+  description = "Security group of the worker nodes."
+  type        = string
+}
+
+variable "autoscaling_group_name" {
+  description = "Auto Scaling group of the node group."
+  type        = string
+}
+
+variable "node_port" {
+  description = "Fixed HTTPS NodePort of the api-gateway service."
+  type        = number
 
   validation {
-    condition     = length(var.security_group_id) == 1
-    error_message = "security_group_id must contain exactly the existing ALB security group."
+    condition     = var.node_port >= 30000 && var.node_port <= 32767
+    error_message = "node_port must be in the Kubernetes NodePort range."
   }
 }
 
-variable "vpc_id" {
-  description = "VPC containing the target group."
+variable "certificate_arn" {
+  description = "ACM certificate imported outside Terraform (scripts/security/entry_certificate.sh)."
   type        = string
-}
-
-variable "listener_port" {
-  description = "Public HTTPS listener port."
-  type        = number
-  default     = 443
-}
-
-variable "target_port" {
-  description = "Logical gateway target port."
-  type        = number
-  default     = 8443
-}
-
-variable "target_protocol" {
-  description = "Protocol used between the ALB and logical gateway."
-  type        = string
-  default     = "HTTPS"
 
   validation {
-    condition     = contains(["HTTP", "HTTPS"], var.target_protocol)
-    error_message = "target_protocol must be HTTP or HTTPS."
+    condition     = can(regex("^arn:aws:acm:us-east-1:[0-9]{12}:certificate/", var.certificate_arn))
+    error_message = "certificate_arn must be a us-east-1 ACM certificate ARN."
+  }
+}
+
+variable "operator_ingress_cidrs" {
+  description = "Operator IPv4 addresses allowed to reach the entry besides Cloudflare. Never commit them."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for cidr in var.operator_ingress_cidrs :
+      can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) >= 24, false)
+    ])
+    error_message = "operator_ingress_cidrs accepts IPv4 CIDRs of /24 or narrower."
+  }
+}
+
+variable "origin_pull_trust_store" {
+  description = "S3 location of the CA bundle for Cloudflare Authenticated Origin Pulls. Null disables mutual TLS."
+  type = object({
+    bucket = string
+    key    = string
+  })
+  default  = null
+  nullable = true
+}
+
+variable "rate_limit" {
+  description = "Requests allowed per client address in five minutes."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.rate_limit >= 10
+    error_message = "rate_limit must be at least 10."
   }
 }
 
@@ -70,31 +107,13 @@ variable "deregistration_delay" {
 }
 
 variable "idle_timeout" {
-  description = "ALB idle timeout in seconds, including WSS connections."
+  description = "ALB idle timeout in seconds."
   type        = number
   default     = 120
 }
 
-variable "enable_https_listener" {
-  description = "Creates the HTTPS listener only after an authorized ACM certificate is available."
-  type        = bool
-  default     = false
-}
-
-variable "certificate_arn" {
-  description = "Authorized ACM certificate ARN. Required when enable_https_listener is true."
-  type        = string
-  default     = null
-  nullable    = true
-
-  validation {
-    condition     = !var.enable_https_listener || (var.certificate_arn != null && can(regex("^arn:aws:acm:", var.certificate_arn)))
-    error_message = "certificate_arn must be an ACM ARN when the HTTPS listener is enabled."
-  }
-}
-
 variable "tags" {
-  description = "Tags applied to the ALB and target group."
+  description = "Tags applied to entry resources."
   type        = map(string)
   default     = {}
 }

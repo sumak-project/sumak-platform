@@ -1,4 +1,4 @@
-package ec.gob.sumak.bffadmin.identity;
+package ec.gob.sumak.bffadmin.backend;
 
 import ec.gob.sumak.bffadmin.ApiError;
 import io.grpc.Deadline;
@@ -41,7 +41,7 @@ public final class CallContext {
     return accessToken;
   }
 
-  String requestId() {
+  public String requestId() {
     return requestId;
   }
 

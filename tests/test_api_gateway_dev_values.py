@@ -30,11 +30,14 @@ class ApiGatewayDevValuesTest(unittest.TestCase):
         cls.chart_defaults = (CHART / "values.yaml").read_text(encoding="utf-8")
         cls.schema = json.loads((CHART / "values.schema.json").read_text(encoding="utf-8"))
 
-    def test_values_match_shared_chart_schema_and_private_service(self):
+    def test_values_match_shared_chart_schema_and_fixed_node_port(self):
         self.assertTrue((CHART / "Chart.yaml").is_file())
-        self.assertEqual(self.schema["properties"]["service"]["properties"]["type"]["enum"], ["ClusterIP"])
+        service_schema = self.schema["properties"]["service"]["properties"]
+        self.assertEqual(service_schema["type"]["enum"], ["ClusterIP", "NodePort"])
+        self.assertRegex(self.chart_defaults, r"(?m)^service:\n\s+type:\s*ClusterIP\s*$")
         service = direct_block(self.values, "service")
-        self.assertRegex(service, r"(?m)^\s+type:\s*ClusterIP\s*$")
+        self.assertRegex(service, r"(?m)^\s+type:\s*NodePort\s*$")
+        self.assertRegex(service, r"(?m)^\s+nodePort:\s*30443\s*$")
         self.assertRegex(service, r"(?m)^\s+port:\s*8080\s*$")
         self.assertNotRegex(self.values, r"(?im)^\s*(?:ingress|loadBalancer):")
 
@@ -54,7 +57,7 @@ class ApiGatewayDevValuesTest(unittest.TestCase):
     def test_digest_is_immutable_placeholder_and_dev_only(self):
         image = direct_block(self.values, "image")
         self.assertRegex(image, r"(?m)^\s+digest:\s*sha256:[a-fA-F0-9]{64}\s*$")
-        self.assertIn("example.invalid", image)
+        self.assertIn("632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/api-gateway", image)
         self.assertIn("placeholder", self.values.lower())
         self.assertEqual(direct_block(self.values, "replicaCount").split(":", 1)[1].strip(), "1")
         self.assertNotRegex(self.values, r"(?im)^\s*tag:")
