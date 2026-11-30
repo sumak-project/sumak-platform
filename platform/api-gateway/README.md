@@ -22,6 +22,10 @@ responses pass through. There is no CORS; rate limiting belongs to AWS WAF.
 Tokens are checked like in bff-admin: signature, allowed asymmetric algorithm,
 issuer, audience, subject, expiry, not-before and access-token type.
 
+A token operation answered with `200` also sends one best-effort
+[login notification](../../integration/n8n/README.md#login-notification-scrum-169)
+without any user data.
+
 ## Configuration
 
 | Variable | Default |
@@ -35,6 +39,8 @@ issuer, audience, subject, expiry, not-before and access-token type.
 | `GATEWAY_MAX_REQUEST_BYTES` | `65536` |
 | `GATEWAY_CONNECT_TIMEOUT_MILLIS` | `2000` |
 | `GATEWAY_RESPONSE_TIMEOUT` (also bounds reading the request body) | `PT10S` |
+| `SUMAK_NOTIFY_WEBHOOK_URL` (HTTPS), `_CREDENTIAL`, `_HMAC_KEY` | empty: no login notification. A partial set fails startup |
+| `GATEWAY_LOGIN_NOTIFICATION_MIN_INTERVAL` | `PT5S` |
 | `APP_VERSION` | `unknown` |
 | `SERVER_PORT` | `8080` |
 

@@ -132,6 +132,7 @@ class PathRoutingTest(unittest.TestCase):
         expected = {
             "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
                 ":services:config-svc",
+                ":platform:api-gateway",
             ],
         }
         self.assertEqual(

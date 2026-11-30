@@ -59,3 +59,9 @@ sumak:
       clock-skew: ${GATEWAY_OIDC_CLOCK_SKEW:PT30S}
       allow-http-jwks: ${GATEWAY_OIDC_ALLOW_HTTP_JWKS:false}
     max-request-bytes: ${GATEWAY_MAX_REQUEST_BYTES:65536}
+    # Unset sends nothing; a partial set fails startup.
+    login-notification:
+      url: ${SUMAK_NOTIFY_WEBHOOK_URL:}
+      credential: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:}
+      hmac-key: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:}
+      min-interval: ${GATEWAY_LOGIN_NOTIFICATION_MIN_INTERVAL:PT5S}

@@ -82,8 +82,11 @@ def post(body: bytes, credential: str = CREDENTIAL, key: str = KEY) -> tuple[int
 def request(delivery_id: str | None = None, version: int = 1, **changes) -> bytes:
     body = send_test.notification(delivery_id or str(uuid.uuid4()), version)
     variables = changes.pop("variables", {})
+    replacement = changes.pop("variables_replace", None)
     body.update(changes)
     body["variables"].update(variables)
+    if replacement is not None:
+        body["variables"] = replacement
     return json.dumps(body).encode()
 
 
@@ -196,6 +199,22 @@ def delivery_cases(env: str) -> str:
                 safe_record = False
             check("timeout terminal record is persisted without sensitive contents",
                   safe_record, stored_record)
+
+    login = str(uuid.uuid4())
+    body = request(login, templateCode="LOGIN_SUCCEEDED",
+                   variables_replace={"occurredAt": "2026-11-30T05:00:00Z"})
+    before = len(calls())
+    response = post(body)
+    sent = calls()[before:]
+    check("login notification is SENT without personal data",
+          response == (200, result(login, "SENT", False)) and len(sent) == 1
+          and sent[0]["text"] == "[SUMAK LOCAL] Someone logged in at 2026-11-30T05:00:00Z.",
+          (response, sent))
+    before = len(calls())
+    response = post(request(templateCode="LOGIN_SUCCEEDED", variables_replace={
+        "occurredAt": "2026-11-30T05:00:00Z", "username": "someone"}))
+    check("login notification rejects extra variables",
+          response == (422, {"errorCode": "NOT_ALLOWED"}) and len(calls()) == before, response)
 
     identifier, before = str(uuid.uuid4()), len(calls())
     first = post(request(identifier, 429))
