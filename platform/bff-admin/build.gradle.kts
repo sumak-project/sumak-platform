@@ -35,14 +35,22 @@ dependencies {
 sourceSets {
     main {
         proto {
-            setSrcDirs(listOf(rootProject.file("contracts/protobuf/identity")))
+            setSrcDirs(
+                listOf(
+                    rootProject.file("contracts/protobuf/identity"),
+                    rootProject.file("contracts/protobuf/config"),
+                ),
+            )
         }
     }
 }
 
 tasks.processResources {
-    from(rootProject.file("contracts/graphql/identity-v1.graphqls")) {
-        into("graphql")
+    // Outside the default graphql/ location: ContractSchema merges the files at startup.
+    listOf("identity", "config").forEach { name ->
+        from(rootProject.file("contracts/graphql/$name-v1.graphqls")) {
+            into("contracts/graphql")
+        }
     }
 }
 

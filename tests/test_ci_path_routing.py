@@ -97,9 +97,13 @@ class PathRoutingTest(unittest.TestCase):
             (repository / "config/ci/path-routing.json").read_text(encoding="utf-8")
         )
         expected = {
-            "contracts/graphql/config-v1.graphqls": [":services:config-svc"],
+            "contracts/graphql/config-v1.graphqls": [
+                ":services:config-svc",
+                ":platform:bff-admin",
+            ],
             "contracts/protobuf/config/v1/config_service.proto": [
                 ":services:config-svc",
+                ":platform:bff-admin",
             ],
         }
         self.assertEqual(

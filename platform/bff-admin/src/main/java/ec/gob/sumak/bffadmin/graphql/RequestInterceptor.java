@@ -1,8 +1,8 @@
 package ec.gob.sumak.bffadmin.graphql;
 
 import ec.gob.sumak.bffadmin.ApiError;
-import ec.gob.sumak.bffadmin.identity.CallContext;
-import ec.gob.sumak.bffadmin.identity.IdentityBackend;
+import ec.gob.sumak.bffadmin.backend.CallContext;
+import ec.gob.sumak.bffadmin.backend.GrpcClient;
 import ec.gob.sumak.bffadmin.security.AccessTokenVerifier;
 import graphql.ErrorClassification;
 import graphql.ExecutionResult;
@@ -39,7 +39,7 @@ class RequestInterceptor implements WebGraphQlInterceptor {
     return Mono.defer(
         () -> {
           var requestId = UUID.randomUUID().toString();
-          var deadline = IdentityBackend.requestDeadline();
+          var deadline = GrpcClient.requestDeadline();
           String header = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
           return Mono.fromSupplier(() -> authenticate(header, requestId, deadline))
               .subscribeOn(Schedulers.boundedElastic())

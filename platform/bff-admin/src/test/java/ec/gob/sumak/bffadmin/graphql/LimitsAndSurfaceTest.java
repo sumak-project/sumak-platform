@@ -2,10 +2,12 @@ package ec.gob.sumak.bffadmin.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import graphql.schema.GraphQLAppliedDirective;
 import graphql.schema.GraphQLFieldDefinition;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -23,20 +25,38 @@ class LimitsAndSurfaceTest extends ComponentTest {
   @Autowired GraphQlSource graphQl;
 
   @Test
-  void theSchemaIsTheContractWithOnlyTheFiveOperations() throws Exception {
+  void theSchemaIsExactlyTheTwoContracts() throws Exception {
     var schema = graphQl.schema();
 
     assertThat(schema.getQueryType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
-        .containsExactlyInAnyOrder("myAdminIdentity", "institutionalUsers");
+        .containsExactlyInAnyOrder(
+            "myAdminIdentity",
+            "institutionalUsers",
+            "configuration",
+            "ageThresholds",
+            "featureAvailability");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
-            "linkInstitutionalUser", "assignInstitutionalRoles", "setInstitutionalUserStatus");
+            "linkInstitutionalUser",
+            "assignInstitutionalRoles",
+            "setInstitutionalUserStatus",
+            "updateAgeThresholds");
     assertThat(schema.getSubscriptionType()).isNull();
-    try (var packaged = getClass().getResourceAsStream("/graphql/identity-v1.graphqls")) {
-      assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
-          .isEqualTo(Files.readString(Path.of("../../contracts/graphql/identity-v1.graphqls")));
+    for (String contract : new String[] {"identity-v1.graphqls", "config-v1.graphqls"}) {
+      try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
+        assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
+            .isEqualTo(Files.readString(Path.of("../../contracts/graphql/" + contract)));
+      }
+    }
+    // The merge keeps the arguments and directives of both contracts.
+    for (var root : List.of(schema.getQueryType(), schema.getMutationType())) {
+      for (var field : root.getFieldDefinitions()) {
+        assertThat(field.getAppliedDirectives())
+            .extracting(GraphQLAppliedDirective::getName)
+            .contains("requiresInstitutionalScope");
+      }
     }
   }
 
@@ -57,7 +77,8 @@ class LimitsAndSurfaceTest extends ComponentTest {
 
   @Test
   void onlyHealthEndpointsAreExposed() {
-    for (String path : new String[] {"/health", "/health/live", "/health/ready"}) {
+    for (String path :
+        new String[] {"/health", "/health/live", "/health/ready", "/health/startup"}) {
       client.http().get().uri(path).exchange().expectStatus().isOk();
     }
   }
