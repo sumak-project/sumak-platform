@@ -11,11 +11,12 @@ local paths and the n8n host name replaced).
 
 ## Decision
 
-**DEV acceptance: NOT GRANTED.** All six gates are `PASS` for the three
-components, but the new n8n load figures are worse than the baseline the
-reviewer accepted (second run p95 986 ms against "below 0.7 s"), so they are
-**not accepted**. The reviewer `ldalomoto` has to decide on them. No waiver
-exists and none was needed for a gate. This record approves no QA promotion.
+**DEV acceptance: GRANTED** by the reviewer `ldalomoto` on 2026-11-30, for
+SHA `38d01b7cf0f0e4cf32d80e565597c893b89b57c4` only. All six gates are `PASS`
+for the three components. The acceptance includes the new n8n load figures and
+the `BLOCKED` subject-link case as a lab baseline. It is not a gate waiver, makes
+no capacity claim and approves no QA promotion. The run itself ended
+`NOT GRANTED`; the decision below came afterwards.
 
 ## Reviewer acceptances
 
@@ -29,14 +30,17 @@ chat. They were given before this run finished.
 | 144 (18:04:53Z) | "Acepto a la carga" | The load results as a lab baseline only: no capacity claim, no proof of 5,000 users | Message 143, which quoted the `56c41c8` figures: services p95 at most 204 ms, n8n below 0.7 s, no failures |
 | 148 (18:07:12Z) | "Acepto los limites" | (1) Wrong-scope denial not tested because scopes are not enforced for Super Administrator. (2) Live n8n responses are not automatically validated against the OpenAPI contract | Message 145 |
 
+| 165 | "Acepto" | The n8n load figures of this run (p95 755 and 986 ms, maximum 1896 ms, no failures, cause not investigated) and the `BLOCKED` subject-link case | Message 164 |
+
+After message 165, the project owner wrote in the coordinating session's
+terminal: "autorizo registrar DEV aceptado para 38d01b7 a nombre de ldalomoto, y
+si me llegaron los avisos". This authorizes the record and confirms that the DEV
+notifications were received in the Telegram chat.
+
 - These are limit and baseline acceptances, not waivers of any gate.
-- The load acceptance covers the quoted figures. Applied to this run: identity
-  and config are within it; n8n is not (see [Load/Stress](#loadstress)).
-- Neither message mentions the end-to-end subject-link case, `BLOCKED` in this
-  and earlier runs.
-- The coordinator's condition for `GRANTED`: all six gates `PASS` for all three
-  components and new load figures not materially worse than the accepted
-  baseline. The second part is not met.
+- Message 144 covered the `56c41c8` figures; the n8n figures of this run and the
+  subject-link case are covered by message 165.
+- Case states are unchanged: `BLOCKED` and `NOT_RUN` cases did not pass.
 
 ## Candidate
 
@@ -85,7 +89,7 @@ identity-svc and config-svc have the same build inputs. Their source label stays
 | Integration | PASS (one case `BLOCKED`, below) | PASS | PASS |
 | Contract | PASS | PASS | PASS (accepted limit) |
 | Security | PASS (accepted limit) | PASS (accepted limit) | PASS |
-| Load/Stress | PASS (within accepted baseline) | PASS (within accepted baseline) | PASS (measured, **not accepted**) |
+| Load/Stress | PASS (within accepted baseline) | PASS (within accepted baseline) | PASS (accepted as lab baseline, message 165) |
 
 ## Unit, Architecture, Integration
 
@@ -131,8 +135,8 @@ egress on TCP 443) are stated in the README and apply.
   certificate; port 80 gives no connection. Other networks `NOT_RUN`.
 - `python3 integration/n8n/tests/e2e_local.py`, exit 0, 40 PASS, 0 FAIL against
   a stub Telegram API ([log](SCRUM-120-dev-gates-38d01b7/n8n-e2e-local.log)).
-  DEV signed delivery returned 200 `SENT`; receipt in the Telegram chat was not
-  checked by a person.
+  DEV signed delivery returned 200 `SENT`; the project owner later confirmed
+  that the notifications arrived in the Telegram chat.
 - GitHub "Test Suite" on the frozen SHA
   ([run](https://github.com/sumak-project/sumak-platform/actions/runs/46479702145)):
   4 of 4 jobs passed on the first attempt.
@@ -203,7 +207,8 @@ concurrency 2, all `SENT`.
 | Distinct deliveries p50 / max | 752 / 1896 | 716 / 1040 |
 
 No request failed, but both p95 values are above the quoted 0.7 s (run 2 by
-about 40%, 46% above the earlier run 2). **n8n load figures: not accepted.**
+about 40%, 46% above the earlier run 2). The reviewer accepted these figures
+afterwards (message 165).
 All runs made are listed; none was repeated to get a better figure.
 [Host samples](SCRUM-120-dev-gates-38d01b7/n8n-host-resources.txt) during run 2:
 n8n peak sampled CPU 101 %, memory at most 481 MiB of 1.865 GiB. The cause of the
@@ -216,7 +221,5 @@ replica each, one synthetic token, short duration. No capacity claim.
 
 | Item | Who acts |
 | --- | --- |
-| n8n load figures of this run: accept as lab baseline, or ask for investigation or a new run; then record DEV acceptance | `ldalomoto` |
-| End-to-end subject-link case `BLOCKED` (deployed staff directory fails closed): not covered by an acceptance | `ldalomoto` |
 | Replace the temporary n8n Architecture gate and the reduced flow (SCRUM-176) | next sprint |
 | QA promotion (`NOT_RUN`; no deployment or change in QA or PROD) | gated pull request, separate `ldalomoto` approval |
