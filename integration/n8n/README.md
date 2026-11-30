@@ -40,6 +40,42 @@ the enforced Telegram timeout, concurrent duplicates, persistence across a resta
 Telegram host and recovery, secrets in logs and removal of execution data.
 `python3 -m unittest tests.test_n8n_workflow` checks the export without Docker.
 
+## Architecture gate (temporary, SCRUM-175)
+
+Project owner decision of 2026-11-30: the n8n Architecture gate is defined over this reduced flow
+only, as a temporary measure. It is not a waiver and does not certify the documented full design.
+SCRUM-176 (next sprint) removes the reduced flow, including the `api-gateway` login notifier,
+builds notification-svc and the queued flow, and replaces this gate.
+
+From the repository root (Python 3, Node.js, Java 21; Docker for the Java integration tests):
+
+```bash
+python3 -m unittest -v tests.test_n8n_architecture tests.test_n8n_workflow tests.test_n8n_environments
+./gradlew :services:config-svc:check :platform:api-gateway:check
+```
+
+Both commands must exit 0. Pull request CI runs the Python modules on every pull request to `dev`,
+and Gradle checks only for the components a pull request changes.
+
+| Rule | Checked |
+| --- | --- |
+| n8n only sends notifications | Node types and counts, no node credentials, `crypto` and `fs` only, no network call in code, one POST to `sendMessage` on the Telegram base address, allowlisted n8n settings and credential type |
+| Services use n8n through isolated components | Webhook settings and headers only in the config-svc outbound adapter and the gateway `notification` package; port implemented; delivery on its own thread (config-svc) or asynchronous (gateway); ArchUnit keeps the config-svc core free of adapters |
+| Authenticated and bounded | The export's verification code, run under Node.js, rejects unsigned, altered, stale, replayed and wrong-secret requests; exact acyclic node graph; no node retry; timeouts at most 10 s; config-svc at most 3 attempts in 5 minutes |
+| No stored secrets or executions | Empty pinned and static data, secrets only as environment references, execution saving off (with `test_n8n_workflow`) |
+| Own storage, closed editor | Deployed n8n uses only its compose PostgreSQL, port 5678 on loopback, proxy forwards two POST routes (`test_n8n_environments`), security group admits 80 and 443 |
+
+Each rule in `tests/test_n8n_architecture.py` is also run against a broken copy to show it fails.
+Limits:
+
+- Static checks of tracked files. The code and Java rules are text patterns that catch ordinary
+  changes, not deliberate obfuscation.
+- Nothing inspects a running host: edits made in the n8n editor, host drift and IAM access are not
+  covered.
+- "Telegram only" describes the configuration. Network egress on the host is open on TCP 443 to any
+  address (SCRUM-164), and the local compose file allows another base address for the test stub.
+- The gate result for a commit still has to be recorded as promotion evidence.
+
 ## Implementation notes and known gaps
 
 - Image built from `infra/images/n8n` (upstream `n8nio/n8n:2.49.9`, pinned by digest), without npm
