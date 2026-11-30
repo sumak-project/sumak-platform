@@ -59,6 +59,11 @@ class RenderWorkflowTest(unittest.TestCase):
         https_site = site[site.index("acme_certificate letsencrypt;") :]
         self.assertIn('add_header Strict-Transport-Security "max-age=31536000" always;', https_site)
 
+    def test_public_sites_send_policy_headers_on_error_pages(self):
+        site = (ROOT / "deploy/default.conf.template").read_text(encoding="utf-8")
+        for header in ("Content-Security-Policy", "Permissions-Policy"):
+            self.assertEqual(len(re.findall(rf'^\tadd_header {header} "[^"]+" always;$', site, re.MULTILINE)), 2)
+
     def test_proxy_routes_only_the_notification_posts(self):
         site = (ROOT / "deploy/default.conf.template").read_text(encoding="utf-8")
         self.assertEqual(
