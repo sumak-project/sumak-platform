@@ -1,5 +1,6 @@
 #!/bin/sh
-# Imports the versioned workflow and credential on each n8n container start.
+# Imports the versioned workflow and credential on each n8n container start. A second
+# environment gets a derived copy of the workflow when its webhook secrets are set.
 set -eu
 
 credential_file=$(mktemp)
@@ -13,9 +14,15 @@ node -e '
   }]), { mode: 0o600 });
 ' "$credential_file"
 
+source_export=/opt/sumak/workflows/sumak-notify-telegram.json
 n8n import:credentials --input="$credential_file"
 rm -f "$credential_file"
-n8n import:workflow --input=/opt/sumak/workflows/sumak-notify-telegram.json
+n8n import:workflow --input="$source_export"
 n8n publish:workflow --id=sumakNotifyTg001
+if [ -n "${QA_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:-}" ]; then
+  node /opt/sumak/render-workflow.js "$source_export" QA /tmp/sumak-notify-telegram-qa.json
+  n8n import:workflow --input=/tmp/sumak-notify-telegram-qa.json
+  n8n publish:workflow --id=sumakNotifyTgQA
+fi
 unset TELEGRAM_BOT_TOKEN
 exec n8n start

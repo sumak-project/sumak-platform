@@ -32,8 +32,17 @@ Replacing the instance deletes them and changes its private address: apply the
 | Environment | n8n account | State |
 | --- | --- | --- |
 | DEV | `sumak-dev-integration` | deployed |
-| QA | `sumak-qa` | `NOT_RUN` |
-| PROD | documented as `sumak-prod-integration`, which is unavailable; `sumak-prod-core` as a recorded exception | `NOT_RUN` |
+| QA | `sumak-dev-integration`, same host as DEV ([exception](DEPLOY_DEV.md#dev-and-qa-on-one-instance-scrum-154-scoped-exception)) | see [DEPLOY_DEV.md](DEPLOY_DEV.md) |
+| PROD | documented as `sumak-prod-integration`, which is unavailable; `sumak-prod-core` as a recorded exception | host only; workflow not activated |
+
+## Login notifications
+
+Enable or refresh the gateway sender with `NOTIFY_WEBHOOK_URL=<url of the environment>`
+and `scripts/<env>/deploy_<env>_edge.sh api-gateway <digest>`; the secrets are read
+from `/sumak/<env>/n8n/`. Later runs keep the Secret `api-gateway-notify`. Disable:
+delete that Secret and deploy again. Results are in the gateway log
+(`kubectl logs deploy/api-gateway`, filter `login notification`): `status=200` means
+n8n answered, not that Telegram delivered.
 
 ## Workflow import and export
 

@@ -1,106 +1,28 @@
-data "aws_vpc" "default" {
-  count   = var.vpc_id == null ? 1 : 0
-  default = true
+module "n8n" {
+  source = "../../../modules/n8n-host"
+
+  environment             = "DEV"
+  name_prefix             = "sumak-dev-n8n"
+  additional_environments = ["QA"]
+  activate_service        = true
 }
 
-data "aws_subnets" "default" {
-  count = var.subnet_id == null ? 1 : 0
-
-  filter {
-    name   = "default-for-az"
-    values = ["true"]
-  }
+moved {
+  from = aws_security_group.n8n
+  to   = module.n8n.aws_security_group.n8n
 }
 
-data "aws_ssm_parameter" "al2023_ami" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+moved {
+  from = aws_eip.n8n
+  to   = module.n8n.aws_eip.n8n
 }
 
-data "aws_iam_instance_profile" "lab" {
-  name = var.instance_profile_name
+moved {
+  from = aws_instance.n8n
+  to   = module.n8n.aws_instance.n8n
 }
 
-locals {
-  vpc_id           = var.vpc_id != null ? var.vpc_id : data.aws_vpc.default[0].id
-  subnet_id        = var.subnet_id != null ? var.subnet_id : tolist(data.aws_subnets.default[0].ids)[0]
-  parameter_prefix = "/sumak/${lower(var.environment)}/n8n"
-}
-
-resource "aws_security_group" "n8n" {
-  name        = var.name_prefix
-  description = "Public TLS ingress only for the SUMAK DEV n8n notification webhook."
-  vpc_id      = local.vpc_id
-
-  ingress {
-    description = "HTTP only for ACME validation and webhook HTTPS redirects."
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTPS notification webhook."
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  egress {
-    description = "HTTPS only: SSM, image pulls, ACME and the Telegram Bot API."
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    # Temporary exception approved by the project owner on 2026-11-29 (SCRUM-107): these
-    # endpoints publish no stable CIDR set. Follow-up: filtered egress; see DEPLOY_DEV.md.
-    #trivy:ignore:AVD-AWS-0104
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-}
-
-resource "aws_eip" "n8n" {
-  domain = "vpc"
-}
-
-resource "aws_instance" "n8n" {
-  ami                    = data.aws_ssm_parameter.al2023_ami.value
-  instance_type          = var.instance_type
-  subnet_id              = local.subnet_id
-  vpc_security_group_ids = [aws_security_group.n8n.id]
-  iam_instance_profile   = data.aws_iam_instance_profile.lab.name
-  # The default subnet assigns the primary public address; the EIP association makes it stable.
-  associate_public_ip_address = true
-  user_data_replace_on_change = false
-  user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    environment       = var.environment
-    aws_region        = var.aws_region
-    public_host       = "${aws_eip.n8n.public_ip}.sslip.io"
-    parameter_prefix  = local.parameter_prefix
-    compose_b64       = filebase64("${path.module}/../../../../integration/n8n/deploy/docker-compose.yml")
-    caddyfile_b64     = filebase64("${path.module}/../../../../integration/n8n/deploy/Caddyfile")
-    start_b64         = filebase64("${path.module}/../../../../integration/n8n/deploy/start.sh")
-    workflow_gzip_b64 = base64gzip(file("${path.module}/../../../../integration/n8n/workflows/sumak-notify-telegram.json"))
-  })
-
-  root_block_device {
-    encrypted   = true
-    volume_type = "gp3"
-    volume_size = 20
-  }
-
-  metadata_options {
-    http_endpoint               = "enabled"
-    http_tokens                 = "required"
-    http_put_response_hop_limit = 1
-  }
-
-  tags = {
-    Name = var.name_prefix
-  }
-}
-
-resource "aws_eip_association" "n8n" {
-  allocation_id = aws_eip.n8n.id
-  instance_id   = aws_instance.n8n.id
+moved {
+  from = aws_eip_association.n8n
+  to   = module.n8n.aws_eip_association.n8n
 }

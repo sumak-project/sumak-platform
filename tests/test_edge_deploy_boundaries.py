@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ACCOUNTS = {"dev": "632080579751", "qa": "043043557437"}
 # QA 30443 belongs to the Caddy public ingress.
+SHARED_N8N_PROFILE = "sumak-dev-integration"
 GATEWAY_NODE_PORTS = {"dev": "30443", "qa": "30444"}
 
 
@@ -41,6 +42,9 @@ class EdgeDeployBoundariesTest(unittest.TestCase):
         for env, account in ACCOUNTS.items():
             with self.subTest(env=env):
                 script = read(f"scripts/{env}/deploy_{env}_edge.sh")
+                if env == "qa":
+                    # SCRUM-154 scoped exception: one non-production n8n instance.
+                    script = script.replace(SHARED_N8N_PROFILE, "")
                 self.assertIn(f"== {account} ]]", script)
                 for other, other_account in ACCOUNTS.items():
                     if other != env:

@@ -40,6 +40,12 @@ services:
       SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?missing Parameter Store value}
       SUMAK_TELEGRAM_TEST_CHAT_ID: ${SUMAK_TELEGRAM_TEST_CHAT_ID:?missing Parameter Store value}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing Parameter Store value}
+      # Second environment of a shared non-production instance; empty disables it.
+      QA_SUMAK_ENVIRONMENT: ${QA_SUMAK_ENVIRONMENT:-}
+      QA_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL: ${QA_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:-}
+      QA_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${QA_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:-}
+      QA_SUMAK_TELEGRAM_TEST_CHAT_ID: ${QA_SUMAK_TELEGRAM_TEST_CHAT_ID:-}
+      QA_TELEGRAM_BOT_TOKEN: ${QA_TELEGRAM_BOT_TOKEN:-}
       N8N_ENDPOINT_WEBHOOK: hooks
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: crypto,fs
@@ -54,6 +60,7 @@ services:
     volumes:
       - n8n-data:/home/node/.n8n
       - ./start.sh:/opt/sumak/start.sh:ro
+      - ./render-workflow.js:/opt/sumak/render-workflow.js:ro
       - ../workflows:/opt/sumak/workflows:ro
     restart: unless-stopped
 

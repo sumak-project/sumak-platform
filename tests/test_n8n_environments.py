@@ -1,0 +1,47 @@
+"""The second-environment workflow is derived from the export with its own settings."""
+
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1] / "integration/n8n"
+EXPORT = ROOT / "workflows/sumak-notify-telegram.json"
+
+
+@unittest.skipUnless(shutil.which("node"), "node is required")
+class RenderWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = pathlib.Path(directory) / "qa.json"
+            subprocess.run(
+                ["node", str(ROOT / "deploy/render-workflow.js"), str(EXPORT), "QA", str(target)],
+                check=True,
+            )
+            self.text = target.read_text(encoding="utf-8")
+        self.workflow = json.loads(self.text)
+
+    def test_has_its_own_identity_and_webhook_path(self):
+        self.assertEqual(self.workflow["id"], "sumakNotifyTgQA")
+        webhook = self.workflow["nodes"][0]
+        self.assertEqual(webhook["parameters"]["path"], "v1/qa/notify-telegram")
+        self.assertNotEqual(webhook["webhookId"], "sumak-notify-telegram-v1")
+
+    def test_reads_no_setting_of_the_first_environment(self):
+        names = set(re.findall(r"\$env\.([A-Z0-9_]+)", self.text))
+        self.assertEqual({n for n in names if not n.startswith("QA_")}, {"TELEGRAM_API_BASE_URL"})
+        self.assertNotIn("'/home/node/.n8n/sumak-notify'", self.text)
+
+    def test_compose_and_caddy_serve_it(self):
+        compose = (ROOT / "deploy/docker-compose.yml").read_text(encoding="utf-8")
+        for name in set(re.findall(r"\$env\.(QA_[A-Z0-9_]+)", self.text)):
+            if name != "QA_SUMAK_NOTIFY_STATE_DIR":
+                self.assertIn(f"{name}: ${{{name}:-}}", compose)
+        self.assertIn("/hooks/v1/qa/notify-telegram", (ROOT / "deploy/Caddyfile").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
