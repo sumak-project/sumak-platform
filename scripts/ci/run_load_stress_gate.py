@@ -13,6 +13,8 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,6 +28,35 @@ export default function () {
   check(response, { 'synthetic health response': (r) => r.status === 200 });
 }
 """
+
+
+def observe(containers: list[str]) -> str:
+    """One docker stats sample of the target containers, or "" when unavailable."""
+    sample = subprocess.run(
+        ["docker", "stats", "--no-stream", "--format",
+         "{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}", *containers],
+        text=True, capture_output=True, check=False,
+    )
+    return "; ".join(sample.stdout.split("\n")).strip("; ") if sample.returncode == 0 else ""
+
+
+def run(invocation: list[str], environment: dict, containers: list[str]):
+    """Run k6; return its result and the resource samples taken while it was running."""
+    samples: list[str] = []
+    if not containers:
+        return subprocess.run(invocation, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, check=False, env=environment), samples
+    with tempfile.TemporaryFile("w+") as output:
+        process = subprocess.Popen(invocation, text=True, stdout=output,
+                                   stderr=subprocess.STDOUT, env=environment)
+        while process.poll() is None:
+            sample = observe(containers)
+            # Keep only samples that finished while the workload was still running.
+            if sample and process.poll() is None:
+                samples.append(sample)
+            time.sleep(2)
+        output.seek(0)
+        return subprocess.CompletedProcess(invocation, process.returncode, output.read()), samples
 
 
 def main() -> int:
@@ -53,6 +84,18 @@ def main() -> int:
         default="grafana/k6:latest",
         help="Docker image used when a local k6 binary is unavailable.",
     )
+    parser.add_argument(
+        "--script", type=Path,
+        help="k6 script replacing the health workload; it reads TARGET, VUS and DURATION.",
+    )
+    parser.add_argument(
+        "--pass-env", action="append", default=[],
+        help="environment variable forwarded to k6 by name; its value is never recorded.",
+    )
+    parser.add_argument(
+        "--observe-container", action="append", default=[],
+        help="container sampled with docker stats during the workload.",
+    )
     args = parser.parse_args()
     if not SHA.fullmatch(args.source_sha):
         parser.error("--source-sha must be a full lowercase 40-character Git SHA")
@@ -63,16 +106,21 @@ def main() -> int:
     exit_status = None
     observed_result = "No approved synthetic runtime target was supplied; workload is NOT_RUN."
     command = "NOT_RUN"
+    observation = args.resource_observation
     if args.target:
         k6 = shutil.which("k6")
         script = evidence.with_suffix(".js")
         summary = evidence.with_suffix(".summary.json")
         script.write_text(
+            args.script.read_text(encoding="utf-8") if args.script else
             WORKLOAD.replace("__VUS__", str(args.concurrency))
             .replace("__DURATION__", args.duration)
             .replace("__TARGET__", json.dumps(args.target)),
             encoding="utf-8",
         )
+        environment = dict(os.environ, TARGET=args.target, VUS=str(args.concurrency),
+                           DURATION=args.duration)
+        forwarded = ["TARGET", "VUS", "DURATION", *args.pass_env] if args.script else []
         if k6 is not None:
             invocation = [k6, "run", "--summary-export", str(summary), str(script)]
         elif shutil.which("docker") is not None:
@@ -81,6 +129,7 @@ def main() -> int:
                 "--user", f"{os.getuid()}:{os.getgid()}",
                 "-v", f"{evidence.parent}:/evidence",
                 "-v", f"{script}:/workload.js:ro",
+                *[item for name in forwarded for item in ("-e", name)],
                 args.k6_image, "run", "--summary-export", f"/evidence/{summary.name}", "/workload.js",
             ]
         else:
@@ -90,8 +139,12 @@ def main() -> int:
             observed_result = "Neither k6 nor Docker is available; workload is NOT_RUN."
         else:
             command = " ".join(invocation)
-            completed = subprocess.run(invocation, text=True, stdout=subprocess.PIPE,
-                                       stderr=subprocess.STDOUT, check=False)
+            completed, samples = run(invocation, environment, args.observe_container)
+            if samples:
+                resources = evidence.with_suffix(".resources.txt")
+                resources.write_text("\n".join(samples) + "\n", encoding="utf-8")
+                observation = (f"docker stats, {len(samples)} samples during the workload; "
+                               f"mid-run: {samples[len(samples) // 2]}")
             log.write_text(completed.stdout, encoding="utf-8")
             exit_status = completed.returncode
             metrics = {}
@@ -107,7 +160,7 @@ def main() -> int:
                 status = "FAIL"
             elif not thresholds_ok:
                 status = "FAIL"
-            elif not args.resource_observation or args.resource_observation_status != "OBSERVED":
+            elif not observation or args.resource_observation_status != "OBSERVED":
                 status = "BLOCKED_CAPACITY"
             else:
                 status = "PASS"
@@ -123,9 +176,11 @@ def main() -> int:
         "latency": {"max_p95_ms": args.max_p95_ms}, "error": {"max_http_error_rate": args.max_http_error_rate},
         "resource": {
             "status": args.resource_observation_status,
-            "observation": args.resource_observation or "NOT_RECORDED",
+            "observation": observation or "NOT_RECORDED",
         }, "observed_result": observed_result,
-        "evidence": [path.name for path in (log, evidence.with_suffix(".summary.json")) if path.exists()],
+        "evidence": [path.name for path in (
+            log, evidence.with_suffix(".summary.json"), evidence.with_suffix(".resources.txt"),
+        ) if path.exists()],
         "exit_status": exit_status,
         "executed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "limits": "Local observations must not be used to claim institutional capacity.",
