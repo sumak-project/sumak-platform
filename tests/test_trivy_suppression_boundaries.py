@@ -50,8 +50,8 @@ class TrivySuppressionBoundaryTests(unittest.TestCase):
         )
         self.assertRegex(block, r"(?m)^\s*internal\s*=\s*false\s*$")
 
-    def test_public_exposure_is_waived_only_on_the_entry_balancers(self):
-        entries = {"infra/modules/alb/main.tf", "infra/modules/public-ingress/main.tf"}
+    def test_public_exposure_is_waived_only_on_the_entry_balancer(self):
+        entries = {"infra/modules/alb/main.tf"}
         waived = {
             path.relative_to(ROOT).as_posix()
             for path in (ROOT / "infra").rglob("*.tf")

@@ -6,7 +6,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ACCOUNTS = {"dev": "632080579751", "qa": "043043557437"}
-# QA 30443 belongs to the Caddy public ingress.
 SHARED_N8N_PROFILE = "sumak-dev-integration"
 GATEWAY_NODE_PORTS = {"dev": "30443", "qa": "30444"}
 
@@ -36,7 +35,6 @@ class EdgeDeployBoundariesTest(unittest.TestCase):
                 self.assertIn("tlsSecret: api-gateway-tls", gateway)
                 self.assertEqual(len(re.findall(r"(?m)^    scheme: HTTPS$", gateway)), 3)
                 self.assertNotIn("NodePort", read(f"config/{env}/bff-admin-values.yaml"))
-        self.assertIn("nodePort: 30443", read("infra/k8s/qa/public-ingress.yaml"))
 
     def test_scripts_check_the_account_and_keep_environments_apart(self):
         for env, account in ACCOUNTS.items():
