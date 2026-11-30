@@ -131,9 +131,6 @@ jobs:
       IMAGE_DIGEST: ${{ inputs.image_digest }}
       KUBE_NAMESPACE: sumak-${{ inputs.environment }}
       EKS_CLUSTER: sumak-${{ inputs.environment }}
-      ACCESS_KEY_ID_SECRETS: '{"dev":"SUMAK_DEV_AWS_ACCESS_KEY_ID","qa":"SUMAK_QA_AWS_ACCESS_KEY_ID","prod":"SUMAK_PROD_AWS_ACCESS_KEY_ID"}'
-      SECRET_ACCESS_KEY_SECRETS: '{"dev":"SUMAK_DEV_AWS_SECRET_ACCESS_KEY","qa":"SUMAK_QA_AWS_SECRET_ACCESS_KEY","prod":"SUMAK_PROD_AWS_SECRET_ACCESS_KEY"}'
-      SESSION_TOKEN_SECRETS: '{"dev":"SUMAK_DEV_AWS_SESSION_TOKEN","qa":"SUMAK_QA_AWS_SESSION_TOKEN","prod":"SUMAK_PROD_AWS_SESSION_TOKEN"}'
       AWS_ACCOUNT_ID_VARS: '{"dev":"SUMAK_DEV_AWS_ACCOUNT_ID","qa":"SUMAK_QA_AWS_ACCOUNT_ID","prod":"SUMAK_PROD_AWS_ACCOUNT_ID"}'
     steps:
       - name: Check out the authorized revision
@@ -155,12 +152,9 @@ jobs:
 
       - name: Verify temporary lab identity in the approved account
         env:
-          AWS_ACCESS_KEY_ID: >-
-            ${{ secrets[fromJSON(env.ACCESS_KEY_ID_SECRETS)[inputs.environment]] }}
-          AWS_SECRET_ACCESS_KEY: >-
-            ${{ secrets[fromJSON(env.SECRET_ACCESS_KEY_SECRETS)[inputs.environment]] }}
-          AWS_SESSION_TOKEN: >-
-            ${{ secrets[fromJSON(env.SESSION_TOKEN_SECRETS)[inputs.environment]] }}
+          AWS_ACCESS_KEY_ID: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_ACCESS_KEY_ID) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+          AWS_SESSION_TOKEN: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SESSION_TOKEN) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
           EXPECTED_AWS_ACCOUNT_ID: >-
             ${{ vars[fromJSON(env.AWS_ACCOUNT_ID_VARS)[inputs.environment]] }}
         run: |
@@ -181,12 +175,9 @@ jobs:
 
       - name: Verify the approved digest exists in ECR
         env:
-          AWS_ACCESS_KEY_ID: >-
-            ${{ secrets[fromJSON(env.ACCESS_KEY_ID_SECRETS)[inputs.environment]] }}
-          AWS_SECRET_ACCESS_KEY: >-
-            ${{ secrets[fromJSON(env.SECRET_ACCESS_KEY_SECRETS)[inputs.environment]] }}
-          AWS_SESSION_TOKEN: >-
-            ${{ secrets[fromJSON(env.SESSION_TOKEN_SECRETS)[inputs.environment]] }}
+          AWS_ACCESS_KEY_ID: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_ACCESS_KEY_ID) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+          AWS_SESSION_TOKEN: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SESSION_TOKEN) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
           IMAGE_DIGEST: ${{ inputs.image_digest }}
           SERVICE: ${{ inputs.service }}
           ENVIRONMENT: ${{ inputs.environment }}
@@ -217,12 +208,9 @@ jobs:
 
       - name: Find the running bastion instance
         env:
-          AWS_ACCESS_KEY_ID: >-
-            ${{ secrets[fromJSON(env.ACCESS_KEY_ID_SECRETS)[inputs.environment]] }}
-          AWS_SECRET_ACCESS_KEY: >-
-            ${{ secrets[fromJSON(env.SECRET_ACCESS_KEY_SECRETS)[inputs.environment]] }}
-          AWS_SESSION_TOKEN: >-
-            ${{ secrets[fromJSON(env.SESSION_TOKEN_SECRETS)[inputs.environment]] }}
+          AWS_ACCESS_KEY_ID: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_ACCESS_KEY_ID) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+          AWS_SESSION_TOKEN: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SESSION_TOKEN) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
         run: |
           set -euo pipefail
           instance_id="$(aws ec2 describe-instances \
@@ -238,12 +226,9 @@ jobs:
 
       - name: Get the private EKS API endpoint host
         env:
-          AWS_ACCESS_KEY_ID: >-
-            ${{ secrets[fromJSON(env.ACCESS_KEY_ID_SECRETS)[inputs.environment]] }}
-          AWS_SECRET_ACCESS_KEY: >-
-            ${{ secrets[fromJSON(env.SECRET_ACCESS_KEY_SECRETS)[inputs.environment]] }}
-          AWS_SESSION_TOKEN: >-
-            ${{ secrets[fromJSON(env.SESSION_TOKEN_SECRETS)[inputs.environment]] }}
+          AWS_ACCESS_KEY_ID: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_ACCESS_KEY_ID) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+          AWS_SESSION_TOKEN: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SESSION_TOKEN) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
         run: |
           set -euo pipefail
           endpoint="$(aws eks describe-cluster \
@@ -261,12 +246,9 @@ jobs:
 
       - name: Open the SSM tunnel, configure kubeconfig, deploy, and verify rollout in one step
         env:
-          AWS_ACCESS_KEY_ID: >-
-            ${{ secrets[fromJSON(env.ACCESS_KEY_ID_SECRETS)[inputs.environment]] }}
-          AWS_SECRET_ACCESS_KEY: >-
-            ${{ secrets[fromJSON(env.SECRET_ACCESS_KEY_SECRETS)[inputs.environment]] }}
-          AWS_SESSION_TOKEN: >-
-            ${{ secrets[fromJSON(env.SESSION_TOKEN_SECRETS)[inputs.environment]] }}
+          AWS_ACCESS_KEY_ID: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_ACCESS_KEY_ID) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+          AWS_SESSION_TOKEN: ${{ (inputs.environment == 'dev' && secrets.SUMAK_DEV_AWS_SESSION_TOKEN) || (inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (inputs.environment == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
         run: |
           set -euo pipefail
           namespace="$KUBE_NAMESPACE"
