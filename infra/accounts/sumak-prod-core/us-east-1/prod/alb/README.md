@@ -4,7 +4,10 @@ Public ALB with AWS WAF in front of the api-gateway HTTPS NodePort 30445
 (module `infra/modules/alb`). Decision, controls and limits:
 `architecture/decisions/ADR-0007-api-gateway-single-entry.md`.
 
-Reviewable only: nothing is applied (`NOT_RUN`). PROD has no certificate, api-gateway deployment or approved apply.
+Applied on 2026-11-30 with a **provisional self-signed** certificate
+(`prod.sumak.test`). No api-gateway is deployed, so targets are unhealthy.
+Evidence: `infra/evidence/prod-infrastructure.md`. Replace the certificate with a
+signed one before real use.
 
 ## Inputs
 
