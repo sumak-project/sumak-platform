@@ -65,6 +65,17 @@ The PROD host (`infra/accounts/sumak-prod-core/us-east-1/prod/n8n`) is
 provisioned only: Docker and files are installed, the service is not enabled, no
 workflow is published and no PROD parameter exists.
 
+### Delivery check of 2026-11-30
+
+- QA: at 18:47:04Z one signed synthetic `CONFIG_RULE_PUBLISHED` request to
+  `/hooks/v1/qa/notify-telegram` returned 200 `SENT` (delivery
+  `ffb88b0b-c033-4591-a124-9ebd94266848`). The project owner confirmed that the
+  message arrived in the QA test chat.
+- DEV: the project owner confirmed that the DEV notifications of the same day
+  arrived in the DEV test chat.
+- `NOT_RUN`: delivery triggered by the QA services (gateway login or
+  `config-svc`) with the code to be promoted.
+
 ## Update a running instance
 
 Terraform ignores AMI and first-boot script changes, so an apply never replaces or

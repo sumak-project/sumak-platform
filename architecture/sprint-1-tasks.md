@@ -160,7 +160,7 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
   the n8n account ECR like `infra/images/n8n-nginx`.
 - [ ] S3. Redeploy DEV at one frozen SHA (identity, config: `dev-ecr-publish.yml` + `scripts/dev/deploy_dev_service.sh`;
   n8n: `integration/n8n/DEPLOY_DEV.md` "Update a running instance"), rerun the six gates, close SCRUM-172/120.
-- [ ] S4. Verify n8n Telegram in DEV and QA (SCRUM-169/154/155).
+- [x] S4. Verify n8n Telegram in DEV and QA (SCRUM-169/154/155).
 - [ ] S5. Promote `dev` -> `qa` (approval `ldalomoto`). Old QA Caddy NLB+NAT already retired.
 - [ ] S6. `qa` -> `prod` workflow (SCRUM-59) and PROD deploy (approval `JuanGuevara90`).
 - [ ] S7. Jira cleanup (user asked to delete surplus tickets: list them first), evidence summary (T6), manual (T7).
@@ -194,3 +194,6 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
   for the three components (n8n Architecture temporary, SCRUM-175); SCRUM-172 criteria met. `ldalomoto` accepted the
   `56c41c8` load baseline (Telegram 144) and the wrong-scope and n8n contract limits (148). DEV acceptance NOT GRANTED:
   n8n load p95 755/986 ms, above the accepted < 0.7 s; SCRUM-120 stays In Progress until the reviewer decides.
+- S4 done (2026-11-30 18:47Z, PR #148): one signed synthetic QA request returned `SENT`; the owner confirmed receipt in
+  the DEV and QA chats. NOT_RUN: delivery triggered by QA services with the promoted code, so SCRUM-169/154/155 stay
+  open. Next: S5; the QA gate requires evidence for the current `dev` head, newer than `38d01b7`.
