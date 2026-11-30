@@ -41,3 +41,18 @@ rebuilt afterwards (PR #136) and applied by the project owner. Full record:
 
 The findings listed in this issue are cleared in DEV. The criterion "a rerun of
 the gates pass" is not met, so SCRUM-172 stays open.
+
+## DEV verification at `56c41c8` (2026-11-30)
+
+After PR #139 and the host update by the project owner. Full record:
+[SCRUM-120 gates for `56c41c8`](SCRUM-120-dev-gates-56c41c8.md).
+
+| Check | Result |
+| --- | --- |
+| Public 404 responses send HSTS, CSP and Permissions-Policy | PASS, 5 paths |
+| ZAP 10035, 10038, 10063 on the n8n host; 10021 and 90004 on both services | PASS, not reported |
+| Trivy HIGH,CRITICAL on both service images and the three host images | PASS, 0 |
+| ZAP baseline on the public n8n host | **FAIL**: rule 10055, the policy lacks `form-action` and `base-uri` |
+
+The criterion "a rerun of the gates pass" is still not met, so SCRUM-172 stays
+open.
