@@ -1,0 +1,130 @@
+{
+  "command": "scripts/ci/run_official_contract_compilers.py",
+  "compilerExecution": "EXECUTED",
+  "executableSchemaCount": 7,
+  "reasons": [],
+  "schemaVersion": 1,
+  "sourceCommit": "6e9ccacf1e2f081b8a986bd075b0082f00e17112",
+  "status": "PASS",
+  "tools": [
+    {
+      "declaredVersion": "16.15.0",
+      "inputCount": 2,
+      "name": "graphql",
+      "observedVersion": "16.15.0",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "graphql",
+            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/config-v1.graphqls"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/graphql/config-v1.graphqls"
+          ],
+          "output": "compiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/config-v1.graphqls"
+        },
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "graphql",
+            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/identity-v1.graphqls"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/graphql/identity-v1.graphqls"
+          ],
+          "output": "compiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/identity-v1.graphqls"
+        }
+      ]
+    },
+    {
+      "declaredVersion": "1.75.0",
+      "inputCount": 2,
+      "name": "@bufbuild/buf",
+      "observedVersion": "1.75.0",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "node_modules/@bufbuild/buf/bin/buf",
+            "build",
+            "/tmp/tmpa9tt91to/module",
+            "--config",
+            "{\"version\":\"v2\"}",
+            "--output",
+            "/tmp/tmpa9tt91to/image.json"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/protobuf/config/v1/config_service.proto",
+            "contracts/protobuf/identity/v1/identity_service.proto"
+          ],
+          "output": ""
+        }
+      ]
+    },
+    {
+      "declaredVersion": "3.6.6",
+      "inputCount": 2,
+      "name": "@asyncapi/parser",
+      "observedVersion": "3.6.6",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "asyncapi",
+            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/config-v1.asyncapi.yaml"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/events/config-v1.asyncapi.yaml"
+          ],
+          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/config-v1.asyncapi.yaml"
+        },
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "asyncapi",
+            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/identity-v1.asyncapi.yaml"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/events/identity-v1.asyncapi.yaml"
+          ],
+          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/identity-v1.asyncapi.yaml"
+        }
+      ]
+    },
+    {
+      "declaredVersion": "10.0.0",
+      "inputCount": 1,
+      "name": "@readme/openapi-parser",
+      "observedVersion": "10.0.0",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "openapi",
+            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+          ],
+          "output": "compiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+        }
+      ]
+    }
+  ]
+}

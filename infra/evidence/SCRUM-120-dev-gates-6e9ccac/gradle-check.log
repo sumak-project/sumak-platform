@@ -1,0 +1,70 @@
+lun 30 nov 2026 10:17:06 UTC
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build
+> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :build-logic:generateExternalPluginSpecBuilders
+> Task :build-logic:extractPrecompiledScriptPluginPlugins
+> Task :build-logic:generateScriptPluginAdapters
+> Task :build-logic:pluginDescriptors
+> Task :build-logic:processResources
+> Task :build-logic:compilePluginsBlocks
+> Task :build-logic:generatePrecompiledScriptPluginAccessors
+> Task :build-logic:compileKotlin
+> Task :build-logic:compileJava NO-SOURCE
+> Task :build-logic:classes
+> Task :build-logic:jar
+> Task :services:identity-svc:architectureBoundaryCheck
+> Task :services:identity-svc:protobufDummy UP-TO-DATE
+> Task :services:identity-svc:extractIncludeProto
+> Task :services:identity-svc:generateProto
+> Task :services:identity-svc:compileJava
+> Task :services:identity-svc:bootBuildInfo
+> Task :services:identity-svc:processProtoResources
+> Task :services:identity-svc:processResources
+> Task :services:identity-svc:classes
+> Task :services:identity-svc:extractIncludeTestProto
+> Task :services:identity-svc:extractTestProto
+> Task :services:identity-svc:generateTestProto NO-SOURCE
+
+> Task :services:identity-svc:compileTestJava
+Note: <checkout>/services/identity-svc/src/test/java/ec/gob/sumak/identity/infrastructure/telemetry/IdentityTelemetryTest.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :services:identity-svc:processTestProtoResources
+> Task :services:identity-svc:processTestResources NO-SOURCE
+> Task :services:identity-svc:testClasses
+> Task :services:identity-svc:test
+> Task :services:identity-svc:integrationTest
+> Task :spotlessInternalRegisterDependencies
+> Task :services:identity-svc:spotlessJava
+> Task :services:identity-svc:spotlessJavaCheck
+> Task :services:identity-svc:spotlessCheck
+> Task :services:identity-svc:check
+> Task :services:config-svc:architectureBoundaryCheck
+> Task :services:config-svc:protobufDummy UP-TO-DATE
+> Task :services:config-svc:extractIncludeProto
+> Task :services:config-svc:generateProto
+> Task :services:config-svc:compileJava
+> Task :services:config-svc:processProtoResources
+> Task :services:config-svc:processResources
+> Task :services:config-svc:classes
+> Task :services:config-svc:extractIncludeTestProto
+> Task :services:config-svc:extractTestProto
+> Task :services:config-svc:generateTestProto NO-SOURCE
+> Task :services:config-svc:compileTestJava
+> Task :services:config-svc:processTestProtoResources
+> Task :services:config-svc:processTestResources NO-SOURCE
+> Task :services:config-svc:testClasses
+> Task :services:config-svc:test
+> Task :services:config-svc:integrationTest
+> Task :services:config-svc:spotlessJava
+> Task :services:config-svc:spotlessJavaCheck
+> Task :services:config-svc:spotlessCheck
+> Task :services:config-svc:check
+
+[Incubating] Problems report is available at: file://<checkout>/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 5m 8s
+39 actionable tasks: 39 executed
+EXIT=0
+lun 30 nov 2026 10:22:15 UTC
