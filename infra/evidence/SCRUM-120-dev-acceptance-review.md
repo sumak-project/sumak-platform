@@ -4,6 +4,9 @@ Review of 2026-11-30 for Identity, Config and the DEV n8n notification flow
 before DEV to QA. Compiled from tracked records, GitHub and Jira. Limits and
 owners: [SCRUM-119 register](SCRUM-119-sprint-1-limits-and-blockers.md).
 
+Later run: [six gates for `6e9ccac`](SCRUM-120-dev-gates-6e9ccac.md)
+(acceptance still not granted).
+
 ## Decision
 
 **DEV acceptance: NOT GRANTED.** No candidate has all six gates `PASS` for one

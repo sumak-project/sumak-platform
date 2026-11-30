@@ -1,0 +1,16 @@
+Mon Nov 30 10:38:35 UTC 2026
+sumak-n8n-caddy-1 cpu=0.00% mem=13.37MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.15% mem=459.4MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.02% mem=37.24MiB / 1.865GiB
+Mon Nov 30 10:38:41 UTC 2026
+sumak-n8n-caddy-1 cpu=2.26% mem=14.34MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=121.25% mem=473MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=14.82% mem=37.54MiB / 1.865GiB
+Mon Nov 30 10:38:46 UTC 2026
+sumak-n8n-caddy-1 cpu=0.00% mem=16.09MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.71% mem=491.5MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.08% mem=37.74MiB / 1.865GiB
+Mon Nov 30 10:38:52 UTC 2026
+sumak-n8n-caddy-1 cpu=0.01% mem=16.09MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=11.98% mem=453.6MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=3.96% mem=37.98MiB / 1.865GiB
