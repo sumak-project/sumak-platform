@@ -60,7 +60,7 @@ Each stage must receive the issue key and the relevant output of the previous st
 ## Git and environments
 
 - Repository remote: `https://github.com/sumak-project/sumak-platform.git` (org `sumak-project`, repo `sumak-platform`). Default branch is `dev`. Authenticated via the GitHub MCP server token configured in `~/.config/opencode/opencode.json` (`GITHUB_PAT`).
-- `dev` is the only working branch and active environment for now. Do not create, configure, merge into, or deploy `qa`/`prod`; those remain reserved until the required tests and validations exist.
+- `dev` is the integration branch for ticket work; `qa` and `prod` are active promotion targets. Code never reaches them directly: ticket branches merge into `dev` through a PR with all required CI/CD checks; `dev` is promoted to `qa` only through a PR that passes the integration tests and the other promotion gates, with manual approval; `qa` is promoted to `prod` only after QA passes, with approval from the configured GitHub reviewer. Promote the same reviewed commit and image digest; never skip an environment or a failed or `NOT_RUN` gate. A promotion may happen when a microservice is complete or at the end of the sprint.
 - When the user says "sube a git" / "upload to git", push the current working tree to `origin dev` of `sumak-project/sumak-platform` (commit pending changes first if needed, respecting `.gitignore` which excludes `docs/`). Use the token above if git credentials are missing.">
 
 - Do not run `git init`, add remotes, create the first commit, or perform the first push. The remote already exists with `dev` as its main branch; the user owns repository initialization and first publication.
