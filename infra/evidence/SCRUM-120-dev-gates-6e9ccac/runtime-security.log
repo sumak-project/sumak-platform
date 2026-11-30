@@ -241,4 +241,3 @@ FAIL-NEW: 0	FAIL-INPROG: 0	WARN-NEW: 2	WARN-INPROG: 0	INFO: 1	IGNORE: 0	PASS: 65
 Automation plan warnings:
 	Job spider error accessing URL http://127.0.0.1:18081/ status code returned : 404 expected 200
 FAIL: ZAP baseline returned identity=2 config=2.
-

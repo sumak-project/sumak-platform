@@ -31,10 +31,10 @@ Ran 3 tests in 0.029s
 
 OK
 EXIT=0
-$ python3 scripts/ci/check_official_contract_compilers.py --root . --manifest contracts/executable/validacion/compiler-manifest.json --evidence /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/ev/compilers-prereq.json
+$ python3 scripts/ci/check_official_contract_compilers.py --root . --manifest contracts/executable/validacion/compiler-manifest.json --evidence <gates>/ev/compilers-prereq.json
 PREREQUISITES_VALID: official compiler inputs are pinned; compiler execution remains NOT_RUN
 EXIT=0
-$ python3 scripts/ci/run_official_contract_compilers.py --root . --manifest contracts/executable/validacion/compiler-manifest.json --evidence /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/ev/compilers.json
+$ python3 scripts/ci/run_official_contract_compilers.py --root . --manifest contracts/executable/validacion/compiler-manifest.json --evidence <gates>/ev/compilers.json
 graphql 16.15.0: PASS (2 input(s))
 @bufbuild/buf 1.75.0: PASS (2 input(s))
 @asyncapi/parser 3.6.6: PASS (2 input(s))

@@ -9,4 +9,3 @@ sumak-n8n-n8n-1 docker.n8n.io/n8nio/n8n:2.49.8 Up 2 hours
 sumak-n8n-postgres-1 postgres:16.6-alpine Up 2 hours (healthy)
 2.49.8
 live 63204bcc6421bc1e452525193e2cc55c25ecd1ca22bb5e789b4e3b8c3b4b9024 active true source 63204bcc6421bc1e452525193e2cc55c25ecd1ca22bb5e789b4e3b8c3b4b9024
-

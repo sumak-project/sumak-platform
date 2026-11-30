@@ -14,4 +14,3 @@ Mon Nov 30 10:38:52 UTC 2026
 sumak-n8n-caddy-1 cpu=0.01% mem=16.09MiB / 1.865GiB
 sumak-n8n-n8n-1 cpu=11.98% mem=453.6MiB / 1.865GiB
 sumak-n8n-postgres-1 cpu=3.96% mem=37.98MiB / 1.865GiB
-

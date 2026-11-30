@@ -19,26 +19,26 @@
             "node",
             "compile.cjs",
             "graphql",
-            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/config-v1.graphqls"
+            "<checkout>/contracts/graphql/config-v1.graphqls"
           ],
           "exitStatus": 0,
           "inputs": [
             "contracts/graphql/config-v1.graphqls"
           ],
-          "output": "compiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/config-v1.graphqls"
+          "output": "compiled: <checkout>/contracts/graphql/config-v1.graphqls"
         },
         {
           "command": [
             "node",
             "compile.cjs",
             "graphql",
-            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/identity-v1.graphqls"
+            "<checkout>/contracts/graphql/identity-v1.graphqls"
           ],
           "exitStatus": 0,
           "inputs": [
             "contracts/graphql/identity-v1.graphqls"
           ],
-          "output": "compiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/graphql/identity-v1.graphqls"
+          "output": "compiled: <checkout>/contracts/graphql/identity-v1.graphqls"
         }
       ]
     },
@@ -81,26 +81,26 @@
             "node",
             "compile.cjs",
             "asyncapi",
-            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/config-v1.asyncapi.yaml"
+            "<checkout>/contracts/events/config-v1.asyncapi.yaml"
           ],
           "exitStatus": 0,
           "inputs": [
             "contracts/events/config-v1.asyncapi.yaml"
           ],
-          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/config-v1.asyncapi.yaml"
+          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: <checkout>/contracts/events/config-v1.asyncapi.yaml"
         },
         {
           "command": [
             "node",
             "compile.cjs",
             "asyncapi",
-            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/identity-v1.asyncapi.yaml"
+            "<checkout>/contracts/events/identity-v1.asyncapi.yaml"
           ],
           "exitStatus": 0,
           "inputs": [
             "contracts/events/identity-v1.asyncapi.yaml"
           ],
-          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/events/identity-v1.asyncapi.yaml"
+          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: <checkout>/contracts/events/identity-v1.asyncapi.yaml"
         }
       ]
     },
@@ -116,13 +116,13 @@
             "node",
             "compile.cjs",
             "openapi",
-            "/tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+            "<checkout>/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
           ],
           "exitStatus": 0,
           "inputs": [
             "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
           ],
-          "output": "compiled: /tmp/claude-1000/-home-david-Documentos-sumak-platform/e0c96fbf-9955-4384-b59c-c36c42e1a0c7/scratchpad/src-contract/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+          "output": "compiled: <checkout>/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
         }
       ]
     }
