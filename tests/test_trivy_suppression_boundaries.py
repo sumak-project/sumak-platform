@@ -50,6 +50,25 @@ class TrivySuppressionBoundaryTests(unittest.TestCase):
         )
         self.assertRegex(block, r"(?m)^\s*internal\s*=\s*false\s*$")
 
+    def test_public_exposure_is_waived_only_on_the_entry_balancers(self):
+        entries = {"infra/modules/alb/main.tf", "infra/modules/public-ingress/main.tf"}
+        waived = {
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / "infra").rglob("*.tf")
+            if ".terraform" not in path.parts
+            and "AWS-0053" in path.read_text(encoding="utf-8")
+        }
+        self.assertEqual(waived, entries)
+        for path in sorted(entries):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text(encoding="utf-8")
+                self.assertEqual(source.count("trivy:ignore"), 1)
+                self.assertRegex(
+                    source, r'#trivy:ignore:AVD-AWS-0053\nresource "aws_lb" "this" \{'
+                )
+        for name in (".trivyignore", ".trivyignore.yaml", "trivy.yaml"):
+            self.assertEqual(list(ROOT.glob(name)) + list((ROOT / "infra").rglob(name)), [])
+
     def test_vpc_suppression_is_limited_to_conditional_public_ingress_tiers(self):
         block = assert_narrow_suppression(
             self, "infra/modules/vpc/main.tf", "AVD-AWS-0164",

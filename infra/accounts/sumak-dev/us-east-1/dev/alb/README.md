@@ -1,22 +1,34 @@
-# DEV application load balancer
+# DEV public entry
 
-This stack configures the DEV-only public ALB, its private logical-gateway
-target group, health checks, connection draining, and WSS-compatible idle
-timeout. It consumes the public subnet map and ALB security group from the
-`network-boundaries` remote state.
+Public ALB with AWS WAF in front of the api-gateway HTTPS NodePort 30443
+(module `infra/modules/alb`). Decision, controls and limits:
+`architecture/decisions/ADR-0007-api-gateway-single-entry.md`.
 
-## Current limitation
+Applied; see `infra/evidence/SCRUM-167-entry-alb-waf.md`.
 
-SCRUM-35 found no authorized domain, hosted zone, or ACM certificate. Therefore
-`enable_https_listener` remains `false`, DNS/WAF resources are excluded, and
-TLS, WSS, health, and origin-protection runtime evidence remains `NOT_RUN` /
-`BLOCKED_EXTERNAL_DEPENDENCY`. Do not invent a certificate ARN.
+## Inputs
 
-If any AWS account other than the currently active DEV account is required,
-ask the user to activate access first; normally only AWS DEV access is enabled.
+1. Certificate, imported outside Terraform state (the key stays in
+   `~/.sumak/tls/dev/`):
 
-## Validation
+   ```bash
+   scripts/security/entry_certificate.sh csr dev <hostname>
+   scripts/security/entry_certificate.sh import dev
+   ```
 
-Run `terraform fmt -check -recursive`, `terraform init -backend=false`, and
-`terraform validate`. A plan or apply requires separate authorization and the
-missing TLS dependency must be resolved before enabling the listener.
+2. Untracked `operator.auto.tfvars` in this directory:
+
+   ```hcl
+   certificate_arn        = "<ARN printed by the import>"
+   operator_ingress_cidrs = ["<operator address>/32"]
+   ```
+
+   Without `operator_ingress_cidrs` only Cloudflare can connect.
+
+## Apply
+
+Verify the account with `aws sts get-caller-identity --profile sumak-dev`, then
+`terraform init`, review `terraform plan` and apply only with approval.
+
+The `sumak-dev-alb` security group of `network-boundaries` is not used by this
+root. Deletion protection is on.
