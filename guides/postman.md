@@ -119,6 +119,8 @@ One Environment per environment. Store `password` and `token` only as *Current v
 
 Expected: `200` with `access_token` and `expires_in` (about 300 s). `400 invalid_grant`: wrong password, locked or suspended user (five wrong passwords lock the demo user temporarily). `401`: path or realm misspelled. The token `issuer` is the cluster internal Keycloak name; this is expected.
 
+In DEV and QA a `200` also sends the Telegram message `[SUMAK <ENV>] Someone logged in at <time>.` without user data (at most one per 5 s; QA needs its Telegram values, see `integration/n8n/DEPLOY_DEV.md`). A failed login sends nothing.
+
 ## 6. GraphQL requests
 
 | Field | Value |

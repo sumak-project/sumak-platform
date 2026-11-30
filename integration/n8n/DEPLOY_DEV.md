@@ -128,6 +128,36 @@ aws ssm delete-parameters --profile sumak-dev-integration --region us-east-1 \
   returned 200 `SENT`, 4 returned 202 `IN_PROGRESS`, one send. No capacity claim.
 - `NOT_RUN` in AWS: Telegram outage, rate limit, load with distinct deliveries.
 
+## Login notification and shared host evidence — 2026-11-30
+
+Synthetic data only. Times in UTC.
+
+- Terraform: DEV host root, four resources moved to `infra/modules/n8n-host`,
+  0 added/changed/destroyed; instance not replaced or stopped. QA connectivity:
+  10 added, then no changes. PROD host (`369879349549`): 4 added, then no
+  changes; SSM `Online`, `sumak-n8n.service` disabled and inactive, no container.
+- Host updated through SSM: PostgreSQL healthy; both workflows published.
+- Two faults found by this update and fixed (the host had not received the
+  workflow of SCRUM-113 until then): `TELEGRAM_API_BASE_URL` unset gave
+  `UNKNOWN` (PR #124); the start script unset the bot token and gave `FAILED`
+  (PR #125). The stub checks did not catch the second one.
+- Signed synthetic request: DEV 200 `SENT`; QA 200 `FAILED` (QA Telegram values
+  still `__UNSET__`); each environment rejects the other's secrets with 401.
+- Gateway image `sha256:0f7f9307255b7b16a7495e4a7602c8d57a96d863406ebfd214f3fd8cded8f5d6`
+  (source `da23763`, local Trivy HIGH/CRITICAL and secrets: PASS) deployed to DEV
+  and copied to QA with the same digest. QA received it by direct deployment, not
+  through the `dev` -> `qa` promotion pull request and its gates (as the edge
+  components in SCRUM-167); promotion gates `NOT_RUN`.
+- DEV, through `port-forward`: login 200, one gateway log line `status=200`,
+  delivery record `SENT`. Wrong password: 400, no notification.
+- QA, same check: login 200, notification accepted by n8n (`status=200`),
+  delivery record `FAILED` until the Telegram values are entered.
+- Gateway log of both runs: no line with the user name, token or password.
+- Local n8n with the deployment start script and a stub: DEV and QA `SENT` to
+  separate chat ids.
+- `NOT_RUN`: QA Telegram delivery, login through the ALB or the Postman
+  interface, load, DAST, Telegram outage in AWS, any PROD activation.
+
 ## State and known gaps
 
 - Terraform state: S3 bucket `sumak-dev-integration-tfstate-772355916718-us-east-1` (versioned,

@@ -2,9 +2,10 @@
 
 Design recorded by SCRUM-114. Contract:
 [`notify-telegram-v1.openapi.yaml`](../../contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml).
-The workflow export (SCRUM-150, SCRUM-106) is verified locally against a stub Telegram API. The DEV
-deployment and real delivery are recorded in [DEPLOY_DEV.md](DEPLOY_DEV.md); QA and PROD are
-`NOT_RUN`. No credential is stored in the repository. The sender is SCRUM-151 in
+The workflow export (SCRUM-150, SCRUM-106) is verified locally against a stub Telegram API.
+Deployment and delivery evidence is in [DEPLOY_DEV.md](DEPLOY_DEV.md): DEV delivers to Telegram,
+QA is deployed on the same host but waits for its Telegram values, and PROD is a host only
+(`NOT_RUN`). No credential is stored in the repository. The sender is SCRUM-151 in
 `services/config-svc`. Operations: [RUNBOOK.md](RUNBOOK.md).
 
 ## Run locally
