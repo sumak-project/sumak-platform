@@ -287,6 +287,49 @@ class AccessTokenValidationTest {
   }
 
   @Test
+  void repeatedUnknownKeyIdStaysInvalidWhileReloadsAreRateLimited() {
+    var foreign = LocalIssuer.newKey("synthetic-unknown-key");
+    var header = issuer.header().keyID(foreign.getKeyID()).build();
+    var token =
+        LocalIssuer.sign(
+            header, claims().issuer("https://issuer.example/realms/other").build(), foreign);
+
+    for (int attempt = 0; attempt < 6; attempt++) {
+      assertRejected(token, Reason.INVALID_CREDENTIALS);
+    }
+
+    assertThat(issuer.requests()).isBetween(1, 3);
+    assertThat(provider.authenticate(issuer.sign(claims())).subject()).isEqualTo(SUBJECT);
+  }
+
+  @Test
+  void repeatedKeySetFailureStaysUnavailableWhileReloadsAreRateLimited() {
+    var token = issuer.sign(claims());
+    issuer.respond(500, "{}");
+
+    for (int attempt = 0; attempt < 6; attempt++) {
+      assertRejected(token, Reason.PROVIDER_UNAVAILABLE);
+    }
+
+    assertThat(issuer.requests()).isBetween(1, 3);
+  }
+
+  @Test
+  void failedReloadForUnknownKeyIdStaysUnavailableOnRepeats() {
+    provider.authenticate(issuer.sign(claims()));
+    issuer.respond(500, "{}");
+    var foreign = LocalIssuer.newKey("synthetic-unknown-key");
+    var header = issuer.header().keyID(foreign.getKeyID()).build();
+    var token = LocalIssuer.sign(header, claims().build(), foreign);
+
+    for (int attempt = 0; attempt < 6; attempt++) {
+      assertRejected(token, Reason.PROVIDER_UNAVAILABLE);
+    }
+
+    assertThat(provider.authenticate(issuer.sign(claims())).subject()).isEqualTo(SUBJECT);
+  }
+
+  @Test
   void unconfiguredProviderRejectsEvenAWellSignedToken() {
     var failure =
         catchThrowableOfType(
