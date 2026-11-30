@@ -1,4 +1,4 @@
-# n8n notification runbook (DEV)
+# n8n notification runbook
 
 Scope: the reduced flow of [README.md](README.md). Synthetic data and the team
 test chat only. Resources and deployment: [DEPLOY_DEV.md](DEPLOY_DEV.md).
@@ -32,7 +32,7 @@ Replacing the instance deletes them and changes its private address: apply the
 | Environment | n8n account | State |
 | --- | --- | --- |
 | DEV | `sumak-dev-integration` | deployed |
-| QA | `sumak-dev-integration`, same host as DEV ([exception](DEPLOY_DEV.md#dev-and-qa-on-one-instance-scrum-154-scoped-exception)) | see [DEPLOY_DEV.md](DEPLOY_DEV.md) |
+| QA | `sumak-dev-integration`, same host as DEV ([exception](DEPLOY_DEV.md#dev-and-qa-on-one-instance-scrum-154-scoped-exception)) | deployed; Telegram delivery `NOT_RUN` |
 | PROD | documented as `sumak-prod-integration`, which is unavailable; `sumak-prod-core` as a recorded exception | host only; workflow not activated |
 
 ## Login notifications
