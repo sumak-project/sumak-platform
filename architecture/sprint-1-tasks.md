@@ -150,3 +150,7 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
 - 2026-11-30 housekeeping (SCRUM-171): local notes tracked; project copies and caches removed; local-only commits, one
   stash and two old drafts pushed under `refs/archive/*`. Not in git by design: `docs/`, ignored files, `~/.sumak/`,
   credentials.
+- 2026-11-30 S2 part 1: n8n host proxy swapped Caddy -> nginx and applied to DEV (SSM); scan 0 HIGH/CRITICAL, TLS and
+  webhook 401/301/404 checks pass (`infra/evidence/SCRUM-172-n8n-nginx-tls.md`). The host also moved to PostgreSQL
+  16.16. S2 stays open: rebuild n8n (13 HIGH) and postgres (1 CRITICAL, 32 HIGH) images into the same ECR pattern.
+  Pending owner: delete `deploy/Caddyfile`; allow `gh secret set` so CI can read DEV state.

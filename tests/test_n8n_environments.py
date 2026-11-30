@@ -47,17 +47,25 @@ class RenderWorkflowTest(unittest.TestCase):
         self.assertEqual({n for n in names if not n.startswith("QA_")}, {"TELEGRAM_API_BASE_URL"})
         self.assertNotIn("'/home/node/.n8n/sumak-notify'", self.text)
 
-    def test_compose_and_caddy_serve_it(self):
+    def test_compose_and_proxy_serve_it(self):
         compose = (ROOT / "deploy/docker-compose.yml").read_text(encoding="utf-8")
         for name in set(re.findall(r"\$env\.(QA_[A-Z0-9_]+)", self.text)):
             if name != "QA_SUMAK_NOTIFY_STATE_DIR":
                 self.assertIn(f"{name}: ${{{name}:-}}", compose)
-        self.assertIn("/hooks/v1/qa/notify-telegram", (ROOT / "deploy/Caddyfile").read_text())
+        self.assertIn('"POST:/hooks/v1/qa/notify-telegram" 1;', (ROOT / "deploy/default.conf.template").read_text())
 
     def test_public_https_site_sends_hsts(self):
-        caddyfile = (ROOT / "deploy/Caddyfile").read_text(encoding="utf-8")
-        https_site = caddyfile[caddyfile.index("https://{$N8N_PUBLIC_HOST} {") :]
-        self.assertIn('header Strict-Transport-Security "max-age=31536000"', https_site)
+        site = (ROOT / "deploy/default.conf.template").read_text(encoding="utf-8")
+        https_site = site[site.index("acme_certificate letsencrypt;") :]
+        self.assertIn('add_header Strict-Transport-Security "max-age=31536000" always;', https_site)
+
+    def test_proxy_routes_only_the_notification_posts(self):
+        site = (ROOT / "deploy/default.conf.template").read_text(encoding="utf-8")
+        self.assertEqual(
+            re.findall(r'^\s+"(\S+)" 1;$', site, re.MULTILINE),
+            ["POST:/hooks/v1/notify-telegram", "POST:/hooks/v1/qa/notify-telegram"],
+        )
+        self.assertIn("if ($notify_route = 0) {\n\t\t\treturn 404;", site)
 
     def test_host_images_are_pinned_by_digest(self):
         compose = (ROOT / "deploy/docker-compose.yml").read_text(encoding="utf-8")

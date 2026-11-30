@@ -26,3 +26,16 @@ moved {
   from = aws_eip_association.n8n
   to   = module.n8n.aws_eip_association.n8n
 }
+
+# Rebuilt host images (infra/images), pulled by digest by the instance.
+module "nginx_ecr" {
+  source = "../../../modules/ecr-repository"
+
+  repository_name = "sumak/dev-integration/n8n-nginx"
+
+  tags = {
+    Artifact    = "n8n-nginx"
+    Environment = "DEV"
+    Project     = "SUMAK"
+  }
+}
