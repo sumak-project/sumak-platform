@@ -25,6 +25,16 @@ Applied; see `infra/evidence/SCRUM-167-entry-alb-waf.md`.
 
    Without `operator_ingress_cidrs` only Cloudflare can connect.
 
+## Public hostname
+
+This root sets `public_ingress = true` (ADR-0007 amendment): the hostname is a
+DNS-only CNAME to the ALB. After applying, issue or renew the trusted
+certificate (certbot required; `CERTBOT` selects the binary):
+
+```bash
+scripts/security/entry_certificate_acme.sh qa <hostname>
+```
+
 ## Apply
 
 Verify the account with `aws sts get-caller-identity --profile sumak-qa`, then

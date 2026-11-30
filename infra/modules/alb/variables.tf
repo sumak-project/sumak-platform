@@ -67,6 +67,12 @@ variable "operator_ingress_cidrs" {
   }
 }
 
+variable "public_ingress" {
+  description = "Admits any IPv4 client on 443, and on 80 for the HTTPS redirect. For a DNS-only public hostname."
+  type        = bool
+  default     = false
+}
+
 variable "origin_pull_trust_store" {
   description = "S3 location of the CA bundle for Cloudflare Authenticated Origin Pulls. Null disables mutual TLS."
   type = object({

@@ -46,6 +46,9 @@ module "alb" {
   # Must match service.nodePort in config/qa/api-gateway-values.yaml.
   node_port = 30444
 
+  # The instructor's hostname is a DNS-only CNAME (ADR-0007 amendment).
+  public_ingress = true
+
   certificate_arn         = var.certificate_arn
   operator_ingress_cidrs  = var.operator_ingress_cidrs
   origin_pull_trust_store = var.origin_pull_trust_store

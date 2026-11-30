@@ -122,7 +122,8 @@ class EntryAlbBoundaryTests(unittest.TestCase):
         self.assertRegex(lbs[0], r"(?m)^\s*security_groups\s*=\s*\[aws_security_group\.alb\.id\]")
         self.assertRegex(lbs[0], r"(?m)^\s*drop_invalid_header_fields\s*=\s*true")
         self.assertRegex(lbs[0], r"(?m)^\s*enable_deletion_protection\s*=\s*true")
-        listeners = blocks(self.module, r'resource\s+"aws_lb_listener"')
+        listeners = blocks((MODULE / "main.tf").read_text(encoding="utf-8"),
+                           r'resource\s+"aws_lb_listener"')
         self.assertEqual(len(listeners), 1)
         self.assertRegex(listeners[0], r"(?m)^\s*port\s*=\s*443$")
         self.assertRegex(listeners[0], r'(?m)^\s*protocol\s*=\s*"HTTPS"')
@@ -146,10 +147,12 @@ class EntryAlbBoundaryTests(unittest.TestCase):
         self.assertEqual(set(pinned), CLOUDFLARE_IPV4)
         self.assertEqual(len(pinned), len(CLOUDFLARE_IPV4))
         self.assertTrue(all(ipaddress.ip_network(c).prefixlen >= 13 for c in pinned))
-        self.assertNotIn("0.0.0.0/0", self.module)
+        restricted = "".join(p.read_text(encoding="utf-8")
+                             for p in MODULE.glob("*.tf") if p.name != "public.tf")
+        self.assertNotIn("0.0.0.0/0", restricted)
         self.assertNotIn("::/0", self.module)
         self.assertNotRegex(self.module, r"(?m)^\s*(?:ingress|egress)\s*\{")
-        cidr_rules = [r for r in blocks(self.module, r'resource\s+"aws_vpc_security_group_ingress_rule"')
+        cidr_rules = [r for r in blocks(restricted, r'resource\s+"aws_vpc_security_group_ingress_rule"')
                       if re.search(r"(?m)^\s*cidr_ipv[46]\s*=", r)]
         self.assertEqual(len(cidr_rules), 2)
         for rule in cidr_rules:
@@ -161,6 +164,25 @@ class EntryAlbBoundaryTests(unittest.TestCase):
         operator = [b for b in blocks(self.module, r'variable') if '"operator_ingress_cidrs"' in b][0]
         self.assertRegex(operator, r"default\s*=\s*\[\]")
         self.assertIn(">= 24", operator)
+
+    def test_public_ingress_is_opt_in_redirect_only_on_http_and_qa_only(self):
+        variable = [b for b in blocks(self.module, r'variable') if '"public_ingress"' in b][0]
+        self.assertRegex(variable, r"default\s*=\s*false")
+        public = (MODULE / "public.tf").read_text(encoding="utf-8")
+        resources = blocks(public, r'resource')
+        self.assertEqual(len(resources), 3)
+        for item in resources:
+            self.assertRegex(item, r"count\s*=\s*var\.public_ingress \? 1 : 0")
+        rules = blocks(public, r'resource\s+"aws_vpc_security_group_ingress_rule"')
+        self.assertEqual({re.search(r"from_port\s*=\s*(\d+)", r).group(1) for r in rules},
+                         {"80", "443"})
+        listener = blocks(public, r'resource\s+"aws_lb_listener"')[0]
+        self.assertRegex(listener, r'type\s*=\s*"redirect"')
+        self.assertNotIn("forward", listener)
+        self.assertIn("aws_wafv2_web_acl_association.this", listener)
+        self.assertEqual(
+            {env for env, source in self.roots.items()
+             if re.search(r"(?m)^\s*public_ingress\s*=\s*true", source)}, {"qa"})
 
     def test_alb_and_nodes_talk_only_on_the_node_port(self):
         egress = blocks(self.module, r'resource\s+"aws_vpc_security_group_egress_rule"')

@@ -102,6 +102,26 @@ repository-wide. `tests/test_trivy_suppression_boundaries.py` enforces this.
   apply. Direct operator requests without a client certificate then fail.
 - Deletion protection must be disabled deliberately before teardown.
 
+## Amendment 2026-11-30: DNS-only public hostname
+
+- **Decision approval:** project owner direction ("use the domain as it is");
+  PR review `PENDING`. The AWS-0107 ignores in `infra/modules/alb/public.tf` are
+  recorded here and are not a reviewer waiver.
+- The instructor registered the QA hostname as a **DNS-only** CNAME to the ALB,
+  and the project adapts to it instead of requesting zone changes.
+- `public_ingress = true` (QA only; default `false`) admits any IPv4 client on
+  443 and on 80. Port 80 only redirects to HTTPS.
+- The certificate is issued by Let's Encrypt through HTTP-01 with
+  `scripts/security/entry_certificate_acme.sh <env> <hostname>`: a temporary
+  port 80 fixed-response rule answers the challenge, then the certificate is
+  re-imported into the same ACM ARN. It expires after 90 days and renewal is
+  manual.
+- Residual risk: no Cloudflare proxy or DDoS protection in front of the entry.
+  WAF managed rules and rate limit, the gateway route allowlist and token
+  validation remain. The token route and `/health` are reachable by anyone.
+- PROD keeps `public_ingress = false` until its hostname is requested and the
+  change is reviewed.
+
 ## Pending
 
 - Instructor: CNAME, SSL mode, Origin CA certificate, origin pulls.
