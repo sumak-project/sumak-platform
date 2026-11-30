@@ -56,3 +56,18 @@ After PR #139 and the host update by the project owner. Full record:
 
 The criterion "a rerun of the gates pass" is still not met, so SCRUM-172 stays
 open.
+
+## DEV verification at `38d01b7` (2026-11-30)
+
+After PR #143 and the host update by the project owner. Full record:
+[SCRUM-120 gates for `38d01b7`](SCRUM-120-dev-gates-38d01b7.md).
+
+| Check | Result |
+| --- | --- |
+| ZAP baseline on the public n8n host | PASS, 0 FAIL, 0 WARN (10055 gone) |
+| ZAP baseline on both services; Netty header tests in the Gradle checks | PASS |
+| Trivy HIGH,CRITICAL on both service images and the three host images | PASS, 0 |
+| Rerun of the six gates | All `PASS` for the three components |
+
+The issue's criteria are met. nginx replaced Caddy, so HSTS is now served by
+nginx. DEV acceptance (SCRUM-120) is separate and is not granted by this.

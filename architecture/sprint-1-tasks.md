@@ -190,3 +190,7 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
 - 2026-11-30 S3 rerun at `56c41c8` (`infra/evidence/SCRUM-120-dev-gates-56c41c8.md`): no redeploy (same build inputs
   as `b570d59`). All PASS except n8n Security FAIL (ZAP 10055: CSP lacks `form-action`, `base-uri`) and n8n
   Architecture NOT_RUN; load acceptance pending `ldalomoto`. S3 stays open, SCRUM-120/172 In Progress.
+- 2026-11-30 S3 rerun at `38d01b7` (`infra/evidence/SCRUM-120-dev-gates-38d01b7.md`): no redeploy. All six gates PASS
+  for the three components (n8n Architecture temporary, SCRUM-175); SCRUM-172 criteria met. `ldalomoto` accepted the
+  `56c41c8` load baseline (Telegram 144) and the wrong-scope and n8n contract limits (148). DEV acceptance NOT GRANTED:
+  n8n load p95 755/986 ms, above the accepted < 0.7 s; SCRUM-120 stays In Progress until the reviewer decides.
