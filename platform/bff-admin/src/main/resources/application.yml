@@ -33,6 +33,8 @@ management:
           include: livenessState
         ready:
           include: readinessState
+        startup:
+          include: livenessState
 
 logging:
   structured:
@@ -54,6 +56,11 @@ sumak:
         target: ${BFF_ADMIN_IDENTITY_GRPC_TARGET:localhost:9090}
         query-deadline: ${BFF_ADMIN_IDENTITY_GRPC_QUERY_DEADLINE:PT2S}
         command-deadline: ${BFF_ADMIN_IDENTITY_GRPC_COMMAND_DEADLINE:PT5S}
+    config:
+      grpc:
+        target: ${BFF_ADMIN_CONFIG_GRPC_TARGET:localhost:9091}
+        query-deadline: ${BFF_ADMIN_CONFIG_GRPC_QUERY_DEADLINE:PT2S}
+        command-deadline: ${BFF_ADMIN_CONFIG_GRPC_COMMAND_DEADLINE:PT5S}
     graphql:
       max-depth: ${BFF_ADMIN_GRAPHQL_MAX_DEPTH:8}
       max-complexity: ${BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY:2000}

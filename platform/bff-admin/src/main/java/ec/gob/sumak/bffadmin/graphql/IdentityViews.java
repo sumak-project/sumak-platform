@@ -1,7 +1,5 @@
 package ec.gob.sumak.bffadmin.graphql;
 
-import com.google.protobuf.Timestamp;
-import ec.gob.sumak.bffadmin.ApiError;
 import ec.gob.sumak.contracts.auth.v1.InstitutionalUsersResponse;
 import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityResponse;
 import java.time.Instant;
@@ -56,7 +54,7 @@ final class IdentityViews {
         roles(source.getRolesList()),
         List.copyOf(source.getEffectiveActionsList()),
         List.copyOf(source.getScopesList()),
-        version(source.getVersion()));
+        Wire.version(source.getVersion()));
   }
 
   static InstitutionalUser user(ec.gob.sumak.contracts.auth.v1.InstitutionalUser source) {
@@ -64,7 +62,7 @@ final class IdentityViews {
         source.getAccountRef(),
         status(source.getStatus().name()),
         roles(source.getRolesList()),
-        version(source.getVersion()));
+        Wire.version(source.getVersion()));
   }
 
   static AccountSummaryConnection connection(InstitutionalUsersResponse source) {
@@ -87,7 +85,7 @@ final class IdentityViews {
         source.getStaffSubject(),
         status(source.getStatus().name()),
         roles(source.getRolesList()),
-        version(source.getVersion()));
+        Wire.version(source.getVersion()));
   }
 
   private static List<RoleAssignment> roles(
@@ -99,24 +97,12 @@ final class IdentityViews {
                     // Unknown values keep their name, which the GraphQL enum rejects.
                     role.getRole().name().replace(ROLE_PREFIX, ""),
                     role.getScope(),
-                    role.hasValidFrom() ? instant(role.getValidFrom()) : null,
-                    role.hasValidUntil() ? instant(role.getValidUntil()) : null))
+                    role.hasValidFrom() ? Wire.instant(role.getValidFrom()) : null,
+                    role.hasValidUntil() ? Wire.instant(role.getValidUntil()) : null))
         .toList();
   }
 
   private static String status(String name) {
     return name.replace(STATUS_PREFIX, "");
-  }
-
-  private static Instant instant(Timestamp source) {
-    return Instant.ofEpochSecond(source.getSeconds(), source.getNanos());
-  }
-
-  /** The contract exposes the 64-bit version as a 32-bit GraphQL Int. */
-  private static int version(long version) {
-    if (version < Integer.MIN_VALUE || version > Integer.MAX_VALUE) {
-      throw new ApiError(ApiError.Code.INTERNAL);
-    }
-    return (int) version;
   }
 }

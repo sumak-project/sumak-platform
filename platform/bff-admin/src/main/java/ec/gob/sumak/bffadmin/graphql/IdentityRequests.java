@@ -1,6 +1,5 @@
 package ec.gob.sumak.bffadmin.graphql;
 
-import com.google.protobuf.Timestamp;
 import ec.gob.sumak.bffadmin.ApiError;
 import ec.gob.sumak.contracts.auth.v1.AssignInstitutionalRolesRequest;
 import ec.gob.sumak.contracts.auth.v1.InstitutionalRole;
@@ -11,7 +10,6 @@ import ec.gob.sumak.contracts.auth.v1.RoleAssignment;
 import ec.gob.sumak.contracts.auth.v1.SetInstitutionalUserStatusRequest;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Translates GraphQL arguments into backend requests. Only the shape of values is checked here;
@@ -71,34 +69,34 @@ final class IdentityRequests {
         .setInitialRole(role(input.initialRole()))
         .setScope(input.scope())
         .setExpectedVersion(input.expectedVersion())
-        .setCommandId(uuid(input.commandId()));
+        .setCommandId(Wire.uuid(input.commandId()));
   }
 
   static AssignInstitutionalRolesRequest.Builder assign(AssignInput input) {
     return AssignInstitutionalRolesRequest.newBuilder()
-        .setUserId(uuid(input.userId()))
+        .setUserId(Wire.uuid(input.userId()))
         .addAllAssignments(input.assignments().stream().map(IdentityRequests::assignment).toList())
         .setExpectedVersion(input.expectedVersion())
-        .setCommandId(uuid(input.commandId()));
+        .setCommandId(Wire.uuid(input.commandId()));
   }
 
   static SetInstitutionalUserStatusRequest.Builder statusChange(StatusInput input) {
     return SetInstitutionalUserStatusRequest.newBuilder()
-        .setUserId(uuid(input.userId()))
+        .setUserId(Wire.uuid(input.userId()))
         .setStatus(status(input.status()))
         .setReason(input.reason())
         .setExpectedVersion(input.expectedVersion())
-        .setCommandId(uuid(input.commandId()));
+        .setCommandId(Wire.uuid(input.commandId()));
   }
 
   private static RoleAssignment assignment(RoleScopeInput input) {
     var assignment =
         RoleAssignment.newBuilder().setRole(role(input.role())).setScope(input.scope());
     if (input.validFrom() != null) {
-      assignment.setValidFrom(timestamp(input.validFrom()));
+      assignment.setValidFrom(Wire.timestamp(input.validFrom()));
     }
     if (input.validUntil() != null) {
-      assignment.setValidUntil(timestamp(input.validUntil()));
+      assignment.setValidUntil(Wire.timestamp(input.validUntil()));
     }
     return assignment.build();
   }
@@ -109,24 +107,5 @@ final class IdentityRequests {
 
   private static InstitutionalUserStatus status(String name) {
     return InstitutionalUserStatus.valueOf(STATUS_PREFIX + name);
-  }
-
-  private static Timestamp timestamp(Instant instant) {
-    return Timestamp.newBuilder()
-        .setSeconds(instant.getEpochSecond())
-        .setNanos(instant.getNano())
-        .build();
-  }
-
-  private static String uuid(String text) {
-    try {
-      // fromString also accepts abbreviated groups.
-      if (UUID.fromString(text).toString().equalsIgnoreCase(text)) {
-        return text;
-      }
-    } catch (IllegalArgumentException invalid) {
-      // Rejected below; the parser message quotes the value.
-    }
-    throw new ApiError(ApiError.Code.VALIDATION_FAILED);
   }
 }

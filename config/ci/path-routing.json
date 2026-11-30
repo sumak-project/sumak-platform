@@ -18,10 +18,12 @@
       ":platform:bff-admin"
     ],
     "contracts/graphql/config-v1.graphqls": [
-      ":services:config-svc"
+      ":services:config-svc",
+      ":platform:bff-admin"
     ],
     "contracts/protobuf/config/v1/config_service.proto": [
-      ":services:config-svc"
+      ":services:config-svc",
+      ":platform:bff-admin"
     ],
     "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
       ":services:config-svc"
