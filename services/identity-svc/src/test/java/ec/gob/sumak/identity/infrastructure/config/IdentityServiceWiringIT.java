@@ -96,6 +96,9 @@ class IdentityServiceWiringIT {
           new String[] {"/health/live", "/health/ready", "/health/startup", "/version"}) {
         assertThat(get(context, path).statusCode()).as(path).isEqualTo(200);
       }
+      var liveHeaders = get(context, "/health/live").headers();
+      assertThat(liveHeaders.firstValue("X-Content-Type-Options")).contains("nosniff");
+      assertThat(liveHeaders.firstValue("Cross-Origin-Resource-Policy")).contains("same-origin");
     }
   }
 

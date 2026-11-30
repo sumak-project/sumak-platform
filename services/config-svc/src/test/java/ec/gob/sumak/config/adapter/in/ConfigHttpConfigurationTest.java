@@ -14,7 +14,7 @@ import org.springframework.web.server.adapter.WebHttpHandlerBuilder;
 class ConfigHttpConfigurationTest {
 
   @Test
-  void setsNoStoreOnNotFoundResponseFromRealNettyServer() throws Exception {
+  void setsSecurityHeadersOnNotFoundResponseFromRealNettyServer() throws Exception {
     var factory = new NettyReactiveWebServerFactory(0);
     new ConfigHttpConfiguration().noStoreResponses().customize(factory);
     var server =
@@ -38,6 +38,9 @@ class ConfigHttpConfigurationTest {
 
       assertThat(response.statusCode()).isEqualTo(404);
       assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+      assertThat(response.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+      assertThat(response.headers().firstValue("Cross-Origin-Resource-Policy"))
+          .contains("same-origin");
     } finally {
       server.stop();
     }
