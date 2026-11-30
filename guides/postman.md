@@ -277,7 +277,7 @@ Health, anonymous: `GET {{base}}/health`, `/health/live`, `/health/ready`, `/hea
 
 Import `identity/v1/identity_service.proto` and `config/v1/config_service.proto` from `contracts/protobuf`; metadata `authorization: Bearer <token>`. Services: `sumak.auth.v1.IdentityService`, `sumak.config.v1.ConfigService` (additionally `GetEffectiveRule`, which has no GraphQL operation). No reflection. Read-only RPCs and health `VERIFIED 2026-11-29`.
 
-The older QA public route (Caddy NLB, `https://100.57.125.187.sslip.io`, token and gRPC) **still exists, has no WAF and is pending decommission** (`infra/evidence/SCRUM-136-qa-public-ingress.md`). Do not use it for new clients.
+The older QA public route (Caddy NLB, token and gRPC) was removed on 2026-11-30. QA is reached only through the ALB and the api-gateway.
 
 ## 11. DBeaver
 

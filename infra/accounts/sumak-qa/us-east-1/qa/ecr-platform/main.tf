@@ -37,18 +37,6 @@ module "kafka_ecr" {
   }
 }
 
-module "caddy_ecr" {
-  source = "../../../../../modules/ecr-repository"
-
-  repository_name = "sumak/qa/caddy"
-
-  tags = {
-    Artifact    = "caddy"
-    Environment = "qa"
-    Project     = "SUMAK"
-  }
-}
-
 module "api_gateway_ecr" {
   source = "../../../../../modules/ecr-repository"
 

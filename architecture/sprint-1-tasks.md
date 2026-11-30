@@ -150,7 +150,24 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
 - 2026-11-30 housekeeping (SCRUM-171): local notes tracked; project copies and caches removed; local-only commits, one
   stash and two old drafts pushed under `refs/archive/*`. Not in git by design: `docs/`, ignored files, `~/.sumak/`,
   credentials.
+
+## PROD-day plan (user, 2026-11-30: "today it goes to prod", one task per session, full authority)
+
+- [x] S1. Security fixes in code: SCRUM-172, PR #133 `7ecfc45` merged, CI green (agent report). SCRUM-172 stays In
+  Progress until DEV verification. n8n images still fail Trivy (see S2).
+- [ ] S2. Clear n8n-stack CVEs by rebuilding images (n8n 2.49.8: 13 HIGH; postgres 16.16: 1 CRITICAL/32 HIGH; caddy
+  2.11.9: 2 HIGH). No waiver. Caddy part done (nginx, see below). Remaining: n8n and postgres images, published to
+  the n8n account ECR like `infra/images/n8n-nginx`.
+- [ ] S3. Redeploy DEV at one frozen SHA (identity, config: `dev-ecr-publish.yml` + `scripts/dev/deploy_dev_service.sh`;
+  n8n: `integration/n8n/DEPLOY_DEV.md` "Update a running instance"), rerun the six gates, close SCRUM-172/120.
+- [ ] S4. Verify n8n Telegram in DEV and QA (SCRUM-169/154/155).
+- [ ] S5. Promote `dev` -> `qa` (approval `ldalomoto`). Old QA Caddy NLB+NAT already retired.
+- [ ] S6. `qa` -> `prod` workflow (SCRUM-59) and PROD deploy (approval `JuanGuevara90`).
+- [ ] S7. Jira cleanup (user asked to delete surplus tickets: list them first), evidence summary (T6), manual (T7).
+- 2026-11-30 (user request "Caddy is no longer used"): QA Caddy ingress removed (NLB, NAT, workload, ECR, code); 227
+  repo tests OK; EIP `100.57.125.187` kept, unattached, billing. The n8n host STILL uses Caddy (webhook TLS, live), so
+  it was not removed; S2 stays open pending the user's choice of replacement proxy.
 - 2026-11-30 S2 part 1: n8n host proxy swapped Caddy -> nginx and applied to DEV (SSM); scan 0 HIGH/CRITICAL, TLS and
   webhook 401/301/404 checks pass (`infra/evidence/SCRUM-172-n8n-nginx-tls.md`). The host also moved to PostgreSQL
   16.16. S2 stays open: rebuild n8n (13 HIGH) and postgres (1 CRITICAL, 32 HIGH) images into the same ECR pattern.
-  Pending owner: delete `deploy/Caddyfile`; allow `gh secret set` so CI can read DEV state.
+  Merged as #135 (`23bc30d`); the unused Caddyfile is removed and the DEV CI secrets were refreshed.

@@ -4,7 +4,7 @@ Public ALB with AWS WAF in front of the api-gateway HTTPS NodePort 30444
 (module `infra/modules/alb`). Decision, controls and limits:
 `architecture/decisions/ADR-0007-api-gateway-single-entry.md`.
 
-Applied; see `infra/evidence/SCRUM-167-entry-alb-waf.md`. The Caddy `public-ingress` NLB still exists, pending decommission.
+Applied; see `infra/evidence/SCRUM-167-entry-alb-waf.md`.
 
 ## Inputs
 

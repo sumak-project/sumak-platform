@@ -22,4 +22,4 @@ Found during the update: the host still ran `caddy:2.8.4` and `postgres:16.6-alp
 SCRUM-172 image pins had not been applied before. A database dump and the previous files are on
 the host in `/opt/sumak/backup-pre-nginx`.
 
-Pending: delete the unused `integration/n8n/deploy/Caddyfile` (needs the owner's manual approval).
+The unused `integration/n8n/deploy/Caddyfile` was removed in PR #135.

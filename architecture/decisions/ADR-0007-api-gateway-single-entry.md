@@ -109,8 +109,8 @@ repository-wide. `tests/test_trivy_suppression_boundaries.py` enforces this.
   possible. Options, none approved: an NLB with Elastic IPs in front of the ALB,
   or a Cloudflare Tunnel (preferred if offered; it would remove the public
   origin).
-- The QA Caddy NLB path (SCRUM-136, gRPC and token) still exists and has no WAF.
-  It is pending decommission.
+- The QA Caddy NLB path (SCRUM-136, gRPC and token, no WAF) was removed on
+  2026-11-30: NLB, NAT gateway, proxy workload and its image repository.
 - PROD: root prepared for review only; nothing applied.
 
 ## Options considered

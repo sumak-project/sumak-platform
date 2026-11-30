@@ -85,3 +85,16 @@ Keycloak administrator is not created (see Blocked).
 
 Postman walkthrough, master realm protection, DAST, load, denied-role user, GraphQL.
 
+
+## Removal (2026-11-30)
+
+Replaced by the ALB entry (SCRUM-167, ADR-0007); removal requested by the user.
+
+- Before: gateway targets 3/3 healthy; every `sumak-qa` pod image came from ECR.
+- Deleted: `public-ingress` ConfigMap, Deployment and Service; Terraform apply
+  `0 added, 0 changed, 11 destroyed` (NLB, listener, target group, NAT gateway and
+  its address, route, security group and rules, ASG attachment); ECR
+  `sumak/qa/caddy` with its images (2 destroyed).
+- Kept: reserved address `100.57.125.187`, removed from state, unattached (billing).
+- After: no NAT gateway; only the `sumak-qa` ALB; it answers 401 without a token;
+  application pods Running. Login, Postman and load: NOT_RUN.
