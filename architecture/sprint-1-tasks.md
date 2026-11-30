@@ -187,3 +187,6 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
   (`infra/evidence/SCRUM-120-dev-gates-b570d59.md`). PASS except: n8n Security FAIL (ZAP 10038 CSP, 10063
   Permissions-Policy on nginx), n8n Architecture NOT_RUN, identity/config Security NOT_RUN (QA foreign-token case).
   DEV acceptance not granted; S3 stays open, SCRUM-120/172 In Progress.
+- 2026-11-30 S3 rerun at `56c41c8` (`infra/evidence/SCRUM-120-dev-gates-56c41c8.md`): no redeploy (same build inputs
+  as `b570d59`). All PASS except n8n Security FAIL (ZAP 10055: CSP lacks `form-action`, `base-uri`) and n8n
+  Architecture NOT_RUN; load acceptance pending `ldalomoto`. S3 stays open, SCRUM-120/172 In Progress.
