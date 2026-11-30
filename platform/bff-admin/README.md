@@ -72,6 +72,15 @@ until then.
 | `BFF_ADMIN_GRAPHQL_INTROSPECTION_ENABLED` | `false` |
 | `BFF_ADMIN_CORS_ALLOWED_ORIGINS` | empty: CORS off. Comma-separated exact origins |
 
+## Image
+
+Non-root (UID 10001), port 8080. Build from the repository root; the contracts
+are part of the build context:
+
+```bash
+docker build -f platform/bff-admin/Dockerfile -t sumak/bff-admin:local .
+```
+
 ## Errors
 
 Every error carries only a code (`message` and `extensions.code`) and, when
@@ -114,8 +123,8 @@ All operations are non-null, so a failed response has `data: null`.
 - Mutations in one document run serially. If a later one fails, `data` is null
   although earlier ones were applied; send one mutation per request.
 - Persisted operations, rate limiting, metrics and tracing are not implemented.
-- No container image or DEV deployment. Runtime against real identity-svc,
-  config-svc and OIDC provider: `NOT_RUN`.
+- The image is built locally only: not published or deployed. Runtime against
+  real identity-svc, config-svc and OIDC provider: `NOT_RUN`.
 
 ## Validation
 
