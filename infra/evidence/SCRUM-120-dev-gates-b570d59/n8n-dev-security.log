@@ -1,0 +1,17 @@
+PASS wrong credential 401
+PASS wrong signing key 401
+PASS stale sentAt 401
+PASS extra field 400
+PASS unknown destination 422
+PASS unsigned request (401, 'hsts')
+PASS not public / (404, 'hsts')
+PASS not public /signin (404, 'hsts')
+PASS not public /rest/settings (404, 'hsts')
+PASS not public /api/v1/workflows (404, 'hsts')
+PASS not public /hooks/v1/prod/notify-telegram (404, 'hsts')
+PASS HTTP POST redirects to HTTPS 301
+PASS signed delivery (200, 'SENT')
+PASS replayed body rejected 401
+PASS same deliveryId duplicate (200, 'SENT')
+PASS same id other content conflict 409
+failures 0

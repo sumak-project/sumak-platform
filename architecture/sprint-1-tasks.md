@@ -155,7 +155,7 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
 
 - [x] S1. Security fixes in code: SCRUM-172, PR #133 `7ecfc45` merged, CI green (agent report). SCRUM-172 stays In
   Progress until DEV verification. n8n images still fail Trivy (see S2).
-- [ ] S2. Clear n8n-stack CVEs by rebuilding images (n8n 2.49.8: 13 HIGH; postgres 16.16: 1 CRITICAL/32 HIGH; caddy
+- [x] S2. Clear n8n-stack CVEs by rebuilding images (n8n 2.49.8: 13 HIGH; postgres 16.16: 1 CRITICAL/32 HIGH; caddy
   2.11.9: 2 HIGH). No waiver. Caddy part done (nginx, see below). Remaining: n8n and postgres images, published to
   the n8n account ECR like `infra/images/n8n-nginx`.
 - [ ] S3. Redeploy DEV at one frozen SHA (identity, config: `dev-ecr-publish.yml` + `scripts/dev/deploy_dev_service.sh`;
@@ -171,3 +171,19 @@ Start each session by reading only this file; open `sprint-1-plan.md` only for t
   webhook 401/301/404 checks pass (`infra/evidence/SCRUM-172-n8n-nginx-tls.md`). The host also moved to PostgreSQL
   16.16. S2 stays open: rebuild n8n (13 HIGH) and postgres (1 CRITICAL, 32 HIGH) images into the same ECR pattern.
   Merged as #135 (`23bc30d`); the unused Caddyfile is removed and the DEV CI secrets were refreshed.
+- 2026-11-30 S2 part 2: n8n 2.49.9 and PostgreSQL 16.16 rebuilt (Trivy HIGH,CRITICAL 0), published to ECR, PR #136
+  merged. Residual: editor assets still bundle `markdown-it` 13. QA EIP `100.57.125.187` released. Host update
+  denied to the agent by the permission classifier: pending, user runs `~/.sumak/update-n8n-dev.sh`. S2 stays open
+  until it runs and the checks pass.
+- 2026-11-30 S2 done: user ran the host update; the three DEV containers run the new images (PostgreSQL healthy, unit
+  active). Unauthenticated curl test: DEV/QA health 200, deny cases 401, WAF probe 403, n8n trusted TLS, unsigned
+  webhook 401, other paths 404, HTTP POST 301. Run from the allowlisted address, so external reachability is NOT_RUN
+  (ALB 443 admits only Cloudflare ranges and the operator /32). Authenticated requests and Telegram delivery NOT_RUN.
+  SCRUM-172 evidence file still to be updated (S3).
+- 2026-11-30 tests in CI/CD done (SCRUM-173, PR #137 `b570d59`): workflow "Test Suite" on an ephemeral compose stack;
+  dev run 46434913372, 4/4 success (agent counts: unit 881; functional 99 PASS/1 BLOCKED/3 NOT_RUN; e2e 39; k6 10 VUs
+  60 s, p95 46.9 ms, 0 errors). Not required checks; not capacity or AWS evidence. Next: S3, freeze at the new SHA.
+- 2026-11-30 S3 partial at `b570d59`: identity/config published and deployed to DEV (Helm 8/12); gates rerun
+  (`infra/evidence/SCRUM-120-dev-gates-b570d59.md`). PASS except: n8n Security FAIL (ZAP 10038 CSP, 10063
+  Permissions-Policy on nginx), n8n Architecture NOT_RUN, identity/config Security NOT_RUN (QA foreign-token case).
+  DEV acceptance not granted; S3 stays open, SCRUM-120/172 In Progress.
