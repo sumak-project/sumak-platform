@@ -36,3 +36,27 @@ module "kafka_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "api_gateway_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/dev/api-gateway"
+
+  tags = {
+    Artifact    = "api-gateway"
+    Environment = "dev"
+    Project     = "SUMAK"
+  }
+}
+
+module "bff_admin_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/dev/bff-admin"
+
+  tags = {
+    Artifact    = "bff-admin"
+    Environment = "dev"
+    Project     = "SUMAK"
+  }
+}

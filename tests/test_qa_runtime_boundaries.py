@@ -104,7 +104,8 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
     def test_qa_helm_images_are_digest_pinned_and_platform_values_exist(self):
         files = sorted(CONFIG.glob("*-values.yaml"))
         self.assertEqual({path.name for path in files}, {
-            "base-service-values.yaml", "config-svc-values.yaml", "identity-svc-values.yaml"
+            "api-gateway-values.yaml", "base-service-values.yaml", "bff-admin-values.yaml",
+            "config-svc-values.yaml", "identity-svc-values.yaml"
         })
         for path in files:
             with self.subTest(file=path.name):
