@@ -7,6 +7,15 @@ SCRUM-107 deploys one SSM-managed Amazon Linux 2023 `t3.small` in account
 containers with persistent Docker volumes. The PostgreSQL port and n8n editor
 bind only inside the host; Caddy routes only `POST /hooks/v1/notify-telegram`.
 
+## Transport headers and image findings (SCRUM-172)
+
+Caddy sends `Strict-Transport-Security` on every HTTPS response. The three host
+images are pinned by digest. Trivy 0.76.2 (HIGH,CRITICAL, 2026-11-30) still
+reports findings, so the n8n Security gate stays `FAIL`: n8n 2.49.8 has 13 HIGH
+(unchanged in 2.49.9 and 2.50.4), PostgreSQL 16.16-alpine has 32 HIGH and 1
+CRITICAL, and Caddy 2.11.9-alpine has 2 HIGH. Applying the PostgreSQL change
+keeps the data volume; a local 16.6 to 16.16 restart on one volume kept its data.
+
 ## DEV and QA on one instance (SCRUM-154, scoped exception)
 
 User-approved layout of 2026-11-30: this instance serves DEV and QA; PROD has its

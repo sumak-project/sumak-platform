@@ -54,6 +54,18 @@ class RenderWorkflowTest(unittest.TestCase):
                 self.assertIn(f"{name}: ${{{name}:-}}", compose)
         self.assertIn("/hooks/v1/qa/notify-telegram", (ROOT / "deploy/Caddyfile").read_text())
 
+    def test_public_https_site_sends_hsts(self):
+        caddyfile = (ROOT / "deploy/Caddyfile").read_text(encoding="utf-8")
+        https_site = caddyfile[caddyfile.index("https://{$N8N_PUBLIC_HOST} {") :]
+        self.assertIn('header Strict-Transport-Security "max-age=31536000"', https_site)
+
+    def test_host_images_are_pinned_by_digest(self):
+        compose = (ROOT / "deploy/docker-compose.yml").read_text(encoding="utf-8")
+        images = re.findall(r"^\s+image: (\S+)$", compose, re.MULTILINE)
+        self.assertEqual(len(images), 3)
+        for image in images:
+            self.assertRegex(image, r":[^@]+@sha256:[0-9a-f]{64}$")
+
 
 if __name__ == "__main__":
     unittest.main()

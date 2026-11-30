@@ -30,6 +30,8 @@ class ConfigHttpConfiguration {
                       throws Exception {
                     if (message instanceof HttpResponse response) {
                       response.headers().set("Cache-Control", "no-store");
+                      response.headers().set("X-Content-Type-Options", "nosniff");
+                      response.headers().set("Cross-Origin-Resource-Policy", "same-origin");
                     }
                     super.write(context, message, promise);
                   }

@@ -5,6 +5,8 @@ http://{$N8N_PUBLIC_HOST} {
 }
 
 https://{$N8N_PUBLIC_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+
 	@notify {
 		method POST
 		path /hooks/v1/notify-telegram /hooks/v1/qa/notify-telegram
