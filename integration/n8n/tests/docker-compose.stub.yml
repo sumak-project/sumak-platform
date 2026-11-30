@@ -1,7 +1,8 @@
 # Override used only by e2e_local.py: a stub replaces the Telegram Bot API.
 services:
   telegram-stub:
-    image: docker.n8n.io/n8nio/n8n:2.49.8@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33
+    image: sumak-n8n:local
+    pull_policy: never
     entrypoint: ["node", "/opt/sumak/telegram_stub.js"]
     ports:
       - "127.0.0.1:${STUB_PORT:?}:8081"

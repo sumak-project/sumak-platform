@@ -4,7 +4,9 @@ name: sumak-n8n
 
 services:
   n8n:
-    image: docker.n8n.io/n8nio/n8n:2.49.8@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33
+    # The same build the hosts run.
+    build: ../../infra/images/n8n
+    image: sumak-n8n:local
     entrypoint: ["/bin/sh", "/opt/sumak/start.sh"]
     ports:
       - "127.0.0.1:${N8N_PORT:-5679}:5678"
@@ -28,6 +30,8 @@ services:
       EXECUTIONS_DATA_HARD_DELETE_BUFFER: "0"
       EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: "1"
       N8N_DIAGNOSTICS_ENABLED: "false"
+      # The image has no npm.
+      N8N_COMMUNITY_PACKAGES_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       N8N_TEMPLATES_ENABLED: "false"
     volumes:
