@@ -24,7 +24,7 @@ description: Run the SUMAK Jira and Git ticket lifecycle from bootstrap through 
 2. Inspect `git status`, `git diff`, and the intended staged paths. Run `git diff --check` and every applicable repository-declared local check. A missing tool, failed test, or skipped mandatory gate is a blocker, not a pass.
 3. Never use blind `git add .`. Stage only reviewed paths and inspect `git diff --cached` before committing.
 4. Commit in English as `<type>(<scope>): <imperative summary> [SCRUM-<n>]` and push the ticket branch.
-5. Open a small PR to `dev` with `gh`; use the same conventional title and include the issue key, bounded summary, and check evidence in the English body. Never target QA or PROD.
+5. Open a small PR to `dev` with `gh`; use the same conventional title and include the issue key, bounded summary, and check evidence in the English body. Ticket branches never target `qa` or `prod`; promotions use separate `dev` -> `qa` and `qa` -> `prod` PRs under the rules in `AGENTS.md`.
 6. Ensure Jira reaches In Review after the PR opens. If repository automation does not transition it, transition it explicitly.
 7. Wait for all required GitHub CI checks with `gh`. Do not merge while checks are pending, failing, cancelled, skipped when required, or absent when branch protection requires them.
 8. Squash-merge the PR into `dev` only after required checks pass and the PR is mergeable. Delete the remote ticket branch.
