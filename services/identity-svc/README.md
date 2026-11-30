@@ -327,6 +327,10 @@ roles are ignored.
 | `ACCOUNT_NOT_AUTHORIZED` | unknown, pending or suspended account |
 | `PROVIDER_UNAVAILABLE` | not configured, or the key set cannot be read |
 
+Key set reloads are rate limited. A token whose key id is absent from the cached
+key set stays `INVALID_CREDENTIALS` when a reload is refused and the latest fetch
+succeeded; if that fetch failed, it is `PROVIDER_UNAVAILABLE`.
+
 Demo decision: one Keycloak issuer per environment with synthetic users. No
 issuer is deployed yet.
 

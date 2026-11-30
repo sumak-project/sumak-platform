@@ -2,6 +2,8 @@ package ec.gob.sumak.identity.infrastructure.oidc;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.jwk.source.RateLimitReachedException;
+import com.nimbusds.jose.jwk.source.URLBasedJWKSetSource;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
@@ -28,7 +30,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 /**
  * Validates JWT access tokens against the provider key set: signature, allowed algorithm, issuer,
  * audience, expiry, not-before and token type. ID tokens are rejected. Any failure, including an
- * unreachable key set, rejects the token.
+ * unreachable key set, rejects the token. A key id that is absent from a successfully fetched key
+ * set makes the token invalid, also while the rate limit forbids another reload.
  */
 public final class OidcIdentityProvider implements IdentityProvider {
   private static final int MAX_TOKEN_LENGTH = 16 * 1024;
@@ -39,21 +42,28 @@ public final class OidcIdentityProvider implements IdentityProvider {
 
   private final OidcSettings settings;
   private final Clock clock;
+  private final TrackedJwkSetSource keySet;
   private final JwtDecoder decoder;
 
   public OidcIdentityProvider(OidcSettings settings, Clock clock) {
     this.settings = Objects.requireNonNull(settings, "settings");
     this.clock = Objects.requireNonNull(clock, "clock");
-    var nimbus = new NimbusJwtDecoder(processor(settings));
+    this.keySet = keySet(settings);
+    var nimbus = new NimbusJwtDecoder(processor(settings, keySet));
     nimbus.setJwtValidator(this::validate);
     this.decoder = nimbus;
   }
 
-  /** The key set is fetched lazily, cached, and its reload is rate limited by the library. */
-  private static DefaultJWTProcessor<SecurityContext> processor(OidcSettings settings) {
+  private static TrackedJwkSetSource keySet(OidcSettings settings) {
     var retriever =
         new DefaultResourceRetriever(JWKS_TIMEOUT_MILLIS, JWKS_TIMEOUT_MILLIS, JWKS_SIZE_LIMIT);
-    var keys = JWKSourceBuilder.<SecurityContext>create(url(settings.jwksUri()), retriever).build();
+    return new TrackedJwkSetSource(new URLBasedJWKSetSource<>(url(settings.jwksUri()), retriever));
+  }
+
+  /** The key set is fetched lazily, cached, and its reload is rate limited by the library. */
+  private static DefaultJWTProcessor<SecurityContext> processor(
+      OidcSettings settings, TrackedJwkSetSource keySet) {
+    var keys = JWKSourceBuilder.create(keySet).build();
     var algorithms =
         settings.algorithms().stream()
             .map(algorithm -> JWSAlgorithm.parse(algorithm.getName()))
@@ -92,9 +102,23 @@ public final class OidcIdentityProvider implements IdentityProvider {
           onlyExpired ? Reason.EXPIRED_CREDENTIALS : Reason.INVALID_CREDENTIALS);
     } catch (BadJwtException invalid) {
       throw new AuthenticationFailedException(Reason.INVALID_CREDENTIALS);
-    } catch (RuntimeException unavailable) {
-      throw new AuthenticationFailedException(Reason.PROVIDER_UNAVAILABLE);
+    } catch (RuntimeException failure) {
+      throw new AuthenticationFailedException(
+          isUnknownKey(failure) ? Reason.INVALID_CREDENTIALS : Reason.PROVIDER_UNAVAILABLE);
     }
+  }
+
+  /**
+   * The library asks for a reload only when no cached key matches the token. A refused reload means
+   * the key is unknown if the latest fetch succeeded; otherwise the provider is unavailable.
+   */
+  private boolean isUnknownKey(Throwable failure) {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+      if (cause instanceof RateLimitReachedException) {
+        return keySet.lastFetchSucceeded();
+      }
+    }
+    return false;
   }
 
   private OAuth2TokenValidatorResult validate(Jwt token) {
