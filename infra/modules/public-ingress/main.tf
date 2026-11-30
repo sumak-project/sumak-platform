@@ -60,6 +60,8 @@ resource "aws_vpc_security_group_ingress_rule" "nodes_from_nlb" {
   tags = var.tags
 }
 
+# Reviewed public entry balancer: AWS-0053 is waived for entry balancers only.
+#trivy:ignore:AVD-AWS-0053
 resource "aws_lb" "this" {
   name                             = var.name
   load_balancer_type               = "network"
