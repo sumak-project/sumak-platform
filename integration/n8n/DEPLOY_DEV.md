@@ -1,4 +1,4 @@
-# DEV n8n deployment
+# Non-production n8n deployment (DEV host)
 
 ## Scope
 
@@ -6,6 +6,54 @@ SCRUM-107 deploys one SSM-managed Amazon Linux 2023 `t3.small` in account
 `772355916718`, `us-east-1`. It runs pinned PostgreSQL, n8n, and Caddy
 containers with persistent Docker volumes. The PostgreSQL port and n8n editor
 bind only inside the host; Caddy routes only `POST /hooks/v1/notify-telegram`.
+
+## DEV and QA on one instance (SCRUM-154, scoped exception)
+
+User-approved layout of 2026-11-30: this instance serves DEV and QA; PROD has its
+own host. It departs from the documented QA host account `sumak-qa` and from one
+runtime and vendor database per environment.
+
+| | DEV | QA |
+| --- | --- | --- |
+| Workflow | the versioned export | derived at start by `deploy/render-workflow.js` |
+| Path | `/hooks/v1/notify-telegram` | `/hooks/v1/qa/notify-telegram` |
+| Parameters (this account) | `/sumak/dev/n8n/*` | `/sumak/qa/n8n/webhook-*`, `telegram-*` |
+| Network path | `sumak-dev/.../n8n-connectivity` | `sumak-qa/.../n8n-connectivity` |
+
+Each environment has its own webhook credential, HMAC key, Telegram parameters
+and replay/dedup directory. Not isolated: the host, the n8n database, the editor,
+and process environment — whoever edits a workflow there can read both sets. QA
+is published only when its webhook parameters exist.
+
+QA setup (the Telegram values are typed at hidden prompts):
+
+```sh
+python3 integration/n8n/scripts/bootstrap_dev_ssm_secrets.py --environment qa
+python3 integration/n8n/scripts/set_dev_telegram_secrets.py --environment qa \
+  --instance-id i-083482e5b7f177dfb
+```
+
+The PROD host (`infra/accounts/sumak-prod-core/us-east-1/prod/n8n`) is
+provisioned only: Docker and files are installed, the service is not enabled, no
+workflow is published and no PROD parameter exists.
+
+## Update a running instance
+
+Terraform ignores AMI and first-boot script changes, so an apply never replaces or
+stops the host. To deliver changed files, run the rendered script through SSM (it
+holds parameter names only), then restart. Volumes are kept.
+
+```sh
+cd infra/accounts/dev-integration/n8n
+terraform apply   # records the new bootstrap_script output
+terraform output -raw bootstrap_script | base64 -w0 > "$TMPDIR/bootstrap.b64"
+jq -n --rawfile s "$TMPDIR/bootstrap.b64" '{commands:[
+  "echo \($s|rtrimstr("\n")) | base64 -d | bash",
+  "systemctl restart sumak-n8n.service"]}' > "$TMPDIR/parameters.json"
+aws ssm send-command --profile sumak-dev-integration --region us-east-1 \
+  --instance-ids <instance-id> --document-name AWS-RunShellScript \
+  --parameters "file://$TMPDIR/parameters.json"
+```
 
 ## Deploy and restart
 
@@ -85,13 +133,13 @@ aws ssm delete-parameters --profile sumak-dev-integration --region us-east-1 \
 - Terraform state: S3 bucket `sumak-dev-integration-tfstate-772355916718-us-east-1` (versioned,
   encrypted, public access blocked; created with the AWS CLI), key
   `us-east-1/dev-integration/n8n/terraform.tfstate`.
-- Changing files under `deploy/` or the workflow changes user data but does not reconfigure a
-  running instance; replace the instance (this deletes its Docker volumes) or update it through SSM.
+- Changing files under `deploy/` or the workflow does not reconfigure a running instance; see
+  [Update a running instance](#update-a-running-instance). The definition is
+  `infra/modules/n8n-host`.
 - The Docker Compose plugin is downloaded at first boot without a checksum check.
 - Temporary scanner exception `AVD-AWS-0104`, approved by the project owner on 2026-11-29: egress
   is TCP 443 to any address, because SSM, image registries, ACME and Telegram publish no stable
   CIDR set. To remove later: filtered egress (for example an allow-listing proxy or AWS Network
   Firewall plus VPC endpoints for SSM). Reviewer confirmation pending.
 - No database backup. The host name depends on the third-party `sslip.io` DNS service.
-- Reuse for QA/PROD is partial: the backend, the secret
-  bootstrap scripts and their `/sumak/dev/n8n` prefix must be adapted.
+- QA shares this host (exception above); PROD is not activated.

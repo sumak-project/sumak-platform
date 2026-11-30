@@ -47,6 +47,11 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         self.assertTrue(self.roots, "QA Terraform roots must exist")
         for name, source in self.roots.items():
             with self.subTest(root=name):
+                if name == "n8n-connectivity":
+                    # SCRUM-154 scoped exception: one non-production n8n instance,
+                    # reached by its account profile and instance name only.
+                    for shared in ("sumak-dev-integration", "sumak-dev-n8n"):
+                        source = source.replace(shared, "")
                 self.assertIn(f'allowed_account_ids = ["{ACCOUNT_ID}"]', source)
                 self.assertRegex(source, r'(?m)^\s*Environment\s*=\s*"qa"')
                 self.assertNotIn(DEV_ACCOUNT_ID, source)

@@ -41,3 +41,20 @@ variable "instance_profile_name" {
   type        = string
   default     = "LabInstanceProfile"
 }
+
+variable "additional_environments" {
+  description = "Further non-production environments served by the same host, each with its own workflow and secrets."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for e in var.additional_environments : e == "QA"]) && (length(var.additional_environments) == 0 || var.environment == "DEV")
+    error_message = "Only the DEV host may also serve QA."
+  }
+}
+
+variable "activate_service" {
+  description = "Start n8n and publish its workflow at first boot. False provisions the host only."
+  type        = bool
+  default     = true
+}

@@ -15,8 +15,9 @@ chmod 0750 /opt/sumak/n8n
 echo '${compose_b64}' | base64 -d > /opt/sumak/n8n/docker-compose.yml
 echo '${caddyfile_b64}' | base64 -d > /opt/sumak/n8n/Caddyfile
 echo '${start_b64}' | base64 -d > /opt/sumak/n8n/start.sh
+echo '${render_b64}' | base64 -d > /opt/sumak/n8n/render-workflow.js
 echo '${workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-notify-telegram.json
-chmod 0644 /opt/sumak/n8n/start.sh
+chmod 0644 /opt/sumak/n8n/start.sh /opt/sumak/n8n/render-workflow.js
 
 cat > /usr/local/bin/sumak-n8n-secrets <<'EOF'
 #!/bin/bash
@@ -35,6 +36,15 @@ SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "${parameter_prefix}/webhook-hmac-key"
 TELEGRAM_BOT_TOKEN=$(parameter "${parameter_prefix}/telegram-bot-token")
 SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "${parameter_prefix}/telegram-test-chat-id")
 ENV
+%{ for extra in additional_environments ~}
+cat >> /opt/sumak/n8n/.env <<ENV
+${extra}_SUMAK_ENVIRONMENT=${extra}
+${extra}_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "/sumak/${lower(extra)}/n8n/webhook-credential")
+${extra}_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "/sumak/${lower(extra)}/n8n/webhook-hmac-key")
+${extra}_TELEGRAM_BOT_TOKEN=$(parameter "/sumak/${lower(extra)}/n8n/telegram-bot-token")
+${extra}_SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "/sumak/${lower(extra)}/n8n/telegram-test-chat-id")
+ENV
+%{ endfor ~}
 EOF
 chmod 0700 /usr/local/bin/sumak-n8n-secrets
 
@@ -58,4 +68,6 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
+%{ if activate_service ~}
 systemctl enable --now sumak-n8n.service
+%{ endif ~}
