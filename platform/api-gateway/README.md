@@ -1,19 +1,53 @@
 # SUMAK logical API gateway
 
-This module is the Java/Spring edge component behind the DEV ALB. It starts
-with no business routes: client operations will be added through bounded
-GraphQL tickets, while internal calls must use approved versioned protocols.
+The Java/Spring edge component and the only public entry: ALB -> api-gateway ->
+Keycloak (token) and bff-admin (GraphQL).
 
-The only unauthenticated HTTP operations are technical:
+## Public surface
 
-- `GET /health`
-- `GET /health/live`
-- `GET /health/ready`
-- `GET /health/startup`
-- `GET /version`
+| Operation | Upstream | Authentication |
+|---|---|---|
+| `POST /graphql` | bff-admin | valid JWT access token; `Authorization` forwarded unchanged |
+| `POST /realms/{realm}/protocol/openid-connect/token` | Keycloak | anonymous at the gateway |
+| `GET /health`, `/health/live`, `/health/ready`, `/health/startup`, `/version` | local | anonymous |
 
-Every other request is denied until an explicitly reviewed route and
-authentication policy are introduced.
+Everything else is denied (`401`, or `400` from the request firewall). Routes
+match method and raw path exactly: no trailing slash, query, path parameter or
+encoded variant. Only `Authorization`, `Content-Type`, `Content-Length`,
+`Accept`, `Accept-Encoding` and `User-Agent` reach an upstream, so no client
+forwarding header does. Gateway failures have an empty body: `408`, `413`, `502`
+(upstream unreachable), `503` (key set unreadable), `504`, `500`. Upstream
+responses pass through. There is no CORS; rate limiting belongs to AWS WAF.
+
+Tokens are checked like in bff-admin: signature, allowed asymmetric algorithm,
+issuer, audience, subject, expiry, not-before and access-token type.
+
+## Configuration
+
+| Variable | Default |
+|---|---|
+| `GATEWAY_BFF_ADMIN_URI` (`http(s)://host[:port]`) | empty: no GraphQL route |
+| `GATEWAY_KEYCLOAK_URI`, `GATEWAY_KEYCLOAK_REALM` | empty: no token route. A partial set or realm `master` fails startup |
+| `GATEWAY_OIDC_ISSUER`, `_AUDIENCE`, `_JWKS_URI` | empty: every token is rejected. A partial set fails startup |
+| `GATEWAY_OIDC_ALGORITHMS` | `RS256` (asymmetric only) |
+| `GATEWAY_OIDC_CLOCK_SKEW` | `PT30S` (max 2 min) |
+| `GATEWAY_OIDC_ALLOW_HTTP_JWKS` | `false`; `true` for an in-cluster HTTP key set |
+| `GATEWAY_MAX_REQUEST_BYTES` | `65536` |
+| `GATEWAY_CONNECT_TIMEOUT_MILLIS` | `2000` |
+| `GATEWAY_RESPONSE_TIMEOUT` (also bounds reading the request body) | `PT10S` |
+| `APP_VERSION` | `unknown` |
+| `SERVER_PORT` | `8080` |
+
+Server TLS uses the standard `SERVER_SSL_*` properties. The image `HEALTHCHECK`
+calls plain HTTP, so it reports unhealthy when TLS is enabled.
+
+## Image
+
+Build from the repository root:
+
+```bash
+docker build -f platform/api-gateway/Dockerfile -t sumak/api-gateway:local .
+```
 
 ## Local validation
 
