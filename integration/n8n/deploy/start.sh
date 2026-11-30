@@ -24,5 +24,5 @@ if [ -n "${QA_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:-}" ]; then
   n8n import:workflow --input=/tmp/sumak-notify-telegram-qa.json
   n8n publish:workflow --id=sumakNotifyTgQA
 fi
-unset TELEGRAM_BOT_TOKEN
+# The workflow builds the Telegram address from the environment, so nothing is unset.
 exec n8n start
