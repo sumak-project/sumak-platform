@@ -54,10 +54,14 @@ public record ConfigurationRuleRevision(
   }
 
   /**
-   * Closes this revision where its successor starts. The successor must start strictly later, so
-   * the value and the interval already in force are never rewritten.
+   * Closes this revision where its successor starts. Only a published revision can be superseded.
+   * The successor must start strictly later, so the value and the interval already in force are
+   * never rewritten.
    */
   public ConfigurationRuleRevision supersededAt(Instant successorEffectiveFrom) {
+    if (status != ConfigurationRuleStatus.PUBLISHED) {
+      throw new IllegalStateException("only a PUBLISHED revision can be superseded, not " + status);
+    }
     return new ConfigurationRuleRevision(
         revisionId,
         ruleKey,
