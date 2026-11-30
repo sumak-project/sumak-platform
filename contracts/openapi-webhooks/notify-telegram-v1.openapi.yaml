@@ -1,14 +1,16 @@
 openapi: 3.1.0
 info:
   title: SUMAK notify-telegram webhook
-  version: 1.0.0
+  version: 1.1.0
   description: >-
-    Signed machine-to-machine webhook from config-svc to n8n. Sprint 1 reduced
-    flow with synthetic data only; not deployed and not a business REST API.
+    Signed machine-to-machine webhook from config-svc and api-gateway to n8n.
+    Sprint 1 reduced flow with synthetic data only; not a business REST API.
     Signing, replay, idempotency and retry rules are in integration/n8n/README.md.
 servers:
   - url: https://n8n.invalid
-    description: Placeholder; the real URL is per-environment configuration.
+    description: >-
+      Placeholder; the real URL is per-environment configuration. A shared
+      non-production instance serves one path per environment.
 security:
   - webhookCredential: []
     webhookSignature: []
@@ -24,7 +26,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/NotifyRequest'
+              oneOf:
+                - $ref: '#/components/schemas/NotifyRequest'
+                - $ref: '#/components/schemas/LoginNotifyRequest'
             example:
               deliveryId: 0b6f0c1e-2f4a-3c8d-9a51-7e2d4b6c8f10
               destinationRef: SPRINT1_TEST_CHAT
@@ -149,6 +153,44 @@ components:
           format: int64
           minimum: 1
         effectiveFrom:
+          type: string
+          format: date-time
+    LoginNotifyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - deliveryId
+        - destinationRef
+        - templateCode
+        - variables
+        - sentAt
+        - nonce
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+          description: Idempotency key; new for every login.
+        destinationRef:
+          type: string
+          enum: [SPRINT1_TEST_CHAT]
+        templateCode:
+          type: string
+          enum: [LOGIN_SUCCEEDED]
+        variables:
+          $ref: '#/components/schemas/LoginSucceededVariables'
+        sentAt:
+          type: string
+          format: date-time
+        nonce:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+    LoginSucceededVariables:
+      type: object
+      description: No user, session, token or client data is ever sent.
+      additionalProperties: false
+      required: [occurredAt]
+      properties:
+        occurredAt:
           type: string
           format: date-time
     DeliveryResult:

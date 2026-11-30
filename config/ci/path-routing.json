@@ -26,7 +26,8 @@
       ":platform:bff-admin"
     ],
     "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
-      ":services:config-svc"
+      ":services:config-svc",
+      ":platform:api-gateway"
     ]
   }
 }
