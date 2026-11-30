@@ -12,6 +12,8 @@ data "aws_subnets" "default" {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 data "aws_ssm_parameter" "al2023_ami" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
@@ -33,7 +35,9 @@ locals {
     public_host             = "${aws_eip.n8n.public_ip}.sslip.io"
     parameter_prefix        = local.parameter_prefix
     compose_b64             = filebase64("${local.deploy_dir}/docker-compose.yml")
-    caddyfile_b64           = filebase64("${local.deploy_dir}/Caddyfile")
+    image_registry          = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
+    nginx_conf_b64          = filebase64("${local.deploy_dir}/nginx.conf")
+    nginx_site_b64          = filebase64("${local.deploy_dir}/default.conf.template")
     start_b64               = filebase64("${local.deploy_dir}/start.sh")
     render_b64              = filebase64("${local.deploy_dir}/render-workflow.js")
     workflow_gzip_b64       = base64gzip(file("${path.module}/../../../integration/n8n/workflows/sumak-notify-telegram.json"))

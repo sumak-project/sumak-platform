@@ -10,7 +10,7 @@ Check the account with STS first. Never print Parameter Store or Secret values.
 
 | Check | How | Expected |
 | --- | --- | --- |
-| Containers | SSM command `docker ps` | `postgres` healthy, `n8n` and `caddy` up |
+| Containers | SSM command `docker ps` | `postgres` healthy, `n8n` and `nginx` up |
 | Public surface | `GET /` on the webhook host | 404 |
 | Authentication | unsigned `POST` to the webhook with a JSON body | 401 |
 | Sender | `kubectl logs -n sumak-dev deploy/config-svc` filtered by `notification` | latest delivery `SENT` |
