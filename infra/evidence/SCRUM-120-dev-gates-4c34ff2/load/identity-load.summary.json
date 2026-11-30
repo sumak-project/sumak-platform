@@ -1,0 +1,161 @@
+{
+  "root_group": {
+    "id": "d41d8cd98f00b204e9800998ecf8427e",
+    "groups": {
+      "setup": {
+        "path": "::setup",
+        "id": "5c0f8025f7e0b6654089e5b00e950f1a",
+        "groups": {},
+        "checks": {
+          "token issued": {
+            "name": "token issued",
+            "path": "::setup::token issued",
+            "id": "538786336f75a67d18ff41e8deaa27c4",
+            "passes": 1,
+            "fails": 0
+          }
+        },
+        "name": "setup"
+      }
+    },
+    "checks": {
+      "sumak.auth.v1.IdentityService/MyAdminIdentity OK": {
+        "name": "sumak.auth.v1.IdentityService/MyAdminIdentity OK",
+        "path": "::sumak.auth.v1.IdentityService/MyAdminIdentity OK",
+        "id": "8494cf9c889dec818415c1715962ed8f",
+        "passes": 921,
+        "fails": 0
+      },
+      "sumak.auth.v1.IdentityService/InstitutionalUsers OK": {
+        "name": "sumak.auth.v1.IdentityService/InstitutionalUsers OK",
+        "path": "::sumak.auth.v1.IdentityService/InstitutionalUsers OK",
+        "id": "dd52fc89a7e4b12a1a2144e9d5c1dd34",
+        "passes": 921,
+        "fails": 0
+      },
+      "no token is UNAUTHENTICATED": {
+        "name": "no token is UNAUTHENTICATED",
+        "path": "::no token is UNAUTHENTICATED",
+        "id": "e587d8c0053f59155a75f4dd09c85a6b",
+        "passes": 20,
+        "fails": 0
+      }
+    },
+    "name": "",
+    "path": ""
+  },
+  "metrics": {
+    "data_received": {
+      "count": 679447,
+      "rate": 11202.898046215696
+    },
+    "http_req_duration{expected_response:true}": {
+      "max": 368.544103,
+      "avg": 368.544103,
+      "med": 368.544103,
+      "p(95)": 368.544103,
+      "p(99)": 368.544103
+    },
+    "http_req_receiving": {
+      "max": 0.244677,
+      "avg": 0.244677,
+      "med": 0.244677,
+      "p(95)": 0.244677,
+      "p(99)": 0.244677
+    },
+    "vus_max": {
+      "value": 5,
+      "min": 5,
+      "max": 5
+    },
+    "http_req_connecting": {
+      "avg": 0.684145,
+      "med": 0.684145,
+      "p(95)": 0.684145,
+      "p(99)": 0.684145,
+      "max": 0.684145
+    },
+    "data_sent": {
+      "count": 201257,
+      "rate": 3318.377521848257
+    },
+    "checks": {
+      "passes": 1863,
+      "fails": 0,
+      "thresholds": {
+        "rate==1": false
+      },
+      "value": 1
+    },
+    "iterations": {
+      "rate": 15.185686448780636,
+      "count": 921
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 1,
+      "value": 0
+    },
+    "vus": {
+      "max": 5,
+      "value": 5,
+      "min": 5
+    },
+    "iteration_duration": {
+      "p(95)": 489.072002,
+      "p(99)": 616.6056888,
+      "max": 684.629663,
+      "avg": 327.03866370901216,
+      "med": 307.010526
+    },
+    "http_reqs": {
+      "count": 1,
+      "rate": 0.01648825890204195
+    },
+    "http_req_duration": {
+      "avg": 368.544103,
+      "med": 368.544103,
+      "p(95)": 368.544103,
+      "p(99)": 368.544103,
+      "max": 368.544103
+    },
+    "http_req_blocked": {
+      "avg": 1.552652,
+      "med": 1.552652,
+      "p(95)": 1.552652,
+      "p(99)": 1.552652,
+      "max": 1.552652
+    },
+    "http_req_sending": {
+      "avg": 0.056313,
+      "med": 0.056313,
+      "p(95)": 0.056313,
+      "p(99)": 0.056313,
+      "max": 0.056313
+    },
+    "grpc_req_duration": {
+      "avg": 110.92630677980672,
+      "med": 102.6513655,
+      "p(95)": 184.01622239999986,
+      "p(99)": 308.09575292,
+      "max": 323.269698,
+      "thresholds": {
+        "p(95)<2000": false
+      }
+    },
+    "http_req_tls_handshaking": {
+      "avg": 0,
+      "med": 0,
+      "p(95)": 0,
+      "p(99)": 0,
+      "max": 0
+    },
+    "http_req_waiting": {
+      "p(99)": 368.243113,
+      "max": 368.243113,
+      "avg": 368.243113,
+      "med": 368.243113,
+      "p(95)": 368.243113
+    }
+  }
+}

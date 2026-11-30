@@ -1,0 +1,86 @@
+$ python3 -m unittest -v tests.test_n8n_workflow tests.test_n8n_environments tests.test_n8n_dev_secret_script
+test_executions_are_not_saved (tests.test_n8n_workflow.N8nWorkflowTest.test_executions_are_not_saved) ... ok
+test_export_holds_no_secret_chat_id_or_pinned_data (tests.test_n8n_workflow.N8nWorkflowTest.test_export_holds_no_secret_chat_id_or_pinned_data) ... ok
+test_only_expected_nodes_so_nothing_calls_back_or_queries_a_database (tests.test_n8n_workflow.N8nWorkflowTest.test_only_expected_nodes_so_nothing_calls_back_or_queries_a_database) ... ok
+test_sender_uses_explicit_timeout_one_try_and_environment_token (tests.test_n8n_workflow.N8nWorkflowTest.test_sender_uses_explicit_timeout_one_try_and_environment_token) ... ok
+test_webhook_keeps_the_raw_body_on_the_contract_path (tests.test_n8n_workflow.N8nWorkflowTest.test_webhook_keeps_the_raw_body_on_the_contract_path) ... ok
+test_deployment_sets_every_unscoped_setting_the_workflow_reads (tests.test_n8n_environments.DeployedSettingsTest.test_deployment_sets_every_unscoped_setting_the_workflow_reads) ... ok
+test_start_script_unsets_nothing_the_workflow_reads (tests.test_n8n_environments.DeployedSettingsTest.test_start_script_unsets_nothing_the_workflow_reads) ... ok
+test_compose_and_proxy_serve_it (tests.test_n8n_environments.RenderWorkflowTest.test_compose_and_proxy_serve_it) ... ok
+test_has_its_own_identity_and_webhook_path (tests.test_n8n_environments.RenderWorkflowTest.test_has_its_own_identity_and_webhook_path) ... ok
+test_host_images_are_pinned_by_digest (tests.test_n8n_environments.RenderWorkflowTest.test_host_images_are_pinned_by_digest) ... ok
+test_proxy_routes_only_the_notification_posts (tests.test_n8n_environments.RenderWorkflowTest.test_proxy_routes_only_the_notification_posts) ... ok
+test_public_https_site_sends_hsts (tests.test_n8n_environments.RenderWorkflowTest.test_public_https_site_sends_hsts) ... ok
+test_public_sites_send_policy_headers_on_error_pages (tests.test_n8n_environments.RenderWorkflowTest.test_public_sites_send_policy_headers_on_error_pages) ... ok
+test_reads_no_setting_of_the_first_environment (tests.test_n8n_environments.RenderWorkflowTest.test_reads_no_setting_of_the_first_environment) ... ok
+test_value_goes_through_a_private_file_that_is_removed (tests.test_n8n_dev_secret_script.PutSecretTest.test_value_goes_through_a_private_file_that_is_removed) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.197s
+
+OK
+exit 0
+$ python3 -m unittest -v tests.test_n8n_architecture
+test_authentication_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_authentication_violations) ... ok
+test_compose_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_compose_violations) ... ok
+test_exposure_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_exposure_violations) ... ok
+test_graph_data_and_settings_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_graph_data_and_settings_violations) ... ok
+test_isolation_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_isolation_violations) ... ok
+test_sender_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_sender_violations) ... ok
+test_start_script_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_start_script_violations) ... ok
+test_workflow_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_workflow_violations) ... ok
+test_deployed_compose_has_own_storage_and_a_loopback_editor (tests.test_n8n_architecture.RepositoryTest.test_deployed_compose_has_own_storage_and_a_loopback_editor) ... ok
+test_example_settings_hold_no_secret (tests.test_n8n_architecture.RepositoryTest.test_example_settings_hold_no_secret) ... ok
+test_export_only_sends_notifications_with_one_bounded_attempt (tests.test_n8n_architecture.RepositoryTest.test_export_only_sends_notifications_with_one_bounded_attempt) ... ok
+test_local_compose_has_own_storage_and_a_loopback_editor (tests.test_n8n_architecture.RepositoryTest.test_local_compose_has_own_storage_and_a_loopback_editor) ... ok
+test_proxy_and_security_group_do_not_expose_the_editor (tests.test_n8n_architecture.RepositoryTest.test_proxy_and_security_group_do_not_expose_the_editor) ... ok
+test_pull_request_ci_always_runs_this_module (tests.test_n8n_architecture.RepositoryTest.test_pull_request_ci_always_runs_this_module) ... ok
+test_senders_are_signed_and_bounded (tests.test_n8n_architecture.RepositoryTest.test_senders_are_signed_and_bounded) ... ok
+test_services_use_n8n_only_through_isolated_non_blocking_components (tests.test_n8n_architecture.RepositoryTest.test_services_use_n8n_only_through_isolated_non_blocking_components) ... ok
+test_start_scripts_import_only_the_export_and_a_telegram_credential (tests.test_n8n_architecture.RepositoryTest.test_start_scripts_import_only_the_export_and_a_telegram_credential) ... ok
+test_webhook_rejects_unauthentic_requests (tests.test_n8n_architecture.RepositoryTest.test_webhook_rejects_unauthentic_requests) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 0.666s
+
+OK
+exit 0
+$ python3 -m unittest -v tests.test_n8n_architecture tests.test_n8n_workflow tests.test_n8n_environments
+test_authentication_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_authentication_violations) ... ok
+test_compose_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_compose_violations) ... ok
+test_exposure_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_exposure_violations) ... ok
+test_graph_data_and_settings_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_graph_data_and_settings_violations) ... ok
+test_isolation_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_isolation_violations) ... ok
+test_sender_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_sender_violations) ... ok
+test_start_script_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_start_script_violations) ... ok
+test_workflow_violations (tests.test_n8n_architecture.NegativeEvidenceTest.test_workflow_violations) ... ok
+test_deployed_compose_has_own_storage_and_a_loopback_editor (tests.test_n8n_architecture.RepositoryTest.test_deployed_compose_has_own_storage_and_a_loopback_editor) ... ok
+test_example_settings_hold_no_secret (tests.test_n8n_architecture.RepositoryTest.test_example_settings_hold_no_secret) ... ok
+test_export_only_sends_notifications_with_one_bounded_attempt (tests.test_n8n_architecture.RepositoryTest.test_export_only_sends_notifications_with_one_bounded_attempt) ... ok
+test_local_compose_has_own_storage_and_a_loopback_editor (tests.test_n8n_architecture.RepositoryTest.test_local_compose_has_own_storage_and_a_loopback_editor) ... ok
+test_proxy_and_security_group_do_not_expose_the_editor (tests.test_n8n_architecture.RepositoryTest.test_proxy_and_security_group_do_not_expose_the_editor) ... ok
+test_pull_request_ci_always_runs_this_module (tests.test_n8n_architecture.RepositoryTest.test_pull_request_ci_always_runs_this_module) ... ok
+test_senders_are_signed_and_bounded (tests.test_n8n_architecture.RepositoryTest.test_senders_are_signed_and_bounded) ... ok
+test_services_use_n8n_only_through_isolated_non_blocking_components (tests.test_n8n_architecture.RepositoryTest.test_services_use_n8n_only_through_isolated_non_blocking_components) ... ok
+test_start_scripts_import_only_the_export_and_a_telegram_credential (tests.test_n8n_architecture.RepositoryTest.test_start_scripts_import_only_the_export_and_a_telegram_credential) ... ok
+test_webhook_rejects_unauthentic_requests (tests.test_n8n_architecture.RepositoryTest.test_webhook_rejects_unauthentic_requests) ... ok
+test_executions_are_not_saved (tests.test_n8n_workflow.N8nWorkflowTest.test_executions_are_not_saved) ... ok
+test_export_holds_no_secret_chat_id_or_pinned_data (tests.test_n8n_workflow.N8nWorkflowTest.test_export_holds_no_secret_chat_id_or_pinned_data) ... ok
+test_only_expected_nodes_so_nothing_calls_back_or_queries_a_database (tests.test_n8n_workflow.N8nWorkflowTest.test_only_expected_nodes_so_nothing_calls_back_or_queries_a_database) ... ok
+test_sender_uses_explicit_timeout_one_try_and_environment_token (tests.test_n8n_workflow.N8nWorkflowTest.test_sender_uses_explicit_timeout_one_try_and_environment_token) ... ok
+test_webhook_keeps_the_raw_body_on_the_contract_path (tests.test_n8n_workflow.N8nWorkflowTest.test_webhook_keeps_the_raw_body_on_the_contract_path) ... ok
+test_deployment_sets_every_unscoped_setting_the_workflow_reads (tests.test_n8n_environments.DeployedSettingsTest.test_deployment_sets_every_unscoped_setting_the_workflow_reads) ... ok
+test_start_script_unsets_nothing_the_workflow_reads (tests.test_n8n_environments.DeployedSettingsTest.test_start_script_unsets_nothing_the_workflow_reads) ... ok
+test_compose_and_proxy_serve_it (tests.test_n8n_environments.RenderWorkflowTest.test_compose_and_proxy_serve_it) ... ok
+test_has_its_own_identity_and_webhook_path (tests.test_n8n_environments.RenderWorkflowTest.test_has_its_own_identity_and_webhook_path) ... ok
+test_host_images_are_pinned_by_digest (tests.test_n8n_environments.RenderWorkflowTest.test_host_images_are_pinned_by_digest) ... ok
+test_proxy_routes_only_the_notification_posts (tests.test_n8n_environments.RenderWorkflowTest.test_proxy_routes_only_the_notification_posts) ... ok
+test_public_https_site_sends_hsts (tests.test_n8n_environments.RenderWorkflowTest.test_public_https_site_sends_hsts) ... ok
+test_public_sites_send_policy_headers_on_error_pages (tests.test_n8n_environments.RenderWorkflowTest.test_public_sites_send_policy_headers_on_error_pages) ... ok
+test_reads_no_setting_of_the_first_environment (tests.test_n8n_environments.RenderWorkflowTest.test_reads_no_setting_of_the_first_environment) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 0.842s
+
+OK
+exit 0

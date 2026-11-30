@@ -1,0 +1,17 @@
+Success	4d550da34d08d929a157f1bde95b726d1879df8fa4ece2daec69467e0ef89943  workflows/sumak-notify-telegram.json
+89472422d686bf2a5ca848e6025fa8edb62dc500e2b59ebfec2fd4527e9b6749  n8n/default.conf.template
+ac279ab9512deb56a2be3a2d9be1a01678f8c42dea30e50dd0efc08662190e00  n8n/docker-compose.yml
+33ef0660421d8de9b8077710e72321a8a5fb6543ce6e9329d52c731f5f31fe96  n8n/nginx.conf
+9787b572d2d4511241c359be5f479db453f655596ec347e5f397e0902e4e2723  n8n/render-workflow.js
+3a6086bad0121b9cfd2235540b027f788466b7756be822154d8d1d333dd9ddc3  n8n/start.sh
+active
+sumak-n8n-nginx-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot Up 3 hours
+sumak-n8n-n8n-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n:2.49.9-sumak1 Up 3 hours
+sumak-n8n-postgres-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-postgres:16.16-sumak2 Up 3 hours (healthy)
+Running image references:
+/sumak-n8n-nginx-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot@sha256:5e180cc180b336cf25e36cbe01ca6cc5d0802bda37125fd49a30cedaaaf8ffeb
+/sumak-n8n-n8n-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n:2.49.9-sumak1@sha256:60973547f16c7a9b8da9eb89557d73ce1f04209e92b52394b624750d07409c38
+/sumak-n8n-postgres-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-postgres:16.16-sumak2@sha256:79d98b870bbfb914bc8d6431fddf317708f03a284575f049ed546bb9d463349b
+SUMAK notify-telegram v1 (QA) true da8e913173a5c91ad6dd90cc7413330ecf7903d84d4847f82deef7f99f8d82f1
+SUMAK notify-telegram v1 true bd809f8822c6ff4832f7b3f4887d64aed4b91c38f683fc9838a249e18791a698
+	

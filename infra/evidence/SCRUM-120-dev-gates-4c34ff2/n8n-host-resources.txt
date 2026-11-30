@@ -1,0 +1,41 @@
+Mon Nov 30 19:47:46 UTC 2026
+sumak-n8n-nginx-1 cpu=2.82% mem=6.895MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=106.78% mem=472.7MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=14.73% mem=38.59MiB / 1.865GiB
+Mon Nov 30 19:47:51 UTC 2026
+sumak-n8n-nginx-1 cpu=2.66% mem=6.91MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=87.50% mem=492MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=15.13% mem=38.51MiB / 1.865GiB
+Mon Nov 30 19:47:55 UTC 2026
+sumak-n8n-nginx-1 cpu=0.41% mem=6.832MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=22.85% mem=506MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=5.02% mem=38.45MiB / 1.865GiB
+Mon Nov 30 19:48:00 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.35% mem=507.7MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=5.82% mem=38.31MiB / 1.865GiB
+Mon Nov 30 19:48:04 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=14.31% mem=457.7MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.39% mem=38.72MiB / 1.865GiB
+Mon Nov 30 19:48:09 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.46% mem=455.4MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.21% mem=38.52MiB / 1.865GiB
+Mon Nov 30 19:48:13 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.55% mem=447.9MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.21% mem=38.68MiB / 1.865GiB
+Mon Nov 30 19:48:18 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.29% mem=447.8MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.08% mem=38.69MiB / 1.865GiB
+Mon Nov 30 19:48:23 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.32% mem=447.8MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.04% mem=38.72MiB / 1.865GiB
+Mon Nov 30 19:48:27 UTC 2026
+sumak-n8n-nginx-1 cpu=0.00% mem=6.461MiB / 1.865GiB
+sumak-n8n-n8n-1 cpu=0.04% mem=448MiB / 1.865GiB
+sumak-n8n-postgres-1 cpu=0.05% mem=38.86MiB / 1.865GiB
+
