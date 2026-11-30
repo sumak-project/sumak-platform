@@ -67,7 +67,8 @@ Telegram host and recovery, secrets in logs and removal of execution data.
 | 2 | Sender adapter -> n8n webhook | `deliveryId` |
 | 3 | n8n -> Telegram Bot API (HTTPS) -> test chat | `deliveryId` dedup record in n8n-owned storage; Telegram offers none |
 
-`ConfigurationRulePublished` is the only trigger. The adapter belongs to
+The table describes the configuration trigger; the other trigger is the
+[login notification](#login-notification-scrum-169). The adapter belongs to
 config-svc and reads only its own data. n8n never calls back into SUMAK and
 never queries a domain database, so the flow cannot loop.
 
@@ -77,6 +78,29 @@ string `<eventId>|<destinationRef>|TELEGRAM`.
 Field mapping from the event: `ruleCode` -> `variables.ruleCode`, `version` ->
 `variables.ruleVersion`, `effectiveFrom` -> `variables.effectiveFrom`.
 Parameter values, actor data, free text and chat ids are never sent.
+
+## Login notification (SCRUM-169)
+
+`api-gateway` reports that someone logged in. Actors: Keycloak answers the token
+operation with `200` -> gateway sender (`platform/api-gateway`, package
+`notification`) -> n8n webhook of the same environment -> test chat.
+
+- A token refresh also answers `200`, so it is reported too. Rejected requests
+  are not.
+- Payload: `templateCode` `LOGIN_SUCCEEDED` and `variables.occurredAt` only. No
+  user name, subject, token, client address or request value is read or sent.
+- `deliveryId` is random per login.
+- Best effort: one asynchronous attempt, no retry, at most one notification per
+  5 s per gateway replica (`GATEWAY_LOGIN_NOTIFICATION_MIN_INTERVAL`); logins in
+  between are not reported. A failure never changes or delays the token response
+  and is only logged by a fixed reason.
+- Same headers, signature, replay and deduplication rules as below. Settings:
+  the `SUMAK_NOTIFY_WEBHOOK_URL`, `_CREDENTIAL` and `_HMAC_KEY` names; unset
+  sends nothing.
+
+This is a scoped exception, in addition to the one below: the documented flow
+sends notifications through notification-svc and a queue, not from the edge. It
+is no audit or security log. Delete it when notification-svc owns login events.
 
 ## Authentication and replay
 
@@ -120,12 +144,14 @@ by a person looking at the test chat; it is never resent automatically.
   nothing was sent (429 or `RETRY`), otherwise `UNKNOWN`, with a reason code.
 - Delivery failure never fails or rolls back the configuration change.
 
-## Template
+## Templates
 
-`CONFIG_RULE_PUBLISHED` (synthetic test message, no other text):
+`CONFIG_RULE_PUBLISHED` and `LOGIN_SUCCEEDED` (synthetic test messages, no other
+text):
 
 ```text
 [SUMAK <environment>] Rule {ruleCode} version {ruleVersion} published. Effective from {effectiveFrom}.
+[SUMAK <environment>] Someone logged in at {occurredAt}.
 ```
 
 ## Per-environment configuration
