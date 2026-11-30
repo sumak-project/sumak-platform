@@ -12,6 +12,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[1] / "integration/n8n"
 EXPORT = ROOT / "workflows/sumak-notify-telegram.json"
 
 
+class DeployedSettingsTest(unittest.TestCase):
+    def test_deployment_sets_every_unscoped_setting_the_workflow_reads(self):
+        compose = (ROOT / "deploy/docker-compose.yml").read_text(encoding="utf-8")
+        for name in set(re.findall(r"\$env\.([A-Z0-9_]+)", EXPORT.read_text(encoding="utf-8"))):
+            if name != "SUMAK_NOTIFY_STATE_DIR":
+                self.assertRegex(compose, rf"(?m)^      {name}: ")
+
+
 @unittest.skipUnless(shutil.which("node"), "node is required")
 class RenderWorkflowTest(unittest.TestCase):
     def setUp(self):
