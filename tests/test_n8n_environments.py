@@ -19,6 +19,10 @@ class DeployedSettingsTest(unittest.TestCase):
             if name != "SUMAK_NOTIFY_STATE_DIR":
                 self.assertRegex(compose, rf"(?m)^      {name}: ")
 
+    def test_start_script_unsets_nothing_the_workflow_reads(self):
+        for script in (ROOT / "deploy/start.sh", ROOT / "start.sh"):
+            self.assertNotRegex(script.read_text(encoding="utf-8"), r"(?m)^\s*unset\s")
+
 
 @unittest.skipUnless(shutil.which("node"), "node is required")
 class RenderWorkflowTest(unittest.TestCase):
