@@ -62,6 +62,7 @@ helm template api-gateway infra/helm/service \
 
 The DEV image repository and digest are intentionally non-runnable
 placeholders. An approved immutable image is required before deployment.
-EKS, ALB target health, DNS, TLS, and WSS runtime validation remain blocked by
-their infrastructure prerequisites; local checks do not establish deployment
-readiness.
+The public entry (ALB and AWS WAF, DEV and QA) is described in
+`architecture/decisions/ADR-0007-api-gateway-single-entry.md`. Public DNS, a
+publicly trusted certificate and WSS validation are pending; local checks do not
+establish deployment readiness.

@@ -1,60 +1,70 @@
 # Postman guide: DEV, QA and PROD
 
-Synthetic data only. This guide contains no secrets; it states where to read them.
+Synthetic data only. This guide contains no secrets; it states where to read them. Clients use **GraphQL** through `api-gateway`. gRPC is internal only (section 10).
 
 ## 0. Verification status
 
-`VERIFIED 2026-11-29` = the request was run that day with an equivalent client (Python for HTTP, `grpcurl` 1.9.4 for gRPC). **The Postman and DBeaver interfaces were not walked through in this verification (`NOT_RUN`)**. `NOT_RUN` = not executed; the expected result comes from the code.
+`VERIFIED 2026-11-29` = the request was run that day with an equivalent client (Python). **The Postman and DBeaver interfaces were not walked through (`NOT_RUN`)**. `NOT_RUN` = not executed; the expected result comes from the code. Details: `infra/evidence/SCRUM-167-entry-alb-waf.md`.
 
 | Environment | Status |
 |---|---|
-| DEV (tunnel) | Login, health and read-only RPCs `VERIFIED 2026-11-29`; RPCs that change data `NOT_RUN` |
-| QA (tunnel and public) | Same as DEV |
-| PROD | Everything `NOT_RUN`: no services deployed, database only |
+| DEV (ALB and port-forward) | Token, GraphQL queries and deny cases `VERIFIED 2026-11-29`; mutations `NOT_RUN` |
+| QA (ALB and port-forward) | Same as DEV |
+| PROD | Everything `NOT_RUN`: no services or public entry, database only |
 
 ## 1. Data per environment
 
-| Item | DEV | QA (tunnel) | QA (public) | PROD |
-|---|---|---|---|---|
-| AWS profile | `sumak-dev` | `sumak-qa` | `sumak-qa` (only to read the password) | `sumak-prod-core` |
-| Keycloak (base) | `http://127.0.0.1:18082` | `http://127.0.0.1:28082` | `https://100.57.125.187.sslip.io` | 38082, not deployed |
-| Realm / client | `sumak-dev` / `sumak-dev-cli` | `sumak-qa` / `sumak-qa-cli` | same as QA | pending |
-| identity gRPC | `127.0.0.1:19090` | `127.0.0.1:29090` | `100.57.125.187.sslip.io:443` | 39090, not deployed |
-| config gRPC | `127.0.0.1:19091` | `127.0.0.1:29091` | `100.57.125.187.sslip.io:443` | 39091, not deployed |
-| identity HTTP | `127.0.0.1:18080` | `127.0.0.1:28080` | not exposed (404) | 38080, not deployed |
-| config HTTP | `127.0.0.1:18081` | `127.0.0.1:28081` | not exposed (404) | 38081, not deployed |
-| PostgreSQL | `127.0.0.1:15432` | `127.0.0.1:25432` | not exposed | `127.0.0.1:35432` |
-| TLS | no | no | yes | pending |
+| Item | DEV | QA | PROD |
+|---|---|---|---|
+| AWS profile | `sumak-dev` | `sumak-qa` | `sumak-prod-core` |
+| ALB DNS name | `sumak-dev-1117037935.us-east-1.elb.amazonaws.com` | `sumak-qa-33591697.us-east-1.elb.amazonaws.com` | none |
+| Certificate host name (provisional) | `dev.sumak.test` | `qa.sumak.test` | none |
+| Base URL through the ALB | `https://dev.sumak.test` | `https://qa.sumak.test` | none |
+| Base URL through port-forward | `https://localhost:18443` | `https://localhost:28443` | none |
+| Realm / client | `sumak-dev` / `sumak-dev-cli` | `sumak-qa` / `sumak-qa-cli` | pending |
+| PostgreSQL (tunnel) | `127.0.0.1:15432` | `127.0.0.1:25432` | `127.0.0.1:35432` |
 
-Postman must be the desktop application on the same machine as the tunnel (the cloud cannot reach `127.0.0.1`).
+The ALB DNS name changes if the load balancer or the account is recreated: `terraform output alb_dns_name` in `infra/accounts/sumak-<env>/us-east-1/<env>/alb`. A Cloudflare host name is not configured yet.
 
-## 2. Step 1: access
+## 2. Step 1: reach the gateway
 
-Requirements: Learner Lab running, valid credentials and `~/.sumak/` (see `~/.sumak/ACCESO.md`).
+AWS access (Learner Lab running, valid credentials, `~/.sumak/`, see `~/.sumak/ACCESO.md`):
 
 ```bash
 export AWS_CONFIG_FILE=~/.aws/config-claude AWS_SHARED_CREDENTIALS_FILE=~/.aws/credentials-claude
-aws sts get-caller-identity --profile sumak-dev      # o sumak-qa
-
-~/.sumak/tunnel.sh dev       # terminal dedicada; Ctrl+C cierra
-~/.sumak/tunnel.sh qa        # otra terminal
-~/.sumak/tunnel.sh prod      # solo PostgreSQL; los servicios salen "not deployed"
+aws sts get-caller-identity --profile sumak-dev      # or sumak-qa
 ```
 
-With your own credentials: `SUMAK_AWS=user ~/.sumak/tunnel.sh dev`. Wait for the `Ready` message. If the port is busy, a tunnel is probably already open.
+### 2.1 Through the ALB
 
-### QA public route
+Only Cloudflare ranges and the operator addresses in `operator_ingress_cidrs` can connect. A timeout normally means your public address changed: update the untracked `operator.auto.tfvars` and apply the `alb` root (approval required).
 
-No tunnel needed. It comes from PR #114 (not integrated); evidence in `infra/evidence/SCRUM-136-qa-public-ingress.md` on branch `feat/SCRUM-136-public-tls-ingress`. It can be retired to save cost, and its certificate is reissued when the proxy restarts.
+The certificate is self-signed for `<env>.sumak.test`, a name with no DNS record:
 
-| Route | Exposed |
-|---|---|
-| `POST /realms/sumak-qa/protocol/openid-connect/token` | yes |
-| `/sumak.auth.v1.IdentityService/*` (gRPC) | yes |
-| `/sumak.config.v1.ConfigService/*` (gRPC) | yes |
-| `/`, admin console, realm `master`, discovery, health, metrics, reflection, gRPC health | no (404 from the Caddy configuration) |
+1. Resolve the ALB: `getent ahostsv4 <ALB DNS name>`.
+2. Add `<one of those addresses> dev.sumak.test` (or `qa.sumak.test`) to the hosts file. The addresses change over time; remove the line afterwards.
+3. Postman > *Settings > Certificates > CA Certificates*: select `~/.sumak/tls/<env>/selfsigned.crt` (public certificate; never select or share `entry.key`). Keep *SSL certificate verification* on. The file only exists on the machine that created it.
 
-Verified 2026-11-29: token, read-only gRPC and 404 on `/`, `/health/ready` and `/realms/sumak-qa`. The remaining routes return 404: according to the PR evidence, not repeated. Five or more wrong passwords temporarily lock the demo user.
+Command line equivalent, without editing the hosts file:
+
+```bash
+curl --cacert ~/.sumak/tls/dev/selfsigned.crt \
+  --connect-to dev.sumak.test:443:sumak-dev-1117037935.us-east-1.elb.amazonaws.com:443 \
+  https://dev.sumak.test/health/ready
+```
+
+### 2.2 Alternative: port-forward (no ALB, no WAF)
+
+```bash
+~/.sumak/tunnel.sh dev        # dedicated terminal; wait for "Ready"
+
+export AWS_PROFILE=sumak-dev AWS_REGION=us-east-1 KUBECONFIG=~/.sumak/kubeconfig-dev
+~/.sumak/bin/kubectl -n sumak-dev get secret api-gateway-tls \
+  -o jsonpath='{.data.tls\.crt}' | base64 -d > ~/.sumak/gateway-dev.crt
+~/.sumak/bin/kubectl -n sumak-dev port-forward svc/api-gateway 18443:8080
+```
+
+For QA use `qa`, `sumak-qa` and local port 28443. Add `gateway-<env>.crt` as the Postman CA certificate (it is issued for `localhost`). With your own credentials: `SUMAK_AWS=user ~/.sumak/tunnel.sh dev`. Postman must run on the same machine.
 
 ## 3. Credentials
 
@@ -72,248 +82,202 @@ AWS_PROFILE=sumak-dev AWS_REGION=us-east-1 KUBECONFIG=~/.sumak/kubeconfig-dev \
   -o jsonpath='{.data.DEMO_USER_PASSWORD}' | base64 -d; echo
 ```
 
-For the public route this same command is also used (with the QA tunnel open).
+The Keycloak administrator is created with `~/.sumak/create-keycloak-admin.sh <env>`, which **restarts Keycloak** (do not run it just to test). It is never reachable through the gateway.
 
-The Keycloak administrator is created with `~/.sumak/create-keycloak-admin.sh <env>`, which **restarts Keycloak** (changes data; do not run it just to test). The SCRUM-136 evidence still describes it as blocked in QA; the existence of the local file does not prove that login works. Expected console: `http://127.0.0.1:<18082|28082>` through the tunnel, never through the public route.
+## 4. Postman variables
 
-## 4. Step 2: Postman variables
+One Environment per environment. Store `password` and `token` only as *Current value*, type *secret*; do not export or sync them.
 
-Create one Environment per environment. Store `password` and `token` only as *Current value* and with type *secret*; do not export or sync their values.
-
-| Variable | DEV | QA tunnel | QA public |
-|---|---|---|---|
-| `kc` | `http://127.0.0.1:18082` | `http://127.0.0.1:28082` | `https://100.57.125.187.sslip.io` |
-| `realm` | `sumak-dev` | `sumak-qa` | `sumak-qa` |
-| `identity` | `127.0.0.1:19090` | `127.0.0.1:29090` | `100.57.125.187.sslip.io:443` |
-| `config` | `127.0.0.1:19091` | `127.0.0.1:29091` | `100.57.125.187.sslip.io:443` |
-| `username` | `demo-superadmin` | same | same |
-| `password`, `token` | secret | secret | secret |
+| Variable | DEV | QA |
+|---|---|---|
+| `base` | `https://dev.sumak.test` or `https://localhost:18443` | `https://qa.sumak.test` or `https://localhost:28443` |
+| `realm` | `sumak-dev` | `sumak-qa` |
+| `username` | `demo-superadmin` | same |
+| `password`, `token` | secret | secret |
 
 | User | Role | Use |
 |---|---|---|
 | `demo-superadmin` | `SUPER_ADMINISTRATOR` | all operations |
-| `demo-works-admin` | `WORKS_AND_FINANCE_ADMINISTRATOR` | `MyAdminIdentity`, config reads; denied in administration |
+| `demo-works-admin` | `WORKS_AND_FINANCE_ADMINISTRATOR` | `myAdminIdentity`, config reads; denied in administration |
 
-## 5. Keycloak token (HTTP)
+## 5. Token
 
 | Field | Value |
 |---|---|
-| Method and URL | `POST {{kc}}/realms/{{realm}}/protocol/openid-connect/token` |
+| Method and URL | `POST {{base}}/realms/{{realm}}/protocol/openid-connect/token` (no query string) |
 | Body | `x-www-form-urlencoded` |
-| TLS | public route only (certificate verification enabled) |
-| Changes data | No business data changed (creates a session) |
-| Status | `VERIFIED 2026-11-29` DEV, QA tunnel and QA public, both users |
+| Status | `VERIFIED 2026-11-29` DEV and QA, both users |
 
-| Parameter | Value | Explanation |
+| Parameter | Value |
+|---|---|
+| `grant_type` | `password` (demonstration flow) |
+| `client_id` | `{{realm}}-cli` (public client, no secret) |
+| `username` | `{{username}}` |
+| `password` | `{{password}}` |
+
+*Scripts > Post-response*: `pm.environment.set("token", pm.response.json().access_token);`
+
+Expected: `200` with `access_token` and `expires_in` (about 300 s). `400 invalid_grant`: wrong password, locked or suspended user (five wrong passwords lock the demo user temporarily). `401`: path or realm misspelled. The token `issuer` is the cluster internal Keycloak name; this is expected.
+
+## 6. GraphQL requests
+
+| Field | Value |
+|---|---|
+| Method and URL | `POST {{base}}/graphql` (exact path: no trailing slash or query string) |
+| Headers | `Authorization: Bearer {{token}}`, `Content-Type: application/json` |
+| Body | *raw JSON* `{"query": "...", "variables": {...}}` or Postman *GraphQL* body |
+| Limits | 8 KB body through the ALB (64 KiB direct), depth 8, complexity 2000 |
+
+Introspection is off: in the Postman GraphQL tab import `contracts/graphql/identity-v1.graphqls` or `config-v1.graphqls` as the schema. Send one mutation per request. `DateTime` needs an offset.
+
+## 7. identity (`contracts/graphql/identity-v1.graphqls`)
+
+### 7.1 myAdminIdentity (`VERIFIED`)
+
+```graphql
+{ myAdminIdentity { accountRef roles { role scope } effectiveActions scopes version } }
+```
+
+```json
+{"data":{"myAdminIdentity":{"accountRef":"00000000-0000-4000-8000-0000000000a1",
+ "roles":[{"role":"SUPER_ADMINISTRATOR","scope":"GLOBAL"}],
+ "effectiveActions":["identity.users.read","identity.users.link","identity.users.status.write","identity.roles.assign"],
+ "scopes":["GLOBAL"],"version":3}}}
+```
+
+### 7.2 institutionalUsers (`VERIFIED`, super admin)
+
+```graphql
+query Users($first: Int!, $cursor: String) {
+  institutionalUsers(first: $first, cursor: $cursor) {
+    edges { node { accountRef issuer staffSubject status roles { role scope } version } }
+    pageInfo { endCursor hasNextPage }
+  }
+}
+```
+
+Variables `{"first": 10}`; `first` 1 to 100; optional `status`, `role`. Resume only from `pageInfo.endCursor`. Seeded accounts end in `a1` (super admin) and `a2` (works admin). With `demo-works-admin`: `FORBIDDEN`. The `issuer` field was not part of the verified request.
+
+### 7.3 Mutations (`NOT_RUN`: they change data)
+
+```graphql
+mutation Link($input: LinkInstitutionalUserInput!) {
+  linkInstitutionalUser(input: $input) { accountRef status roles { role scope } version }
+}
+```
+
+```json
+{"input": {"issuer": "http://keycloak.sumak-dev.svc.cluster.local:8080/realms/sumak-dev",
+ "staffSubject": "synthetic-subject-001", "initialRole": "WORKS_AND_FINANCE_ADMINISTRATOR",
+ "scope": "GLOBAL", "expectedVersion": 0, "commandId": "{{$guid}}"}}
+```
+
+Expected today: `PRECONDITION_FAILED` for a new subject (the deployed staff directory verifies nobody); `CONFLICT` for a linked one.
+
+```graphql
+mutation Roles($input: AssignInstitutionalRolesInput!) {
+  assignInstitutionalRoles(input: $input) { accountRef status roles { role scope } version }
+}
+```
+
+```json
+{"input": {"userId": "00000000-0000-4000-8000-0000000000a2",
+ "assignments": [{"role": "WORKS_AND_FINANCE_ADMINISTRATOR", "scope": "GLOBAL"}],
+ "expectedVersion": 5, "commandId": "{{$guid}}"}}
+```
+
+**Replaces** all roles (`[]` revokes them) and closes the user's sessions. Use the current `version` (5 is an example).
+
+```graphql
+mutation Status($input: SetInstitutionalUserStatusInput!) {
+  setInstitutionalUserStatus(input: $input) { accountRef status version }
+}
+```
+
+```json
+{"input": {"userId": "00000000-0000-4000-8000-0000000000a2", "status": "SUSPENDED",
+ "reason": "DEMO_SYNTHETIC_TEST", "expectedVersion": 5, "commandId": "{{$guid}}"}}
+```
+
+Revert with `ACTIVE`, version + 1 and a new `commandId`. Never apply either mutation to `demo-superadmin`. To replay an unknown outcome, resend the same `commandId` (replace `{{$guid}}` with a fixed UUID).
+
+## 8. config (`contracts/graphql/config-v1.graphqls`)
+
+### 8.1 ageThresholds (`VERIFIED`, both users)
+
+```graphql
+{ ageThresholds { registrationAge voteAge incidentAge ruleVersion } }
+```
+
+```json
+{"data":{"ageThresholds":{"registrationAge":16,"voteAge":18,"incidentAge":14,"ruleVersion":7}}}
+```
+
+Observed 2026-11-29: ages 16 / 18 / 14; version 7 in DEV and 3 in QA (may change). Optional argument `asOf`.
+
+### 8.2 configuration (`VERIFIED`)
+
+```graphql
+{ configuration(keys: ["AGE_THRESHOLDS"]) { key version valueType value effectiveFrom effectiveUntil state } }
+```
+
+Expected: one item, `valueType` `INTEGER_SET`, `value` as JSON text, `state` `PUBLISHED`. Empty or omitted `keys` returns all; an unknown key returns `[]`.
+
+### 8.3 featureAvailability
+
+```graphql
+{ featureAvailability { feature enabled version } }
+```
+
+Not implemented in config-svc: answers `INTERNAL` (`VERIFIED`).
+
+### 8.4 updateAgeThresholds (`NOT_RUN`: permanent history)
+
+```graphql
+mutation Ages($input: UpdateAgeThresholdsInput!) {
+  updateAgeThresholds(input: $input) { version status }
+}
+```
+
+```json
+{"input": {"voteAge": 18, "effectiveFrom": "<UTC timestamp a few minutes ahead>",
+ "expectedVersion": 3, "commandId": "{{$guid}}"}}
+```
+
+At least one age (demo range 1 to 120). `expectedVersion` is the **latest** published version, including future ones: query `configuration(asOf: "2999-01-01T00:00:00Z")`. History is not deleted, and in DEV a publication sends Telegram notifications.
+
+## 9. Errors and deny cases
+
+| Request | Result | Status |
 |---|---|---|
-| `grant_type` | `password` | demonstration flow |
-| `client_id` | `{{realm}}-cli` | public client, no secret |
-| `username` | `{{username}}` | demo user |
-| `password` | `{{password}}` | section 3 |
+| `/graphql` without token or with an invalid one | HTTP `401`, empty body | `VERIFIED` |
+| Any other path or method (`/`, `/admin`, `/realms/master/...`, discovery, `GET /graphql`, `/graphql/`, `/graphql?x=1`, gRPC paths) | HTTP `401` or `400` | `VERIFIED` (`401`) |
+| `demo-works-admin` on `institutionalUsers` | `200`, `FORBIDDEN`, `data: null` | `VERIFIED` |
+| Introspection query | `VALIDATION_FAILED` | `VERIFIED` |
+| `GET /health?q=<script>alert(1)</script>` (URL encoded) | HTTP `403` from the ALB (WAF) | `VERIFIED` ALB only |
+| Body over 8 KB, or a script tag in the body | HTTP `403` from the ALB (WAF) | `VERIFIED` ALB only |
+| More than 1000 requests in 5 minutes from one client | HTTP `403` | `NOT_RUN` |
+| Plain HTTP, or an address outside the allowed ranges | no connection | port 80 `VERIFIED`; other address `NOT_RUN` |
 
-*Scripts > Post-response* tab:
+GraphQL errors carry only `message` and `extensions.code`: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_FAILED`, `CONFLICT`, `PRECONDITION_FAILED`, `RATE_LIMITED`, `UNAVAILABLE`, `DEADLINE_EXCEEDED` (2 s queries, 5 s commands), `INTERNAL`. Gateway failures have an empty body (`408`, `413`, `502`, `503`, `504`, `500`).
 
-```js
-pm.environment.set("token", pm.response.json().access_token);
-```
+Health, anonymous: `GET {{base}}/health`, `/health/live`, `/health/ready`, `/health/startup`, `/version` (`/health/ready` `VERIFIED`).
 
-Expected: `200` with `access_token`, `expires_in` (~300 s), `refresh_token`, `token_type`.
+## 10. Internal-only debugging: gRPC and service health
 
-| Error | Cause |
-|---|---|
-| `400 invalid_grant` | wrong password (verified through the tunnel), user locked or suspended |
-| `404` | route or realm misspelled |
-| connection refused | tunnel closed |
+**Not a client interface.** Only for operators with the tunnel open; no gRPC is exposed by the gateway or the ALB.
 
-The token `issuer` is the cluster's internal name (`http://keycloak.sumak-<env>.svc.cluster.local:8080/realms/sumak-<env>`) even through the public route; this is expected.
+| Item | DEV | QA |
+|---|---|---|
+| identity / config gRPC (no TLS) | `127.0.0.1:19090` / `:19091` | `127.0.0.1:29090` / `:29091` |
+| identity / config HTTP health | `127.0.0.1:18080` / `:18081` | `127.0.0.1:28080` / `:28081` |
+| Keycloak (token) | `http://127.0.0.1:18082` | `http://127.0.0.1:28082` |
 
-Discovery (tunnel only): `GET {{kc}}/realms/{{realm}}/.well-known/openid-configuration`, no auth, `200`, changes no data. `VERIFIED 2026-11-29` DEV and QA.
+Import `identity/v1/identity_service.proto` and `config/v1/config_service.proto` from `contracts/protobuf`; metadata `authorization: Bearer <token>`. Services: `sumak.auth.v1.IdentityService`, `sumak.config.v1.ConfigService` (additionally `GetEffectiveRule`, which has no GraphQL operation). No reflection. Read-only RPCs and health `VERIFIED 2026-11-29`.
 
-## 6. Health (HTTP, tunnel only)
+The older QA public route (Caddy NLB, `https://100.57.125.187.sslip.io`, token and gRPC) **still exists, has no WAF and is pending decommission** (`infra/evidence/SCRUM-136-qa-public-ingress.md`). Do not use it for new clients.
 
-`GET`, no TLS, no authentication, no parameters, changes no data. Base: identity `http://127.0.0.1:<18080|28080>`, config `http://127.0.0.1:<18081|28081>`.
-
-| Route | identity | config | Status DEV and QA |
-|---|---|---|---|
-| `/health` | 200 `{"status":"UP","groups":[...]}` | same | `VERIFIED 2026-11-29` |
-| `/health/live` | 200 `UP` | 200 `UP` | `VERIFIED 2026-11-29` |
-| `/health/ready` (includes DB) | 200 `UP` | 200 `UP` | `VERIFIED 2026-11-29` |
-| `/health/startup` | 200 `UP` | 200 `UP` | `VERIFIED 2026-11-29` |
-| `/version` | 200 build data | 404 | `VERIFIED 2026-11-29` |
-| `/info` | 404 | 200 `{}` | `VERIFIED 2026-11-29` |
-
-Errors: `503` if a dependency fails; connection refused if the tunnel is down.
-
-gRPC health (`grpc.health.v1.Health/Check`, message `{}`, gRPC ports through the tunnel, no auth): both services register it and `{"status":"SERVING"}` is expected. Requires importing the official gRPC `health.proto` (it is not in the repository). `NOT_RUN`. Not routed through the public route.
-
-## 7. Configure gRPC in Postman
-
-1. *New > gRPC*; URL `{{identity}}` or `{{config}}`.
-2. TLS: lock icon off through the tunnel; on (with certificate verification) through the public route.
-3. *Service definition > Import a .proto file*; *import path* = `<repo>/contracts/protobuf`; files `identity/v1/identity_service.proto` and `config/v1/config_service.proto`. No server reflection is documented (the evidence indicates it is not served).
-4. *Metadata*: `authorization` = `Bearer {{token}}`.
-5. Paste the message and *Invoke*. The token lasts 5 minutes.
-
-Notes: `context.request_id` is optional (free-text correlation). The `int64` fields (`version`, `expectedVersion`, `ruleVersion`) arrive as text. Dates are RFC 3339 UTC. `snake_case` or `camelCase` names are accepted. If config answers `UNAVAILABLE AUTHORIZATION_UNAVAILABLE`, check identity (config queries it for authorization).
-
-### Common errors
-
-| Code | Reason | Service | Cause |
-|---|---|---|---|
-| `UNAUTHENTICATED` | `UNAUTHENTICATED` | both | no token, expired, altered, from another environment, ID token or account not active |
-| `PERMISSION_DENIED` | `AUTHORIZATION_DENIED` | both | insufficient role (config: account without roles cannot read) |
-| `INVALID_ARGUMENT` | `INVALID_REQUEST` | both | missing or malformed field |
-| `NOT_FOUND` | `ACCOUNT_NOT_FOUND` | identity | nonexistent `user_id` |
-| `ABORTED` | `VERSION_CONFLICT` | both | outdated `expected_version` |
-| `FAILED_PRECONDITION` | `IDEMPOTENCY_CONFLICT` | both | `command_id` reused with different content |
-| `FAILED_PRECONDITION` | `INVALID_STATE` | identity | transition not allowed |
-| `FAILED_PRECONDITION` | `SUBJECT_NOT_PROVISIONED` | identity | subject cannot be verified in the directory |
-| `ALREADY_EXISTS` | `IDENTITY_ALREADY_LINKED` | identity | identity already linked |
-| `UNAVAILABLE` | `AUTHENTICATION_UNAVAILABLE`, `SESSION_TERMINATION_FAILED` | identity | provider unavailable; in the second, the local change was already applied and it is retried with the same `command_id` |
-| `UNAVAILABLE` | `AUTHORIZATION_UNAVAILABLE`, `STORE_UNAVAILABLE` | config | identity or DB unavailable |
-| `NOT_FOUND` | `AGE_THRESHOLDS_NOT_FOUND`, `RULE_NOT_FOUND` | config | no effective rule at `as_of` |
-| `UNIMPLEMENTED` | `NOT_IMPLEMENTED` | config | `FeatureAvailability` |
-
-## 8. identity (`sumak.auth.v1.IdentityService`)
-
-| RPC | Role | Changes data | Status (DEV, QA tunnel, QA public) |
-|---|---|---|---|
-| `MyAdminIdentity` | any active account | no | `VERIFIED 2026-11-29` |
-| `InstitutionalUsers` | super admin | no | `VERIFIED 2026-11-29` |
-| `LinkInstitutionalUser` | super admin | yes (today always rejected for new subjects) | `NOT_RUN` |
-| `AssignInstitutionalRoles` | super admin | **yes** | `NOT_RUN` |
-| `SetInstitutionalUserStatus` | super admin | **yes** | `NOT_RUN` |
-
-Seeded accounts: super admin `00000000-0000-4000-8000-0000000000a1`; works admin `00000000-0000-4000-8000-0000000000a2`.
-
-### 8.1 MyAdminIdentity
-
-```json
-{"context": {"request_id": "postman-001"}}
-```
-
-Expected: `accountRef`, `roles[]` (role, `scope`, `validFrom`), `effectiveActions[]` (for super admin: `identity.users.read`, `identity.users.link`, `identity.users.status.write`, `identity.roles.assign`; for works admin none appears), `scopes[]`, `version`. Errors: `UNAUTHENTICATED` (verified without token).
-
-### 8.2 InstitutionalUsers
-
-```json
-{"first": 10}
-```
-
-| Field | Explanation |
-|---|---|
-| `first` | required, 1 to 100 |
-| `status` | optional: `INSTITUTIONAL_USER_STATUS_PENDING`, `_ACTIVE`, `_SUSPENDED` |
-| `role` | optional: `INSTITUTIONAL_ROLE_...` |
-| `cursor` | optional: previous `endCursor`, with the same filters and the same actor |
-
-Expected: `users[]` (`accountRef`, `issuer`, `staffSubject`, `status`, `roles`, `version`), `endCursor`, `hasNextPage`. Verified: `{"first":0}` gives `INVALID_ARGUMENT`; with works admin, `PERMISSION_DENIED`. Note `accountRef`, `issuer` and `version` for the following commands.
-
-### 8.3 LinkInstitutionalUser
-
-```json
-{"issuer": "http://keycloak.sumak-dev.svc.cluster.local:8080/realms/sumak-dev",
- "staff_subject": "synthetic-subject-001",
- "initial_role": "INSTITUTIONAL_ROLE_WORKS_AND_FINANCE_ADMINISTRATOR",
- "scope": "GLOBAL", "expected_version": 0,
- "command_id": "11111111-1111-4111-8111-111111111111"}
-```
-
-| Field | Rule |
-|---|---|
-| `issuer`, `staff_subject` | not empty, maximum 255; in QA use the `sumak-qa` issuer |
-| `initial_role` | not `UNSPECIFIED` or `CITIZEN` |
-| `scope` | `GLOBAL` or `GEO:<ref>`, `BUDG:<ref>`, `WORKS:<ref>` (maximum 120) |
-| `expected_version` | always `0` |
-| `command_id` | new UUID per command (in Postman `{{$guid}}`) |
-
-Expected today: `FAILED_PRECONDITION SUBJECT_NOT_PROVISIONED`, because the deployed staff directory does not verify anyone. With an already linked subject: `ALREADY_EXISTS`. Success (`InstitutionalUser` in `PENDING`) is not reachable.
-
-### 8.4 AssignInstitutionalRoles
-
-```json
-{"user_id": "00000000-0000-4000-8000-0000000000a2",
- "assignments": [{"role": "INSTITUTIONAL_ROLE_WORKS_AND_FINANCE_ADMINISTRATOR", "scope": "GLOBAL"}],
- "expected_version": 5,
- "command_id": "22222222-2222-4222-8222-222222222222"}
-```
-
-- **Replaces** all roles; `[]` revokes them. Maximum 50. `valid_from` and `valid_until` are optional.
-- Active accounts only. `expected_version`: the current one according to `InstitutionalUsers` (the 5 is only an example).
-- Attempts to close the user's sessions. Do not apply it to `demo-superadmin`: you would lose administrative access.
-- Expected: `accountRef`, `status`, `roles`, `version` + 1. Repeating with the same `command_id` and content returns the original result.
-
-### 8.5 SetInstitutionalUserStatus
-
-```json
-{"user_id": "00000000-0000-4000-8000-0000000000a2",
- "status": "INSTITUTIONAL_USER_STATUS_SUSPENDED",
- "reason": "DEMO_SYNTHETIC_TEST", "expected_version": 5,
- "command_id": "33333333-3333-4333-8333-333333333333"}
-```
-
-`status`: `SUSPENDED` or `ACTIVE` (not `PENDING`). `reason`: code `[A-Z][A-Z0-9_]{0,47}`. Suspending invalidates the user's access. Revert with `ACTIVE`, version + 1 and a new `command_id`. Do not suspend `demo-superadmin`. Expected: `InstitutionalUser` with the new status and version.
-
-## 9. config (`sumak.config.v1.ConfigService`)
-
-| RPC | Role | Changes data | Status (DEV, QA tunnel, QA public) |
-|---|---|---|---|
-| `Configuration` | any active role | no | `VERIFIED 2026-11-29` (super admin) |
-| `AgeThresholds` | any active role | no | `VERIFIED 2026-11-29` (both users) |
-| `GetEffectiveRule` | any active role | no | `VERIFIED 2026-11-29` |
-| `UpdateAgeThresholds` | super admin | **yes, permanent history** | `NOT_RUN` |
-| `FeatureAvailability` | any active role | no | **Not implemented**; `UNIMPLEMENTED` `VERIFIED 2026-11-29` |
-
-Values observed on 2026-11-29: ages 16 / 18 / 14 in DEV and QA; version 7 in DEV and 3 in QA (they may change).
-
-### 9.1 Configuration
-
-```json
-{"keys": ["AGE_THRESHOLDS"]}
-```
-
-`keys` optional (empty = all; each one non-empty); `as_of` optional (default now). Expected: `parameters[]` with `key`, `version`, `valueType` `INTEGER_SET`, `value` (JSON as text), `effectiveFrom`, `effectiveUntil` if applicable, `state`. An unknown key returns an empty list.
-
-### 9.2 AgeThresholds
-
-```json
-{}
-```
-
-`as_of` optional. Expected: `registrationAge`, `voteAge`, `incidentAge`, `ruleVersion`. Verified without token: `UNAUTHENTICATED`. With a date before the first publication: `NOT_FOUND` (`NOT_RUN`).
-
-### 9.3 GetEffectiveRule
-
-```json
-{"rule_code": "AGE_THRESHOLDS", "as_of": "2026-11-30T12:00:00Z"}
-```
-
-Both fields required (verified: without `as_of` gives `INVALID_ARGUMENT`). Expected: `ruleRef`, `version`, `parameters`, `effectiveFrom`, `effectiveUntil` if applicable.
-
-### 9.4 UpdateAgeThresholds
-
-```json
-{"vote_age": 18, "effective_from": "<fecha UTC unos minutos en el futuro>",
- "expected_version": 3,
- "command_id": "44444444-4444-4444-8444-444444444444"}
-```
-
-| Field | Rule |
-|---|---|
-| `registration_age`, `vote_age`, `incident_age` | at least one; demo range 1 to 120; omitted ones are kept. The first publication requires all three |
-| `effective_from` | required, not in the past |
-| `expected_version` | **latest** published version, including future ones: query `Configuration` with `as_of` `2999-01-01T00:00:00Z` |
-| `command_id` | UUID |
-
-Expected: `version` + 1 and `status` `CONFIGURATION_STATE_PUBLISHED`. `INVALID_ARGUMENT` errors: `AGE_OUT_OF_BOUNDS`, `EFFECTIVE_FROM_IN_PAST`, `INCOMPLETE_FIRST_PUBLICATION`; `FAILED_PRECONDITION BOUNDS_NOT_CONFIGURED`; `ABORTED VERSION_CONFLICT`.
-
-Warnings: history is not deleted; a very distant date forces later publications to be even later; in DEV a publication sends Telegram notifications (webhook enabled).
-
-### 9.5 FeatureAvailability
-
-Message `{}`. Response: `UNIMPLEMENTED NOT_IMPLEMENTED`.
-
-## 10. DBeaver
+## 11. DBeaver
 
 All `NOT_RUN` in this verification (no SQL connection was opened). On 2026-11-29 it was confirmed that the `identity-runtime` and `config-runtime` secrets for DEV and QA can be read. `ACCESO.md` records that PROD was tested with DBeaver/bastion that day.
 
@@ -332,21 +296,21 @@ AWS_PROFILE=sumak-dev AWS_REGION=us-east-1 aws secretsmanager get-secret-value \
 
 For QA: `sumak-qa` and `rds-core-qa/...`. For PROD: `sumak-prod-core` and `rds-core-prod/...`. The value is plain text in DEV and QA; PROD pending verification. Do not store the password in repository files. The runtime role **can write data** (no DDL): use only `SELECT` and mark the connection as *read-only*. Errors: `password authentication failed` (secret from another environment or database), connection refused (tunnel closed).
 
-## 11. PROD
+## 12. PROD
 
 | Element | Status |
 |---|---|
 | Tunnel | opens PostgreSQL 35432; services and Keycloak "not deployed" |
-| Token, health, all RPCs | `NOT_RUN` (not deployed) |
-| Public route | does not exist |
-| DBeaver | `NOT_RUN` here (see section 10) |
+| Token, health, GraphQL | `NOT_RUN` (not deployed) |
+| Public entry | Terraform root prepared, not applied |
+| DBeaver | `NOT_RUN` here (see section 11) |
 
 Do not copy data or secrets from DEV or QA.
 
-## 12. Pending
+## 13. Pending
 
 - Real walkthrough in the Postman and DBeaver interfaces.
-- RPCs that change data (the `scripts/e2e/run_e2e.py --mutate` suite covers part of them; see `scripts/e2e/README.md` and its evidence).
+- Mutations through GraphQL.
+- Cloudflare host name, Origin CA certificate and origin pulls.
 - Keycloak administrator login.
-- gRPC health.
 - PROD configuration.

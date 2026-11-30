@@ -9,9 +9,9 @@ It contains no DEV state references or cross-account dependencies.
 
 Roots are applied in dependency order: `state-backend`, `network`,
 `network-boundaries`, `ecr`, `ecr-platform`, `bastion`, `eks`, `admin-access`,
-and `postgresql`. No ALB root is included: identity-svc and config-svc expose
-gRPC internally and the bounded QA validation runtime does not require public
-HTTP ingress.
+and `postgresql`. The `alb` root (SCRUM-167) is the public entry for GraphQL
+through api-gateway; identity-svc and config-svc expose gRPC only internally.
+See `alb/README.md`.
 
 The VPC is `10.20.0.0/16` with public ingress, private application/EKS, and
 private data subnets across three AZs. EKS uses exactly three private `t3.large`
