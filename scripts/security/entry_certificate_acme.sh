@@ -5,6 +5,12 @@
 #
 #   entry_certificate_acme.sh <env> <hostname>
 #
+# First switch from the provisional self-signed certificate: ACM rejects the
+# re-import (missing Key Usages). Move ~/.sumak/tls/<env>/certificate-arn aside,
+# run `entry_certificate.sh import <env> <issue dir>/certificate.pem
+# <issue dir>/chain.pem`, set certificate_arn in operator.auto.tfvars and apply.
+# Later renewals re-import into the same ARN.
+#
 # CERTBOT selects the certbot binary; ACME_STAGING=1 issues an untrusted test
 # certificate and does not import it.
 set -euo pipefail

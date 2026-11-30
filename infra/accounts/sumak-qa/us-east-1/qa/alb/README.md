@@ -35,6 +35,18 @@ certificate (certbot required; `CERTBOT` selects the binary):
 scripts/security/entry_certificate_acme.sh qa <hostname>
 ```
 
+The first switch from the provisional self-signed certificate cannot reuse its
+ARN (ACM: "New certificate is missing one or more Key Usages"), so the script's
+import step fails. Then:
+
+1. Move `~/.sumak/tls/qa/certificate-arn` aside.
+2. Run `scripts/security/entry_certificate.sh import qa <issue dir>/certificate.pem <issue dir>/chain.pem`
+   (`<issue dir>` is the new `~/.sumak/tls/qa/issue.*`).
+3. Set the printed ARN as `certificate_arn` in `operator.auto.tfvars` and apply.
+
+Later renewals run the script only: it re-imports into the ARN stored in
+`certificate-arn` (renewal `NOT_RUN`).
+
 ## Apply
 
 Verify the account with `aws sts get-caller-identity --profile sumak-qa`, then

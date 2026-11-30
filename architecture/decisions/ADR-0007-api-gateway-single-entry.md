@@ -114,8 +114,10 @@ repository-wide. `tests/test_trivy_suppression_boundaries.py` enforces this.
 - The certificate is issued by Let's Encrypt through HTTP-01 with
   `scripts/security/entry_certificate_acme.sh <env> <hostname>`: a temporary
   port 80 fixed-response rule answers the challenge, then the certificate is
-  re-imported into the same ACM ARN. It expires after 90 days and renewal is
-  manual.
+  imported into ACM. The first switch from the provisional self-signed
+  certificate needs a new ARN and a Terraform apply (ACM rejects that
+  re-import); later renewals re-import into the same ARN. It expires after 90
+  days and renewal is manual.
 - Residual risk: no Cloudflare proxy or DDoS protection in front of the entry.
   WAF managed rules and rate limit, the gateway route allowlist and token
   validation remain. The token route and `/health` are reachable by anyone.
