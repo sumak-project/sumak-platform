@@ -23,3 +23,21 @@ SCRUM-172 image pins had not been applied before. A database dump and the previo
 the host in `/opt/sumak/backup-pre-nginx`.
 
 The unused `integration/n8n/deploy/Caddyfile` was removed in PR #135.
+
+## DEV verification at `b570d59` (2026-11-30)
+
+The rows above describe the first host update. The n8n and PostgreSQL images were
+rebuilt afterwards (PR #136) and applied by the project owner. Full record:
+[SCRUM-120 gates for `b570d59`](SCRUM-120-dev-gates-b570d59.md).
+
+| Check | Result |
+| --- | --- |
+| identity-svc and config-svc redeployed; `nosniff` and CORP headers present; ZAP baseline on both | PASS, 0 FAIL, 0 WARN |
+| n8n host files, workflow and three image digests match the SHA | PASS |
+| Trivy HIGH,CRITICAL on the three host images | PASS, 0 (editor assets still bundle `markdown-it` 13) |
+| HSTS on public responses; HTTP `POST` 301; webhook negatives | PASS, 16 of 16 |
+| Signed delivery accepted by the webhook | PASS, 200 `SENT`; receipt not checked by a person |
+| ZAP baseline on the public n8n host | **FAIL**: Content-Security-Policy (10038) and Permissions-Policy (10063) not set |
+
+The findings listed in this issue are cleared in DEV. The criterion "a rerun of
+the gates pass" is not met, so SCRUM-172 stays open.
