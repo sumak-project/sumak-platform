@@ -3,18 +3,32 @@
 ## Scope
 
 SCRUM-107 deploys one SSM-managed Amazon Linux 2023 `t3.small` in account
-`772355916718`, `us-east-1`. It runs pinned PostgreSQL, n8n, and Caddy
+`772355916718`, `us-east-1`. It runs pinned PostgreSQL, n8n, and nginx
 containers with persistent Docker volumes. The PostgreSQL port and n8n editor
-bind only inside the host; Caddy routes only `POST /hooks/v1/notify-telegram`.
+bind only inside the host; nginx routes only the two notification `POST` paths below.
 
 ## Transport headers and image findings (SCRUM-172)
 
-Caddy sends `Strict-Transport-Security` on every HTTPS response. The three host
-images are pinned by digest. Trivy 0.76.2 (HIGH,CRITICAL, 2026-11-30) still
-reports findings, so the n8n Security gate stays `FAIL`: n8n 2.49.8 has 13 HIGH
-(unchanged in 2.49.9 and 2.50.4), PostgreSQL 16.16-alpine has 32 HIGH and 1
-CRITICAL, and Caddy 2.11.9-alpine has 2 HIGH. Applying the PostgreSQL change
-keeps the data volume; a local 16.6 to 16.16 restart on one volume kept its data.
+nginx replaced Caddy on 2026-11-30: Caddy 2.11.9 carried a HIGH finding with no fixed version
+(`go-jose` v3). The image is `infra/images/n8n-nginx` (slim nginx plus the official ACME module,
+Trivy HIGH,CRITICAL: 0), published to this account's ECR and pulled by digest. nginx obtains the
+Let's Encrypt certificate itself (HTTP-01 on port 80, state in the `acme-state` volume) and sends
+`Strict-Transport-Security` on every HTTPS response.
+
+To publish a new image (the repository is immutable, so use a new tag, then update the digest in
+`deploy/docker-compose.yml`):
+
+```sh
+R=772355916718.dkr.ecr.us-east-1.amazonaws.com
+aws ecr get-login-password --profile sumak-dev-integration --region us-east-1 |
+  docker login -u AWS --password-stdin $R
+docker build -t $R/sumak/dev-integration/n8n-nginx:<tag> infra/images/n8n-nginx
+docker push $R/sumak/dev-integration/n8n-nginx:<tag>
+```
+
+The n8n Security gate stays `FAIL`: n8n 2.49.8 has 13 HIGH (unchanged in 2.49.9 and 2.50.4) and
+PostgreSQL 16.16-alpine has 32 HIGH and 1 CRITICAL. The PostgreSQL 16.6 to 16.16 restart kept
+its data volume. A host in another account needs the same image digest in its own registry.
 
 ## DEV and QA on one instance (SCRUM-154, scoped exception)
 
