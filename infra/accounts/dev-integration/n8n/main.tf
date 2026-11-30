@@ -39,3 +39,27 @@ module "nginx_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "n8n_ecr" {
+  source = "../../../modules/ecr-repository"
+
+  repository_name = "sumak/dev-integration/n8n"
+
+  tags = {
+    Artifact    = "n8n"
+    Environment = "DEV"
+    Project     = "SUMAK"
+  }
+}
+
+module "postgres_ecr" {
+  source = "../../../modules/ecr-repository"
+
+  repository_name = "sumak/dev-integration/n8n-postgres"
+
+  tags = {
+    Artifact    = "n8n-postgres"
+    Environment = "DEV"
+    Project     = "SUMAK"
+  }
+}

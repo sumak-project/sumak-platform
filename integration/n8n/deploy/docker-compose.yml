@@ -2,7 +2,8 @@ name: sumak-n8n
 
 services:
   postgres:
-    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    # Built from infra/images/n8n-postgres and published to this account's registry.
+    image: ${SUMAK_IMAGE_REGISTRY}/sumak/dev-integration/n8n-postgres:16.16-sumak2@sha256:79d98b870bbfb914bc8d6431fddf317708f03a284575f049ed546bb9d463349b
     environment:
       POSTGRES_DB: sumak_n8n
       POSTGRES_USER: sumak_n8n
@@ -17,7 +18,8 @@ services:
       retries: 12
 
   n8n:
-    image: docker.n8n.io/n8nio/n8n:2.49.8@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33
+    # Built from infra/images/n8n and published to this account's registry.
+    image: ${SUMAK_IMAGE_REGISTRY}/sumak/dev-integration/n8n:2.49.9-sumak1@sha256:60973547f16c7a9b8da9eb89557d73ce1f04209e92b52394b624750d07409c38
     entrypoint: ["/bin/sh", "/opt/sumak/start.sh"]
     depends_on:
       postgres:
@@ -58,6 +60,8 @@ services:
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       N8N_TEMPLATES_ENABLED: "false"
+      # The image has no npm.
+      N8N_COMMUNITY_PACKAGES_ENABLED: "false"
     volumes:
       - n8n-data:/home/node/.n8n
       - ./start.sh:/opt/sumak/start.sh:ro

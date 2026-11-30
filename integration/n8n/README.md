@@ -42,7 +42,8 @@ Telegram host and recovery, secrets in logs and removal of execution data.
 
 ## Implementation notes and known gaps
 
-- Image `n8nio/n8n:2.49.8`, pinned by digest.
+- Image built from `infra/images/n8n` (upstream `n8nio/n8n:2.49.9`, pinned by digest), without npm
+  and the server copy of `markdown-it` 13.
 - Replay and dedup records are files under `/home/node/.n8n/sumak-notify`, created atomically. This
   assumes one n8n instance on that volume. Nonces are kept 900 s; delivery records are not purged.
 - The workflow needs `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` and

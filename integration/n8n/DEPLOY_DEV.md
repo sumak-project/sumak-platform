@@ -15,8 +15,12 @@ Trivy HIGH,CRITICAL: 0), published to this account's ECR and pulled by digest. n
 Let's Encrypt certificate itself (HTTP-01 on port 80, state in the `acme-state` volume) and sends
 `Strict-Transport-Security` on every HTTPS response.
 
-To publish a new image (the repository is immutable, so use a new tag, then update the digest in
-`deploy/docker-compose.yml`):
+PostgreSQL (`infra/images/n8n-postgres`) and n8n (`infra/images/n8n`) are rebuilt the same way:
+current Alpine packages, `su-exec` in place of `gosu`; and patched libxml2, no npm, no server copy
+of `markdown-it` 13. Community packages are therefore disabled.
+
+To publish a new image (the repositories are immutable, so use a new tag, then update the digest in
+`deploy/docker-compose.yml`; replace `n8n-nginx` with `n8n` or `n8n-postgres` as needed):
 
 ```sh
 R=772355916718.dkr.ecr.us-east-1.amazonaws.com
@@ -26,9 +30,10 @@ docker build -t $R/sumak/dev-integration/n8n-nginx:<tag> infra/images/n8n-nginx
 docker push $R/sumak/dev-integration/n8n-nginx:<tag>
 ```
 
-The n8n Security gate stays `FAIL`: n8n 2.49.8 has 13 HIGH (unchanged in 2.49.9 and 2.50.4) and
-PostgreSQL 16.16-alpine has 32 HIGH and 1 CRITICAL. The PostgreSQL 16.6 to 16.16 restart kept
-its data volume. A host in another account needs the same image digest in its own registry.
+Trivy HIGH,CRITICAL on the three images: 0 (2026-11-30). Known residual: the prebuilt editor
+assets of n8n still bundle `markdown-it` 13 code, which the scanner no longer sees; the editor is
+reachable only through the SSM tunnel. A host in another account needs the same image digests in
+its own registry.
 
 ## DEV and QA on one instance (SCRUM-154, scoped exception)
 
