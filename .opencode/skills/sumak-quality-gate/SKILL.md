@@ -6,7 +6,7 @@ description: Enforce the six mandatory SUMAK test gates and evidence required be
 ## Six mandatory gates
 
 1. **Unit:** JUnit 5 and AssertJ cover domain invariants, state transitions, idempotency, concurrency versions, and negative cases without AWS.
-2. **Architecture:** ArchUnit and linters enforce hexagonal direction, service ownership, no foreign JPA imports, no business REST, and no package cycles.
+2. **Architecture:** ArchUnit and linters enforce hexagonal direction, service ownership, no foreign JPA imports, no business REST, and no package cycles. For n8n, a temporary gate over the Sprint 1 reduced flow is defined in `integration/n8n/README.md` (SCRUM-175, to be replaced by SCRUM-176).
 3. **Integration:** Testcontainers exercise the owning PostgreSQL/PostGIS database, Flyway clean and upgrade paths, transactions, role isolation, Outbox/Inbox, and applicable Kafka/Rabbit dependencies.
 4. **Contract:** Compile and validate the affected GraphQL, Protobuf, AsyncAPI, JSON Schema, and approved OpenAPI artifacts; run producer/consumer compatibility and negative error cases.
 5. **Security:** Test authentication, issuer/audience/environment isolation, RBAC/ABAC denial, secret and PII redaction, dependency/secret scanning, and unauthorized resource access.
