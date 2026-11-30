@@ -16,7 +16,7 @@ map "$request_method:$uri" $notify_route {
 
 # The ACME module answers HTTP-01 challenges on this listener by itself.
 server {
-	listen 80 default_server;
+	listen 8080 default_server;
 	server_name ${N8N_PUBLIC_HOST};
 
 	location / {
@@ -29,12 +29,12 @@ server {
 
 # Refuse the handshake for any other name.
 server {
-	listen 443 ssl default_server;
+	listen 8443 ssl default_server;
 	ssl_reject_handshake on;
 }
 
 server {
-	listen 443 ssl;
+	listen 8443 ssl;
 	server_name ${N8N_PUBLIC_HOST};
 
 	acme_certificate letsencrypt;

@@ -67,12 +67,12 @@ services:
 
   nginx:
     # Built from infra/images/n8n-nginx and published to this account's registry.
-    image: ${SUMAK_IMAGE_REGISTRY}/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2@sha256:770c725eff9408466d9b8757703245b0408b81b9a33d91fb7b56b86199f269ae
+    image: ${SUMAK_IMAGE_REGISTRY}/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot@sha256:5e180cc180b336cf25e36cbe01ca6cc5d0802bda37125fd49a30cedaaaf8ffeb
     depends_on:
       - n8n
     ports:
-      - "80:80"
-      - "443:443"
+      - "80:8080"
+      - "443:8443"
     environment:
       N8N_PUBLIC_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}
     volumes:
