@@ -1,17 +1,29 @@
-# DEV-only values. Replace both image placeholders with an approved immutable artifact.
+# DEV api-gateway deployment values. The deployment script supplies the approved
+# ECR manifest digest with --set-string; the digest here is a placeholder.
 fullnameOverride: api-gateway
 
 image:
-  repository: example.invalid/sumak/api-gateway
+  repository: 632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/api-gateway
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   pullPolicy: IfNotPresent
 
 replicaCount: 1
 
+# Fixed port for the load balancer target group. Nodes are private: the port is
+# not reachable from the internet.
 service:
-  type: ClusterIP
+  type: NodePort
   port: 8080
+  nodePort: 30443
   annotations: {}
+
+# TLS with the per-environment self-signed certificate. All three objects are
+# created by scripts/dev/deploy_dev_edge.sh.
+tlsSecret: api-gateway-tls
+
+config:
+  existingConfigMap: api-gateway-env
+  existingSecret: ""
 
 resources:
   requests:
@@ -26,6 +38,7 @@ probes:
     enabled: true
     path: /health/live
     port: http
+    scheme: HTTPS
     initialDelaySeconds: 0
     periodSeconds: 10
     timeoutSeconds: 2
@@ -35,6 +48,7 @@ probes:
     enabled: true
     path: /health/ready
     port: http
+    scheme: HTTPS
     initialDelaySeconds: 0
     periodSeconds: 5
     timeoutSeconds: 2
@@ -44,6 +58,7 @@ probes:
     enabled: true
     path: /health/startup
     port: http
+    scheme: HTTPS
     initialDelaySeconds: 0
     periodSeconds: 5
     timeoutSeconds: 2

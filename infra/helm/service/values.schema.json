@@ -77,11 +77,14 @@
       "additionalProperties": false,
       "required": ["type", "port", "annotations"],
       "properties": {
-        "type": {"type": "string", "enum": ["ClusterIP"]},
+        "type": {"type": "string", "enum": ["ClusterIP", "NodePort"]},
         "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "nodePort": {"type": "integer", "minimum": 30000, "maximum": 32767},
         "annotations": {"type": "object"}
       }
     },
+    "tlsSecret": {"type": "string"},
+    "enableServiceLinks": {"type": "boolean"},
     "config": {
       "type": "object",
       "additionalProperties": false,
@@ -170,6 +173,7 @@
         "enabled": {"type": "boolean"},
         "path": {"type": "string", "pattern": "^/"},
         "port": {"type": ["string", "integer"]},
+        "scheme": {"type": "string", "enum": ["HTTP", "HTTPS"]},
         "initialDelaySeconds": {"type": "integer", "minimum": 0},
         "periodSeconds": {"type": "integer", "minimum": 1},
         "timeoutSeconds": {"type": "integer", "minimum": 1},

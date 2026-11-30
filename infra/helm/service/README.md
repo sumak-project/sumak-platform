@@ -52,6 +52,13 @@ health, and rollback remain `NOT_RUN`.
 ## Values contract
 
 - `extraPorts`: additional named TCP ports on the pod and Service (gRPC).
+- `service.type` / `service.nodePort`: `ClusterIP` by default; `NodePort` with a
+  fixed port only for a workload that a load balancer reaches through the nodes
+  (`api-gateway`).
+- `enableServiceLinks`: `false` by default so Kubernetes does not inject
+  `<SERVICE>_PORT` variables that override workload settings.
+- `tlsSecret`: existing TLS Secret mounted at `/etc/tls`; `probes.*.scheme`
+  selects `HTTPS` probes.
 - `tmpVolume`: `emptyDir` mounted at `/tmp`; the root filesystem is read-only.
 - `image.repository` and `image.digest`: immutable workload image reference.
 - `config.existingConfigMap` / `config.existingSecret`: references only; this
