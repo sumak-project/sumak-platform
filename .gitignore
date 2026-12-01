@@ -41,3 +41,7 @@ crash.log
 .DS_Store
 Thumbs.db
 .mcp.json
+
+# SUMAK local operator credentials and state
+credentials.env
+.sumak/

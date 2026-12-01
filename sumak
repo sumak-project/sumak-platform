@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# SUMAK operator entrypoint (SCRUM-178, slice 1 of `./sumak up dev`).
+# Host requirements: Git and Docker only. Builds infra/tools/Dockerfile
+# and runs scripts/sumak/cli.py inside it as the host uid, repo mounted
+# read-only, HOME on a writable tmp dir. No secrets are passed in
+# command arguments; credentials.env stays on the host (read-only mount).
+set -euo pipefail
+
+PROG="sumak"
+IMAGE="sumak-tools"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLI_IN_CONTAINER="/repo/scripts/sumak/cli.py"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ./sumak check dev
+       ./sumak up dev   (NOT IMPLEMENTED yet; exits non-zero)
+
+slice 1 (SCRUM-178): only `check` exists.
+requires a credentials.env at the repo root (see credentials.example).
+EOF
+}
+
+command="${1:-}"
+
+case "$command" in
+  check)
+    if [[ "$#" -ne 2 || "${2:-}" != "dev" ]]; then
+      echo "${PROG}: usage: ./sumak check dev" >&2
+      usage
+      exit 1
+    fi
+    ;;
+  up)
+    echo "${PROG}: 'up' is not implemented yet; slice 1 provides only './sumak check dev' (up is NOT_RUN)" >&2
+    exit 1
+    ;;
+  ""|-h|--help|help)
+    usage
+    if [[ "$command" == "help" || "$command" == "-h" || "$command" == "--help" ]]; then
+      exit 0
+    fi
+    exit 1
+    ;;
+  *)
+    echo "${PROG}: unknown command: ${command}" >&2
+    usage
+    exit 1
+    ;;
+esac
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "${PROG}: docker is required" >&2
+  exit 1
+fi
+
+docker build \
+  -f "${REPO_ROOT}/infra/tools/Dockerfile" \
+  -t "${IMAGE}" \
+  "${REPO_ROOT}/infra/tools"
+
+TMPHOME="$(mktemp -d)"
+trap 'rm -rf "${TMPHOME}"' EXIT
+
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  --volume "${REPO_ROOT}:/repo:ro" \
+  --volume "${TMPHOME}:/home/sumak:rw" \
+  --env HOME=/home/sumak \
+  --env TMPDIR=/home/sumak \
+  --workdir /repo \
+  "${IMAGE}" "${CLI_IN_CONTAINER}" check dev
