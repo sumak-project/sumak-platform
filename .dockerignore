@@ -11,3 +11,7 @@ tests
 **/.gradle
 **/*.log
 **/.DS_Store
+
+# SUMAK local operator credentials and state
+credentials.env
+.sumak/
