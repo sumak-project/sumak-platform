@@ -1,7 +1,8 @@
 # SUMAK logical API gateway
 
 The Java/Spring edge component and the only public entry: ALB -> api-gateway ->
-Keycloak (token) and bff-admin (GraphQL).
+Keycloak (token) and bff-admin (GraphQL). It also
+serves the built admin web (`apps/admin-web`).
 
 ## Public surface
 
@@ -9,6 +10,7 @@ Keycloak (token) and bff-admin (GraphQL).
 |---|---|---|
 | `POST /graphql` | bff-admin | valid JWT access token; `Authorization` forwarded unchanged |
 | `POST /realms/{realm}/protocol/openid-connect/token` | Keycloak | anonymous at the gateway |
+| `GET`/`HEAD` `/`, `/index.html`, `/assets/<built file>`, `/app-config.json` | local files and `{"realm": ...}` | anonymous |
 | `GET /health`, `/health/live`, `/health/ready`, `/health/startup`, `/version` | local | anonymous |
 
 Everything else is denied (`401`, or `400` from the request firewall). Routes
@@ -36,6 +38,7 @@ without any user data.
 | `GATEWAY_OIDC_ALGORITHMS` | `RS256` (asymmetric only) |
 | `GATEWAY_OIDC_CLOCK_SKEW` | `PT30S` (max 2 min) |
 | `GATEWAY_OIDC_ALLOW_HTTP_JWKS` | `false`; `true` for an in-cluster HTTP key set |
+| `GATEWAY_WEB_ROOT` (the image sets `/app/web`) | empty: no web. Requires the Keycloak realm and an `index.html`, else startup fails |
 | `GATEWAY_MAX_REQUEST_BYTES` | `65536` |
 | `GATEWAY_CONNECT_TIMEOUT_MILLIS` | `2000` |
 | `GATEWAY_RESPONSE_TIMEOUT` (also bounds reading the request body) | `PT10S` |

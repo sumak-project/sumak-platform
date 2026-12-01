@@ -3,6 +3,7 @@ import type { Translator } from './App';
 import municipalityLogo from './assets/logoPedroMoncayo.jpeg';
 import universityLogo from './assets/logo_uce.jpeg';
 import type { TranslationKey } from './i18n';
+import { resolveRealm } from './runtimeConfig';
 import { signIn, SignInFailure, type AdminIdentity } from './session';
 
 interface LoginScreenProps {
@@ -26,8 +27,9 @@ export function LoginScreen({ t, onSignedIn }: LoginScreenProps) {
     setError(null);
     setIsLoading(true);
     try {
-      // Same origin: the Vite proxy forwards to the gateway.
-      const identity = await signIn('', __SUMAK_REALM__, username.trim(), password);
+      // Same origin: the gateway itself, or the Vite proxy in development.
+      const realm = await resolveRealm();
+      const identity = await signIn('', realm, username.trim(), password);
       onSignedIn(username.trim(), identity);
     } catch (failure) {
       setError(failure instanceof SignInFailure ? failure.code : 'error_unexpected');

@@ -58,6 +58,9 @@ sumak:
       algorithms: ${GATEWAY_OIDC_ALGORITHMS:RS256}
       clock-skew: ${GATEWAY_OIDC_CLOCK_SKEW:PT30S}
       allow-http-jwks: ${GATEWAY_OIDC_ALLOW_HTTP_JWKS:false}
+    # Directory of the built admin web. Unset serves no web.
+    web:
+      root: ${GATEWAY_WEB_ROOT:}
     max-request-bytes: ${GATEWAY_MAX_REQUEST_BYTES:65536}
     # Unset sends nothing; a partial set fails startup.
     login-notification:
