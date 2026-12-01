@@ -421,12 +421,68 @@ def run_check(
     return 0
 
 
+def _repo_root() -> str:
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def _default_credentials_path() -> str:
     override = os.environ.get("SUMAK_CREDENTIALS_FILE")
     if override:
         return override
-    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(repo_root, "credentials.env")
+    return os.path.join(_repo_root(), "credentials.env")
+
+
+def _load_terraform_module():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import terraform  # noqa: WPS433
+    return terraform
+
+
+def _run_terraform(command: str, environment: str, credentials_path: str, options) -> int:
+    """`sumak plan|apply dev`: run `check` first, then the ordered Terraform run."""
+    tf = _load_terraform_module()
+    tmpdir = None
+    try:
+        credentials = load_credentials(credentials_path)
+        secrets = credentials.secrets()
+        source_env = dict(os.environ)
+
+        # Both commands run the existing check first and abort on failure.
+        run_check(environment, credentials_path, base_env=source_env)
+
+        tmpdir = tempfile.mkdtemp(prefix="sumak-tf-aws-")
+        os.chmod(tmpdir, 0o700)
+        config_path = os.path.join(tmpdir, "config")
+        shared_credentials_path = os.path.join(tmpdir, "credentials")
+        _write_private(config_path, _aws_config_text())
+        _write_private(shared_credentials_path, _aws_credentials_text(credentials))
+        env = _aws_env(config_path, shared_credentials_path, source_env)
+
+        def emit(message: str) -> None:
+            print(_redact(message, secrets))
+
+        return tf.run_terraform(
+            command,
+            environment,
+            dev_account_id=credentials.dev.account_id,
+            integration_account_id=credentials.integration.account_id,
+            env=env,
+            runner=default_aws_runner,
+            emit=emit,
+            repo_root=_repo_root(),
+            secrets=secrets,
+            allow_destroy=bool(getattr(options, "allow_destroy", False)),
+            confirm=getattr(options, "confirm", None),
+            interactive=sys.stdin.isatty(),
+        )
+    except (CredentialsError, CheckError, tf.TerraformError) as exc:
+        print(PROG + ": error: " + _redact(str(exc), locals().get("secrets", [])), file=sys.stderr)
+        return 1
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -447,6 +503,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     up = subparsers.add_parser("up", help="NOT IMPLEMENTED in slice 1")
     up.add_argument("environment", nargs="?", default=None)
 
+    plan = subparsers.add_parser(
+        "plan", help="check first, then ordered read-only terraform plan (never applies; never writes state)")
+    plan.add_argument("environment", help="environment to plan (only 'dev')")
+
+    apply_p = subparsers.add_parser(
+        "apply", help="check first, create state bucket if missing (BOTH accounts), ordered plan+apply")
+    apply_p.add_argument("environment", help="environment to apply (only 'dev')")
+    apply_p.add_argument("--confirm", default=None, metavar="ACCOUNT_ID",
+                         help="non-interactive confirmation; must equal the declared dev account id")
+    apply_p.add_argument("--allow-destroy", action="store_true",
+                         help="allow plans that destroy or replace resources (refused by default)")
+
     args = parser.parse_args(argv)
 
     if args.command == "up":
@@ -454,6 +522,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
 
     credentials_path = args.credentials or _default_credentials_path()
+
+    if args.command in ("plan", "apply"):
+        return _run_terraform(args.command, args.environment, credentials_path, args)
     try:
         return run_check(args.environment, credentials_path)
     except (CredentialsError, CheckError) as exc:
