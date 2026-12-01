@@ -13,7 +13,7 @@ locals {
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-dev"
-  allowed_account_ids = ["632080579751"]
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = local.tags
@@ -24,7 +24,7 @@ provider "aws" {
   alias               = "integration"
   region              = "us-east-1"
   profile             = "sumak-dev-integration"
-  allowed_account_ids = ["772355916718"]
+  allowed_account_ids = [var.integration_account_id]
 
   default_tags {
     tags = local.tags
@@ -34,7 +34,7 @@ provider "aws" {
 data "terraform_remote_state" "network" {
   backend = "s3"
   config = {
-    bucket       = "sumak-dev-tfstate-632080579751-us-east-1"
+    bucket       = "sumak-dev-tfstate-${var.account_id}-us-east-1"
     key          = "us-east-1/dev/network/terraform.tfstate"
     region       = "us-east-1"
     profile      = "sumak-dev"
@@ -90,7 +90,7 @@ data "aws_route_table" "n8n" {
 resource "aws_vpc_peering_connection" "n8n" {
   vpc_id        = data.terraform_remote_state.network.outputs.vpc_id
   peer_vpc_id   = data.aws_subnet.n8n.vpc_id
-  peer_owner_id = "772355916718"
+  peer_owner_id = var.integration_account_id
 
   tags = {
     Name = "sumak-dev-to-n8n"

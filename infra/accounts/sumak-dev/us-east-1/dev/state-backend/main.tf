@@ -1,7 +1,7 @@
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-dev"
-  allowed_account_ids = ["632080579751"]
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = {
@@ -21,7 +21,7 @@ provider "awscc" {
 module "state_backend" {
   source = "../../../../../modules/terraform-state-backend"
 
-  bucket_name = "sumak-dev-tfstate-632080579751-us-east-1"
+  bucket_name = "sumak-dev-tfstate-${var.account_id}-us-east-1"
 
   tags = {
     DataClassification = "InfrastructureState"
@@ -34,5 +34,5 @@ module "state_backend" {
 
 import {
   to = module.state_backend.awscc_s3_bucket.this
-  id = "sumak-dev-tfstate-632080579751-us-east-1"
+  id = "sumak-dev-tfstate-${var.account_id}-us-east-1"
 }

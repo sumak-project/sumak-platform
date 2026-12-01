@@ -3,7 +3,7 @@ variable "cluster_role_arn" {
   type        = string
 
   validation {
-    condition     = can(regex("^arn:aws:iam::632080579751:role/(.*/)?[^/]*LabEksClusterRole[^/]*$", var.cluster_role_arn))
+    condition     = can(regex("^arn:aws:iam::${var.account_id}:role/(.*/)?[^/]*LabEksClusterRole[^/]*$", var.cluster_role_arn))
     error_message = "cluster_role_arn must reference the pre-provisioned Learner Lab EKS cluster role in the assigned DEV account."
   }
 }
@@ -24,7 +24,7 @@ variable "node_role_arn" {
   type        = string
 
   validation {
-    condition     = can(regex("^arn:aws:iam::632080579751:role/(.*/)?[^/]*LabEksNodeRole[^/]*$", var.node_role_arn))
+    condition     = can(regex("^arn:aws:iam::${var.account_id}:role/(.*/)?[^/]*LabEksNodeRole[^/]*$", var.node_role_arn))
     error_message = "node_role_arn must reference the pre-provisioned Learner Lab EKS node role in the assigned DEV account."
   }
 }
@@ -58,4 +58,10 @@ variable "root_volume_size" {
     condition     = var.root_volume_size >= 20 && var.root_volume_size <= 100
     error_message = "root_volume_size must be between 20 and 100 GiB."
   }
+}
+
+variable "account_id" {
+  description = "AWS account ID that owns this DEV environment."
+  type        = string
+  default     = "632080579751"
 }

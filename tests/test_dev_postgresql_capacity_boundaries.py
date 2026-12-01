@@ -67,7 +67,7 @@ class DevPostgresqlCapacityBoundaryTests(unittest.TestCase):
         assert backend is not None
         self.assertRegex(backend.group(1), r"use_lockfile\s*=\s*true")
         self.assertRegex(backend.group(1), r"632080579751")
-        self.assertRegex(root, r'allowed_account_ids\s*=\s*\["632080579751"\]')
+        self.assertRegex(root, r'allowed_account_ids\s*=\s*\[var.account_id\]')
         sql = "\n".join(
             content for name, content in root_files.items()
             if name.endswith(".tf") and ("bootstrap" in content.lower() or "sumak_identity" in content)

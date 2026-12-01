@@ -57,7 +57,7 @@ class DevEksManagedNodeGroupBoundaryTests(unittest.TestCase):
     def test_dev_root_is_account_scoped_and_uses_locked_same_account_s3_backend(self):
         self.assertTrue(ROOT.is_dir(), "DEV EKS root must exist")
         self.assertTrue(list(ROOT.glob("*.tf")), "DEV EKS root must contain Terraform")
-        self.assertIn(f'allowed_account_ids = ["{ACCOUNT_ID}"]', self.root)
+        self.assertIn(f'allowed_account_ids = [var.account_id]', self.root)
         self.assertRegex(self.root, r'(?m)^\s*Environment\s*=\s*"dev"')
         backend = re.search(r'(?s)backend\s+"s3"\s*\{(.*?)\}', self.root)
         self.assertIsNotNone(backend, "Root must configure an S3 backend")

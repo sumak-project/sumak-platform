@@ -44,7 +44,7 @@ class DevEcrRepositoryBoundaryTests(unittest.TestCase):
         )
 
     def test_config_and_identity_services_are_instantiated_for_dev_account(self):
-        self.assertIn(f'allowed_account_ids = ["{ACCOUNT_ID}"]', self.root_sources)
+        self.assertIn(f'allowed_account_ids = [var.account_id]', self.root_sources)
         self.assertRegex(self.root_sources, r'Environment\s*=\s*"dev"')
         modules = re.findall(r'module\s+"([^"]+)"', self.root_sources)
         self.assertEqual(modules, ["identity_ecr", "config_ecr"])
