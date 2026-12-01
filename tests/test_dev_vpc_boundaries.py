@@ -10,7 +10,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULE = REPO_ROOT / "infra/modules/vpc"
 ROOT = REPO_ROOT / "infra/accounts/sumak-dev/us-east-1/dev/network"
-ACCOUNT_ID = "632080579751"
+ACCOUNT_ID = "183172833766"
 
 
 def blocks(source: str, kind: str) -> list[str]:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/dev-ecr-publish.yml"
-ACCOUNT_ID = "632080579751"
+ACCOUNT_ID = "183172833766"
 REGION = "us-east-1"
 REPOSITORY = "sumak/dev/config-svc"
 IDENTITY_REPOSITORY = "sumak/dev/identity-svc"

@@ -11,7 +11,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULE = REPO_ROOT / "infra" / "modules" / "ecr-repository"
 ROOT = REPO_ROOT / "infra" / "accounts" / "sumak-dev" / "us-east-1" / "dev" / "ecr"
-ACCOUNT_ID = "632080579751"
+ACCOUNT_ID = "183172833766"
 
 
 def resource_blocks(source: str, resource_type: str) -> list[str]:
