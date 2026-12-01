@@ -40,7 +40,7 @@ fi
 
 env="${1:-}"; host="${2:-}"
 case "$env" in
-  dev) profile=sumak-dev; account=632080579751 ;;
+  dev) profile=sumak-dev; account=183172833766 ;;
   qa) profile=sumak-qa; account=043043557437 ;;
   prod) profile=sumak-prod-core; account=369879349549 ;;
   *) echo "usage: $0 <dev|qa|prod> <hostname>" >&2; exit 1 ;;
