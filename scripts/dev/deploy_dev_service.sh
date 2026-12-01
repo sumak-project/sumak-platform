@@ -13,14 +13,14 @@ digest="${2:?missing image digest}"
 
 [[ "$service" == identity || "$service" == config ]] || { echo "unknown service" >&2; exit 1; }
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 632080579751 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
   echo "not the DEV account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 namespace=sumak-dev
 release="$service-svc"
 prefix="${service^^}"
-image="632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/$release@$digest"
+image="183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/$release@$digest"
 url="jdbc:postgresql://$DB_HOST:5432/sumak_$service?sslmode=require"
 
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -

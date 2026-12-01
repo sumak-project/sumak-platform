@@ -14,7 +14,7 @@ ROOT = REPO_ROOT / "infra/accounts/sumak-dev/us-east-1/dev/network-boundaries"
 NETWORK_ROOT = REPO_ROOT / "infra/accounts/sumak-dev/us-east-1/dev/network"
 VPC_MODULE = REPO_ROOT / "infra/modules/vpc"
 SG_MODULE = REPO_ROOT / "infra/modules/network-security-groups"
-ACCOUNT_ID = "632080579751"
+ACCOUNT_ID = "183172833766"
 
 
 def blocks(source: str, kind: str) -> list[str]:

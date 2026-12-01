@@ -57,7 +57,7 @@ class ApiGatewayDevValuesTest(unittest.TestCase):
     def test_digest_is_immutable_placeholder_and_dev_only(self):
         image = direct_block(self.values, "image")
         self.assertRegex(image, r"(?m)^\s+digest:\s*sha256:[a-fA-F0-9]{64}\s*$")
-        self.assertIn("632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/api-gateway", image)
+        self.assertIn("183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/api-gateway", image)
         self.assertIn("placeholder", self.values.lower())
         self.assertEqual(direct_block(self.values, "replicaCount").split(":", 1)[1].strip(), "1")
         self.assertNotRegex(self.values, r"(?im)^\s*tag:")

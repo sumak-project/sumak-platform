@@ -9,7 +9,7 @@ terraform {
   }
 
   backend "s3" {
-    bucket       = "sumak-dev-tfstate-632080579751-us-east-1"
+    bucket       = "sumak-dev-tfstate-183172833766-us-east-1"
     key          = "us-east-1/dev/alb/terraform.tfstate"
     region       = "us-east-1"
     profile      = "sumak-dev"
