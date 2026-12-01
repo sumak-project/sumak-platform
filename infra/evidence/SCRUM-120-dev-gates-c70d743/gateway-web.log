@@ -1,0 +1,49 @@
+2026-12-01T03:27:15Z
+PASS GET / 200 html (200, 'text/html')
+PASS GET / header content-security-policy default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+PASS GET / header x-content-type-options nosniff
+INFO GET / header strict-transport-security 'max-age=31536000 ; includeSubDomains'
+INFO GET / header x-frame-options 'DENY'
+INFO GET / header referrer-policy 'no-referrer'
+INFO GET / header permissions-policy None
+INFO GET / header cache-control 'no-cache, no-store, max-age=0, must-revalidate'
+INFO GET / header cross-origin-resource-policy None
+PASS HEAD / 200 200
+PASS GET /index.html 200 200
+PASS page references assets 2
+PASS GET /assets/index-Dl23uNyp.js (200, 'text/javascript')
+PASS GET /assets/index-TFnuButb.css (200, 'text/css')
+PASS GET /app-config.json 200 realm only (200, {'realm': 'sumak-dev'})
+PASS GET /assets 401 401
+PASS GET /assets/ 401 401
+PASS GET /assets/missing.js 401 401
+PASS GET /secret.txt 401 401
+PASS GET /index.html/ 401 401
+PASS GET /index.html?a=b 401 401
+PASS GET /?a=b 401 401
+PASS GET /login 401 401
+PASS GET /app-config.json/ 401 401
+PASS GET /app-config.json?a=b 401 401
+PASS GET /favicon.ico 401 401
+PASS GET /robots.txt 401 401
+PASS GET /sitemap.xml 401 401
+PASS GET /graphql 401 401
+PASS GET /actuator 401 401
+PASS GET /actuator/health 401 401
+PASS GET /actuator/env 401 401
+PASS GET /admin/ 401 401
+PASS GET /admin/master/console/ 401 401
+PASS GET /realms/sumak-dev/.well-known/openid-configuration 401 401
+PASS GET /realms/sumak-dev/account 401 401
+PASS POST / 401 401
+PASS PUT / 401 401
+PASS PATCH / 401 401
+PASS DELETE / 401 401
+PASS OPTIONS / 401 401
+PASS GET // denied 400
+PASS GET /assets/../index.html denied 403
+PASS GET /assets/%2e%2e/index.html denied 403
+PASS GET /assets/..%2f..%2fsecret.txt denied 400
+PASS GET /%2e%2e/%2e%2e/etc/passwd denied 400
+failures 0
+exit 0

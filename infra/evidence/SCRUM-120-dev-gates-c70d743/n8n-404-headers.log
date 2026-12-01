@@ -1,0 +1,6 @@
+GET / 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy: | Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+GET /nope 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy: | Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+GET /webhook/nope 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy: | Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+GET /robots.txt 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy: | Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+GET /sitemap.xml 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy: | Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+exit 0

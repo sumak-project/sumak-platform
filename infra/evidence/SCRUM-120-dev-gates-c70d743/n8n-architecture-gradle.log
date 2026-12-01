@@ -1,0 +1,63 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :build-logic:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :build-logic:generateExternalPluginSpecBuilders
+> Task :build-logic:extractPrecompiledScriptPluginPlugins
+> Task :build-logic:generateScriptPluginAdapters
+> Task :build-logic:pluginDescriptors
+> Task :build-logic:processResources
+> Task :build-logic:compilePluginsBlocks
+> Task :build-logic:generatePrecompiledScriptPluginAccessors
+> Task :build-logic:compileKotlin
+> Task :build-logic:compileJava NO-SOURCE
+> Task :build-logic:classes
+> Task :build-logic:jar
+> Task :services:config-svc:architectureBoundaryCheck
+> Task :services:config-svc:protobufDummy UP-TO-DATE
+> Task :services:config-svc:extractIncludeProto
+> Task :services:config-svc:generateProto
+> Task :services:config-svc:compileJava
+> Task :services:config-svc:processProtoResources
+> Task :services:config-svc:processResources
+> Task :services:config-svc:classes
+> Task :services:config-svc:extractIncludeTestProto
+> Task :services:config-svc:extractTestProto
+> Task :services:config-svc:generateTestProto NO-SOURCE
+> Task :services:config-svc:compileTestJava
+> Task :services:config-svc:processTestProtoResources
+> Task :services:config-svc:processTestResources NO-SOURCE
+> Task :services:config-svc:testClasses
+> Task :services:config-svc:test
+> Task :services:config-svc:integrationTest
+> Task :spotlessInternalRegisterDependencies
+> Task :services:config-svc:spotlessJava
+> Task :services:config-svc:spotlessJavaCheck
+> Task :services:config-svc:spotlessCheck
+> Task :services:config-svc:check
+> Task :platform:api-gateway:architectureBoundaryCheck
+> Task :platform:api-gateway:spotlessJava
+> Task :platform:api-gateway:spotlessJavaCheck
+> Task :platform:api-gateway:spotlessCheck
+> Task :platform:api-gateway:compileJava
+> Task :platform:api-gateway:processResources
+> Task :platform:api-gateway:classes
+> Task :platform:api-gateway:compileTestJava
+> Task :platform:api-gateway:processTestResources NO-SOURCE
+> Task :platform:api-gateway:testClasses
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+> Task :platform:api-gateway:test
+
+2026-11-30T22:45:13.349-05:00  INFO 894804 --- [api-gateway] [ionShutdownHook] o.s.boot.reactor.netty.GracefulShutdown  : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-30T22:45:13.362-05:00  INFO 894804 --- [api-gateway] [ netty-shutdown] o.s.boot.reactor.netty.GracefulShutdown  : Graceful shutdown complete
+2026-11-30T22:45:15.403-05:00  INFO 894804 --- [api-gateway] [ionShutdownHook] o.s.boot.reactor.netty.GracefulShutdown  : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-30T22:45:15.404-05:00  INFO 894804 --- [api-gateway] [ netty-shutdown] o.s.boot.reactor.netty.GracefulShutdown  : Graceful shutdown complete
+2026-11-30T22:45:17.421-05:00  INFO 894804 --- [api-gateway] [ionShutdownHook] o.s.boot.reactor.netty.GracefulShutdown  : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-30T22:45:17.425-05:00  INFO 894804 --- [api-gateway] [ netty-shutdown] o.s.boot.reactor.netty.GracefulShutdown  : Graceful shutdown complete
+2026-11-30T22:45:19.447-05:00  INFO 894804 --- [api-gateway] [ionShutdownHook] o.s.boot.reactor.netty.GracefulShutdown  : Commencing graceful shutdown. Waiting for active requests to complete
+2026-11-30T22:45:19.449-05:00  INFO 894804 --- [api-gateway] [ netty-shutdown] o.s.boot.reactor.netty.GracefulShutdown  : Graceful shutdown complete
+
+> Task :platform:api-gateway:check
+
+BUILD SUCCESSFUL in 5m 22s
+31 actionable tasks: 31 executed
+exit 0

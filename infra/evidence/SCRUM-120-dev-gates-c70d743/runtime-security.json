@@ -1,0 +1,59 @@
+{
+  "components": {
+    "dast": {
+      "command": "scripts/ci/check_deployed_dast.sh",
+      "evidence": "runtime-security-c70d743dda966b0afd4d85b3531bae6f1fead33c.log",
+      "evidence_type": "RUNTIME",
+      "executed": true,
+      "exit_status": 0,
+      "observed_result": "Approved live synthetic runtime check completed successfully.",
+      "status": "PASS",
+      "target_scope": "deployed DEV Identity and Config HTTP endpoints"
+    },
+    "deployed_abac_endpoint": {
+      "command": "scripts/ci/check_deployed_abac.sh",
+      "evidence": "runtime-security-c70d743dda966b0afd4d85b3531bae6f1fead33c.log",
+      "evidence_type": "RUNTIME",
+      "executed": true,
+      "exit_status": 0,
+      "observed_result": "Approved live synthetic runtime check completed successfully.",
+      "status": "PASS",
+      "target_scope": "deployed DEV Config gRPC authorized access and authorization denial"
+    },
+    "live_oidc_federation": {
+      "command": "scripts/ci/check_live_oidc.sh",
+      "evidence": "runtime-security-c70d743dda966b0afd4d85b3531bae6f1fead33c.log",
+      "evidence_type": "RUNTIME",
+      "executed": true,
+      "exit_status": 0,
+      "observed_result": "Approved live synthetic runtime check completed successfully.",
+      "status": "PASS",
+      "target_scope": "live DEV demo Keycloak issuer, audience, and signature validation"
+    },
+    "local_config_authorization": {
+      "command": "./gradlew :services:config-svc:test --no-daemon --tests ec.gob.sumak.config.application.AuthorizeConfigAccessServiceTest --tests ec.gob.sumak.config.adapter.out.IdentityGrpcCallerAuthorityTest",
+      "evidence": "runtime-security-c70d743dda966b0afd4d85b3531bae6f1fead33c.log",
+      "evidence_type": "RUNTIME",
+      "executed": true,
+      "exit_status": 0,
+      "observed_result": "Selected local synthetic Config security tests passed.",
+      "status": "PASS",
+      "target_scope": "config-svc local synthetic authorization denials and Identity gRPC caller authority"
+    },
+    "local_identity_authorization_oidc": {
+      "command": "./gradlew :services:identity-svc:test --no-daemon --tests ec.gob.sumak.identity.security.AuthorizationDenialTest --tests ec.gob.sumak.identity.domain.OidcIdentityTest --tests ec.gob.sumak.identity.domain.RoleAssignmentTest",
+      "evidence": "runtime-security-c70d743dda966b0afd4d85b3531bae6f1fead33c.log",
+      "evidence_type": "RUNTIME",
+      "executed": true,
+      "exit_status": 0,
+      "observed_result": "Selected local synthetic Identity security tests passed.",
+      "status": "PASS",
+      "target_scope": "identity-svc local synthetic authorization denials, role assignment, and OIDC issuer/audience/environment isolation"
+    }
+  },
+  "evidence_kind": "RUNTIME_SECURITY",
+  "gate": "security",
+  "source_sha": "c70d743dda966b0afd4d85b3531bae6f1fead33c",
+  "status": "PASS",
+  "version": 1
+}
