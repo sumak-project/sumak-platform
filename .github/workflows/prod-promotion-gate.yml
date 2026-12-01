@@ -1,0 +1,102 @@
+name: PROD Promotion Gate
+
+# Approval only: nothing is deployed. The pull request is merge-eligible once the
+# configured PROD reviewer approves the current qa commit.
+on:
+  pull_request:
+    branches:
+      - prod
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: prod-promotion-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  qa-evidence:
+    name: QA candidate and gate evidence
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Reject invalid or stale promotion request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$HEAD_REF" != "qa" || "$HEAD_REPOSITORY" != "$REPOSITORY" || "$IS_DRAFT" == "true" ]]; then
+            echo "::error::Promotion requires a non-draft pull request from the repository qa branch"
+            exit 1
+          fi
+          current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
+          if [[ "$HEAD_SHA" != "$current_qa_sha" ]]; then
+            echo "::error::Stale promotion: PR head SHA is not the current qa commit"
+            exit 1
+          fi
+
+      - name: Validate the gate evidence of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          name="promotion-evidence-${HEAD_SHA}"
+          mapfile -t ids < <(
+            gh api -X GET "repos/${REPOSITORY}/actions/artifacts" -f "name=${name}" -f per_page=100 |
+              jq -r --arg sha "$HEAD_SHA" \
+                '.artifacts[] | select(.expired == false and .workflow_run.head_sha == $sha) | .id'
+          )
+          if (( ${#ids[@]} != 1 )); then
+            echo "::error::Expected exactly one non-expired ${name} artifact"
+            exit 1
+          fi
+          gh api "repos/${REPOSITORY}/actions/artifacts/${ids[0]}/zip" >"$RUNNER_TEMP/evidence.zip"
+          unzip -q "$RUNNER_TEMP/evidence.zip" -d "$RUNNER_TEMP/evidence"
+          python3 config/quality-gates/validate_promotion.py \
+            "$RUNNER_TEMP/evidence/promotion-evidence.json" \
+            --expected-commit "$HEAD_SHA" \
+            --defer-manual-approval
+
+  manual-prod-approval:
+    name: Manual PROD promotion approval
+    needs: qa-evidence
+    runs-on: ubuntu-latest
+    environment: prod-promotion-approval
+    steps:
+      - name: Recheck qa after the approval and record eligibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
+          if [[ "$HEAD_SHA" != "$current_qa_sha" ]]; then
+            echo "::error::Stale promotion after approval: qa advanced"
+            exit 1
+          fi
+          {
+            echo "## PROD promotion approved"
+            echo
+            echo "- Promotion commit: \`${HEAD_SHA}\`"
+            echo "- Approved run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Deployment: none. This approval only allows the merge."
+          } >>"$GITHUB_STEP_SUMMARY"

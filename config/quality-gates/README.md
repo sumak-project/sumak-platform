@@ -69,3 +69,11 @@ protection, or production operation.
 - ZAP baseline rules: `zap-baseline-rules.tsv` reclassifies only informational rule 10049 (Content Cacheability) as INFO, by human reviewer decision on 2026-11-29. It is not a gate waiver.
 
 - `promotion-evidence-publish.yml` (manual, `dev` only) validates operator-produced evidence against the exact commit and publishes the `promotion-evidence-<sha>` artifact that the QA gate consumes. The QA reviewer must check the referenced evidence before approving.
+
+## QA to PROD
+
+`.github/workflows/prod-promotion-gate.yml` runs only for pull requests from the
+repository `qa` branch into `prod`. It requires the gate evidence artifact of the
+exact `qa` commit and then waits for the `prod-promotion-approval` environment
+reviewer. It deploys nothing. The artifact is retained 30 days.
+
