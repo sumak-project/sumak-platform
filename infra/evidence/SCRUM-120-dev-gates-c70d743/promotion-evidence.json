@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "promotion": "DEV_TO_QA",
+  "commit": "c70d743dda966b0afd4d85b3531bae6f1fead33c",
+  "artifact_digest": "sha256:ac754e8dc46db67ae3415c577b4ad43d0e10ea3f7a5c698cb4f461a3a73375a3",
+  "artifact_digests": {
+    "identity-svc": "sha256:ac754e8dc46db67ae3415c577b4ad43d0e10ea3f7a5c698cb4f461a3a73375a3",
+    "config-svc": "sha256:9b3533c5a436af3d097c692411c12bd8e3f43818c9ade2663e419528f9aa43bc",
+    "n8n": "sha256:60973547f16c7a9b8da9eb89557d73ce1f04209e92b52394b624750d07409c38",
+    "n8n-postgres": "sha256:79d98b870bbfb914bc8d6431fddf317708f03a284575f049ed546bb9d463349b",
+    "n8n-nginx": "sha256:5e180cc180b336cf25e36cbe01ca6cc5d0802bda37125fd49a30cedaaaf8ffeb",
+    "api-gateway": "sha256:42874c2aa102bf888eb49d20fdb7fbadb8d846481c4bdf3eeaeb567025889aec"
+  },
+  "environment_account": "DEV AWS account 632080579751, us-east-1, EKS sumak-dev, namespace sumak-dev; n8n DEV host in account 772355916718",
+  "db_schema_version": "Identity V3; Config V2",
+  "contract_version": "Executable source contracts at commit c70d743dda966b0afd4d85b3531bae6f1fead33c",
+  "synthetic_dataset": "synthetic demo users and rules (DEV)",
+  "executed_at": "2026-12-01T04:22:29Z",
+  "reviewer": "ldalomoto",
+  "manual_approval": {
+    "decision": "NOT_APPROVED",
+    "approved_by": "",
+    "approved_at": "",
+    "evidence": ""
+  },
+  "blocker": "Gates ran for this SHA. No acceptance and no QA approval is recorded. Limits: n8n load NOT_RUN; gateway not load tested, ZAP 6 WARN; subject-link BLOCKED; wrong-scope NOT_RUN.",
+  "gates": [
+    {
+      "id": "unit",
+      "status": "PASS",
+      "command": "Gradle check of identity-svc and config-svc; python3 -m unittest n8n suites",
+      "observed_result": "BUILD SUCCESSFUL; n8n 15 tests OK.",
+      "evidence": [
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/gradle-check.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/n8n-unit-architecture.log"
+      ]
+    },
+    {
+      "id": "architecture",
+      "status": "PASS",
+      "command": "architectureBoundaryCheck; n8n architecture tests",
+      "observed_result": "BUILD SUCCESSFUL; n8n 18 tests OK.",
+      "evidence": [
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/gradle-check.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/n8n-architecture-gradle.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/n8n-unit-architecture.log"
+      ]
+    },
+    {
+      "id": "integration",
+      "status": "PASS",
+      "command": "Gradle integrationTest; DEV end-to-end suite; n8n local end to end",
+      "observed_result": "identity 80, config 70 without failures; e2e 105 PASS, 0 FAIL, 1 BLOCKED, 1 NOT_RUN at revision 1a9814c; n8n 40 PASS.",
+      "evidence": [
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/gradle-check.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/e2e-dev.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/n8n-e2e-local.log"
+      ]
+    },
+    {
+      "id": "contract",
+      "status": "PASS",
+      "command": "contract package tools, repository tests, official compilers",
+      "observed_result": "317 tests OK; compilers PASS on 7 schemas after a rerun.",
+      "evidence": [
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/contract.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/compilers.json"
+      ]
+    },
+    {
+      "id": "security",
+      "status": "PASS",
+      "command": "run_runtime_security_gate.py; trivy; n8n DEV checks; gateway checks",
+      "observed_result": "Runtime 5/5 PASS; 0 HIGH/CRITICAL; n8n 16/16; gateway ZAP 0 FAIL, 6 WARN.",
+      "evidence": [
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/runtime-security.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/runtime-security.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/image-scan-summary.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/n8n-dev-security.log",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/gateway-dast.log"
+      ]
+    },
+    {
+      "id": "load_stress",
+      "status": "PASS",
+      "command": "k6 gRPC load and stress for identity-svc and config-svc",
+      "observed_result": "4 runs, 0 failed checks, p95 at most 128 ms. n8n and api-gateway load NOT_RUN.",
+      "evidence": [
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/load/identity-load.summary.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/load/identity-stress.summary.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/load/config-load.summary.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/load/config-stress.summary.json",
+        "https://github.com/sumak-project/sumak-platform/blob/6e657048fa6368781724e5450011b0a6224a3013/infra/evidence/SCRUM-120-dev-gates-c70d743/load/grpc-load.js"
+      ]
+    }
+  ]
+}
