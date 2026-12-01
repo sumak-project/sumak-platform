@@ -47,7 +47,7 @@ Taken on 2026-11-30 against the real DEV gateway with the synthetic user `demo-s
 npm run build                 # type check and production bundle
 ```
 
-The proxy exists only in the development server: `dist/` is not a deployable application. There are no automated UI tests.
+The proxy exists only in the development server. In the environments the api-gateway image builds and serves `dist/` on the environment domain, and the page reads its realm from `/app-config.json`. There are no automated UI tests.
 
 | Message after pressing the button | Meaning |
 |---|---|

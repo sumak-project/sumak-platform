@@ -9,6 +9,10 @@ config
 tests
 **/build
 **/.gradle
+**/node_modules
+apps/mobile
+apps/admin-web/dist
+**/.env*
 **/*.log
 **/.DS_Store
 

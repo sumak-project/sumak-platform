@@ -1,6 +1,7 @@
 package ec.gob.sumak.gateway.config;
 
 import ec.gob.sumak.gateway.routing.PublicRoutes;
+import ec.gob.sumak.gateway.web.WebAssets;
 import java.util.function.Predicate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,7 +20,8 @@ import reactor.core.publisher.Mono;
 public class GatewaySecurityConfiguration {
 
   @Bean
-  SecurityWebFilterChain gatewaySecurity(ServerHttpSecurity http, PublicRoutes routes) {
+  SecurityWebFilterChain gatewaySecurity(
+      ServerHttpSecurity http, PublicRoutes routes, WebAssets web) {
     // No detail: the default challenge repeats why a token was rejected.
     ServerAuthenticationEntryPoint unauthorized =
         (exchange, failure) -> {
@@ -38,6 +40,8 @@ public class GatewaySecurityConfiguration {
             exchange ->
                 exchange
                     .pathMatchers("/health", "/health/**", "/version")
+                    .permitAll()
+                    .matchers(matching(web::matches))
                     .permitAll()
                     .matchers(matching(routes::isToken))
                     .permitAll()
