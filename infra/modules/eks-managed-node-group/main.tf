@@ -4,6 +4,46 @@ locals {
   })
 }
 
+data "aws_caller_identity" "current" {}
+
+# Customer-managed key so the Auto Scaling service-linked role can always use it.
+# With the default aws/ebs key, nodes failed with "Client.InternalError: Client error
+# on launch" after Learner Lab restarts and the cluster stayed without nodes (HTTP 503).
+resource "aws_kms_key" "ebs" {
+  description         = "${var.name} node EBS encryption"
+  enable_key_rotation = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "Root"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AutoScalingUse"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling" }
+        Action    = ["kms:Encrypt", "kms:Decrypt", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "*"
+      },
+      {
+        Sid       = "AutoScalingGrant"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling" }
+        Action    = "kms:CreateGrant"
+        Resource  = "*"
+        Condition = { Bool = { "kms:GrantIsForAWSResource" = "true" } }
+      },
+    ]
+  })
+
+  tags = local.common_tags
+}
+
 resource "aws_launch_template" "nodes" {
   name_prefix            = "${var.name}-"
   update_default_version = true
@@ -14,6 +54,7 @@ resource "aws_launch_template" "nodes" {
     ebs {
       delete_on_termination = true
       encrypted             = true
+      kms_key_id            = aws_kms_key.ebs.arn
       volume_size           = var.root_volume_size
       volume_type           = "gp2"
     }
