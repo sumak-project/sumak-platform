@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: config-svc
+  datasource:
+    url: ${CONFIG_DB_URL}
+    username: ${CONFIG_DB_USERNAME}
+    password: ${CONFIG_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+# Without a broker the relay stays off and events remain pending in the outbox.
+sumak:
+  config:
+    grpc:
+      enabled: ${CONFIG_GRPC_ENABLED:true}
+      port: ${CONFIG_GRPC_PORT:9090}
+      shutdown-grace: ${CONFIG_GRPC_SHUTDOWN_GRACE:PT10S}
+    # Identity validates caller tokens and returns roles; without a target every call is refused.
+    identity:
+      grpc-target: ${CONFIG_IDENTITY_GRPC_TARGET:}
+      allow-plaintext: ${CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT:false}
+      timeout: ${CONFIG_IDENTITY_GRPC_TIMEOUT:PT2S}
+    # Demo range accepted by UpdateAgeThresholds; no approved policy defines it. Both or neither.
+    age-thresholds:
+      demo-bounds:
+        min: ${CONFIG_AGE_DEMO_MIN:}
+        max: ${CONFIG_AGE_DEMO_MAX:}
+    outbox:
+      relay:
+        enabled: ${CONFIG_OUTBOX_RELAY_ENABLED:false}
+      kafka:
+        bootstrap-servers: ${CONFIG_KAFKA_BOOTSTRAP_SERVERS:}
+    # Signed synthetic webhook to n8n (integration/n8n/README.md). Off by default.
+    notify:
+      webhook:
+        enabled: ${SUMAK_NOTIFY_WEBHOOK_ENABLED:false}
+        url: ${SUMAK_NOTIFY_WEBHOOK_URL:}
+        credential: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:}
+        hmac-key: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState

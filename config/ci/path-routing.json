@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "contractSourcePrefixes": [
+    "contracts/asyncapi/",
+    "contracts/graphql/",
+    "contracts/openapi-webhooks/",
+    "contracts/protobuf/"
+  ],
+  "contractConsumers": {
+    "contracts/graphql/identity-v1.graphqls": [
+      ":services:identity-svc",
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/identity/v1/identity_service.proto": [
+      ":services:identity-svc",
+      ":services:config-svc",
+      ":platform:bff-admin"
+    ],
+    "contracts/graphql/config-v1.graphqls": [
+      ":services:config-svc",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/config/v1/config_service.proto": [
+      ":services:config-svc",
+      ":platform:bff-admin"
+    ],
+    "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
+      ":services:config-svc",
+      ":platform:api-gateway"
+    ]
+  }
+}

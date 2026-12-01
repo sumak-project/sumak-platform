@@ -1,0 +1,16 @@
+PASS wrong credential (401, '')
+PASS wrong signing key (401, '')
+PASS stale sentAt (401, '')
+PASS extra field (400, '')
+PASS unknown destination (422, '')
+PASS unsigned request 401
+PASS not public / 404
+PASS not public /signin 404
+PASS not public /rest/settings 404
+PASS not public /api/v1/workflows 404
+PASS not public /hooks/v1/prod/notify-telegram 404
+PASS signed delivery (200, 'SENT')
+PASS replayed body rejected (401, '')
+PASS same deliveryId duplicate (200, 'SENT')
+PASS same id other content conflict (409, '')
+failures 0

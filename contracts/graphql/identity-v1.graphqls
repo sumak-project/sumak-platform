@@ -1,0 +1,126 @@
+"""Sprint 1 institutional identity contract. Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  myAdminIdentity: AdminIdentity!
+    @requiresInstitutionalScope
+  institutionalUsers(
+    status: InstitutionalUserStatus
+    role: InstitutionalRole
+    cursor: String
+    first: Int! = 20
+  ): AccountSummaryConnection!
+    @requiresAction(name: "identity.users.read")
+    @requiresInstitutionalScope
+}
+
+type Mutation {
+  linkInstitutionalUser(input: LinkInstitutionalUserInput!): InstitutionalUser!
+    @requiresAction(name: "identity.users.link")
+    @requiresInstitutionalScope
+  assignInstitutionalRoles(input: AssignInstitutionalRolesInput!): InstitutionalUser!
+    @requiresAction(name: "identity.roles.assign")
+    @requiresInstitutionalScope
+  setInstitutionalUserStatus(input: SetInstitutionalUserStatusInput!): InstitutionalUser!
+    @requiresAction(name: "identity.users.status.write")
+    @requiresInstitutionalScope
+}
+
+type AdminIdentity {
+  accountRef: ID!
+  roles: [RoleAssignment!]!
+  effectiveActions: [String!]!
+  scopes: [String!]!
+  version: Int!
+}
+
+type InstitutionalUser {
+  accountRef: ID!
+  status: InstitutionalUserStatus!
+  roles: [RoleAssignment!]!
+  version: Int!
+}
+
+type AccountSummary {
+  accountRef: ID!
+  issuer: String!
+  staffSubject: String!
+  status: InstitutionalUserStatus!
+  roles: [RoleAssignment!]!
+  version: Int!
+}
+
+type AccountSummaryConnection {
+  edges: [AccountSummaryEdge!]!
+  pageInfo: PageInfo!
+}
+
+type AccountSummaryEdge {
+  cursor: String!
+  node: AccountSummary!
+}
+
+type PageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+}
+
+type RoleAssignment {
+  role: InstitutionalRole!
+  scope: String!
+  validFrom: DateTime
+  validUntil: DateTime
+}
+
+input LinkInstitutionalUserInput {
+  issuer: String!
+  staffSubject: String!
+  initialRole: InstitutionalRole!
+  scope: String!
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+input AssignInstitutionalRolesInput {
+  userId: ID!
+  assignments: [RoleScopeInput!]!
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+input RoleScopeInput {
+  role: InstitutionalRole!
+  scope: String!
+  validFrom: DateTime
+  validUntil: DateTime
+}
+
+input SetInstitutionalUserStatusInput {
+  userId: ID!
+  status: InstitutionalUserStatus!
+  reason: String!
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+enum InstitutionalRole {
+  CITIZEN
+  SUPER_ADMINISTRATOR
+  WORKS_AND_FINANCE_ADMINISTRATOR
+  INCIDENTS_AND_COMPLAINTS_OPERATOR
+  SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION
+}
+
+enum InstitutionalUserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}

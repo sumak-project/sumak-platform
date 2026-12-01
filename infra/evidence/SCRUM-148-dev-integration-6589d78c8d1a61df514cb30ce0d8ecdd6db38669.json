@@ -1,0 +1,51 @@
+{
+  "command": [
+    "./gradlew :services:identity-svc:integrationTest --no-daemon",
+    "./gradlew :services:config-svc:integrationTest --no-daemon"
+  ],
+  "components": {
+    "config-svc": {
+      "command": "./gradlew :services:config-svc:integrationTest --no-daemon",
+      "evidence": [
+        "config-svc-integration-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.log"
+      ],
+      "exit_status": 0,
+      "images": [
+        "postgres:16-alpine",
+        "apache/kafka:4.1.1"
+      ],
+      "observed_result": "config-svc PostgreSQL/Flyway and single-node Kafka Testcontainers integration command succeeded.",
+      "status": "PASS"
+    },
+    "identity-svc": {
+      "command": "./gradlew :services:identity-svc:integrationTest --no-daemon",
+      "evidence": [
+        "identity-svc-integration-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.log"
+      ],
+      "exit_status": 0,
+      "images": [
+        "postgres:16-alpine",
+        "apache/kafka:4.1.1"
+      ],
+      "observed_result": "identity-svc PostgreSQL/Flyway and single-node Kafka Testcontainers integration command succeeded.",
+      "status": "PASS"
+    }
+  },
+  "evidence": [
+    "identity-svc-integration-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.log",
+    "config-svc-integration-6589d78c8d1a61df514cb30ce0d8ecdd6db38669.log"
+  ],
+  "executed_at": "2026-11-29T17:42:55Z",
+  "exit_status": 0,
+  "failClosedOutcomes": [
+    "missing",
+    "failed",
+    "skipped",
+    "cancelled",
+    "NOT_RUN"
+  ],
+  "observed_result": "Identity and Config PostgreSQL/Flyway and single-node Kafka Testcontainers integration commands succeeded.",
+  "schemaVersion": 1,
+  "source_sha": "6589d78c8d1a61df514cb30ce0d8ecdd6db38669",
+  "status": "PASS"
+}

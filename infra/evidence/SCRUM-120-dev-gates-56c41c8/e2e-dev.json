@@ -1,0 +1,595 @@
+{
+  "environment": "dev",
+  "suiteRevision": "56c41c8498208906902ecb7f1397944ee2fcfba5",
+  "startedAt": "2026-11-30T16:03:40.703760Z",
+  "finishedAt": "2026-11-30T16:09:24.609478Z",
+  "arguments": [
+    "--env",
+    "dev",
+    "--foreign-env",
+    "qa",
+    "--mutate",
+    "--expired",
+    "--report",
+    "<gates>/e2e-dev.json"
+  ],
+  "images": {
+    "identity-svc": "632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/identity-svc@sha256:ac754e8dc46db67ae3415c577b4ad43d0e10ea3f7a5c698cb4f461a3a73375a3",
+    "config-svc": "632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/config-svc@sha256:9b3533c5a436af3d097c692411c12bd8e3f43818c9ade2663e419528f9aa43bc"
+  },
+  "summary": {
+    "PASS": 105,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_RUN": 1
+  },
+  "mutations": [
+    {
+      "at": "2026-11-30T16:04:21.546947Z",
+      "service": "identity-svc",
+      "change": "suspend 00000000-0000-4000-8000-0000000000a2 from version 17"
+    },
+    {
+      "at": "2026-11-30T16:04:25.053573Z",
+      "service": "identity-svc",
+      "change": "reactivate 00000000-0000-4000-8000-0000000000a2"
+    },
+    {
+      "at": "2026-11-30T16:04:26.784938Z",
+      "service": "identity-svc",
+      "change": "revoke roles of 00000000-0000-4000-8000-0000000000a2"
+    },
+    {
+      "at": "2026-11-30T16:04:29.540734Z",
+      "service": "identity-svc",
+      "change": "restore roles of 00000000-0000-4000-8000-0000000000a2"
+    },
+    {
+      "at": "2026-11-30T16:04:30.731530Z",
+      "service": "config-svc",
+      "change": "publish AGE_THRESHOLDS version 14 {'voteAge': 19} effective 2026-11-30T16:04:55.000000Z"
+    },
+    {
+      "at": "2026-11-30T16:04:33.606749Z",
+      "service": "config-svc",
+      "change": "publish AGE_THRESHOLDS version 15 {'incidentAge': 14, 'registrationAge': 16, 'voteAge': 18} effective 2026-11-30T16:04:57.000000Z"
+    }
+  ],
+  "results": [
+    {
+      "case": "health identity-svc /health/live",
+      "status": "PASS",
+      "detail": "HTTP 200 UP"
+    },
+    {
+      "case": "health identity-svc /health/ready",
+      "status": "PASS",
+      "detail": "HTTP 200 UP"
+    },
+    {
+      "case": "health identity-svc /health/startup",
+      "status": "PASS",
+      "detail": "HTTP 200 UP"
+    },
+    {
+      "case": "health config-svc /health/live",
+      "status": "PASS",
+      "detail": "HTTP 200 UP"
+    },
+    {
+      "case": "health config-svc /health/ready",
+      "status": "PASS",
+      "detail": "HTTP 200 UP"
+    },
+    {
+      "case": "health config-svc /health/startup",
+      "status": "PASS",
+      "detail": "HTTP 200 UP"
+    },
+    {
+      "case": "auth no token: identity MyAdminIdentity",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth no token: identity SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth no token: config AgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth no token: config UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth malformed token: identity MyAdminIdentity",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth malformed token: identity SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth malformed token: config AgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth malformed token: config UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth altered signature: identity MyAdminIdentity",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth altered signature: identity SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth altered signature: config AgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth altered signature: config UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth ID token instead of access token: identity MyAdminIdentity",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth ID token instead of access token: identity SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth ID token instead of access token: config AgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth ID token instead of access token: config UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth qa token (QA-16): identity MyAdminIdentity",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth qa token (QA-16): identity SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth qa token (QA-16): config AgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth qa token (QA-16): config UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "identity MyAdminIdentity as super administrator",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity InstitutionalUsers first page",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity InstitutionalUsers next page by cursor",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity InstitutionalUsers filtered by role and status",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity invalid query first=0",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid query first=101",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid query malformed cursor",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid query cursor reused with other filter",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity MyAdminIdentity as works administrator",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity missing role: InstitutionalUsers",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "identity missing role: LinkInstitutionalUser",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "identity missing role: AssignInstitutionalRoles",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "identity missing role: SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "identity link already linked subject",
+      "status": "PASS",
+      "detail": "expected AlreadyExists IDENTITY_ALREADY_LINKED; got AlreadyExists IDENTITY_ALREADY_LINKED"
+    },
+    {
+      "case": "identity link subject unknown to the staff directory",
+      "status": "PASS",
+      "detail": "expected FailedPrecondition SUBJECT_NOT_PROVISIONED; got FailedPrecondition SUBJECT_NOT_PROVISIONED"
+    },
+    {
+      "case": "identity invalid link: expectedVersion=1",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid link: citizen role",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid link: blank subject",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity link success and link replay",
+      "status": "BLOCKED",
+      "detail": "deployed StaffDirectory is UnavailableStaffDirectory; no new subject can be verified"
+    },
+    {
+      "case": "identity wrong-scope denial",
+      "status": "NOT_RUN",
+      "detail": "scope is not enforced: identity-svc README accepts any SUPER_ADMINISTRATOR scope"
+    },
+    {
+      "case": "identity stale expectedVersion: SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Aborted VERSION_CONFLICT; got Aborted VERSION_CONFLICT"
+    },
+    {
+      "case": "identity stale expectedVersion: AssignInstitutionalRoles",
+      "status": "PASS",
+      "detail": "expected Aborted VERSION_CONFLICT; got Aborted VERSION_CONFLICT"
+    },
+    {
+      "case": "identity invalid state: reactivate an active account",
+      "status": "PASS",
+      "detail": "expected FailedPrecondition INVALID_STATE; got FailedPrecondition INVALID_STATE"
+    },
+    {
+      "case": "identity unknown account",
+      "status": "PASS",
+      "detail": "expected NotFound ACCOUNT_NOT_FOUND; got NotFound ACCOUNT_NOT_FOUND"
+    },
+    {
+      "case": "identity invalid command: malformed user_id",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid command: status PENDING",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid command: free-text reason",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid command: malformed command_id",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "identity invalid scope",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config AgeThresholds as super administrator",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config AgeThresholds as works administrator",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config Configuration query",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config unknown key returns no parameters",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config missing data: asOf before any publication",
+      "status": "PASS",
+      "detail": "expected NotFound AGE_THRESHOLDS_NOT_FOUND; got NotFound AGE_THRESHOLDS_NOT_FOUND"
+    },
+    {
+      "case": "config missing data: unknown rule",
+      "status": "PASS",
+      "detail": "expected NotFound RULE_NOT_FOUND; got NotFound RULE_NOT_FOUND"
+    },
+    {
+      "case": "config invalid query: rule without asOf",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config invalid query: blank rule code",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config FeatureAvailability is not implemented",
+      "status": "PASS",
+      "detail": "expected Unimplemented NOT_IMPLEMENTED; got Unimplemented NOT_IMPLEMENTED"
+    },
+    {
+      "case": "config missing role: UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "config invalid update: no ages",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config invalid update: malformed command_id",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config invalid update: no effectiveFrom",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config invalid update: negative expectedVersion",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INVALID_REQUEST; got InvalidArgument INVALID_REQUEST"
+    },
+    {
+      "case": "config invalid update: age below bounds",
+      "status": "PASS",
+      "detail": "expected InvalidArgument AGE_OUT_OF_BOUNDS; got InvalidArgument AGE_OUT_OF_BOUNDS"
+    },
+    {
+      "case": "config invalid update: age above bounds",
+      "status": "PASS",
+      "detail": "expected InvalidArgument AGE_OUT_OF_BOUNDS; got InvalidArgument AGE_OUT_OF_BOUNDS"
+    },
+    {
+      "case": "config invalid update: effectiveFrom in the past",
+      "status": "PASS",
+      "detail": "expected InvalidArgument EFFECTIVE_FROM_IN_PAST; got InvalidArgument EFFECTIVE_FROM_IN_PAST"
+    },
+    {
+      "case": "config invalid update: incomplete first publication",
+      "status": "PASS",
+      "detail": "expected InvalidArgument INCOMPLETE_FIRST_PUBLICATION; got InvalidArgument INCOMPLETE_FIRST_PUBLICATION"
+    },
+    {
+      "case": "config unknown future expectedVersion",
+      "status": "PASS",
+      "detail": "expected Aborted VERSION_CONFLICT; got Aborted VERSION_CONFLICT"
+    },
+    {
+      "case": "config rejected commands published nothing",
+      "status": "PASS",
+      "detail": "latest version 13 before and 13 after"
+    },
+    {
+      "case": "identity suspend",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity idempotent replay: suspend",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity replay did not advance the version",
+      "status": "PASS",
+      "detail": "expected version 18 for 00000000-0000-4000-8000-0000000000a2; got 18"
+    },
+    {
+      "case": "identity command_id reused with other payload: suspend",
+      "status": "PASS",
+      "detail": "expected FailedPrecondition IDEMPOTENCY_CONFLICT; got FailedPrecondition IDEMPOTENCY_CONFLICT"
+    },
+    {
+      "case": "identity suspended account: token issued before suspension",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "config suspended account: token issued before suspension",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "identity suspended account: new login",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "identity invalid state: assign roles to a suspended account",
+      "status": "PASS",
+      "detail": "expected FailedPrecondition INVALID_STATE; got FailedPrecondition INVALID_STATE"
+    },
+    {
+      "case": "identity reactivate",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity reactivated account: new login",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity revoke all roles",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity idempotent replay: assign roles",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity command_id reused with other payload: assign roles",
+      "status": "PASS",
+      "detail": "expected FailedPrecondition IDEMPOTENCY_CONFLICT; got FailedPrecondition IDEMPOTENCY_CONFLICT"
+    },
+    {
+      "case": "identity revoked roles: MyAdminIdentity reports none",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity revoked roles: InstitutionalUsers",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "config revoked roles: read denied",
+      "status": "PASS",
+      "detail": "expected PermissionDenied AUTHORIZATION_DENIED; got PermissionDenied AUTHORIZATION_DENIED"
+    },
+    {
+      "case": "identity assign roles (restore baseline)",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "identity synthetic account restored to baseline",
+      "status": "PASS",
+      "detail": "status INSTITUTIONAL_USER_STATUS_ACTIVE version 21"
+    },
+    {
+      "case": "config publish threshold change",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config idempotent replay: UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config command_id reused with other payload",
+      "status": "PASS",
+      "detail": "expected FailedPrecondition IDEMPOTENCY_CONFLICT; got FailedPrecondition IDEMPOTENCY_CONFLICT"
+    },
+    {
+      "case": "config stale expectedVersion",
+      "status": "PASS",
+      "detail": "expected Aborted VERSION_CONFLICT; got Aborted VERSION_CONFLICT"
+    },
+    {
+      "case": "config asOf before effectiveFrom returns previous value",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config change applies from effectiveFrom",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config GetEffectiveRule at effectiveFrom",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config publish restore of baseline values",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config restored values apply from their effectiveFrom",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "config superseded revision still answers its window",
+      "status": "PASS",
+      "detail": "expected OK; got OK"
+    },
+    {
+      "case": "auth expired token: identity MyAdminIdentity",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth expired token: identity SetInstitutionalUserStatus",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth expired token: config AgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    },
+    {
+      "case": "auth expired token: config UpdateAgeThresholds",
+      "status": "PASS",
+      "detail": "expected Unauthenticated; got Unauthenticated UNAUTHENTICATED"
+    }
+  ]
+}

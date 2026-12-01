@@ -1,0 +1,7 @@
+.expo/
+dist/
+*.tsbuildinfo
+# Generated native projects and built packages
+android/
+ios/
+dist-apk/

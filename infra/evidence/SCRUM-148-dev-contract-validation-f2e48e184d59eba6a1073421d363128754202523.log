@@ -1,0 +1,20 @@
+API migration matrix valid: 162 rows; surfaces={'admin': 87, 'integration': 5, 'mobile': 55, 'public': 15}; approval=PENDING
+PENDING: rows=162 generated=0 pending=162
+PASS: approved GraphQL/gRPC/Kafka/RabbitMQ/WSS/technical-HTTP policy
+PENDING: 162 routes are traceable; executable equivalence is not certified
+PENDING: generated=0 pending=162
+PENDING: JSON validation rows=162 generated=0 pending=162
+PASS: package structure contains 11 required files
+test_catalog_is_deterministic_current_and_pending (test_package.PackageTests.test_catalog_is_deterministic_current_and_pending) ... ok
+test_policy_protocol_split_and_reviewed_matrix_digest (test_package.PackageTests.test_policy_protocol_split_and_reviewed_matrix_digest) ... ok
+test_stale_output_and_matrix_digest_drift_fail_closed (test_package.PackageTests.test_stale_output_and_matrix_digest_drift_fail_closed) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.021s
+
+OK
+graphql 16.15.0: PASS (2 input(s))
+@bufbuild/buf 1.75.0: PASS (2 input(s))
+@asyncapi/parser 3.6.6: PASS (2 input(s))
+@readme/openapi-parser 10.0.0: PASS (1 input(s))
+PASS: official contract compilation of 7 schema input(s)

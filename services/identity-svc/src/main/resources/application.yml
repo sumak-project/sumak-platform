@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: identity-svc
+  datasource:
+    url: ${IDENTITY_DB_URL}
+    username: ${IDENTITY_DB_USERNAME}
+    password: ${IDENTITY_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+        info: version
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState
+
+logging:
+  structured:
+    format:
+      console: ec.gob.sumak.identity.infrastructure.telemetry.SanitizedJsonLogFormatter
+
+sumak:
+  # Without a broker the relay stays off and events remain pending in the outbox.
+  identity:
+    grpc:
+      enabled: ${IDENTITY_GRPC_ENABLED:true}
+      port: ${IDENTITY_GRPC_PORT:9090}
+      shutdown-grace: ${IDENTITY_GRPC_SHUTDOWN_GRACE:PT10S}
+    # Per environment; without issuer, audience and key set every token is rejected.
+    oidc:
+      issuer: ${IDENTITY_OIDC_ISSUER:}
+      audience: ${IDENTITY_OIDC_AUDIENCE:}
+      jwks-uri: ${IDENTITY_OIDC_JWKS_URI:}
+      algorithms: ${IDENTITY_OIDC_ALGORITHMS:RS256}
+      clock-skew: ${IDENTITY_OIDC_CLOCK_SKEW:PT30S}
+      allow-http-jwks: ${IDENTITY_OIDC_ALLOW_HTTP_JWKS:false}
+      # Client that ends provider sessions; without it every termination fails.
+      admin:
+        realm-url: ${IDENTITY_OIDC_ADMIN_REALM_URL:}
+        token-uri: ${IDENTITY_OIDC_ADMIN_TOKEN_URI:}
+        client-id: ${IDENTITY_OIDC_ADMIN_CLIENT_ID:}
+        client-secret: ${IDENTITY_OIDC_ADMIN_CLIENT_SECRET:}
+        allow-http: ${IDENTITY_OIDC_ADMIN_ALLOW_HTTP:false}
+    outbox:
+      relay:
+        enabled: ${IDENTITY_OUTBOX_RELAY_ENABLED:false}
+      kafka:
+        bootstrap-servers: ${IDENTITY_KAFKA_BOOTSTRAP_SERVERS:}
+  telemetry:
+    environment: ${SUMAK_ENVIRONMENT:unknown}
+    region: ${AWS_REGION:unknown}

@@ -1,0 +1,20 @@
+lun 30 nov 2026 16:09:13 UTC DEV client path through ALB (provisional self-signed certificate, operator network)
+PASS GET /health 200
+PASS GET /health/ready 200
+PASS GET /actuator/health 401
+PASS GET /admin/master/console/ 401
+PASS token demo-superadmin 200
+PASS token demo-works-admin 200
+PASS graphql myAdminIdentity 200
+PASS graphql institutionalUsers 200
+PASS graphql ageThresholds 200
+PASS graphql configuration 200
+PASS works admin denied (200, ['FORBIDDEN'])
+PASS graphql no token 401
+PASS graphql bad token 401
+PASS graphql altered token 401
+PASS master realm token 401
+PASS WAF script probe 403
+PASS HTTP port 80 0
+failures 0
+exit 0

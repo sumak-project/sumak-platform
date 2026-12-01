@@ -1,0 +1,42 @@
+PASS wrong credential
+PASS wrong signing key
+PASS stale sentAt
+PASS future sentAt
+PASS oversized body
+PASS extra field
+PASS bad nonce
+PASS bad delivery id
+PASS unknown template
+PASS unknown destination
+PASS unknown rule
+PASS extra variable
+PASS invalid version
+PASS markup in time
+PASS missing headers
+PASS invalid JSON rejected
+PASS no rejected request reached Telegram
+PASS reused nonce
+PASS replay sent once
+PASS valid request is SENT
+PASS one templated message to the test chat
+PASS five duplicates send nothing
+PASS same id, other content is a conflict
+PASS Telegram case 400 is FAILED and not resent
+PASS Telegram case 403 is FAILED and not resent
+PASS Telegram case 500 is UNKNOWN and not resent
+PASS Telegram case 502 is UNKNOWN and not resent
+PASS Telegram case 599 is UNKNOWN and not resent
+PASS HTTP sender timeout is enforced
+PASS Telegram case 701 is UNKNOWN and not resent
+PASS timeout terminal record is persisted without sensitive contents
+PASS login notification is SENT without personal data
+PASS login notification rejects extra variables
+PASS rate limit is RETRY and a repeat sends again
+PASS concurrent duplicates send once
+PASS dedup record survives a restart
+PASS unresolvable Telegram host is RETRY
+PASS a new delivery succeeds after recovery
+PASS logs hold no secret or chat id
+PASS execution data is removed
+0 failed
+exit 0
