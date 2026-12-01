@@ -25,6 +25,11 @@ Applied; see `infra/evidence/SCRUM-167-entry-alb-waf.md`.
 
    Without `operator_ingress_cidrs` only Cloudflare can connect.
 
+The DEV certificate in use also lists the ALB DNS name as a second subject
+alternative name, so the DEV Android APK can verify it without a DNS record.
+`entry_certificate.sh csr` creates a single name: after rotating, or after the
+ALB name changes, add both names again and rebuild the APK (SCRUM-177).
+
 ## Apply
 
 Verify the account with `aws sts get-caller-identity --profile sumak-dev`, then
