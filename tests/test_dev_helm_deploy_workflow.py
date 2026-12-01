@@ -25,7 +25,7 @@ class DevHelmDeployWorkflowTests(unittest.TestCase):
 
     def test_digest_account_and_selected_service_repository_are_validated(self):
         self.assertRegex(self.source, r"\^sha256:\[0-9a-f\]\{64\}\$")
-        self.assertIn("632080579751", self.source)
+        self.assertIn("183172833766", self.source)
         self.assertIn("sumak/dev/config-svc", self.source)
         self.assertIn("sumak/dev/identity-svc", self.source)
         self.assertRegex(self.source, r"(?i)aws sts get-caller-identity")

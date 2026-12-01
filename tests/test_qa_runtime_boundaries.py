@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 QA = ROOT / "infra/accounts/sumak-qa/us-east-1/qa"
 CONFIG = ROOT / "config/qa"
 ACCOUNT_ID = "043043557437"
-DEV_ACCOUNT_ID = "632080579751"
+DEV_ACCOUNT_ID = "183172833766"
 
 
 def terraform_blocks(source: str, kind: str) -> list[str]:

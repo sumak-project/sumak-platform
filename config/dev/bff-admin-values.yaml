@@ -3,7 +3,7 @@
 fullnameOverride: bff-admin
 
 image:
-  repository: 632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/bff-admin
+  repository: 183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/bff-admin
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   pullPolicy: IfNotPresent
 

@@ -37,7 +37,7 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  EXPECTED_AWS_ACCOUNT_ID: "632080579751"
+  EXPECTED_AWS_ACCOUNT_ID: "183172833766"
   EKS_CLUSTER: sumak-dev
   KUBE_NAMESPACE: sumak-dev
   HELM_CHART: infra/helm/service

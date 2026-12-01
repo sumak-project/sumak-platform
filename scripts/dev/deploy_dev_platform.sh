@@ -9,12 +9,12 @@ keycloak_digest="${2:?missing keycloak digest}"
 for digest in "$kafka_digest" "$keycloak_digest"; do
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
 done
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 632080579751 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
   echo "not the DEV account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 namespace=sumak-dev
-registry=632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev
+registry=183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/dev
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
 
 # Generated once and kept only in the cluster; never printed.

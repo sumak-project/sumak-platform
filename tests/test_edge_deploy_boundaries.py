@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ACCOUNTS = {"dev": "632080579751", "qa": "043043557437"}
+ACCOUNTS = {"dev": "183172833766", "qa": "043043557437"}
 SHARED_N8N_PROFILE = "sumak-dev-integration"
 GATEWAY_NODE_PORTS = {"dev": "30443", "qa": "30444"}
 

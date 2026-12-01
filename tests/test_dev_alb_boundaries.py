@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULE = REPO_ROOT / "infra/modules/alb"
 # environment -> (account directory, profile, account ID, gateway NodePort)
 ENVIRONMENTS = {
-    "dev": ("sumak-dev", "sumak-dev", "632080579751", 30443),
+    "dev": ("sumak-dev", "sumak-dev", "183172833766", 30443),
     "qa": ("sumak-qa", "sumak-qa", "043043557437", 30444),
     "prod": ("sumak-prod-core", "sumak-prod-core", "369879349549", 30445),
 }
