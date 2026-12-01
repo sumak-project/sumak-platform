@@ -49,7 +49,7 @@ class DevNetworkBoundariesTests(unittest.TestCase):
     def test_root_materialized_same_account_and_locked_backend(self):
         self.assertTrue(ROOT.is_dir(), "DEV network-boundaries root must exist")
         self.assertTrue(list(ROOT.glob("*.tf")), "Root must contain Terraform configuration")
-        self.assertIn(f'allowed_account_ids = ["{ACCOUNT_ID}"]', self.root)
+        self.assertIn(f'allowed_account_ids = [var.account_id]', self.root)
         backend = re.search(r'(?s)backend\s+"s3"\s*\{(.*?)\}', self.root)
         self.assertIsNotNone(backend, "Root must configure an S3 backend")
         assert backend is not None
@@ -63,7 +63,7 @@ class DevNetworkBoundariesTests(unittest.TestCase):
         self.assertEqual(len(remote), 1)
         self.assertIn('backend = "s3"', remote[0])
         self.assertIn("network/terraform.tfstate", remote[0])
-        self.assertIn(ACCOUNT_ID, remote[0])
+        self.assertIn("var.account_id", remote[0])
         modules = blocks(self.root, r'module')
         self.assertEqual(len(modules), 1)
         self.assertIn('module "network_security_groups"', modules[0])

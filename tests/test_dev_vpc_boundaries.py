@@ -55,7 +55,7 @@ class DevVpcBoundaryTests(unittest.TestCase):
         cls.root = "\n".join(p.read_text() for p in sorted(ROOT.glob("*.tf")))
 
     def test_account_root_is_dev_only_account_scoped_and_has_lockfile_backend(self):
-        self.assertIn(f'allowed_account_ids = ["{ACCOUNT_ID}"]', self.root)
+        self.assertIn(f'allowed_account_ids = [var.account_id]', self.root)
         self.assertRegex(self.root, r'(?m)^\s*Environment\s*=\s*"dev"')
         backend = re.search(r'(?s)backend\s+"s3"\s*\{(.*?)\}', self.root)
         self.assertIsNotNone(backend, "Network root must own an S3 backend")

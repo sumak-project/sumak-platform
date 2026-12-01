@@ -90,7 +90,7 @@ class DevPrivateSsmBastionBoundaryTests(unittest.TestCase):
         self.assertRegex(instance, r"existing_running_vcpu_count\s*\+\s*2\s*<=\s*32")
         self.assertIn("existing_running_ec2_count", self.root)
         self.assertIn("existing_running_vcpu_count", self.root)
-        self.assertIn('allowed_account_ids = ["632080579751"]', self.root)
+        self.assertIn('allowed_account_ids = [var.account_id]', self.root)
         self.assertRegex(self.root, r'(?m)^\s*Environment\s*=\s*"dev"')
         self.assertFalse((REPO_ROOT / "infra/accounts/sumak-dev/us-east-1/qa/bastion").exists())
         self.assertFalse((REPO_ROOT / "infra/accounts/sumak-dev/us-east-1/prod/bastion").exists())

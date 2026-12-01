@@ -1,7 +1,7 @@
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-dev"
-  allowed_account_ids = ["632080579751"]
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = {
@@ -17,7 +17,7 @@ data "terraform_remote_state" "network" {
   backend = "s3"
 
   config = {
-    bucket       = "sumak-dev-tfstate-632080579751-us-east-1"
+    bucket       = "sumak-dev-tfstate-${var.account_id}-us-east-1"
     key          = "us-east-1/dev/network/terraform.tfstate"
     region       = "us-east-1"
     profile      = "sumak-dev"

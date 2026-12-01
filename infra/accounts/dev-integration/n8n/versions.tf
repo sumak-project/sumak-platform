@@ -21,7 +21,7 @@ terraform {
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-dev-integration"
-  allowed_account_ids = ["772355916718"]
+  allowed_account_ids = [var.account_id]
 
   default_tags {
     tags = {

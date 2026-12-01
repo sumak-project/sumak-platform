@@ -92,6 +92,9 @@ resource "aws_instance" "bastion" {
   }
 
   lifecycle {
+    # A newer Amazon Linux release must not replace an existing bastion on rerun.
+    ignore_changes = [ami]
+
     precondition {
       condition     = var.existing_running_ec2_count + 1 <= 9
       error_message = "Adding the bastion would exceed the nine-running-EC2 Learner Lab boundary."
