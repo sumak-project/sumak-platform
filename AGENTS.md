@@ -93,6 +93,14 @@ Decided by the user on 2026-12-06 (SCRUM-190, `architecture/decisions/ADR-0008-o
 - Sampling: 100% in DEV, QA and PROD for now (low volume; user decision 2026-12-06), parent-based, ratio configurable by `OTEL_TRACES_SAMPLER_ARG` (default 1.0); head-vs-tail sampling is revisited with real traffic in SCRUM-194.
 - No AWS deploy (Terraform, Helm, Collector) for this standard until the user approves it.
 
+## Cross-service consistency standard (SAGA, outbox, idempotency)
+
+Proposed in `architecture/decisions/ADR-0010-saga-outbox-idempotency.md` (SCRUM-215, status `Proposed`; implementation `pendiente`).
+
+- SAGA only for flows that cross services; default is choreography over Kafka, with idempotent compensations.
+- Every service that changes state or emits events needs a transactional outbox, an inbox (`event_id` dedupe in the same transaction) for each consumer, and an idempotency key on each write command.
+- Calls between services use `libs/sumak-resilience` (circuit breaker, timeout, retry); retry only for `IDEMPOTENT` operations.
+
 ## Challenge the documentation (mandatory)
 
 Documentation is not always right. Agents MUST give the user opinions, corrections and improvement recommendations about the platform whenever they see a better path, always with reasons (for example concurrency, cost, security, simplicity, delivery risk) and the trade-off against the documented choice. Do not silently follow a flawed document nor silently deviate from it.
