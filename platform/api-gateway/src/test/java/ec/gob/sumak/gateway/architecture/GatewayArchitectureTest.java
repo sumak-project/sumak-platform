@@ -9,6 +9,7 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 import ec.gob.sumak.logging.LoggingArchRules;
+import ec.gob.sumak.observability.ObservabilityArchRules;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +24,12 @@ class GatewayArchitectureTest {
   @ArchTest static final ArchRule noPrintStackTrace = LoggingArchRules.NO_PRINT_STACK_TRACE;
 
   @ArchTest static final ArchRule noJavaUtilLogging = LoggingArchRules.NO_JAVA_UTIL_LOGGING;
+
+  @ArchTest
+  static final ArchRule noVendorTelemetrySdks = ObservabilityArchRules.NO_VENDOR_TELEMETRY_SDKS;
+
+  @ArchTest
+  static final ArchRule noDirectOtelExporters = ObservabilityArchRules.NO_DIRECT_OTEL_EXPORTERS;
 
   @ArchTest
   static final ArchRule gatewayDoesNotOwnPersistenceOrRepositories =

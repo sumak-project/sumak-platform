@@ -114,7 +114,9 @@ class GatewayRoutingTest {
             + "X-Real-IP: 10.0.0.1\r\n"
             + "X-Original-URL: /admin\r\n"
             + "Cookie: a=b\r\n"
-            + "X-Anything: value\r\n";
+            + "X-Anything: value\r\n"
+            + "traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01\r\n"
+            + "tracestate: spoofed=1\r\n";
 
     send("POST", TOKEN, spoofed, "a=b");
 
@@ -129,7 +131,9 @@ class GatewayRoutingTest {
                         "content-type",
                         "accept",
                         "user-agent",
-                        "x-correlation-id"));
+                        "x-correlation-id",
+                        // Written by the gateway from its own span, never copied from the client.
+                        "traceparent"));
     assertThat(headers.getFirst("Host")).startsWith("localhost:");
   }
 

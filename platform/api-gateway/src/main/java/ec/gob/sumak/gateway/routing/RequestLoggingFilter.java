@@ -1,7 +1,9 @@
 package ec.gob.sumak.gateway.routing;
 
 import ec.gob.sumak.gateway.logging.GatewayLogs;
+import ec.gob.sumak.gateway.telemetry.GatewayTelemetry;
 import ec.gob.sumak.logging.CorrelationId;
+import io.opentelemetry.api.trace.Span;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +23,10 @@ import reactor.core.publisher.Mono;
  * operation and duration. The end is logged when the response is committed, so the duration does
  * not include streaming of a long body. Runs before authentication, so rejections are seen. Neither
  * paths, queries, headers nor bodies are logged.
+ *
+ * <p>Also opens the request's server span (a new trace; a client {@code traceparent} is ignored at
+ * the public edge) before the first log line, so every gateway log of the request carries {@code
+ * trace_id} and {@code span_id}. The span ends with the response.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -28,9 +34,11 @@ class RequestLoggingFilter implements WebFilter {
   private static final Logger LOG = LoggerFactory.getLogger(RequestLoggingFilter.class);
 
   private final PublicRoutes routes;
+  private final GatewayTelemetry telemetry;
 
-  RequestLoggingFilter(PublicRoutes routes) {
+  RequestLoggingFilter(PublicRoutes routes, GatewayTelemetry telemetry) {
     this.routes = routes;
+    this.telemetry = telemetry;
   }
 
   @Override
@@ -41,6 +49,8 @@ class RequestLoggingFilter implements WebFilter {
     String operation = operation(exchange);
     boolean probe = "management".equals(operation);
     long started = System.nanoTime();
+    Span span = telemetry.startServer(operation, exchange.getRequest().getMethod().name(), id);
+    exchange.getAttributes().put(GatewayTelemetry.SERVER_SPAN_ATTRIBUTE, span);
     GatewayLogs.log(
         LOG,
         probe ? Level.DEBUG : Level.INFO,
@@ -55,14 +65,17 @@ class RequestLoggingFilter implements WebFilter {
         .beforeCommit(
             () -> {
               exchange.getResponse().getHeaders().set(CorrelationId.HEADER, id);
-              completed(exchange, operation, probe, started);
+              completed(exchange, operation, probe, started, span);
               return Mono.empty();
             });
-    return chain.filter(exchange);
+    return chain
+        .filter(exchange)
+        .doOnError(failure -> span.setAttribute("error.type", failure.getClass().getSimpleName()))
+        .doFinally(signal -> span.end());
   }
 
   private static void completed(
-      ServerWebExchange exchange, String operation, boolean probe, long started) {
+      ServerWebExchange exchange, String operation, boolean probe, long started, Span span) {
     long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
     int status =
         exchange.getResponse().getStatusCode() == null
@@ -82,6 +95,7 @@ class RequestLoggingFilter implements WebFilter {
       level = logged ? Level.INFO : Level.ERROR;
       code = logged ? null : "UPSTREAM_" + status;
     }
+    GatewayTelemetry.finish(span, status, code);
     GatewayLogs.log(
         LOG, level, exchange, operation, code, elapsed, "request completed status={}", status);
   }
