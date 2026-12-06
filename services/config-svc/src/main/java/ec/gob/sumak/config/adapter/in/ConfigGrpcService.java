@@ -156,16 +156,21 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
       span.setAttribute("rpc.system", "grpc");
       span.setAttribute("rpc.service", "sumak.config.v1.ConfigService");
       span.setAttribute("rpc.method", operation);
+      Runnable reply;
       try (var current = span.makeCurrent();
           var mdc = telemetry.mdc(span)) {
-        handleTraced(operation, observer, authorization, call, span);
+        reply = handleTraced(operation, observer, authorization, call, span);
       } finally {
         span.end();
       }
+      // The reply is sent only after the span ended: once the client sees the response, the
+      // server span is already finished and exported (no race with the caller).
+      reply.run();
     }
   }
 
-  private <T> void handleTraced(
+  /** Runs the call inside the span and returns the reply to deliver once the span has ended. */
+  private <T> Runnable handleTraced(
       String operation,
       StreamObserver<T> observer,
       Consumer<String> authorization,
@@ -184,8 +189,7 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
       } catch (StatusRuntimeException ended) {
         span.setAttribute("rpc.grpc.status_code", (long) ended.getStatus().getCode().value());
         logRejection(operation, ended, started);
-        fail(observer, ended);
-        return;
+        return () -> fail(observer, ended);
       } catch (RuntimeException failure) {
         var status = GrpcErrorMapper.toStatus(failure);
         span.setAttribute("rpc.grpc.status_code", (long) status.getStatus().getCode().value());
@@ -199,18 +203,19 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
         } else {
           logRejection(operation, status, started);
         }
-        fail(observer, status);
-        return;
+        return () -> fail(observer, status);
       }
       LOG.atInfo()
           .addKeyValue("operation", operation)
           .addKeyValue("duration_ms", millisSince(started))
           .log("gRPC call completed");
       span.setAttribute("rpc.grpc.status_code", 0L);
-      if (!isCancelled(observer)) {
-        observer.onNext(response);
-        observer.onCompleted();
-      }
+      return () -> {
+        if (!isCancelled(observer)) {
+          observer.onNext(response);
+          observer.onCompleted();
+        }
+      };
     }
   }
 
