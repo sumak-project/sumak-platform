@@ -45,10 +45,10 @@ import org.testcontainers.kafka.KafkaContainer;
 @Timeout(180)
 class IdentityOutboxKafkaIT {
 
-  // Addresses of contracts/events/identity-v1.asyncapi.yaml.
-  private static final String LINKED = "sumak.identity.identity-linked.v1";
-  private static final String ROLES = "sumak.identity.role-assignment-changed.v1";
-  private static final String SUSPENDED = "sumak.identity.account-suspended.v1";
+  // Channel of kafka.asyncapi.json for the dev environment; the three facts share it.
+  private static final String LINKED = "dev.sumak.identity.restricted.v1";
+  private static final String ROLES = LINKED;
+  private static final String SUSPENDED = LINKED;
   private static final Instant NOW = Instant.parse("2026-05-02T08:00:00Z");
 
   @Container

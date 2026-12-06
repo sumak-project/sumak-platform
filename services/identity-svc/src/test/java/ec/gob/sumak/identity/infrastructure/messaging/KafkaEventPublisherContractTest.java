@@ -1,73 +1,57 @@
 package ec.gob.sumak.identity.infrastructure.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
-import org.junit.jupiter.api.BeforeAll;
+import ec.gob.sumak.identity.application.port.OutboxMessage;
+import ec.gob.sumak.identity.contract.AsyncApiContract;
+import java.time.Instant;
+import java.util.UUID;
+import org.apache.kafka.clients.producer.MockProducer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.config.YamlMapFactoryBean;
-import org.springframework.core.io.FileSystemResource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-/** SCRUM-73: the publisher routes exactly the facts and addresses of the AsyncAPI contract. */
+/** SCRUM-227: the publisher routes the identity facts to the channel of kafka.asyncapi.json. */
 class KafkaEventPublisherContractTest {
-  private static final Path CONTRACT = Path.of("../../contracts/events/identity-v1.asyncapi.yaml");
+  private static final Instant NOW = Instant.parse("2026-12-06T00:00:00Z");
 
-  private static Map<?, ?> contract;
+  @ParameterizedTest
+  @CsvSource({"IdentityLinked, dev", "RoleAssignmentChanged, qa", "AccountSuspended, prod"})
+  void everyFactIsPublishedToTheContractChannelOfItsEnvironment(String type, String environment) {
+    var producer =
+        new MockProducer<String, String>(
+            true, null, new StringSerializer(), new StringSerializer());
+    var publisher =
+        new KafkaEventPublisher(producer, io.opentelemetry.api.OpenTelemetry.noop(), environment);
+    var key = UUID.randomUUID();
 
-  @BeforeAll
-  static void loadContract() {
-    var yaml = new YamlMapFactoryBean();
-    yaml.setResources(new FileSystemResource(CONTRACT));
-    contract = yaml.getObject();
+    publisher.publish(new OutboxMessage(UUID.randomUUID(), key, type, "{}", 0, NOW));
+
+    var sent = producer.history().getFirst();
+    assertThat(sent.topic())
+        .isEqualTo(AsyncApiContract.channelAddress(type).replace("{environment}", environment));
+    assertThat(sent.key()).isEqualTo(key.toString());
   }
 
   @Test
-  void topicsAreTheChannelAddressesOfTheContractMessages() {
-    var addresses = new HashMap<String, String>();
-    map(contract.get("channels"))
-        .values()
-        .forEach(
-            channel ->
-                map(map(channel).get("messages"))
-                    .forEach(
-                        (message, reference) -> {
-                          assertThat(map(reference).get("$ref"))
-                              .isEqualTo("#/components/messages/" + message);
-                          assertThat(
-                                  addresses.put(
-                                      (String) message, (String) map(channel).get("address")))
-                              .as("single channel of %s", message)
-                              .isNull();
-                        }));
+  void facts_of_the_contract_share_one_channel_and_unknown_types_have_none() {
+    assertThat(KafkaEventPublisher.EVENT_TYPES)
+        .allSatisfy(
+            type ->
+                assertThat(AsyncApiContract.channelAddress(type))
+                    .isEqualTo("{environment}.sumak.identity.restricted.v1"));
+    var publisher =
+        new KafkaEventPublisher(
+            new MockProducer<>(true, null, new StringSerializer(), new StringSerializer()),
+            io.opentelemetry.api.OpenTelemetry.noop(),
+            "dev");
 
-    assertThat(KafkaEventPublisher.TOPICS).isEqualTo(addresses);
-    var messages = map(map(contract.get("components")).get("messages"));
-    assertThat(messages.keySet()).isEqualTo(addresses.keySet());
-    messages.forEach((key, message) -> assertThat(map(message).get("name")).isEqualTo(key));
-  }
-
-  @Test
-  void everyChannelHasOneSendOperation() {
-    var sent =
-        map(contract.get("operations")).values().stream()
-            .filter(operation -> "send".equals(map(operation).get("action")))
-            .map(operation -> (String) map(map(operation).get("channel")).get("$ref"))
-            .toList();
-
-    assertThat(sent)
-        .containsExactlyInAnyOrderElementsOf(
-            map(contract.get("channels")).keySet().stream()
-                .map(channel -> "#/channels/" + channel)
-                .toList());
-    // An operation that listed messages could leave one of its channel without a publisher.
-    assertThat(map(contract.get("operations")).values())
-        .allSatisfy(operation -> assertThat(map(operation).containsKey("messages")).isFalse());
-  }
-
-  private static Map<?, ?> map(Object value) {
-    assertThat(value).isInstanceOf(Map.class);
-    return (Map<?, ?>) value;
+    assertThatThrownBy(
+            () ->
+                publisher.publish(
+                    new OutboxMessage(UUID.randomUUID(), UUID.randomUUID(), "Other", "{}", 0, NOW)))
+        .isInstanceOf(ec.gob.sumak.identity.application.port.EventPublicationException.class);
   }
 }

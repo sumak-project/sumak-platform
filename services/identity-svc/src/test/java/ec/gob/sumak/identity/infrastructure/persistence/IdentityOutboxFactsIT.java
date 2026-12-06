@@ -12,6 +12,7 @@ import ec.gob.sumak.identity.application.LinkInstitutionalUserService;
 import ec.gob.sumak.identity.application.RoleScope;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusCommand;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
+import ec.gob.sumak.identity.contract.AsyncApiContract;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
 import ec.gob.sumak.identity.domain.IdentityChannel;
@@ -20,25 +21,18 @@ import ec.gob.sumak.identity.domain.InstitutionalScope;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import ec.gob.sumak.identity.domain.RoleAssignment;
 import ec.gob.sumak.identity.domain.StaffSubjectProof;
-import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.springframework.beans.factory.config.YamlMapFactoryBean;
-import org.springframework.core.io.FileSystemResource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -46,9 +40,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Integration and contract gate: the facts produced by the real use cases satisfy {@code
- * contracts/events/identity-v1.asyncapi.yaml}, and a rolled-back change leaves no outbox row. Run
- * as the runtime role. Synthetic data only.
+ * Integration and contract gate: the facts produced by the real use cases satisfy the AsyncAPI
+ * package schemas, and a rolled-back change leaves no outbox row. Run as the runtime role.
+ * Synthetic data only.
  */
 @Testcontainers
 @Timeout(120)
@@ -59,22 +53,17 @@ class IdentityOutboxFactsIT {
   private static final String SUBJECT = "synthetic-staff-subject";
   private static final String DIRECTORY_REF = "synthetic-directory-ref";
   private static final String PROOF_REF = "synthetic-proof-ref";
-  private static final Path CONTRACT = Path.of("../../contracts/events/identity-v1.asyncapi.yaml");
 
   @Container
   static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
   private static IdentityDatabase database;
-  private static Map<?, ?> schemas;
 
   private UUID admin;
 
   @BeforeAll
-  static void migrateAndLoadContract() throws Exception {
+  static void migrate() throws Exception {
     database = IdentityDatabase.prepare(POSTGRES);
-    var yaml = new YamlMapFactoryBean();
-    yaml.setResources(new FileSystemResource(CONTRACT));
-    schemas = map(map(yaml.getObject().get("components")).get("schemas"));
   }
 
   @BeforeEach
@@ -126,17 +115,26 @@ class IdentityOutboxFactsIT {
         .containsExactly("IdentityLinked", "RoleAssignmentChanged", "AccountSuspended");
     for (var row : rows) {
       var column = row.split("~", 5);
-      var payload =
+      var envelope =
           JsonMapper.builder()
               .build()
               .readValue(column[4], new TypeReference<Map<String, Object>>() {});
-      assertSatisfies(column[0], payload);
-      assertThat(payload)
+      assertThat(AsyncApiContract.violations(column[0], column[4])).as(column[0]).isEmpty();
+      assertThat(envelope)
           .containsEntry("eventId", column[1])
-          .containsEntry("aggregateId", column[2])
-          .containsEntry("accountRef", target.toString())
-          .containsEntry("aggregateVersion", Integer.parseInt(column[3]))
-          .containsEntry("occurredAt", NOW.toString());
+          .containsEntry("eventType", column[0])
+          .containsEntry("schemaVersion", 1)
+          .containsEntry("producer", "identity-svc")
+          .containsEntry("aggregateType", "identity")
+          .containsEntry("aggregateRef", column[2])
+          .containsEntry("aggregateVersion", column[3])
+          .containsEntry("environment", "dev")
+          .containsEntry("audience", "restricted")
+          .containsEntry("occurredAt", NOW.toString())
+          .doesNotContainKey("aggregateId");
+      assertThat(envelope.get("payload"))
+          .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+          .containsEntry("accountRef", target.toString());
       assertThat(column[4])
           .doesNotContain(ISSUER, SUBJECT, DIRECTORY_REF, PROOF_REF, admin.toString());
     }
@@ -185,78 +183,6 @@ class IdentityOutboxFactsIT {
       database.executeAsAdmin("DROP FUNCTION synthetic_failure() CASCADE");
     }
     assertThat(database.count("SELECT count(*) FROM outbox_event")).isEqualTo(eventsBefore);
-  }
-
-  private static void assertSatisfies(String name, Map<String, Object> payload) {
-    var required = new HashSet<String>();
-    var properties = new HashMap<String, Map<?, ?>>();
-    collect(map(schemas.get(name)), required, properties);
-
-    assertThat(required).as(name).isNotEmpty();
-    // every declared field is required, and nothing undeclared may be published
-    assertThat(payload.keySet())
-        .as(name)
-        .containsExactlyInAnyOrderElementsOf(required)
-        .containsExactlyInAnyOrderElementsOf(properties.keySet());
-    payload.forEach(
-        (field, value) -> assertValue(name + "." + field, properties.get(field), value));
-  }
-
-  private static void collect(
-      Map<?, ?> schema, Set<String> required, Map<String, Map<?, ?>> properties) {
-    if (schema.containsKey("$ref")) {
-      collect(resolve(schema), required, properties);
-      return;
-    }
-    // YamlMapFactoryBean exposes YAML sequences as lists
-    if (schema.get("allOf") instanceof List<?> parts) {
-      parts.forEach(part -> collect(map(part), required, properties));
-    }
-    if (schema.get("required") instanceof List<?> names) {
-      names.forEach(field -> required.add((String) field));
-    }
-    if (schema.get("properties") instanceof Map<?, ?> declared) {
-      declared.forEach((field, definition) -> properties.put((String) field, map(definition)));
-    }
-  }
-
-  private static void assertValue(String field, Map<?, ?> definition, Object value) {
-    var schema = definition.containsKey("$ref") ? resolve(definition) : definition;
-    switch ((String) schema.get("type")) {
-      case "integer" -> {
-        assertThat(value).as(field).isInstanceOfAny(Integer.class, Long.class);
-        assertThat(((Number) value).longValue())
-            .as(field)
-            .isGreaterThanOrEqualTo(((Number) schema.get("minimum")).longValue());
-      }
-      case "string" -> {
-        assertThat(value).as(field).isInstanceOf(String.class);
-        var text = (String) value;
-        if ("uuid".equals(schema.get("format"))) {
-          assertThat(UUID.fromString(text)).as(field).hasToString(text);
-        }
-        if ("date-time".equals(schema.get("format"))) {
-          assertThat(OffsetDateTime.parse(text)).as(field).isNotNull();
-        }
-        if (schema.get("enum") instanceof List<?> allowed) {
-          assertThat(allowed.contains(text)).as(field).isTrue();
-        }
-        if (schema.get("maxLength") instanceof Number limit) {
-          assertThat(text.length()).as(field).isLessThanOrEqualTo(limit.intValue());
-        }
-      }
-      default -> throw new AssertionError("unchecked schema type for " + field);
-    }
-  }
-
-  private static Map<?, ?> resolve(Map<?, ?> reference) {
-    var path = (String) reference.get("$ref");
-    return map(schemas.get(path.substring(path.lastIndexOf('/') + 1)));
-  }
-
-  private static Map<?, ?> map(Object value) {
-    assertThat(value).isInstanceOf(Map.class);
-    return (Map<?, ?>) value;
   }
 
   private static long version(UUID account) throws SQLException {

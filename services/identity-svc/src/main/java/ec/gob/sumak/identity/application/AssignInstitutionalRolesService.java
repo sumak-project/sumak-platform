@@ -124,7 +124,8 @@ public final class AssignInstitutionalRolesService {
     accounts.save(account, command.expectedVersion());
     securityEvents.append(
         UUID.randomUUID(), account.id(), "ROLE_ASSIGNMENT_REPLACED", "SUCCESS", now, null);
-    // One fact per version: several affected scopes widen to GLOBAL so consumers drop everything.
+    // One fact per version: several affected scopes widen to the GLOBAL sentinel (nil uuid),
+    // ADR-0011.
     outbox.append(
         UUID.randomUUID(),
         "RoleAssignmentChanged",
@@ -134,10 +135,26 @@ public final class AssignInstitutionalRolesService {
         now,
         Map.of(
             "accountRef", account.id().toString(),
-            "authorizationVersion", account.version(),
-            "affectedScopeRef", affected.size() == 1 ? affected.get(0) : "GLOBAL"));
+            "authorizationVersion", Long.toString(account.version()),
+            "affectedScopeRef", affectedScopeRef(affected)));
     receipts.complete(key, digest, account.id());
     return new Change(result(account.id(), requested, account.version()), account.oidcIdentity());
+  }
+
+  /** Nil uuid means GLOBAL or several scopes: consumers drop everything (ADR-0011). */
+  static final String GLOBAL_SCOPE_REF = "00000000-0000-0000-0000-000000000000";
+
+  /** Contract requires a uuid: a single scope whose reference is a uuid, otherwise the sentinel. */
+  private static String affectedScopeRef(List<String> affected) {
+    if (affected.size() == 1) {
+      var scope = InstitutionalScope.parse(affected.get(0));
+      try {
+        return UUID.fromString(scope.ref()).toString();
+      } catch (IllegalArgumentException notUuid) {
+        return GLOBAL_SCOPE_REF;
+      }
+    }
+    return GLOBAL_SCOPE_REF;
   }
 
   private static InstitutionalUser result(

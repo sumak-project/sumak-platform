@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -26,25 +27,38 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Sends the stored payload to its topic of {@code contracts/events/identity-v1.asyncapi.yaml}. */
+/** Sends the stored envelope to the contract channel of the AsyncAPI package (ADR-0011). */
 public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
-  static final Map<String, String> TOPICS =
-      Map.of(
-          "IdentityLinked", "sumak.identity.identity-linked.v1",
-          "RoleAssignmentChanged", "sumak.identity.role-assignment-changed.v1",
-          "AccountSuspended", "sumak.identity.account-suspended.v1");
+
+  /**
+   * The three identity facts share the contract channel {@code
+   * {environment}.sumak.identity.restricted.v1}.
+   */
+  static final Set<String> EVENT_TYPES =
+      Set.of("IdentityLinked", "RoleAssignmentChanged", "AccountSuspended");
+
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
   private static final Duration DELIVERY_TIMEOUT = Duration.ofSeconds(4);
 
   private final Producer<String, String> producer;
   private final OpenTelemetry telemetry;
+  private final String topic;
 
-  public KafkaEventPublisher(String bootstrapServers) {
-    this(bootstrapServers, OpenTelemetry.noop());
+  /** Channel {@code {environment}.sumak.identity.restricted.v1} of kafka.asyncapi.json. */
+  static String identityTopic(String environment) {
+    if (!Set.of("dev", "qa", "prod").contains(environment)) {
+      throw new IllegalArgumentException("environment must be dev, qa or prod");
+    }
+    return environment + ".sumak.identity.restricted.v1";
   }
 
-  public KafkaEventPublisher(String bootstrapServers, OpenTelemetry telemetry) {
+  public KafkaEventPublisher(String bootstrapServers) {
+    this(bootstrapServers, OpenTelemetry.noop(), "dev");
+  }
+
+  public KafkaEventPublisher(String bootstrapServers, OpenTelemetry telemetry, String environment) {
+    this.topic = identityTopic(environment);
     this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
     if (bootstrapServers == null || bootstrapServers.isBlank()) {
       throw new IllegalArgumentException("Kafka bootstrap servers are required by the relay");
@@ -71,15 +85,16 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
   }
 
   /** For tests with a mock producer. */
-  KafkaEventPublisher(Producer<String, String> producer, OpenTelemetry telemetry) {
+  KafkaEventPublisher(
+      Producer<String, String> producer, OpenTelemetry telemetry, String environment) {
+    this.topic = identityTopic(environment);
     this.producer = Objects.requireNonNull(producer, "producer");
     this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
   }
 
   @Override
   public void publish(OutboxMessage message) {
-    var topic = TOPICS.get(message.eventType());
-    if (topic == null) {
+    if (!EVENT_TYPES.contains(message.eventType())) {
       throw failed(new IllegalStateException("no topic for this event type"));
     }
     try {

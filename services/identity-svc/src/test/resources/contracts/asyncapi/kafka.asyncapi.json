@@ -1,0 +1,2604 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "SUMAK kafka contracts",
+    "version": "1.0.0-candidate.1",
+    "description": "ES: Catálogo de interacción candidato; operaciones send/receive muestran ambos extremos. EN: Candidate interaction catalog, not broker deployment."
+  },
+  "defaultContentType": "application/json",
+  "channels": {
+    "IdentityLinked": {
+      "address": "{environment}.sumak.identity.restricted.v1",
+      "messages": {
+        "IdentityLinked": {
+          "$ref": "#/components/messages/IdentityLinked"
+        }
+      },
+      "description": "Owner: identity-svc; consumidores: citizen-profile-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "RoleAssignmentChanged": {
+      "address": "{environment}.sumak.identity.restricted.v1",
+      "messages": {
+        "RoleAssignmentChanged": {
+          "$ref": "#/components/messages/RoleAssignmentChanged"
+        }
+      },
+      "description": "Owner: identity-svc; consumidores: realtime-gateway,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "AccountSuspended": {
+      "address": "{environment}.sumak.identity.restricted.v1",
+      "messages": {
+        "AccountSuspended": {
+          "$ref": "#/components/messages/AccountSuspended"
+        }
+      },
+      "description": "Owner: identity-svc; consumidores: realtime-gateway,notification-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "ParameterChanged": {
+      "address": "{environment}.sumak.config.internal.v1",
+      "messages": {
+        "ParameterChanged": {
+          "$ref": "#/components/messages/ParameterChanged"
+        }
+      },
+      "description": "Owner: config-svc; consumidores: registry-svc,citizen-profile-svc,budget-command-svc,vote-eligibility-svc,incident-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "CitizenProfileCompleted": {
+      "address": "{environment}.sumak.citizen_profile.restricted.v1",
+      "messages": {
+        "CitizenProfileCompleted": {
+          "$ref": "#/components/messages/CitizenProfileCompleted"
+        }
+      },
+      "description": "Owner: citizen-profile-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "CitizenProfileUpdated": {
+      "address": "{environment}.sumak.citizen_profile.restricted.v1",
+      "messages": {
+        "CitizenProfileUpdated": {
+          "$ref": "#/components/messages/CitizenProfileUpdated"
+        }
+      },
+      "description": "Owner: citizen-profile-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "ConsentChanged": {
+      "address": "{environment}.sumak.citizen_profile.restricted.v1",
+      "messages": {
+        "ConsentChanged": {
+          "$ref": "#/components/messages/ConsentChanged"
+        }
+      },
+      "description": "Owner: citizen-profile-svc; consumidores: notification-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "RegistryImported": {
+      "address": "{environment}.sumak.registry.restricted.v1",
+      "messages": {
+        "RegistryImported": {
+          "$ref": "#/components/messages/RegistryImported"
+        }
+      },
+      "description": "Owner: registry-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "EligibilityStatusChanged": {
+      "address": "{environment}.sumak.registry.restricted.v1",
+      "messages": {
+        "EligibilityStatusChanged": {
+          "$ref": "#/components/messages/EligibilityStatusChanged"
+        }
+      },
+      "description": "Owner: registry-svc; consumidores: identity-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "BudgetPublished": {
+      "address": "{environment}.sumak.budget_command.public-approved.v1",
+      "messages": {
+        "BudgetPublished": {
+          "$ref": "#/components/messages/BudgetPublished"
+        }
+      },
+      "description": "Owner: budget-command-svc; consumidores: budget-query-svc,search-svc,audit-svc,ledger-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "BudgetReformApproved": {
+      "address": "{environment}.sumak.budget_command.internal.v1",
+      "messages": {
+        "BudgetReformApproved": {
+          "$ref": "#/components/messages/BudgetReformApproved"
+        }
+      },
+      "description": "Owner: budget-command-svc; consumidores: budget-query-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "FundsReserved": {
+      "address": "{environment}.sumak.budget_command.internal.v1",
+      "messages": {
+        "FundsReserved": {
+          "$ref": "#/components/messages/FundsReserved"
+        }
+      },
+      "description": "Owner: budget-command-svc; consumidores: works-command-svc,incident-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "FundsRejected": {
+      "address": "{environment}.sumak.budget_command.internal.v1",
+      "messages": {
+        "FundsRejected": {
+          "$ref": "#/components/messages/FundsRejected"
+        }
+      },
+      "description": "Owner: budget-command-svc; consumidores: works-command-svc,incident-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "FundsReleased": {
+      "address": "{environment}.sumak.budget_command.internal.v1",
+      "messages": {
+        "FundsReleased": {
+          "$ref": "#/components/messages/FundsReleased"
+        }
+      },
+      "description": "Owner: budget-command-svc; consumidores: works-command-svc,incident-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "BudgetExecutionRecorded": {
+      "address": "{environment}.sumak.budget_command.internal.v1",
+      "messages": {
+        "BudgetExecutionRecorded": {
+          "$ref": "#/components/messages/BudgetExecutionRecorded"
+        }
+      },
+      "description": "Owner: budget-command-svc; consumidores: budget-query-svc,works-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "WorkPublished": {
+      "address": "{environment}.sumak.works_command.public-approved.v1",
+      "messages": {
+        "WorkPublished": {
+          "$ref": "#/components/messages/WorkPublished"
+        }
+      },
+      "description": "Owner: works-command-svc; consumidores: works-query-svc,search-svc,notification-svc,audit-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "WorkProgressRecorded": {
+      "address": "{environment}.sumak.works_command.internal.v1",
+      "messages": {
+        "WorkProgressRecorded": {
+          "$ref": "#/components/messages/WorkProgressRecorded"
+        }
+      },
+      "description": "Owner: works-command-svc; consumidores: works-query-svc,search-svc,audit-svc,field-ingest-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "PaymentVoucherRegistered": {
+      "address": "{environment}.sumak.works_command.internal.v1",
+      "messages": {
+        "PaymentVoucherRegistered": {
+          "$ref": "#/components/messages/PaymentVoucherRegistered"
+        }
+      },
+      "description": "Owner: works-command-svc; consumidores: budget-command-svc,audit-svc,works-query-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "WorkArchived": {
+      "address": "{environment}.sumak.works_command.public-approved.v1",
+      "messages": {
+        "WorkArchived": {
+          "$ref": "#/components/messages/WorkArchived"
+        }
+      },
+      "description": "Owner: works-command-svc; consumidores: works-query-svc,search-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "VoteProcessPrepared": {
+      "address": "{environment}.sumak.vote_eligibility.internal.v1",
+      "messages": {
+        "VoteProcessPrepared": {
+          "$ref": "#/components/messages/VoteProcessPrepared"
+        }
+      },
+      "description": "Owner: vote-eligibility-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "ParticipationWindowOpened": {
+      "address": "{environment}.sumak.vote_eligibility.internal.v1",
+      "messages": {
+        "ParticipationWindowOpened": {
+          "$ref": "#/components/messages/ParticipationWindowOpened"
+        }
+      },
+      "description": "Owner: vote-eligibility-svc; consumidores: notification-svc,audit-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "ParticipationWindowClosed": {
+      "address": "{environment}.sumak.vote_eligibility.internal.v1",
+      "messages": {
+        "ParticipationWindowClosed": {
+          "$ref": "#/components/messages/ParticipationWindowClosed"
+        }
+      },
+      "description": "Owner: vote-eligibility-svc; consumidores: vote-ballot-svc,audit-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "BallotSetSealed": {
+      "address": "{environment}.sumak.vote_ballot.internal.v1",
+      "messages": {
+        "BallotSetSealed": {
+          "$ref": "#/components/messages/BallotSetSealed"
+        }
+      },
+      "description": "Owner: vote-ballot-svc; consumidores: vote-tally-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "VotingResultsConsolidated": {
+      "address": "{environment}.sumak.vote_tally.public-approved.v1",
+      "messages": {
+        "VotingResultsConsolidated": {
+          "$ref": "#/components/messages/VotingResultsConsolidated"
+        }
+      },
+      "description": "Owner: vote-tally-svc; consumidores: budget-command-svc,notification-svc,audit-svc,ledger-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "VoteClosingReportReady": {
+      "address": "{environment}.sumak.vote_tally.public-approved.v1",
+      "messages": {
+        "VoteClosingReportReady": {
+          "$ref": "#/components/messages/VoteClosingReportReady"
+        }
+      },
+      "description": "Owner: vote-tally-svc; consumidores: report-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "IncidentReported": {
+      "address": "{environment}.sumak.incident_command.restricted.v1",
+      "messages": {
+        "IncidentReported": {
+          "$ref": "#/components/messages/IncidentReported"
+        }
+      },
+      "description": "Owner: incident-command-svc; consumidores: incident-query-svc,notification-svc,audit-svc,search-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "IncidentAssigned": {
+      "address": "{environment}.sumak.incident_command.restricted.v1",
+      "messages": {
+        "IncidentAssigned": {
+          "$ref": "#/components/messages/IncidentAssigned"
+        }
+      },
+      "description": "Owner: incident-command-svc; consumidores: incident-query-svc,notification-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "IncidentStatusChanged": {
+      "address": "{environment}.sumak.incident_command.restricted.v1",
+      "messages": {
+        "IncidentStatusChanged": {
+          "$ref": "#/components/messages/IncidentStatusChanged"
+        }
+      },
+      "description": "Owner: incident-command-svc; consumidores: incident-query-svc,notification-svc,search-svc,audit-svc,realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "MaintenanceRepairRequested": {
+      "address": "{environment}.sumak.incident_command.internal.v1",
+      "messages": {
+        "MaintenanceRepairRequested": {
+          "$ref": "#/components/messages/MaintenanceRepairRequested"
+        }
+      },
+      "description": "Owner: incident-command-svc; consumidores: budget-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "TerritoryVersionPublished": {
+      "address": "{environment}.sumak.geo.internal.v1",
+      "messages": {
+        "TerritoryVersionPublished": {
+          "$ref": "#/components/messages/TerritoryVersionPublished"
+        }
+      },
+      "description": "Owner: geo-svc; consumidores: registry-svc,citizen-profile-svc,vote-eligibility-svc,incident-command-svc,works-command-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "NotificationCreated": {
+      "address": "{environment}.sumak.notification.restricted.v1",
+      "messages": {
+        "NotificationCreated": {
+          "$ref": "#/components/messages/NotificationCreated"
+        }
+      },
+      "description": "Owner: notification-svc; consumidores: realtime-gateway,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "NotificationRead": {
+      "address": "{environment}.sumak.notification.restricted.v1",
+      "messages": {
+        "NotificationRead": {
+          "$ref": "#/components/messages/NotificationRead"
+        }
+      },
+      "description": "Owner: notification-svc; consumidores: realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "AuditEvidencePrepared": {
+      "address": "{environment}.sumak.audit.internal.v1",
+      "messages": {
+        "AuditEvidencePrepared": {
+          "$ref": "#/components/messages/AuditEvidencePrepared"
+        }
+      },
+      "description": "Owner: audit-svc; consumidores: ledger-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "ReportGenerated": {
+      "address": "{environment}.sumak.report.internal.v1",
+      "messages": {
+        "ReportGenerated": {
+          "$ref": "#/components/messages/ReportGenerated"
+        }
+      },
+      "description": "Owner: report-svc; consumidores: notification-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "ReportFailed": {
+      "address": "{environment}.sumak.report.internal.v1",
+      "messages": {
+        "ReportFailed": {
+          "$ref": "#/components/messages/ReportFailed"
+        }
+      },
+      "description": "Owner: report-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "MediaUploaded": {
+      "address": "{environment}.sumak.media.internal.v1",
+      "messages": {
+        "MediaUploaded": {
+          "$ref": "#/components/messages/MediaUploaded"
+        }
+      },
+      "description": "Owner: media-svc; consumidores: incident-command-svc,works-command-svc,report-svc,registry-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "MediaRejected": {
+      "address": "{environment}.sumak.media.internal.v1",
+      "messages": {
+        "MediaRejected": {
+          "$ref": "#/components/messages/MediaRejected"
+        }
+      },
+      "description": "Owner: media-svc; consumidores: notification-svc,audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "MediaExpired": {
+      "address": "{environment}.sumak.media.internal.v1",
+      "messages": {
+        "MediaExpired": {
+          "$ref": "#/components/messages/MediaExpired"
+        }
+      },
+      "description": "Owner: media-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "FieldProgressAccepted": {
+      "address": "{environment}.sumak.field_ingest.internal.v1",
+      "messages": {
+        "FieldProgressAccepted": {
+          "$ref": "#/components/messages/FieldProgressAccepted"
+        }
+      },
+      "description": "Owner: field-ingest-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "FieldIngestRejected": {
+      "address": "{environment}.sumak.field_ingest.internal.v1",
+      "messages": {
+        "FieldIngestRejected": {
+          "$ref": "#/components/messages/FieldIngestRejected"
+        }
+      },
+      "description": "Owner: field-ingest-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "AgentQueryAudited": {
+      "address": "{environment}.sumak.agent.restricted.v1",
+      "messages": {
+        "AgentQueryAudited": {
+          "$ref": "#/components/messages/AgentQueryAudited"
+        }
+      },
+      "description": "Owner: agent-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "LedgerAnchorCommitted": {
+      "address": "{environment}.sumak.ledger.internal.v1",
+      "messages": {
+        "LedgerAnchorCommitted": {
+          "$ref": "#/components/messages/LedgerAnchorCommitted"
+        }
+      },
+      "description": "Owner: ledger-svc; consumidores: audit-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "LedgerProofAvailable": {
+      "address": "{environment}.sumak.ledger.public-approved.v1",
+      "messages": {
+        "LedgerProofAvailable": {
+          "$ref": "#/components/messages/LedgerProofAvailable"
+        }
+      },
+      "description": "Owner: ledger-svc; consumidores: audit-svc,report-svc",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "BudgetProjectionUpdated": {
+      "address": "{environment}.sumak.budget_query.public-approved.v1",
+      "messages": {
+        "BudgetProjectionUpdated": {
+          "$ref": "#/components/messages/BudgetProjectionUpdated"
+        }
+      },
+      "description": "Owner: budget-query-svc; consumidores: realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "WorkProjectionUpdated": {
+      "address": "{environment}.sumak.works_query.public-approved.v1",
+      "messages": {
+        "WorkProjectionUpdated": {
+          "$ref": "#/components/messages/WorkProjectionUpdated"
+        }
+      },
+      "description": "Owner: works-query-svc; consumidores: realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "IncidentProjectionUpdated": {
+      "address": "{environment}.sumak.incident_query.restricted.v1",
+      "messages": {
+        "IncidentProjectionUpdated": {
+          "$ref": "#/components/messages/IncidentProjectionUpdated"
+        }
+      },
+      "description": "Owner: incident-query-svc; consumidores: realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    },
+    "SearchProjectionUpdated": {
+      "address": "{environment}.sumak.search.public-approved.v1",
+      "messages": {
+        "SearchProjectionUpdated": {
+          "$ref": "#/components/messages/SearchProjectionUpdated"
+        }
+      },
+      "description": "Owner: search-svc; consumidores: realtime-gateway",
+      "parameters": {
+        "environment": {
+          "enum": [
+            "dev",
+            "qa",
+            "prod"
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "sendIdentityLinked": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/IdentityLinked"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IdentityLinked/messages/IdentityLinked"
+        }
+      ],
+      "summary": "Publicar desde identity-svc",
+      "x-sumak-owner": "identity-svc"
+    },
+    "receiveIdentityLinked": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/IdentityLinked"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IdentityLinked/messages/IdentityLinked"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "identity-svc"
+    },
+    "sendRoleAssignmentChanged": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/RoleAssignmentChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/RoleAssignmentChanged/messages/RoleAssignmentChanged"
+        }
+      ],
+      "summary": "Publicar desde identity-svc",
+      "x-sumak-owner": "identity-svc"
+    },
+    "receiveRoleAssignmentChanged": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/RoleAssignmentChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/RoleAssignmentChanged/messages/RoleAssignmentChanged"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "identity-svc"
+    },
+    "sendAccountSuspended": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/AccountSuspended"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AccountSuspended/messages/AccountSuspended"
+        }
+      ],
+      "summary": "Publicar desde identity-svc",
+      "x-sumak-owner": "identity-svc"
+    },
+    "receiveAccountSuspended": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/AccountSuspended"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AccountSuspended/messages/AccountSuspended"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "identity-svc"
+    },
+    "sendParameterChanged": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ParameterChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ParameterChanged/messages/ParameterChanged"
+        }
+      ],
+      "summary": "Publicar desde config-svc",
+      "x-sumak-owner": "config-svc"
+    },
+    "receiveParameterChanged": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ParameterChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ParameterChanged/messages/ParameterChanged"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "config-svc"
+    },
+    "sendCitizenProfileCompleted": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/CitizenProfileCompleted"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CitizenProfileCompleted/messages/CitizenProfileCompleted"
+        }
+      ],
+      "summary": "Publicar desde citizen-profile-svc",
+      "x-sumak-owner": "citizen-profile-svc"
+    },
+    "receiveCitizenProfileCompleted": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/CitizenProfileCompleted"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CitizenProfileCompleted/messages/CitizenProfileCompleted"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "citizen-profile-svc"
+    },
+    "sendCitizenProfileUpdated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/CitizenProfileUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CitizenProfileUpdated/messages/CitizenProfileUpdated"
+        }
+      ],
+      "summary": "Publicar desde citizen-profile-svc",
+      "x-sumak-owner": "citizen-profile-svc"
+    },
+    "receiveCitizenProfileUpdated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/CitizenProfileUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/CitizenProfileUpdated/messages/CitizenProfileUpdated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "citizen-profile-svc"
+    },
+    "sendConsentChanged": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ConsentChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ConsentChanged/messages/ConsentChanged"
+        }
+      ],
+      "summary": "Publicar desde citizen-profile-svc",
+      "x-sumak-owner": "citizen-profile-svc"
+    },
+    "receiveConsentChanged": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ConsentChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ConsentChanged/messages/ConsentChanged"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "citizen-profile-svc"
+    },
+    "sendRegistryImported": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/RegistryImported"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/RegistryImported/messages/RegistryImported"
+        }
+      ],
+      "summary": "Publicar desde registry-svc",
+      "x-sumak-owner": "registry-svc"
+    },
+    "receiveRegistryImported": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/RegistryImported"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/RegistryImported/messages/RegistryImported"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "registry-svc"
+    },
+    "sendEligibilityStatusChanged": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/EligibilityStatusChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/EligibilityStatusChanged/messages/EligibilityStatusChanged"
+        }
+      ],
+      "summary": "Publicar desde registry-svc",
+      "x-sumak-owner": "registry-svc"
+    },
+    "receiveEligibilityStatusChanged": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/EligibilityStatusChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/EligibilityStatusChanged/messages/EligibilityStatusChanged"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "registry-svc"
+    },
+    "sendBudgetPublished": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BudgetPublished"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetPublished/messages/BudgetPublished"
+        }
+      ],
+      "summary": "Publicar desde budget-command-svc",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "receiveBudgetPublished": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/BudgetPublished"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetPublished/messages/BudgetPublished"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "sendBudgetReformApproved": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BudgetReformApproved"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetReformApproved/messages/BudgetReformApproved"
+        }
+      ],
+      "summary": "Publicar desde budget-command-svc",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "receiveBudgetReformApproved": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/BudgetReformApproved"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetReformApproved/messages/BudgetReformApproved"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "sendFundsReserved": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/FundsReserved"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FundsReserved/messages/FundsReserved"
+        }
+      ],
+      "summary": "Publicar desde budget-command-svc",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "receiveFundsReserved": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/FundsReserved"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FundsReserved/messages/FundsReserved"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "sendFundsRejected": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/FundsRejected"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FundsRejected/messages/FundsRejected"
+        }
+      ],
+      "summary": "Publicar desde budget-command-svc",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "receiveFundsRejected": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/FundsRejected"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FundsRejected/messages/FundsRejected"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "sendFundsReleased": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/FundsReleased"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FundsReleased/messages/FundsReleased"
+        }
+      ],
+      "summary": "Publicar desde budget-command-svc",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "receiveFundsReleased": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/FundsReleased"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FundsReleased/messages/FundsReleased"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "sendBudgetExecutionRecorded": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BudgetExecutionRecorded"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetExecutionRecorded/messages/BudgetExecutionRecorded"
+        }
+      ],
+      "summary": "Publicar desde budget-command-svc",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "receiveBudgetExecutionRecorded": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/BudgetExecutionRecorded"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetExecutionRecorded/messages/BudgetExecutionRecorded"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-command-svc"
+    },
+    "sendWorkPublished": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/WorkPublished"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkPublished/messages/WorkPublished"
+        }
+      ],
+      "summary": "Publicar desde works-command-svc",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "receiveWorkPublished": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/WorkPublished"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkPublished/messages/WorkPublished"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "sendWorkProgressRecorded": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/WorkProgressRecorded"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkProgressRecorded/messages/WorkProgressRecorded"
+        }
+      ],
+      "summary": "Publicar desde works-command-svc",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "receiveWorkProgressRecorded": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/WorkProgressRecorded"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkProgressRecorded/messages/WorkProgressRecorded"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "sendPaymentVoucherRegistered": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/PaymentVoucherRegistered"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/PaymentVoucherRegistered/messages/PaymentVoucherRegistered"
+        }
+      ],
+      "summary": "Publicar desde works-command-svc",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "receivePaymentVoucherRegistered": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/PaymentVoucherRegistered"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/PaymentVoucherRegistered/messages/PaymentVoucherRegistered"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "sendWorkArchived": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/WorkArchived"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkArchived/messages/WorkArchived"
+        }
+      ],
+      "summary": "Publicar desde works-command-svc",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "receiveWorkArchived": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/WorkArchived"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkArchived/messages/WorkArchived"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "works-command-svc"
+    },
+    "sendVoteProcessPrepared": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/VoteProcessPrepared"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/VoteProcessPrepared/messages/VoteProcessPrepared"
+        }
+      ],
+      "summary": "Publicar desde vote-eligibility-svc",
+      "x-sumak-owner": "vote-eligibility-svc"
+    },
+    "receiveVoteProcessPrepared": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/VoteProcessPrepared"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/VoteProcessPrepared/messages/VoteProcessPrepared"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "vote-eligibility-svc"
+    },
+    "sendParticipationWindowOpened": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ParticipationWindowOpened"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ParticipationWindowOpened/messages/ParticipationWindowOpened"
+        }
+      ],
+      "summary": "Publicar desde vote-eligibility-svc",
+      "x-sumak-owner": "vote-eligibility-svc"
+    },
+    "receiveParticipationWindowOpened": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ParticipationWindowOpened"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ParticipationWindowOpened/messages/ParticipationWindowOpened"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "vote-eligibility-svc"
+    },
+    "sendParticipationWindowClosed": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ParticipationWindowClosed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ParticipationWindowClosed/messages/ParticipationWindowClosed"
+        }
+      ],
+      "summary": "Publicar desde vote-eligibility-svc",
+      "x-sumak-owner": "vote-eligibility-svc"
+    },
+    "receiveParticipationWindowClosed": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ParticipationWindowClosed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ParticipationWindowClosed/messages/ParticipationWindowClosed"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "vote-eligibility-svc"
+    },
+    "sendBallotSetSealed": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BallotSetSealed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BallotSetSealed/messages/BallotSetSealed"
+        }
+      ],
+      "summary": "Publicar desde vote-ballot-svc",
+      "x-sumak-owner": "vote-ballot-svc"
+    },
+    "receiveBallotSetSealed": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/BallotSetSealed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BallotSetSealed/messages/BallotSetSealed"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "vote-ballot-svc"
+    },
+    "sendVotingResultsConsolidated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/VotingResultsConsolidated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/VotingResultsConsolidated/messages/VotingResultsConsolidated"
+        }
+      ],
+      "summary": "Publicar desde vote-tally-svc",
+      "x-sumak-owner": "vote-tally-svc"
+    },
+    "receiveVotingResultsConsolidated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/VotingResultsConsolidated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/VotingResultsConsolidated/messages/VotingResultsConsolidated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "vote-tally-svc"
+    },
+    "sendVoteClosingReportReady": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/VoteClosingReportReady"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/VoteClosingReportReady/messages/VoteClosingReportReady"
+        }
+      ],
+      "summary": "Publicar desde vote-tally-svc",
+      "x-sumak-owner": "vote-tally-svc"
+    },
+    "receiveVoteClosingReportReady": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/VoteClosingReportReady"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/VoteClosingReportReady/messages/VoteClosingReportReady"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "vote-tally-svc"
+    },
+    "sendIncidentReported": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/IncidentReported"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentReported/messages/IncidentReported"
+        }
+      ],
+      "summary": "Publicar desde incident-command-svc",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "receiveIncidentReported": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/IncidentReported"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentReported/messages/IncidentReported"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "sendIncidentAssigned": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/IncidentAssigned"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentAssigned/messages/IncidentAssigned"
+        }
+      ],
+      "summary": "Publicar desde incident-command-svc",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "receiveIncidentAssigned": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/IncidentAssigned"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentAssigned/messages/IncidentAssigned"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "sendIncidentStatusChanged": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/IncidentStatusChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentStatusChanged/messages/IncidentStatusChanged"
+        }
+      ],
+      "summary": "Publicar desde incident-command-svc",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "receiveIncidentStatusChanged": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/IncidentStatusChanged"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentStatusChanged/messages/IncidentStatusChanged"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "sendMaintenanceRepairRequested": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/MaintenanceRepairRequested"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MaintenanceRepairRequested/messages/MaintenanceRepairRequested"
+        }
+      ],
+      "summary": "Publicar desde incident-command-svc",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "receiveMaintenanceRepairRequested": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/MaintenanceRepairRequested"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MaintenanceRepairRequested/messages/MaintenanceRepairRequested"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "incident-command-svc"
+    },
+    "sendTerritoryVersionPublished": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/TerritoryVersionPublished"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/TerritoryVersionPublished/messages/TerritoryVersionPublished"
+        }
+      ],
+      "summary": "Publicar desde geo-svc",
+      "x-sumak-owner": "geo-svc"
+    },
+    "receiveTerritoryVersionPublished": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/TerritoryVersionPublished"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/TerritoryVersionPublished/messages/TerritoryVersionPublished"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "geo-svc"
+    },
+    "sendNotificationCreated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/NotificationCreated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/NotificationCreated/messages/NotificationCreated"
+        }
+      ],
+      "summary": "Publicar desde notification-svc",
+      "x-sumak-owner": "notification-svc"
+    },
+    "receiveNotificationCreated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/NotificationCreated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/NotificationCreated/messages/NotificationCreated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "notification-svc"
+    },
+    "sendNotificationRead": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/NotificationRead"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/NotificationRead/messages/NotificationRead"
+        }
+      ],
+      "summary": "Publicar desde notification-svc",
+      "x-sumak-owner": "notification-svc"
+    },
+    "receiveNotificationRead": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/NotificationRead"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/NotificationRead/messages/NotificationRead"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "notification-svc"
+    },
+    "sendAuditEvidencePrepared": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/AuditEvidencePrepared"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AuditEvidencePrepared/messages/AuditEvidencePrepared"
+        }
+      ],
+      "summary": "Publicar desde audit-svc",
+      "x-sumak-owner": "audit-svc"
+    },
+    "receiveAuditEvidencePrepared": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/AuditEvidencePrepared"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AuditEvidencePrepared/messages/AuditEvidencePrepared"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "audit-svc"
+    },
+    "sendReportGenerated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ReportGenerated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ReportGenerated/messages/ReportGenerated"
+        }
+      ],
+      "summary": "Publicar desde report-svc",
+      "x-sumak-owner": "report-svc"
+    },
+    "receiveReportGenerated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ReportGenerated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ReportGenerated/messages/ReportGenerated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "report-svc"
+    },
+    "sendReportFailed": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ReportFailed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ReportFailed/messages/ReportFailed"
+        }
+      ],
+      "summary": "Publicar desde report-svc",
+      "x-sumak-owner": "report-svc"
+    },
+    "receiveReportFailed": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ReportFailed"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ReportFailed/messages/ReportFailed"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "report-svc"
+    },
+    "sendMediaUploaded": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/MediaUploaded"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MediaUploaded/messages/MediaUploaded"
+        }
+      ],
+      "summary": "Publicar desde media-svc",
+      "x-sumak-owner": "media-svc"
+    },
+    "receiveMediaUploaded": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/MediaUploaded"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MediaUploaded/messages/MediaUploaded"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "media-svc"
+    },
+    "sendMediaRejected": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/MediaRejected"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MediaRejected/messages/MediaRejected"
+        }
+      ],
+      "summary": "Publicar desde media-svc",
+      "x-sumak-owner": "media-svc"
+    },
+    "receiveMediaRejected": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/MediaRejected"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MediaRejected/messages/MediaRejected"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "media-svc"
+    },
+    "sendMediaExpired": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/MediaExpired"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MediaExpired/messages/MediaExpired"
+        }
+      ],
+      "summary": "Publicar desde media-svc",
+      "x-sumak-owner": "media-svc"
+    },
+    "receiveMediaExpired": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/MediaExpired"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/MediaExpired/messages/MediaExpired"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "media-svc"
+    },
+    "sendFieldProgressAccepted": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/FieldProgressAccepted"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FieldProgressAccepted/messages/FieldProgressAccepted"
+        }
+      ],
+      "summary": "Publicar desde field-ingest-svc",
+      "x-sumak-owner": "field-ingest-svc"
+    },
+    "receiveFieldProgressAccepted": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/FieldProgressAccepted"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FieldProgressAccepted/messages/FieldProgressAccepted"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "field-ingest-svc"
+    },
+    "sendFieldIngestRejected": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/FieldIngestRejected"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FieldIngestRejected/messages/FieldIngestRejected"
+        }
+      ],
+      "summary": "Publicar desde field-ingest-svc",
+      "x-sumak-owner": "field-ingest-svc"
+    },
+    "receiveFieldIngestRejected": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/FieldIngestRejected"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/FieldIngestRejected/messages/FieldIngestRejected"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "field-ingest-svc"
+    },
+    "sendAgentQueryAudited": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/AgentQueryAudited"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AgentQueryAudited/messages/AgentQueryAudited"
+        }
+      ],
+      "summary": "Publicar desde agent-svc",
+      "x-sumak-owner": "agent-svc"
+    },
+    "receiveAgentQueryAudited": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/AgentQueryAudited"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/AgentQueryAudited/messages/AgentQueryAudited"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "agent-svc"
+    },
+    "sendLedgerAnchorCommitted": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/LedgerAnchorCommitted"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/LedgerAnchorCommitted/messages/LedgerAnchorCommitted"
+        }
+      ],
+      "summary": "Publicar desde ledger-svc",
+      "x-sumak-owner": "ledger-svc"
+    },
+    "receiveLedgerAnchorCommitted": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/LedgerAnchorCommitted"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/LedgerAnchorCommitted/messages/LedgerAnchorCommitted"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "ledger-svc"
+    },
+    "sendLedgerProofAvailable": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/LedgerProofAvailable"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/LedgerProofAvailable/messages/LedgerProofAvailable"
+        }
+      ],
+      "summary": "Publicar desde ledger-svc",
+      "x-sumak-owner": "ledger-svc"
+    },
+    "receiveLedgerProofAvailable": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/LedgerProofAvailable"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/LedgerProofAvailable/messages/LedgerProofAvailable"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "ledger-svc"
+    },
+    "sendBudgetProjectionUpdated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/BudgetProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetProjectionUpdated/messages/BudgetProjectionUpdated"
+        }
+      ],
+      "summary": "Publicar desde budget-query-svc",
+      "x-sumak-owner": "budget-query-svc"
+    },
+    "receiveBudgetProjectionUpdated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/BudgetProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/BudgetProjectionUpdated/messages/BudgetProjectionUpdated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "budget-query-svc"
+    },
+    "sendWorkProjectionUpdated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/WorkProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkProjectionUpdated/messages/WorkProjectionUpdated"
+        }
+      ],
+      "summary": "Publicar desde works-query-svc",
+      "x-sumak-owner": "works-query-svc"
+    },
+    "receiveWorkProjectionUpdated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/WorkProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/WorkProjectionUpdated/messages/WorkProjectionUpdated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "works-query-svc"
+    },
+    "sendIncidentProjectionUpdated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/IncidentProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentProjectionUpdated/messages/IncidentProjectionUpdated"
+        }
+      ],
+      "summary": "Publicar desde incident-query-svc",
+      "x-sumak-owner": "incident-query-svc"
+    },
+    "receiveIncidentProjectionUpdated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/IncidentProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/IncidentProjectionUpdated/messages/IncidentProjectionUpdated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "incident-query-svc"
+    },
+    "sendSearchProjectionUpdated": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/SearchProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/SearchProjectionUpdated/messages/SearchProjectionUpdated"
+        }
+      ],
+      "summary": "Publicar desde search-svc",
+      "x-sumak-owner": "search-svc"
+    },
+    "receiveSearchProjectionUpdated": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/SearchProjectionUpdated"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/SearchProjectionUpdated/messages/SearchProjectionUpdated"
+        }
+      ],
+      "summary": "Consumir por allowlist autorizada",
+      "x-sumak-owner": "search-svc"
+    }
+  },
+  "components": {
+    "messages": {
+      "IdentityLinked": {
+        "name": "IdentityLinked",
+        "title": "IdentityLinked",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/IdentityLinked.schema.json"
+          }
+        }
+      },
+      "RoleAssignmentChanged": {
+        "name": "RoleAssignmentChanged",
+        "title": "RoleAssignmentChanged",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/RoleAssignmentChanged.schema.json"
+          }
+        }
+      },
+      "AccountSuspended": {
+        "name": "AccountSuspended",
+        "title": "AccountSuspended",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/AccountSuspended.schema.json"
+          }
+        }
+      },
+      "ParameterChanged": {
+        "name": "ParameterChanged",
+        "title": "ParameterChanged",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/ParameterChanged.schema.json"
+          }
+        }
+      },
+      "CitizenProfileCompleted": {
+        "name": "CitizenProfileCompleted",
+        "title": "CitizenProfileCompleted",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/CitizenProfileCompleted.schema.json"
+          }
+        }
+      },
+      "CitizenProfileUpdated": {
+        "name": "CitizenProfileUpdated",
+        "title": "CitizenProfileUpdated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/CitizenProfileUpdated.schema.json"
+          }
+        }
+      },
+      "ConsentChanged": {
+        "name": "ConsentChanged",
+        "title": "ConsentChanged",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/ConsentChanged.schema.json"
+          }
+        }
+      },
+      "RegistryImported": {
+        "name": "RegistryImported",
+        "title": "RegistryImported",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/RegistryImported.schema.json"
+          }
+        }
+      },
+      "EligibilityStatusChanged": {
+        "name": "EligibilityStatusChanged",
+        "title": "EligibilityStatusChanged",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/EligibilityStatusChanged.schema.json"
+          }
+        }
+      },
+      "BudgetPublished": {
+        "name": "BudgetPublished",
+        "title": "BudgetPublished",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/BudgetPublished.schema.json"
+          }
+        }
+      },
+      "BudgetReformApproved": {
+        "name": "BudgetReformApproved",
+        "title": "BudgetReformApproved",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/BudgetReformApproved.schema.json"
+          }
+        }
+      },
+      "FundsReserved": {
+        "name": "FundsReserved",
+        "title": "FundsReserved",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/FundsReserved.schema.json"
+          }
+        }
+      },
+      "FundsRejected": {
+        "name": "FundsRejected",
+        "title": "FundsRejected",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/FundsRejected.schema.json"
+          }
+        }
+      },
+      "FundsReleased": {
+        "name": "FundsReleased",
+        "title": "FundsReleased",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/FundsReleased.schema.json"
+          }
+        }
+      },
+      "BudgetExecutionRecorded": {
+        "name": "BudgetExecutionRecorded",
+        "title": "BudgetExecutionRecorded",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/BudgetExecutionRecorded.schema.json"
+          }
+        }
+      },
+      "WorkPublished": {
+        "name": "WorkPublished",
+        "title": "WorkPublished",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/WorkPublished.schema.json"
+          }
+        }
+      },
+      "WorkProgressRecorded": {
+        "name": "WorkProgressRecorded",
+        "title": "WorkProgressRecorded",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/WorkProgressRecorded.schema.json"
+          }
+        }
+      },
+      "PaymentVoucherRegistered": {
+        "name": "PaymentVoucherRegistered",
+        "title": "PaymentVoucherRegistered",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/PaymentVoucherRegistered.schema.json"
+          }
+        }
+      },
+      "WorkArchived": {
+        "name": "WorkArchived",
+        "title": "WorkArchived",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/WorkArchived.schema.json"
+          }
+        }
+      },
+      "VoteProcessPrepared": {
+        "name": "VoteProcessPrepared",
+        "title": "VoteProcessPrepared",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/VoteProcessPrepared.schema.json"
+          }
+        }
+      },
+      "ParticipationWindowOpened": {
+        "name": "ParticipationWindowOpened",
+        "title": "ParticipationWindowOpened",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/ParticipationWindowOpened.schema.json"
+          }
+        }
+      },
+      "ParticipationWindowClosed": {
+        "name": "ParticipationWindowClosed",
+        "title": "ParticipationWindowClosed",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/ParticipationWindowClosed.schema.json"
+          }
+        }
+      },
+      "BallotSetSealed": {
+        "name": "BallotSetSealed",
+        "title": "BallotSetSealed",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/BallotSetSealed.schema.json"
+          }
+        }
+      },
+      "VotingResultsConsolidated": {
+        "name": "VotingResultsConsolidated",
+        "title": "VotingResultsConsolidated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/VotingResultsConsolidated.schema.json"
+          }
+        }
+      },
+      "VoteClosingReportReady": {
+        "name": "VoteClosingReportReady",
+        "title": "VoteClosingReportReady",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/VoteClosingReportReady.schema.json"
+          }
+        }
+      },
+      "IncidentReported": {
+        "name": "IncidentReported",
+        "title": "IncidentReported",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/IncidentReported.schema.json"
+          }
+        }
+      },
+      "IncidentAssigned": {
+        "name": "IncidentAssigned",
+        "title": "IncidentAssigned",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/IncidentAssigned.schema.json"
+          }
+        }
+      },
+      "IncidentStatusChanged": {
+        "name": "IncidentStatusChanged",
+        "title": "IncidentStatusChanged",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/IncidentStatusChanged.schema.json"
+          }
+        }
+      },
+      "MaintenanceRepairRequested": {
+        "name": "MaintenanceRepairRequested",
+        "title": "MaintenanceRepairRequested",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/MaintenanceRepairRequested.schema.json"
+          }
+        }
+      },
+      "TerritoryVersionPublished": {
+        "name": "TerritoryVersionPublished",
+        "title": "TerritoryVersionPublished",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/TerritoryVersionPublished.schema.json"
+          }
+        }
+      },
+      "NotificationCreated": {
+        "name": "NotificationCreated",
+        "title": "NotificationCreated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/NotificationCreated.schema.json"
+          }
+        }
+      },
+      "NotificationRead": {
+        "name": "NotificationRead",
+        "title": "NotificationRead",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/NotificationRead.schema.json"
+          }
+        }
+      },
+      "AuditEvidencePrepared": {
+        "name": "AuditEvidencePrepared",
+        "title": "AuditEvidencePrepared",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/AuditEvidencePrepared.schema.json"
+          }
+        }
+      },
+      "ReportGenerated": {
+        "name": "ReportGenerated",
+        "title": "ReportGenerated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/ReportGenerated.schema.json"
+          }
+        }
+      },
+      "ReportFailed": {
+        "name": "ReportFailed",
+        "title": "ReportFailed",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/ReportFailed.schema.json"
+          }
+        }
+      },
+      "MediaUploaded": {
+        "name": "MediaUploaded",
+        "title": "MediaUploaded",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/MediaUploaded.schema.json"
+          }
+        }
+      },
+      "MediaRejected": {
+        "name": "MediaRejected",
+        "title": "MediaRejected",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/MediaRejected.schema.json"
+          }
+        }
+      },
+      "MediaExpired": {
+        "name": "MediaExpired",
+        "title": "MediaExpired",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/MediaExpired.schema.json"
+          }
+        }
+      },
+      "FieldProgressAccepted": {
+        "name": "FieldProgressAccepted",
+        "title": "FieldProgressAccepted",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/FieldProgressAccepted.schema.json"
+          }
+        }
+      },
+      "FieldIngestRejected": {
+        "name": "FieldIngestRejected",
+        "title": "FieldIngestRejected",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/FieldIngestRejected.schema.json"
+          }
+        }
+      },
+      "AgentQueryAudited": {
+        "name": "AgentQueryAudited",
+        "title": "AgentQueryAudited",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/AgentQueryAudited.schema.json"
+          }
+        }
+      },
+      "LedgerAnchorCommitted": {
+        "name": "LedgerAnchorCommitted",
+        "title": "LedgerAnchorCommitted",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/LedgerAnchorCommitted.schema.json"
+          }
+        }
+      },
+      "LedgerProofAvailable": {
+        "name": "LedgerProofAvailable",
+        "title": "LedgerProofAvailable",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/LedgerProofAvailable.schema.json"
+          }
+        }
+      },
+      "BudgetProjectionUpdated": {
+        "name": "BudgetProjectionUpdated",
+        "title": "BudgetProjectionUpdated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/BudgetProjectionUpdated.schema.json"
+          }
+        }
+      },
+      "WorkProjectionUpdated": {
+        "name": "WorkProjectionUpdated",
+        "title": "WorkProjectionUpdated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/WorkProjectionUpdated.schema.json"
+          }
+        }
+      },
+      "IncidentProjectionUpdated": {
+        "name": "IncidentProjectionUpdated",
+        "title": "IncidentProjectionUpdated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/IncidentProjectionUpdated.schema.json"
+          }
+        }
+      },
+      "SearchProjectionUpdated": {
+        "name": "SearchProjectionUpdated",
+        "title": "SearchProjectionUpdated",
+        "contentType": "application/json",
+        "payload": {
+          "schemaFormat": "application/schema+json;version=draft-07",
+          "schema": {
+            "$ref": "schemas/events/SearchProjectionUpdated.schema.json"
+          }
+        }
+      }
+    }
+  },
+  "x-sumak-transport": "kafka-secure",
+  "x-sumak-security": "TLS + service credentials + ACL per producer, consumer and audience. Configure broker endpoints outside this catalog."
+}

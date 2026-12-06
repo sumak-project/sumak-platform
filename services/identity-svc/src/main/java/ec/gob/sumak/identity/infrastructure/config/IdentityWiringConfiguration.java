@@ -69,8 +69,11 @@ class IdentityWiringConfiguration {
   }
 
   @Bean
-  IdentityEventOutbox identityEventOutbox(JdbcIdentityTransaction transactions) {
-    return new JdbcIdentityEventOutbox(transactions);
+  IdentityEventOutbox identityEventOutbox(
+      JdbcIdentityTransaction transactions,
+      @org.springframework.beans.factory.annotation.Value("${sumak.telemetry.environment:dev}")
+          String environment) {
+    return new JdbcIdentityEventOutbox(transactions, EventEnvironment.resolve(environment));
   }
 
   @Bean

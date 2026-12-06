@@ -31,8 +31,10 @@ class OutboxRelayConfiguration {
   @Bean
   KafkaEventPublisher kafkaEventPublisher(
       @Value("${sumak.identity.outbox.kafka.bootstrap-servers:}") String bootstrapServers,
-      OpenTelemetry telemetry) {
-    return new KafkaEventPublisher(bootstrapServers, telemetry);
+      OpenTelemetry telemetry,
+      @Value("${sumak.telemetry.environment:dev}") String environment) {
+    return new KafkaEventPublisher(
+        bootstrapServers, telemetry, EventEnvironment.resolve(environment));
   }
 
   @Bean
