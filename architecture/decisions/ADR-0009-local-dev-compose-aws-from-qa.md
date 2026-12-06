@@ -54,16 +54,21 @@
 - Existing DEV Terraform and workflows are not changed by this ADR.
 - Logging and observability standards apply to local runs unchanged.
 
-## Proposed documentation changes (proposal only; `docs/` and Confluence are not edited)
+## Documentation changes (applied 2026-12-06)
 
-| File | Statement to revisit |
+The mirror of this decision was applied on 2026-12-06 to the ignored `docs/` source (read-only for this ADR) and to Confluence. Statements about DEV as an AWS environment were revisited in:
+
+| `docs/` file | Topic |
 |---|---|
-| `docs/06_AWS/01_Cuentas_red_y_capacidad.md` (`sumak-dev` row, line 16; CIDR line 28; DEV/QA RDS line 60) | DEV as AWS capacity (3 EKS nodes, RDS) |
-| `docs/06_AWS/03_Mapa_de_recursos_y_dependencias_por_cuenta.md` (lines 13-14) | `sumak-dev` and `sumak-dev-integration` as AWS DEV accounts |
-| `docs/06_AWS/04_Registro_de_decisiones_bloqueantes` (`04_PoC_y_registro_de_decisiones_bloqueantes.md`, AWS-01, AWS-02) | PoCs located in DEV; move to QA |
-| `docs/09_DevOps/02_CI_CD_operacion_Jira.md`, `03_Pipelines_migraciones_y_despiegues_por_ambiente.md` | DEV deploy workflow and per-environment promotion text |
+| `docs/06_AWS/01_Cuentas_red_y_capacidad.md` | `sumak-dev` capacity and CIDR |
+| `docs/06_AWS/03_Mapa_de_recursos_y_dependencias_por_cuenta.md` | DEV accounts in the resource map |
+| `docs/06_AWS/04_PoC_y_registro_de_decisiones_bloqueantes.md` | PoCs located in DEV |
+| `docs/09_DevOps/02_CI_CD_operacion_Jira.md`, `03_Pipelines_migraciones_y_despiegues_por_ambiente.md`, `04_Observabilidad_SLO_alertas_y_costos.md` | DEV deploy, promotion, local observability |
+| `docs/04_Arquitectura/04_*`, `docs/03_Microservicios/01_Catalogo.md` | Architecture and catalog references to DEV |
 
-Line numbers are from a quick search and must be re-verified by `@docs-researcher` after confirmation. Edits to `docs/` and the matching Confluence pages happen only after the confirmation is recorded in SCRUM-207, with links in the ticket.
+Confluence pages (space SUMAK, `https://sumak-project.atlassian.net/wiki/spaces/SUMAK/pages/<id>`): 10223737, 10289276, 10354817, 10191039, 10256522, 10191056, 9961571, 10190980.
+
+The earlier line-number proposal is superseded; refer to the files above. The user's explicit confirmation comment in SCRUM-207 is still required before the status changes from `Proposed` to `Accepted`.
 
 ## Rollback
 
