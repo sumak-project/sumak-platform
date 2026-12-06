@@ -1,0 +1,24 @@
+{
+  "realm": "sumak-dev",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      {"name": "SUPERADMIN", "description": "Synthetic local role"},
+      {"name": "OPERATOR", "description": "Synthetic local role"}
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "sumak-local-cli",
+      "name": "SUMAK local development client (public, no secret)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:*", "http://127.0.0.1:*"],
+      "webOrigins": ["+"]
+    }
+  ]
+}

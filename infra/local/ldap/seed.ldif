@@ -1,0 +1,18 @@
+# Synthetic staff directory stand-in (no passwords; SCRUM-205 owns Keycloak LDAP federation details).
+dn: ou=staff,dc=sumak,dc=local
+objectClass: organizationalUnit
+ou: staff
+
+dn: uid=synthetic.admin,ou=staff,dc=sumak,dc=local
+objectClass: inetOrgPerson
+uid: synthetic.admin
+cn: Synthetic Admin
+sn: Admin
+mail: synthetic.admin@sumak.invalid
+
+dn: uid=synthetic.operator,ou=staff,dc=sumak,dc=local
+objectClass: inetOrgPerson
+uid: synthetic.operator
+cn: Synthetic Operator
+sn: Operator
+mail: synthetic.operator@sumak.invalid
