@@ -4,11 +4,20 @@ import ec.gob.sumak.bffadmin.ApiError;
 import ec.gob.sumak.bffadmin.backend.CallContext;
 import ec.gob.sumak.bffadmin.backend.GrpcClient;
 import ec.gob.sumak.bffadmin.security.AccessTokenVerifier;
+import ec.gob.sumak.bffadmin.telemetry.Tracing;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.observability.TraceMdc;
 import graphql.ErrorClassification;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
 import graphql.language.SourceLocation;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Context;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,10 +42,18 @@ class RequestInterceptor implements WebGraphQlInterceptor {
   static final String CALLER = "caller";
   private static final String SCHEME = "Bearer ";
 
-  private final AccessTokenVerifier tokens;
+  private static final AttributeKey<String> GRAPHQL_OPERATION =
+      AttributeKey.stringKey("graphql.operation.name");
+  private static final AttributeKey<String> ERROR_CODE = AttributeKey.stringKey("error_code");
 
-  RequestInterceptor(AccessTokenVerifier tokens) {
+  private final AccessTokenVerifier tokens;
+  private final OpenTelemetry telemetry;
+  private final Tracer tracer;
+
+  RequestInterceptor(AccessTokenVerifier tokens, OpenTelemetry telemetry) {
     this.tokens = tokens;
+    this.telemetry = telemetry;
+    this.tracer = telemetry.getTracer("ec.gob.sumak.bff-admin");
   }
 
   @Override
@@ -48,21 +65,45 @@ class RequestInterceptor implements WebGraphQlInterceptor {
               CorrelationId.resolve(request.getHeaders().getFirst(CorrelationId.HEADER));
           var operation = operationOf(request);
           long start = System.nanoTime();
-          LOG.atInfo()
-              .addKeyValue("operation", operation)
-              .addKeyValue("correlation_id", correlationId)
-              .log("graphql operation started");
+          // SERVER span, child of the caller traceparent when valid. Names are fixed or matched
+          // against a strict pattern; the token, variables and response data never reach it.
+          Span span;
+          try (var correlation = CorrelationId.open(correlationId)) {
+            span =
+                tracer
+                    .spanBuilder("graphql " + operation)
+                    .setParent(Tracing.extract(telemetry, request.getHeaders()))
+                    .setSpanKind(SpanKind.SERVER)
+                    .setAttribute(GRAPHQL_OPERATION, operation)
+                    .startSpan();
+          }
+          try (var correlation = CorrelationId.open(correlationId);
+              var trace = TraceMdc.open(span)) {
+            LOG.atInfo()
+                .addKeyValue("operation", operation)
+                .addKeyValue("correlation_id", correlationId)
+                .log("graphql operation started");
+          }
+          var trace = Context.root().with(span);
           var deadline = GrpcClient.requestDeadline();
           String header = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-          return Mono.fromSupplier(() -> authenticate(header, requestId, deadline, correlationId))
+          return Mono.fromSupplier(
+                  () -> authenticate(header, requestId, deadline, correlationId, span))
               .subscribeOn(Schedulers.boundedElastic())
               .flatMap(
                   caller -> {
+                    var traced = caller.withTrace(trace);
                     request.configureExecutionInput(
-                        (input, builder) -> builder.graphQLContext(Map.of(CALLER, caller)).build());
+                        (input, builder) -> builder.graphQLContext(Map.of(CALLER, traced)).build());
                     return chain.next(request);
                   })
-              .map(response -> finish(sanitize(response), operation, correlationId, start));
+              .map(response -> finish(sanitize(response), operation, correlationId, start, span))
+              .doOnError(
+                  failure -> {
+                    span.recordException(failure);
+                    span.setStatus(StatusCode.ERROR);
+                  })
+              .doFinally(signal -> span.end());
         });
   }
 
@@ -73,7 +114,7 @@ class RequestInterceptor implements WebGraphQlInterceptor {
 
   /** Echoes the correlation id and logs the end of the operation without the response data. */
   private static WebGraphQlResponse finish(
-      WebGraphQlResponse response, String operation, String correlationId, long start) {
+      WebGraphQlResponse response, String operation, String correlationId, long start, Span span) {
     var errors = response.getExecutionResult().getErrors();
     var event =
         (errors.isEmpty() ? LOG.atInfo() : LOG.atWarn())
@@ -83,15 +124,21 @@ class RequestInterceptor implements WebGraphQlInterceptor {
     if (!errors.isEmpty()) {
       Object code = errors.get(0).getExtensions().get("code");
       event = event.addKeyValue("error_code", String.valueOf(code));
+      span.setAttribute(ERROR_CODE, String.valueOf(code));
+      span.setStatus(StatusCode.ERROR);
     }
-    event.log(errors.isEmpty() ? "graphql operation completed" : "graphql operation failed");
+    try (var correlation = CorrelationId.open(correlationId);
+        var trace = TraceMdc.open(span)) {
+      event.log(errors.isEmpty() ? "graphql operation completed" : "graphql operation failed");
+    }
     response.getResponseHeaders().set(CorrelationId.HEADER, correlationId);
     return response;
   }
 
   private CallContext authenticate(
-      String header, String requestId, io.grpc.Deadline deadline, String correlationId) {
-    try (var scope = CorrelationId.open(correlationId)) {
+      String header, String requestId, io.grpc.Deadline deadline, String correlationId, Span span) {
+    try (var scope = CorrelationId.open(correlationId);
+        var trace = TraceMdc.open(span)) {
       return verify(header, requestId, deadline, correlationId);
     }
   }

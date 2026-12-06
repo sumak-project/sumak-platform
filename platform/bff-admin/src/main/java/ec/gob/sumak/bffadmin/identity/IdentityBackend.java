@@ -14,6 +14,7 @@ import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityRequest;
 import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityResponse;
 import ec.gob.sumak.contracts.auth.v1.RequestContext;
 import ec.gob.sumak.contracts.auth.v1.SetInstitutionalUserStatusRequest;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Duration;
 import java.util.function.BiFunction;
 import reactor.core.publisher.Mono;
@@ -26,7 +27,12 @@ public final class IdentityBackend implements AutoCloseable {
   private final GrpcClient client;
 
   IdentityBackend(String target, Duration queryDeadline, Duration commandDeadline) {
-    this.client = new GrpcClient("identity", target, queryDeadline, commandDeadline);
+    this(target, queryDeadline, commandDeadline, OpenTelemetry.noop());
+  }
+
+  IdentityBackend(
+      String target, Duration queryDeadline, Duration commandDeadline, OpenTelemetry telemetry) {
+    this.client = new GrpcClient("identity", target, queryDeadline, commandDeadline, telemetry);
   }
 
   public Mono<MyAdminIdentityResponse> myAdminIdentity(CallContext caller) {

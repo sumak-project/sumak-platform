@@ -5,7 +5,9 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import ec.gob.sumak.bffadmin.ApiError;
+import ec.gob.sumak.bffadmin.telemetry.Tracing;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.observability.TraceMdc;
 import io.grpc.Channel;
 import io.grpc.Deadline;
 import io.grpc.ManagedChannel;
@@ -14,6 +16,12 @@ import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.stub.AbstractStub;
 import io.grpc.stub.MetadataUtils;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -33,16 +41,34 @@ public final class GrpcClient implements AutoCloseable {
       Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
   private static final Metadata.Key<String> CORRELATION_ID =
       Metadata.Key.of(CorrelationId.HEADER, Metadata.ASCII_STRING_MARSHALLER);
+  private static final AttributeKey<String> RPC_SYSTEM = AttributeKey.stringKey("rpc.system");
+  private static final AttributeKey<String> RPC_SERVICE = AttributeKey.stringKey("rpc.service");
+  private static final AttributeKey<String> RPC_METHOD = AttributeKey.stringKey("rpc.method");
+  private static final AttributeKey<String> ERROR_CODE = AttributeKey.stringKey("error_code");
   private static final Logger LOG = LoggerFactory.getLogger(GrpcClient.class);
 
   private final String service;
   private final Duration queryDeadline;
   private final Duration commandDeadline;
   private final ManagedChannel channel;
+  private final OpenTelemetry telemetry;
+  private final Tracer tracer;
 
   /** {@code service} only names the backend in the log. */
   public GrpcClient(
       String service, String target, Duration queryDeadline, Duration commandDeadline) {
+    this(service, target, queryDeadline, commandDeadline, OpenTelemetry.noop());
+  }
+
+  /** Every call is a {@code CLIENT} span and carries {@code traceparent} to the backend. */
+  public GrpcClient(
+      String service,
+      String target,
+      Duration queryDeadline,
+      Duration commandDeadline,
+      OpenTelemetry telemetry) {
+    this.telemetry = telemetry;
+    this.tracer = telemetry.getTracer("ec.gob.sumak.bff-admin");
     this.service = service;
     this.queryDeadline = bounded(queryDeadline);
     this.commandDeadline = bounded(commandDeadline);
@@ -98,6 +124,20 @@ public final class GrpcClient implements AutoCloseable {
           var headers = new Metadata();
           headers.put(AUTHORIZATION, "Bearer " + caller.requireAccessToken());
           headers.put(CORRELATION_ID, caller.correlationId());
+          // Only fixed, non sensitive names and the backend outcome code reach the span.
+          Span span;
+          try (var correlation = CorrelationId.open(caller.correlationId())) {
+            span =
+                tracer
+                    .spanBuilder("grpc " + service + "/" + operation)
+                    .setParent(caller.trace())
+                    .setSpanKind(SpanKind.CLIENT)
+                    .setAttribute(RPC_SYSTEM, "grpc")
+                    .setAttribute(RPC_SERVICE, service)
+                    .setAttribute(RPC_METHOD, operation)
+                    .startSpan();
+          }
+          Tracing.inject(telemetry, caller.trace().with(span), headers);
           LOG.atDebug()
               .addKeyValue("operation", operation)
               .addKeyValue("correlation_id", caller.correlationId())
@@ -111,20 +151,28 @@ public final class GrpcClient implements AutoCloseable {
                   .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
           long start = System.nanoTime();
           var future = invocation.apply(stub);
-          sink.onCancel(() -> future.cancel(true));
+          sink.onCancel(
+              () -> {
+                future.cancel(true);
+                span.end();
+              });
           Futures.addCallback(
               future,
               new FutureCallback<T>() {
                 @Override
                 public void onSuccess(T response) {
-                  log(operation, null, caller, start);
+                  log(operation, null, caller, start, span);
+                  span.end();
                   sink.success(response);
                 }
 
                 @Override
                 public void onFailure(Throwable failure) {
                   var code = code(Status.fromThrowable(failure).getCode());
-                  log(operation, code, caller, start);
+                  log(operation, code, caller, start, span);
+                  span.setAttribute(ERROR_CODE, code.name());
+                  span.setStatus(StatusCode.ERROR);
+                  span.end();
                   sink.error(new ApiError(code));
                 }
               },
@@ -149,7 +197,8 @@ public final class GrpcClient implements AutoCloseable {
   }
 
   /** OK is detail; handled rejections are warnings; failures of the backend are errors. */
-  private void log(String operation, ApiError.Code outcome, CallContext caller, long start) {
+  private void log(
+      String operation, ApiError.Code outcome, CallContext caller, long start, Span span) {
     var level =
         outcome == null
             ? Level.DEBUG
@@ -165,7 +214,10 @@ public final class GrpcClient implements AutoCloseable {
     if (outcome != null) {
       event = event.addKeyValue("error_code", outcome.name());
     }
-    event.log("{} call {}", service, outcome == null ? "completed" : "failed");
+    // trace_id and span_id of the client span reach the JSON log through the MDC.
+    try (var scope = TraceMdc.open(span)) {
+      event.log("{} call {}", service, outcome == null ? "completed" : "failed");
+    }
   }
 
   @Override
