@@ -5,8 +5,14 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
-      {"name": "SUPERADMIN", "description": "Synthetic local role"},
-      {"name": "OPERATOR", "description": "Synthetic local role"}
+      {
+        "name": "SUPERADMIN",
+        "description": "Synthetic local role"
+      },
+      {
+        "name": "OPERATOR",
+        "description": "Synthetic local role"
+      }
     ]
   },
   "clients": [
@@ -17,8 +23,78 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "redirectUris": ["http://localhost:*", "http://127.0.0.1:*"],
-      "webOrigins": ["+"]
+      "redirectUris": [
+        "http://localhost:*",
+        "http://127.0.0.1:*"
+      ],
+      "webOrigins": [
+        "+"
+      ]
     }
-  ]
+  ],
+  "components": {
+    "org.keycloak.storage.UserStorageProvider": [
+      {
+        "name": "sumak-staff-ldap",
+        "providerId": "ldap",
+        "subComponents": {},
+        "config": {
+          "enabled": [
+            "true"
+          ],
+          "priority": [
+            "1"
+          ],
+          "editMode": [
+            "READ_ONLY"
+          ],
+          "importEnabled": [
+            "false"
+          ],
+          "vendor": [
+            "other"
+          ],
+          "connectionUrl": [
+            "ldap://openldap:389"
+          ],
+          "usersDn": [
+            "ou=staff,dc=sumak,dc=local"
+          ],
+          "bindDn": [
+            "cn=admin,dc=sumak,dc=local"
+          ],
+          "bindCredential": [
+            "${LDAP_ADMIN_PASSWORD}"
+          ],
+          "authType": [
+            "simple"
+          ],
+          "usernameLDAPAttribute": [
+            "uid"
+          ],
+          "rdnLDAPAttribute": [
+            "uid"
+          ],
+          "uuidLDAPAttribute": [
+            "entryUUID"
+          ],
+          "userObjectClasses": [
+            "inetOrgPerson"
+          ],
+          "searchScope": [
+            "2"
+          ],
+          "connectionTimeout": [
+            "3000"
+          ],
+          "readTimeout": [
+            "3000"
+          ],
+          "cachePolicy": [
+            "DEFAULT"
+          ]
+        }
+      }
+    ]
+  }
 }
