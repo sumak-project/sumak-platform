@@ -123,6 +123,16 @@ class HexagonalArchitectureTest {
             "java.net.http..");
   }
 
+  /** Kafka clients are confined to the inbound Kafka adapter (SCRUM-219). */
+  static ArchRule kafkaTypesStayInKafkaAdapter(String root) {
+    return noClasses()
+        .that()
+        .resideOutsideOfPackage(root + ".adapter.in.kafka..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("org.apache.kafka..");
+  }
+
   static ArchRule inboundAdaptersDoNotDependOnOutboundAdapters(String root) {
     return noClasses()
         .that()
@@ -184,6 +194,7 @@ class HexagonalArchitectureTest {
             ROOT + ".application",
             ROOT + ".application.port",
             ROOT + ".adapter.in",
+            ROOT + ".adapter.in.kafka",
             ROOT + ".adapter.out")
         .noneMatch(name -> name.startsWith(ROOT + ".architecture"));
   }
@@ -203,6 +214,7 @@ class HexagonalArchitectureTest {
   void persistenceAndTransportTypesStayInsideAdapters() {
     persistenceTypesStayInsideAdapters(ROOT).check(classes);
     transportTypesStayInsideAdapters(ROOT).check(classes);
+    kafkaTypesStayInKafkaAdapter(ROOT).check(classes);
   }
 
   @Test
@@ -216,7 +228,13 @@ class HexagonalArchitectureTest {
   void everyHexagonalPackageIsDeclared() {
     Path sources = Path.of("src", "main", "java", "ec", "gob", "sumak", "citizen");
 
-    List.of("domain", "application", "application/port", "adapter/in", "adapter/out")
+    List.of(
+            "domain",
+            "application",
+            "application/port",
+            "adapter/in",
+            "adapter/in/kafka",
+            "adapter/out")
         .forEach(
             layer ->
                 assertTrue(
@@ -237,6 +255,21 @@ class HexagonalArchitectureTest {
                     .check(violating))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("LeakyDomain");
+  }
+
+  @Test
+  void kafkaRuleRejectsAViolatingClass() {
+    var violating = new ClassFileImporter().importClasses(LeakyKafka.class);
+    assertThatThrownBy(() -> kafkaTypesStayInKafkaAdapter(ROOT).check(violating))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("LeakyKafka");
+  }
+
+  /**
+   * Stand-in class outside the Kafka adapter that uses a Kafka type, only for the negative check.
+   */
+  public static final class LeakyKafka {
+    org.apache.kafka.common.TopicPartition leak;
   }
 
   /** Stand-in domain class that depends on an application type, only for the negative check. */

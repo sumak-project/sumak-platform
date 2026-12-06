@@ -19,8 +19,7 @@ cedula and no contact data. Authoritative sources: `docs/03_Microservicios/01_Ca
 | Resilience | Read path: retry (idempotent only), circuit breaker, per-attempt timeout via `sumak-resilience` |
 | Observability | `sumak-logging` JSON logs (4 levels), `sumak-observability` OTLP spans, no vendor SDK |
 
-Not delivered (follow-up tickets): the Kafka consumer adapter that calls `ApplyIdentityLinkedService`,
-outbox publication (CitizenProfileCompleted/Updated, ConsentChanged), consent, device, preference and
+Not delivered (follow-up tickets): outbox publication (CitizenProfileCompleted/Updated, ConsentChanged), consent, device, preference and
 data-subject-request tables, contact and birth-date ciphers, update/admin gRPC operations, GraphQL (owned
 by the BFF), local compose entry.
 
@@ -36,10 +35,42 @@ by the BFF), local compose entry.
 - A status moving backwards (for example ACTIVE to PENDING) is refused (dictionary rule); it is a permanent
   error, not a retry.
 
+## Kafka consumer (SCRUM-219)
+
+`adapter.in.kafka` feeds `IdentityLinkedUseCase` (implemented by `ApplyIdentityLinkedService`). Off by default.
+
+- Topic: `{env}.sumak.identity.restricted.v1` (shared by the three identity facts, ADR-0011; other event types
+  are skipped and committed). The ticket text named `sumak.identity.identity-linked.v1`; the contract package and
+  identity-svc publish to the `restricted` topic, so that one is used. Dead-letter topic:
+  `{env}.sumak.citizen-profile.dlq.v1` (event id, error code, digest, source offsets; no payload, no PII).
+  `SUMAK_ENV` outside dev/qa/prod maps to `dev` with a WARN, as identity-svc does.
+- Offset: auto-commit is off; `commitSync` runs only after the apply returned, i.e. after the local PostgreSQL
+  transaction committed (inbox + effect). A failed commit only means redelivery: the inbox makes it a duplicate.
+- Digest: SHA-256 of the raw record bytes. Same event id with other bytes is `EVENT_INTEGRITY`.
+- Retry: the apply is idempotent by inbox, so it runs under `sumak-resilience` (retry with backoff and jitter,
+  circuit breaker, timeout per attempt). Only database failures and timeouts are retried.
+- Outcomes: applied/duplicate/ignored channel/other event type: commit. Permanent errors (malformed, integrity,
+  domain rule) and exhausted retries: publish to the dead-letter topic, then commit. `VERSION_GAP`, open circuit or
+  an unconfirmed dead letter: WARN/ERROR, partition paused and sought back, no commit, retried after
+  `CITIZEN_KAFKA_PAUSE` (a gap stays until the missing version is redelivered or reconciled).
+- Correlation: `x-correlation-id` header into MDC (generated when absent); W3C `traceparent` header becomes the
+  parent of a CONSUMER span. The urna does not use this service.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `CITIZEN_KAFKA_ENABLED`, `CITIZEN_KAFKA_BOOTSTRAP_SERVERS` | Turn the consumer on; broker address (required when on) | false, empty |
+| `CITIZEN_KAFKA_APPLY_TIMEOUT`, `CITIZEN_KAFKA_APPLY_RETRY_ATTEMPTS` | Per-attempt timeout, attempts | PT5S, 3 |
+| `CITIZEN_KAFKA_BREAKER_FAILURES`, `CITIZEN_KAFKA_BREAKER_OPEN` | Circuit breaker | 5, PT30S |
+| `CITIZEN_KAFKA_PAUSE` | Pause before re-trying a blocked record | PT30S |
+
+Evidence: `IdentityLinkedConsumerKafkaIT` (Testcontainers Kafka + PostgreSQL: one profile and one inbox row after a
+replay, changed digest to the dead-letter topic with ERROR, gap pauses with WARN), `IdentityLinkedConsumerTest`
+(fake consumer), `HexagonalArchitectureTest` (Kafka types only in `adapter.in.kafka`).
+
 ## Architecture
 
 Hexagonal under `ec.gob.sumak.citizen`: `domain` (pure Java), `application` (use cases + `application.port`),
-`adapter.in` (gRPC), `adapter.out` (PostgreSQL). `HexagonalArchitectureTest`, `LoggingArchitectureTest` and
+`adapter.in` (gRPC), `adapter.in.kafka` (consumer), `adapter.out` (PostgreSQL). `HexagonalArchitectureTest`, `LoggingArchitectureTest` and
 `ObservabilityArchitectureTest` enforce the boundaries, the log guards and ADR-0008. No business REST: the
 only HTTP surface is `/health/*` (actuator).
 
