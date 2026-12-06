@@ -22,6 +22,8 @@ dependencies {
     implementation("io.grpc:grpc-services")
     implementation("com.google.protobuf:protobuf-java")
     implementation("org.apache.kafka:kafka-clients")
+    // Structured JSON logging standard (SCRUM-184); applied to this service in SCRUM-186.
+    implementation(project(":libs:sumak-logging"))
     constraints {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")
@@ -35,6 +37,7 @@ dependencies {
     testImplementation("io.grpc:grpc-inprocess")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.assertj:assertj-core")
+    testImplementation(testFixtures(project(":libs:sumak-logging")))
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)
     testImplementation("org.testcontainers:testcontainers:1.21.4")

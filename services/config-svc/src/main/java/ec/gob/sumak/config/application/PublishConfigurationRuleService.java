@@ -4,8 +4,12 @@ import ec.gob.sumak.config.application.port.ConfigurationPublicationStore;
 import ec.gob.sumak.config.domain.ConfigurationRuleRevision;
 import java.time.Clock;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class PublishConfigurationRuleService {
+  private static final Logger LOG = LoggerFactory.getLogger(PublishConfigurationRuleService.class);
+
   private final ConfigurationPublicationStore store;
   private final Clock clock;
 
@@ -15,6 +19,13 @@ public final class PublishConfigurationRuleService {
   }
 
   public ConfigurationRuleRevision publish(PublishConfigurationRuleCommand command) {
-    return store.publish(Objects.requireNonNull(command, "command"), clock.instant());
+    Objects.requireNonNull(command, "command");
+    long started = System.nanoTime();
+    var revision = store.publish(command, clock.instant());
+    LOG.atInfo()
+        .addKeyValue("operation", "publish_configuration_rule")
+        .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
+        .log("rule {} published as version {}", revision.ruleKey(), revision.version());
+    return revision;
   }
 }
