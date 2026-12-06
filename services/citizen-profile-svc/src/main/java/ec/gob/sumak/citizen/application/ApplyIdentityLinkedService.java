@@ -14,8 +14,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Idempotent consumer of IdentityLinked. Inbox row and profile effect commit in one transaction; a
  * duplicate (same eventId and digest) has no second effect; the same eventId with another digest is
- * an integrity error; a version gap records nothing so the watermark never advances silently. Logs
- * carry event ids and outcomes only: never the account reference, token or cedula.
+ * an integrity error; a status change records one CitizenProfileUpdated outbox row in the same
+ * transaction; a version gap records nothing so the watermark never advances silently. Logs carry
+ * event ids and outcomes only: never the account reference, token or cedula.
  */
 public final class ApplyIdentityLinkedService implements IdentityLinkedUseCase {
   private static final Logger LOG = LoggerFactory.getLogger(ApplyIdentityLinkedService.class);
@@ -25,13 +26,19 @@ public final class ApplyIdentityLinkedService implements IdentityLinkedUseCase {
   private final ProcessedEventStore inbox;
   private final CitizenProfileStore profiles;
   private final Clock clock;
+  private final ProfileEventRecorder events;
 
   public ApplyIdentityLinkedService(
-      UnitOfWork unitOfWork, ProcessedEventStore inbox, CitizenProfileStore profiles, Clock clock) {
+      UnitOfWork unitOfWork,
+      ProcessedEventStore inbox,
+      CitizenProfileStore profiles,
+      Clock clock,
+      ProfileEventRecorder events) {
     this.unitOfWork = unitOfWork;
     this.inbox = inbox;
     this.profiles = profiles;
     this.clock = clock;
+    this.events = events;
   }
 
   @Override
@@ -106,9 +113,13 @@ public final class ApplyIdentityLinkedService implements IdentityLinkedUseCase {
                 UUID.randomUUID(), event.accountRef(), status, event.aggregateVersion(), now));
       } else {
         var profile = current.get();
-        profiles.update(
-            profile.applyIdentityVersion(status, event.aggregateVersion(), now),
-            profile.rowVersion());
+        var next = profile.applyIdentityVersion(status, event.aggregateVersion(), now);
+        profiles.update(next, profile.rowVersion());
+        if (next.status() != profile.status()) {
+          // Same transaction as the update: the event row commits or rolls back with it. A new
+          // profile and a watermark-only change record no event (the profile is not complete).
+          events.updated(next.id(), java.util.List.of("status"), next.rowVersion());
+        }
       }
       outcome = ApplyOutcome.APPLIED;
     }

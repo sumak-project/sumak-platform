@@ -123,11 +123,11 @@ class HexagonalArchitectureTest {
             "java.net.http..");
   }
 
-  /** Kafka clients are confined to the inbound Kafka adapter (SCRUM-219). */
+  /** Kafka clients are confined to the Kafka adapters (SCRUM-219 inbound, SCRUM-220 outbound). */
   static ArchRule kafkaTypesStayInKafkaAdapter(String root) {
     return noClasses()
         .that()
-        .resideOutsideOfPackage(root + ".adapter.in.kafka..")
+        .resideOutsideOfPackages(root + ".adapter.in.kafka..", root + ".adapter.out.kafka..")
         .should()
         .dependOnClassesThat()
         .resideInAPackage("org.apache.kafka..");
@@ -195,7 +195,8 @@ class HexagonalArchitectureTest {
             ROOT + ".application.port",
             ROOT + ".adapter.in",
             ROOT + ".adapter.in.kafka",
-            ROOT + ".adapter.out")
+            ROOT + ".adapter.out",
+            ROOT + ".adapter.out.kafka")
         .noneMatch(name -> name.startsWith(ROOT + ".architecture"));
   }
 
@@ -234,7 +235,8 @@ class HexagonalArchitectureTest {
             "application/port",
             "adapter/in",
             "adapter/in/kafka",
-            "adapter/out")
+            "adapter/out",
+            "adapter/out/kafka")
         .forEach(
             layer ->
                 assertTrue(
