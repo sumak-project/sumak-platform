@@ -131,6 +131,26 @@ Structured JSON per the repository logging standard (SCRUM-184/188), through
 - Guards: `LoggingArchitectureTest` (no `System.out`, `printStackTrace`,
   `java.util.logging`) and `LoggingStandardTest`.
 
+## Tracing (SCRUM-192, ADR-0008)
+
+OpenTelemetry through `:libs:sumak-observability`, OTLP only; no vendor SDK.
+
+- Inbound GraphQL: one `SERVER` span per operation, child of the caller
+  `traceparent` when valid. Outbound gRPC to identity-svc and config-svc: one
+  `CLIENT` span per call; `traceparent` goes in the gRPC metadata. There is no
+  JDBC, Kafka or RabbitMQ in this service.
+- `trace_id`/`span_id` reach the JSON logs through the MDC; `correlation_id` is
+  copied to the spans.
+- Span attributes are only `graphql.operation.name`, `rpc.system`,
+  `rpc.service`, `rpc.method`, `error_code`, `correlation_id`. Never tokens,
+  variables, response data or exception messages.
+- Environment: `OTEL_EXPORTER_OTLP_ENDPOINT` (absent: spans exist for log
+  correlation only, nothing is exported), `OTEL_EXPORTER_OTLP_PROTOCOL`,
+  `OTEL_TRACES_SAMPLER_ARG` (default `1.0`, 100%), `OTEL_SERVICE_NAME`,
+  `APP_VERSION`, `SUMAK_ENV` or `SUMAK_ENVIRONMENT`.
+- Guards: `ObservabilityArchitectureTest`, `TracingTest` (in-memory exporter).
+  Runtime against a real Collector is `NOT_RUN` (SCRUM-193).
+
 ## Limitations
 
 - Bearer tokens only; the cookie session (and with it CSRF protection) is
@@ -143,7 +163,7 @@ Structured JSON per the repository logging standard (SCRUM-184/188), through
   change.
 - Mutations in one document run serially. If a later one fails, `data` is null
   although earlier ones were applied; send one mutation per request.
-- Persisted operations, rate limiting, metrics and tracing are not implemented.
+- Persisted operations, rate limiting and metrics are not implemented.
 - The image is built locally only: not published or deployed. Runtime against
   real identity-svc, config-svc and OIDC provider: `NOT_RUN`.
 

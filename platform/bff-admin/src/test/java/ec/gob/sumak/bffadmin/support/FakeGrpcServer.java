@@ -31,10 +31,14 @@ public abstract class FakeGrpcServer implements AutoCloseable {
   private static final Metadata.Key<String> CORRELATION_ID =
       Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
 
+  private static final Metadata.Key<String> TRACEPARENT =
+      Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER);
+
   private final List<Call> calls = new CopyOnWriteArrayList<>();
   private Server server;
   private volatile String authorization;
   private volatile String correlationId;
+  private volatile String traceparent;
   private volatile Status failure;
   private volatile boolean silent;
   private volatile Message response;
@@ -48,6 +52,7 @@ public abstract class FakeGrpcServer implements AutoCloseable {
               ServerCall<Q, R> call, Metadata headers, ServerCallHandler<Q, R> next) {
             authorization = headers.get(AUTHORIZATION);
             correlationId = headers.get(CORRELATION_ID);
+            traceparent = headers.get(TRACEPARENT);
             return next.startCall(call, headers);
           }
         };
@@ -74,7 +79,13 @@ public abstract class FakeGrpcServer implements AutoCloseable {
     return calls;
   }
 
+  /** W3C {@code traceparent} of the last call, or null. */
+  public String lastTraceparent() {
+    return traceparent;
+  }
+
   public void reset() {
+    traceparent = null;
     calls.clear();
     failure = null;
     response = null;
