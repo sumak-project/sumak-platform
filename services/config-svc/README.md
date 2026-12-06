@@ -285,6 +285,30 @@ Updates also report `AGE_OUT_OF_BOUNDS`, `INCOMPLETE_FIRST_PUBLICATION` and
 no timeout of their own. `GetEffectiveRule` parameters are the members of an integer set, or one
 member `value` for the other types.
 
+## Logging
+
+SCRUM-186 applies the [logging standard](../../libs/sumak-logging/README.md) (AGENTS.md, "Logging
+standard"). Output is one JSON object per line on stdout, written by `logback.xml` with
+`SumakJsonEncoder` (`service=config-svc`).
+
+| Variable | Default | Use |
+|---|---|---|
+| `APP_VERSION` | `unknown` | `version` field |
+| `SUMAK_ENV` | `dev` | `environment` field |
+| `SUMAK_LOG_LEVEL` | `INFO` | level of `ec.gob.sumak`; `DEBUG` only for DEV diagnostics |
+
+- `correlation_id` is read from the gRPC metadata `x-correlation-id` (a new UUID when absent or
+  malformed), set per call in `ConfigGrpcService`, forwarded to Identity (`MyAdminIdentity`) and to
+  the n8n webhook (`X-Correlation-Id`). The outbox relay and the webhook sender open one id per pass.
+  Events published to Kafka do not carry it yet.
+- Levels: `INFO` operation start/end with `operation` and `duration_ms`; `WARN` handled rejections,
+  retries and delivery failures with `error_code`; `ERROR` failures with `error_code`; `DEBUG`
+  detail. Application and adapters log through SLF4J; the domain does not log.
+- Nothing logs tokens, secrets, webhook URLs, payloads or exception messages (only class names and
+  the SQLState). `LoggingArchitectureTest` applies `LoggingArchRules`; `ConfigGrpcServerTest`,
+  `OperationLoggingTest` and `WebhookLoggingTest` assert the emitted fields and the absence of
+  sensitive data. Metrics and traces are out of scope (SCRUM-189).
+
 ## Authoritative sources
 
 - `docs/00_Gobierno/04_Fuentes_verificadas_y_omisiones.md`

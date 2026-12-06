@@ -10,6 +10,7 @@ import ec.gob.sumak.config.application.port.RoleGrant;
 import ec.gob.sumak.contracts.auth.v1.IdentityServiceGrpc;
 import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityRequest;
 import ec.gob.sumak.contracts.auth.v1.RoleAssignment;
+import ec.gob.sumak.logging.CorrelationId;
 import io.grpc.Channel;
 import io.grpc.Metadata;
 import io.grpc.StatusRuntimeException;
@@ -19,6 +20,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Asks {@code sumak.auth.v1.IdentityService/MyAdminIdentity} with the caller's own token, so
@@ -26,6 +29,9 @@ import java.util.stream.Stream;
  * earlier of the configured timeout and the deadline of the inbound call.
  */
 final class IdentityGrpcCallerAuthority implements CallerAuthority {
+  private static final Logger LOG = LoggerFactory.getLogger(IdentityGrpcCallerAuthority.class);
+  private static final Metadata.Key<String> CORRELATION =
+      Metadata.Key.of(CorrelationId.HEADER, Metadata.ASCII_STRING_MARSHALLER);
   private static final Metadata.Key<String> AUTHORIZATION =
       Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
   private static final String ROLE_PREFIX = "INSTITUTIONAL_ROLE_";
@@ -45,6 +51,10 @@ final class IdentityGrpcCallerAuthority implements CallerAuthority {
   public Caller authenticate(String accessToken) {
     var headers = new Metadata();
     headers.put(AUTHORIZATION, "Bearer " + accessToken);
+    var correlationId = CorrelationId.current();
+    if (correlationId != null) {
+      headers.put(CORRELATION, correlationId);
+    }
     // The cause is dropped on purpose: remote details must not reach our callers or logs.
     try {
       var identity =
@@ -56,7 +66,20 @@ final class IdentityGrpcCallerAuthority implements CallerAuthority {
           accountRef(identity.getAccountRef()),
           identity.getRolesList().stream().flatMap(IdentityGrpcCallerAuthority::grant).toList());
     } catch (StatusRuntimeException failure) {
-      throw switch (failure.getStatus().getCode()) {
+      var code = failure.getStatus().getCode();
+      switch (code) {
+        case UNAUTHENTICATED, PERMISSION_DENIED ->
+            LOG.atWarn()
+                .addKeyValue("operation", "identity_my_admin_identity")
+                .addKeyValue("error_code", code.name())
+                .log("Identity rejected the caller token");
+        default ->
+            LOG.atError()
+                .addKeyValue("operation", "identity_my_admin_identity")
+                .addKeyValue("error_code", "IDENTITY_UNAVAILABLE")
+                .log("Identity call failed with status {}", code);
+      }
+      throw switch (code) {
         case UNAUTHENTICATED -> new CallerRejectedException(Reason.UNAUTHENTICATED);
         case PERMISSION_DENIED -> new CallerRejectedException(Reason.PERMISSION_DENIED);
         default -> new CallerAuthorityUnavailableException();

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Structured JSON logging standard (AGENTS.md "Logging standard", libs/sumak-logging). -->
+<configuration>
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ec.gob.sumak.logging.SumakJsonEncoder">
+      <service>config-svc</service>
+      <version>${APP_VERSION:-unknown}</version>
+      <environment>${SUMAK_ENV:-dev}</environment>
+      <urna>false</urna>
+    </encoder>
+  </appender>
+
+  <!-- DEBUG is for DEV diagnostics only; override with SUMAK_LOG_LEVEL. -->
+  <logger name="ec.gob.sumak" level="${SUMAK_LOG_LEVEL:-INFO}"/>
+
+  <root level="INFO">
+    <appender-ref ref="JSON"/>
+  </root>
+</configuration>

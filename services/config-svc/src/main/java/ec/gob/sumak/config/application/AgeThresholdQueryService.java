@@ -5,9 +5,12 @@ import ec.gob.sumak.config.domain.ParameterValue;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** The query behind {@code AgeThresholds}, built on the effective-date selection. */
 public final class AgeThresholdQueryService {
+  private static final Logger LOG = LoggerFactory.getLogger(AgeThresholdQueryService.class);
   public static final String RULE_CODE = "AGE_THRESHOLDS";
   public static final String REGISTRATION_AGE = "registrationAge";
   public static final String VOTE_AGE = "voteAge";
@@ -34,11 +37,16 @@ public final class AgeThresholdQueryService {
         configuration
             .effectiveRule(RULE_CODE, instant)
             .orElseThrow(() -> new AgeThresholdsUnavailableException(instant));
-    return new AgeThresholds(
-        age(revision, REGISTRATION_AGE),
-        age(revision, VOTE_AGE),
-        age(revision, INCIDENT_AGE),
-        revision.version());
+    var thresholds =
+        new AgeThresholds(
+            age(revision, REGISTRATION_AGE),
+            age(revision, VOTE_AGE),
+            age(revision, INCIDENT_AGE),
+            revision.version());
+    LOG.atDebug()
+        .addKeyValue("operation", "read_age_thresholds")
+        .log("age thresholds read at rule version {}", revision.version());
+    return thresholds;
   }
 
   private static int age(ConfigurationRuleRevision revision, String name) {
