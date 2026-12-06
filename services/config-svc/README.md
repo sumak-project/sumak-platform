@@ -309,6 +309,20 @@ standard"). Output is one JSON object per line on stdout, written by `logback.xm
   `OperationLoggingTest` and `WebhookLoggingTest` assert the emitted fields and the absence of
   sensitive data. Metrics and traces are out of scope (SCRUM-189).
 
+## Observability (OpenTelemetry)
+
+SCRUM-192 (covers the intent of SCRUM-189), standard in ADR-0008 and `libs/sumak-observability/README.md`. The service speaks OTLP only; no vendor SDK (ArchUnit: `ObservabilityArchitectureTest`).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Collector URL. Absent: no export, spans still feed `trace_id`/`span_id` in logs |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc` | `grpc` or `http/protobuf` |
+| `OTEL_TRACES_SAMPLER_ARG` | `1.0` | 100% sampling |
+| `OTEL_SERVICE_NAME` | `config-svc` | `service.name` |
+| `SUMAK_OBSERVABILITY_MODE` | `standard` | `urna` is a no-op |
+
+Spans: `SERVER` per inbound gRPC call (`sumak.config.v1.ConfigService/<operation>`, parent from `traceparent`), `CLIENT` `notify_webhook_send` (injects `traceparent`; host only, never URL, credential or payload), `PRODUCER` `kafka_publish` (injects `traceparent` into the record headers), and `INTERNAL` `relay_outbox` / `notify_webhook_pass`. Attributes are technical only (rpc method and status code, topic name, outcome); `correlation_id` is added by the shared library. JDBC has no span of its own (no agent or JDBC instrumentation library); its time is inside the enclosing span. Runtime export to a real Collector is `NOT_RUN` until SCRUM-193.
+
 ## Authoritative sources
 
 - `docs/00_Gobierno/04_Fuentes_verificadas_y_omisiones.md`

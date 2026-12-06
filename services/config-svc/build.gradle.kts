@@ -24,6 +24,8 @@ dependencies {
     implementation("org.apache.kafka:kafka-clients")
     // Structured JSON logging standard (SCRUM-184); applied to this service in SCRUM-186.
     implementation(project(":libs:sumak-logging"))
+    // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
+    implementation(project(":libs:sumak-observability"))
     constraints {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")
@@ -38,6 +40,8 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.assertj:assertj-core")
     testImplementation(testFixtures(project(":libs:sumak-logging")))
+    testImplementation(testFixtures(project(":libs:sumak-observability")))
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)
     testImplementation("org.testcontainers:testcontainers:1.21.4")
