@@ -11,9 +11,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Leases Kafka outbox rows with {@code SKIP LOCKED}, so several instances can relay safely. */
 public final class JdbcOutboxStore implements OutboxStore {
+  private static final Logger LOG = LoggerFactory.getLogger(JdbcOutboxStore.class);
   private static final String LEASE =
       """
       WITH due AS (
@@ -84,12 +87,16 @@ public final class JdbcOutboxStore implements OutboxStore {
                       leaseUntil)));
         }
       }
+      LOG.atDebug()
+          .addKeyValue("operation", "identity.outbox.lease")
+          .log("leased {} outbox events", leased.size());
       // RETURNING does not keep the order of the selection.
       return leased.stream()
           .sorted((left, right) -> left.occurredAt().compareTo(right.occurredAt()))
           .map(Leased::message)
           .toList();
     } catch (SQLException failure) {
+      failed("identity.outbox.lease", failure);
       throw new IllegalStateException("failed to lease outbox events", failure);
     }
   }
@@ -101,7 +108,11 @@ public final class JdbcOutboxStore implements OutboxStore {
       statement.setObject(1, timestamp(publishedAt));
       statement.setObject(2, message.eventId());
       statement.executeUpdate();
+      LOG.atDebug()
+          .addKeyValue("operation", "identity.outbox.publish")
+          .log("outbox event marked as published");
     } catch (SQLException failure) {
+      failed("identity.outbox.publish", failure);
       throw new IllegalStateException("failed to mark outbox event as published", failure);
     }
   }
@@ -114,9 +125,21 @@ public final class JdbcOutboxStore implements OutboxStore {
       statement.setObject(2, message.eventId());
       statement.setObject(3, timestamp(message.leaseUntil()));
       statement.executeUpdate();
+      LOG.atWarn()
+          .addKeyValue("operation", "identity.outbox.publish")
+          .log("outbox event rescheduled after {} prior attempts", message.attempts());
     } catch (SQLException failure) {
+      failed("identity.outbox.publish", failure);
       throw new IllegalStateException("failed to reschedule outbox event", failure);
     }
+  }
+
+  /** Only the exception type is logged: SQL messages can echo row values. */
+  private static void failed(String operation, SQLException failure) {
+    LOG.atError()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", "OUTBOX_STORE_FAILED")
+        .log("outbox store failure: {}", failure.getClass().getSimpleName());
   }
 
   private static OffsetDateTime timestamp(Instant instant) {

@@ -151,7 +151,12 @@ class HexagonalArchitectureTest {
         .should()
         .dependOnClassesThat(
             resideInAPackage("ec.gob.sumak..")
-                .and(resideOutsideOfPackages(root + "..", "ec.gob.sumak.contracts..")));
+                .and(
+                    resideOutsideOfPackages(
+                        root + "..",
+                        "ec.gob.sumak.contracts..",
+                        // Technical library without domain types (SCRUM-184).
+                        "ec.gob.sumak.logging..")));
   }
 
   static ArchRule noJpa(String root) {
