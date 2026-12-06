@@ -66,8 +66,26 @@ Each stage must receive the issue key and the relevant output of the previous st
 - Do not run `git init`, add remotes, create the first commit, or perform the first push. The remote already exists with `dev` as its main branch; the user owns repository initialization and first publication.
 - The repository is now only an initial monorepo skeleton. There is no Gradle Wrapper or implemented application yet; do not report builds, deployments, tests, capacity, security, or AWS resources as implemented or passing.
 - Commands in `docs/09_DevOps/01_Monorepo_Gradle.md` describe the target monorepo and remain non-runnable until the corresponding toolchains and modules are implemented.
-- `docs/` is intentionally ignored by Git and must remain available locally as a read-only source of truth. Do not edit, move, delete, or force-add it.
+- `docs/` is intentionally ignored by Git and must remain available locally as a read-only source of truth. Do not edit, move, delete, or force-add it, except to record a change the user and agents have jointly decided (see "Challenge the documentation"); it is never force-added to Git.
 - Machine-readable contracts are stored only in `docs/11_Contratos/SUMAK_MVP_v2_1_Contratos_Ejecutables.{zip,tar.gz}`. The `ejecutables/` links in `07_Contratos_implementables.md` do not resolve in the working tree.
+
+## Logging standard (mandatory, everywhere)
+
+Decided by the user on 2026-12-06 (SCRUM-184). Every service, adapter, handler, job, function and script MUST log; code without logs is incomplete.
+
+- API: SLF4J (`LoggerFactory.getLogger`); implementation Logback. Never `System.out`, `printStackTrace` or `java.util.logging`.
+- Exactly 4 levels, one meaning each: `DEBUG` (diagnostic detail, off by default outside DEV), `INFO` (normal business/lifecycle events: operation start/end, state changes), `WARN` (recoverable or unexpected-but-handled: retries, fallbacks, validation rejections), `ERROR` (operation failed or needs attention; critical failures are `ERROR` plus a `severity` field). There is no `FATAL`.
+- Output is JSON with one naming scheme: `timestamp` (UTC ISO-8601), `level`, `service`, `version`, `environment`, `message`, `correlation_id`, `trace_id`, `span_id`, `operation`, `duration_ms` (when applicable), `error_code` (when applicable). Snake_case field names, no variants.
+- Propagate `correlation_id` through MDC across HTTP, gRPC, events and n8n. Exception: the ballot box (urna) must not correlate `trace_id`.
+- Never log JWT, cédula, credentials, ballots/votes, photos/EXIF, presigned URLs, keys or exact GPS. Technical logs never replace business audit records.
+- Log guards are tested (ArchUnit/security tests). Authoritative sources: `docs/01_Producto/Requisitos_Trazados/RTO_OBS.md` (RTO-OBS-01/02) and `docs/09_DevOps/04_Observabilidad_SLO_alertas_y_costos.md`.
+
+## Challenge the documentation (mandatory)
+
+Documentation is not always right. Agents MUST give the user opinions, corrections and improvement recommendations about the platform whenever they see a better path, always with reasons (for example concurrency, cost, security, simplicity, delivery risk) and the trade-off against the documented choice. Do not silently follow a flawed document nor silently deviate from it.
+
+- `docs/` stays read-only by default. Once the user and agents jointly decide a change, agents MAY (and must) update `docs/` so it matches the decision, and record the decision in the ticket or an ADR.
+- Never edit `docs/` on a unilateral agent opinion.
 
 ## Authority and navigation
 
