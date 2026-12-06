@@ -22,14 +22,19 @@ import java.util.concurrent.TimeUnit;
 /** Loopback stand-in for a backend. It records every call and answers what a test sets. */
 public abstract class FakeGrpcServer implements AutoCloseable {
   /** One received call; {@code remainingMillis} is the deadline left when it arrived. */
-  public record Call(Message request, String authorization, Long remainingMillis) {}
+  public record Call(
+      Message request, String authorization, Long remainingMillis, String correlationId) {}
 
   private static final Metadata.Key<String> AUTHORIZATION =
       Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
 
+  private static final Metadata.Key<String> CORRELATION_ID =
+      Metadata.Key.of("x-correlation-id", Metadata.ASCII_STRING_MARSHALLER);
+
   private final List<Call> calls = new CopyOnWriteArrayList<>();
   private Server server;
   private volatile String authorization;
+  private volatile String correlationId;
   private volatile Status failure;
   private volatile boolean silent;
   private volatile Message response;
@@ -42,6 +47,7 @@ public abstract class FakeGrpcServer implements AutoCloseable {
           public <Q, R> ServerCall.Listener<Q> interceptCall(
               ServerCall<Q, R> call, Metadata headers, ServerCallHandler<Q, R> next) {
             authorization = headers.get(AUTHORIZATION);
+            correlationId = headers.get(CORRELATION_ID);
             return next.startCall(call, headers);
           }
         };
@@ -100,7 +106,8 @@ public abstract class FakeGrpcServer implements AutoCloseable {
         new Call(
             request,
             authorization,
-            deadline == null ? null : deadline.timeRemaining(TimeUnit.MILLISECONDS)));
+            deadline == null ? null : deadline.timeRemaining(TimeUnit.MILLISECONDS),
+            correlationId));
     if (silent) {
       return;
     }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Structured logging standard (SCRUM-184/188): one JSON object per line on stdout. -->
+<configuration>
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ec.gob.sumak.logging.SumakJsonEncoder">
+      <service>bff-admin</service>
+      <version>${APP_VERSION:-unknown}</version>
+      <environment>${SUMAK_ENVIRONMENT:-dev}</environment>
+      <urna>false</urna>
+    </encoder>
+  </appender>
+  <root level="${SUMAK_LOG_LEVEL:-INFO}">
+    <appender-ref ref="JSON"/>
+  </root>
+</configuration>

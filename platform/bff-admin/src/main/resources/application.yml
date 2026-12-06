@@ -36,11 +36,6 @@ management:
         startup:
           include: livenessState
 
-logging:
-  structured:
-    format:
-      console: ec.gob.sumak.bffadmin.telemetry.SanitizedJsonLogFormatter
-
 sumak:
   bff-admin:
     # Without issuer, audience and key set every token is rejected.
@@ -65,6 +60,3 @@ sumak:
       max-depth: ${BFF_ADMIN_GRAPHQL_MAX_DEPTH:8}
       max-complexity: ${BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY:2000}
       max-request-bytes: ${BFF_ADMIN_GRAPHQL_MAX_REQUEST_BYTES:65536}
-  telemetry:
-    environment: ${SUMAK_ENVIRONMENT:unknown}
-    region: ${AWS_REGION:unknown}

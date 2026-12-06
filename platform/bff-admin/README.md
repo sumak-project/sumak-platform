@@ -110,6 +110,27 @@ All operations are non-null, so a failed response has `data: null`.
 - Body over 64 KiB returns HTTP `413`.
 - Introspection, GraphiQL and the schema endpoint are off.
 
+## Logging
+
+Structured JSON per the repository logging standard (SCRUM-184/188), through
+`libs/sumak-logging` configured in `src/main/resources/logback.xml`:
+`timestamp`, `level`, `service=bff-admin`, `version` (`APP_VERSION`),
+`environment` (`SUMAK_ENVIRONMENT`, default `dev`), `message`, `correlation_id`,
+`operation`, `duration_ms`, `error_code`. Level via `SUMAK_LOG_LEVEL` (default
+`INFO`; `DEBUG` adds per-call detail).
+
+- Inbound `x-correlation-id` is kept when well formed, otherwise replaced by a
+  UUID; it is echoed in the response header and sent in gRPC metadata to
+  identity-svc and config-svc.
+- INFO: GraphQL operation start/end and backend channel lifecycle. WARN: handled
+  rejections (unauthenticated, forbidden, validation, conflict...). ERROR:
+  unexpected failures and backend `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `INTERNAL`,
+  with `error_code`.
+- Tokens, cedulas, credentials and exception messages are never logged; the
+  library sanitizer is the last line of defence, not a license to log them.
+- Guards: `LoggingArchitectureTest` (no `System.out`, `printStackTrace`,
+  `java.util.logging`) and `LoggingStandardTest`.
+
 ## Limitations
 
 - Bearer tokens only; the cookie session (and with it CSRF protection) is
