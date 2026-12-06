@@ -8,6 +8,7 @@ import ec.gob.sumak.identity.application.MyAdminIdentityService;
 import ec.gob.sumak.identity.application.SetInstitutionalUserStatusService;
 import ec.gob.sumak.identity.infrastructure.grpc.IdentityGrpcServer;
 import ec.gob.sumak.identity.infrastructure.grpc.IdentityGrpcService;
+import ec.gob.sumak.observability.SumakObservability;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,7 +40,9 @@ class GrpcConfiguration {
   IdentityGrpcServer identityGrpcServer(
       IdentityGrpcService service,
       @Value("${sumak.identity.grpc.port:9090}") int port,
-      @Value("${sumak.identity.grpc.shutdown-grace:PT10S}") Duration shutdownGrace) {
-    return new IdentityGrpcServer(ServerBuilder.forPort(port), service, shutdownGrace);
+      @Value("${sumak.identity.grpc.shutdown-grace:PT10S}") Duration shutdownGrace,
+      SumakObservability observability) {
+    return new IdentityGrpcServer(
+        ServerBuilder.forPort(port), service, shutdownGrace, observability);
   }
 }

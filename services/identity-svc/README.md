@@ -518,3 +518,16 @@ recorded at replay time.
 Limits: the listener is plaintext (no TLS/mTLS or service credential), health
 does not reflect database readiness, `request_id` is not logged, incoming trace
 context is not extracted, and inbound messages are limited to 64 KiB.
+
+## Distributed tracing (SCRUM-192, ADR-0008)
+
+Spans use the shared `:libs:sumak-observability` (OTLP only, no vendor SDK). `ObservabilityConfiguration` builds the single OpenTelemetry instance and exposes it as the `OpenTelemetry` bean, so Spring's Micrometer bridge (use-case observations) reuses it instead of creating a second SDK.
+
+| Span | Kind | Where |
+|---|---|---|
+| `<package.Service>/<Method>` | SERVER | `TracingInterceptor`; continues the caller's `traceparent`, sets MDC `trace_id`/`span_id` |
+| `identity.operation` observations | INTERNAL | `ObservedIdentityOperationTelemetry` via Micrometer bridge |
+| `identity.db.transaction` | CLIENT | `JdbcIdentityTransaction` (no SQL text) |
+| `<topic> publish` | PRODUCER | `KafkaEventPublisher`; `traceparent` goes in the record header, not the payload |
+
+Environment (code defaults; no deploy config here): `OTEL_EXPORTER_OTLP_ENDPOINT` (absent = no exporter, spans still correlate logs), `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc` default, or `http/protobuf`), `OTEL_TRACES_SAMPLER_ARG` (default `1.0`, 100%), `APP_VERSION`, `SUMAK_ENVIRONMENT`/`SUMAK_ENV`. Only the failure class name is recorded on errors; headers, messages, SQL and payloads never become span attributes. Runtime export to a real Collector is `NOT_RUN` until SCRUM-193.

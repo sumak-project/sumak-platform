@@ -17,7 +17,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
-    // Trace and span ids for logs; no exporter or collector is configured.
+    // Micrometer Observation bridge; it reuses the OpenTelemetry bean from sumak-observability
+    // (ObservabilityConfiguration), so there is a single SDK, sampler, sanitizer and OTLP exporter.
     implementation("org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry")
     runtimeOnly("io.micrometer:micrometer-tracing-bridge-otel")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
@@ -33,6 +34,8 @@ dependencies {
     implementation("org.springframework.security:spring-security-oauth2-jose")
     // Shared structured JSON logging (SCRUM-184); technical library exempt from the project-dependency rule.
     implementation(project(":libs:sumak-logging"))
+    // Shared OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
+    implementation(project(":libs:sumak-observability"))
     constraints {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")
@@ -47,6 +50,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("io.grpc:grpc-inprocess")
     testImplementation(testFixtures(project(":libs:sumak-logging")))
+    testImplementation(testFixtures(project(":libs:sumak-observability")))
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)
     testImplementation("org.testcontainers:testcontainers:1.21.4")
