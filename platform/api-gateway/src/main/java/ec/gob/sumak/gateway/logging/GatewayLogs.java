@@ -1,6 +1,9 @@
 package ec.gob.sumak.gateway.logging;
 
+import ec.gob.sumak.gateway.telemetry.GatewayTelemetry;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.observability.TraceMdc;
+import io.opentelemetry.api.trace.Span;
 import org.slf4j.Logger;
 import org.slf4j.event.Level;
 import org.springframework.web.server.ServerWebExchange;
@@ -44,6 +47,7 @@ public final class GatewayLogs {
         logger,
         level,
         correlationId(exchange),
+        exchange.getAttribute(GatewayTelemetry.SERVER_SPAN_ATTRIBUTE),
         operation,
         errorCode,
         durationMs,
@@ -61,10 +65,25 @@ public final class GatewayLogs {
       Long durationMs,
       String message,
       Object... arguments) {
+    log(logger, level, correlationId, null, operation, errorCode, durationMs, message, arguments);
+  }
+
+  /** Full form: also places {@code trace_id} and {@code span_id} of {@code span} in the MDC. */
+  public static void log(
+      Logger logger,
+      Level level,
+      String correlationId,
+      Span span,
+      String operation,
+      String errorCode,
+      Long durationMs,
+      String message,
+      Object... arguments) {
     if (!logger.isEnabledForLevel(level)) {
       return;
     }
-    try (var scope = CorrelationId.open(correlationId)) {
+    try (var scope = CorrelationId.open(correlationId);
+        var trace = TraceMdc.open(span)) {
       var event = logger.atLevel(level);
       if (operation != null) {
         event = event.addKeyValue("operation", operation);

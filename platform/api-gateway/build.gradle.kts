@@ -16,6 +16,7 @@ dependencyManagement {
 
 dependencies {
     implementation(project(":libs:sumak-logging"))
+    implementation(project(":libs:sumak-observability"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.cloud:spring-cloud-starter-gateway-server-webflux")
@@ -24,6 +25,8 @@ dependencies {
     implementation("org.springframework.security:spring-security-oauth2-jose")
 
     testImplementation(testFixtures(project(":libs:sumak-logging")))
+    testImplementation(testFixtures(project(":libs:sumak-observability")))
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
