@@ -24,6 +24,7 @@ Deadline: Monday 2026-11-30, both services working and well built plus n8n; late
 ## Standing rules (apply to every task)
 
 - **Logs everywhere:** every class, handler, job and script you write or touch gets SLF4J logs with the 4 standard levels (`DEBUG`, `INFO`, `WARN`, `ERROR`) and the JSON field scheme in `AGENTS.md` ("Logging standard"). No `FATAL`, no `System.out`, no sensitive data.
+- **OpenTelemetry everywhere:** instrument with OpenTelemetry and export OTLP to the Collector only; never call X-Ray, CloudWatch, Loki or other backend SDKs directly. CloudWatch/X-Ray first, with a decoupled Collector so Grafana/Loki can follow. The urna has no `trace_id`/`span_id`. No AWS deploy until the user approves. See `AGENTS.md` ("Observability standard") and ADR-0008.
 - **Challenge the docs:** documentation can be wrong. Give opinions, corrections and recommendations with reasons and trade-offs. When the user decides a change, update `docs/` to match (see `AGENTS.md`, "Challenge the documentation").
 - **Tickets and Confluence:** delete superseded backlog tickets and recreate them well (never closed ones); mirror every `docs/` change in Confluence and link it in the Jira tickets (see `AGENTS.md`).
 - **Professional PRs:** use `.github/pull_request_template.md`; the title carries the Jira key and the body links `https://sumak-project.atlassian.net/browse/<KEY>`.
