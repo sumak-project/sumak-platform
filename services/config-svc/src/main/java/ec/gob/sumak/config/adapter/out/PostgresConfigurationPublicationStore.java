@@ -27,6 +27,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -37,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
 public final class PostgresConfigurationPublicationStore
     implements ConfigurationPublicationStore, ConfigurationRevisionQuery, ConfigurationHistory {
   private static final String OPERATION = "PublishConfigurationRevision";
+  private static final Logger LOG =
+      LoggerFactory.getLogger(PostgresConfigurationPublicationStore.class);
   private static final String INSERT_CLAIM =
       """
       INSERT INTO idempotency_record (scope_key, operation, command_id, request_digest, status)
@@ -123,8 +127,14 @@ public final class PostgresConfigurationPublicationStore
       try {
         var result = publish(connection, command, publishedAt);
         connection.commit();
+        LOG.atDebug()
+            .addKeyValue("operation", "store_publish_revision")
+            .log("revision transaction committed: version {}", result.version());
         return result;
       } catch (SQLException | RuntimeException | Error failure) {
+        LOG.atDebug()
+            .addKeyValue("operation", "store_publish_revision")
+            .log("revision transaction rolled back: {}", failure.getClass().getSimpleName());
         try {
           connection.rollback();
         } catch (SQLException rollbackFailure) {
@@ -133,6 +143,7 @@ public final class PostgresConfigurationPublicationStore
         throw failure;
       }
     } catch (SQLException failure) {
+      logStoreFailure("store_publish_revision", failure);
       throw new IllegalStateException("failed to publish configuration revision", failure);
     }
   }
@@ -154,6 +165,7 @@ public final class PostgresConfigurationPublicationStore
       }
       return revisions(statement);
     } catch (SQLException failure) {
+      logStoreFailure("store_read_effective", failure);
       throw new IllegalStateException("failed to read effective configuration", failure);
     }
   }
@@ -172,6 +184,7 @@ public final class PostgresConfigurationPublicationStore
       }
       return Optional.of(priorResult(connection, command));
     } catch (SQLException failure) {
+      logStoreFailure("store_read_receipt", failure);
       throw new IllegalStateException("failed to read the command receipt", failure);
     }
   }
@@ -184,8 +197,17 @@ public final class PostgresConfigurationPublicationStore
       statement.setString(1, Objects.requireNonNull(ruleKey, "ruleKey"));
       return revisions(statement);
     } catch (SQLException failure) {
+      logStoreFailure("store_read_history", failure);
       throw new IllegalStateException("failed to read configuration history", failure);
     }
+  }
+
+  /** The database cause stays out of the log: driver messages can quote stored values. */
+  private static void logStoreFailure(String operation, SQLException failure) {
+    LOG.atError()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", "STORE_UNAVAILABLE")
+        .log("configuration store failed: SQLState {}", failure.getSQLState());
   }
 
   private static List<ConfigurationRuleRevision> revisions(PreparedStatement statement)

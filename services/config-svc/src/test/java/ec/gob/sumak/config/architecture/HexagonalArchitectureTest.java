@@ -79,8 +79,27 @@ class HexagonalArchitectureTest {
             "org.springframework..",
             "com.fasterxml.jackson..",
             "tools.jackson..",
-            "org.slf4j..",
             "io.micrometer..");
+  }
+
+  /** The domain stays dependency-free; application and ports may log through SLF4J only. */
+  static ArchRule domainHasNoLogging(String root) {
+    return noClasses()
+        .that()
+        .resideInAPackage(root + ".domain..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("org.slf4j..", "ch.qos.logback..", "ec.gob.sumak.logging..");
+  }
+
+  /** Only adapters may use the shared logging library; core code uses the SLF4J API. */
+  static ArchRule coreDoesNotUseSharedLoggingLibrary(String root) {
+    return noClasses()
+        .that()
+        .resideInAnyPackage(root + ".application..", root + ".port..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("ch.qos.logback..", "ec.gob.sumak.logging..");
   }
 
   static ArchRule persistenceTypesStayInsideAdapters(String root) {
@@ -130,7 +149,9 @@ class HexagonalArchitectureTest {
         .should()
         .dependOnClassesThat(
             resideInAPackage("ec.gob.sumak..")
-                .and(resideOutsideOfPackages(root + "..", "ec.gob.sumak.contracts..")));
+                .and(
+                    resideOutsideOfPackages(
+                        root + "..", "ec.gob.sumak.contracts..", "ec.gob.sumak.logging..")));
   }
 
   static ArchRule noRestOrJpaDependencies(String root) {
@@ -179,6 +200,8 @@ class HexagonalArchitectureTest {
     domainDependsOnNoOuterLayer(ROOT).check(classes);
     applicationAndPortsDoNotDependOnAdapters(ROOT).check(classes);
     coreHasNoFrameworkDependencies(ROOT).check(classes);
+    domainHasNoLogging(ROOT).check(classes);
+    coreDoesNotUseSharedLoggingLibrary(ROOT).check(classes);
     inboundAdaptersDoNotDependOnOutboundAdapters(ROOT).check(classes);
     noPackageCycles(ROOT).check(classes);
   }
@@ -217,8 +240,7 @@ class HexagonalArchitectureTest {
         applicationAndPortsDoNotDependOnAdapters(FIXTURES),
         "LeakyOutboundAdapter>",
         LeakyApplication.class);
-    assertViolation(
-        coreHasNoFrameworkDependencies(FIXTURES), "<org.slf4j.Logger>", LeakyDomain.class);
+    assertViolation(domainHasNoLogging(FIXTURES), "<org.slf4j.Logger>", LeakyDomain.class);
     assertViolation(
         inboundAdaptersDoNotDependOnOutboundAdapters(FIXTURES),
         "LeakyOutboundAdapter>",
