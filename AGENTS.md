@@ -90,7 +90,7 @@ Decided by the user on 2026-12-06 (SCRUM-190, `architecture/decisions/ADR-0008-o
 - Backends are configured only in the Collector: CloudWatch (logs, EMF metrics) and X-Ray (traces) first; Grafana/Loki/Tempo/Prometheus are added or replace them by Collector configuration, with no service code change.
 - Urna (ballot box): OpenTelemetry is a no-op (no exporter, no instrumentation, no `traceparent` in or out); no `trace_id`/`span_id`; correlation only through `correlation_id`.
 - Span attributes, events and metric labels follow the same sensitive-data rules as logs (`LogSanitizer`); labels are low cardinality.
-- Sampling: 100% DEV, 10% QA/PROD (configurable by environment), parent-based; errors kept by Collector tail sampling (proposal).
+- Sampling: 100% in DEV, QA and PROD for now (low volume; user decision 2026-12-06), parent-based, ratio configurable by `OTEL_TRACES_SAMPLER_ARG` (default 1.0); head-vs-tail sampling is revisited with real traffic in SCRUM-194.
 - No AWS deploy (Terraform, Helm, Collector) for this standard until the user approves it.
 
 ## Challenge the documentation (mandatory)
