@@ -1,6 +1,6 @@
 # ADR-0009: Local-first DEV with docker compose; AWS starts at QA
 
-- **Record status:** `Proposed`. It becomes `Accepted` only after the user's confirmation is recorded in SCRUM-207 (ticket rule). The project owner gave this direction on 2026-12-06; the confirmation comment in Jira is `pendiente`.
+- **Record status:** `Accepted` (2026-12-06, confirmed by the user, see Jira SCRUM-207 comment 10253).
 - **Decision date:** 2026-12-06 (direction)
 - **Jira:** SCRUM-207 (this ADR), epic SCRUM-208
 - **Decision owner:** SUMAK platform architecture (project owner)
