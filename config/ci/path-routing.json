@@ -28,6 +28,9 @@
     "contracts/protobuf/citizen/v1/citizen_service.proto": [
       ":services:citizen-profile-svc"
     ],
+    "contracts/protobuf/notification/v1/notification_service.proto": [
+      ":services:notification-svc"
+    ],
     "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
       ":services:config-svc",
       ":platform:api-gateway"

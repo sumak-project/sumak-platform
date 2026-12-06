@@ -1,0 +1,96 @@
+syntax = "proto3";
+
+package sumak.notification.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.notification.v1";
+
+// In-app inbox of notification-svc (docs/11_Contratos/02, section notification-svc).
+// Internal gRPC only; clients reach it through the BFF GraphQL operations `myNotifications`,
+// `markNotificationRead`, and services call `requestTransactionalNotification`.
+service NotificationService {
+  // requestTransactionalNotification: persists an inbox notification from an approved template.
+  // Idempotent by command_id (same digest returns the stored result, another digest conflicts).
+  rpc RequestNotification(RequestNotificationRequest) returns (RequestNotificationResponse);
+  // myNotifications: inbox of the recipient, newest first, keyset pagination.
+  rpc MyNotifications(MyNotificationsRequest) returns (MyNotificationsResponse);
+  // markNotificationRead: owner only, idempotent.
+  rpc MarkNotificationRead(MarkNotificationReadRequest) returns (MarkNotificationReadResponse);
+  // CountUnread: only the recipient.
+  rpc CountUnread(CountUnreadRequest) returns (CountUnreadResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message RequestNotificationRequest {
+  RequestContext context = 1;
+  // Approved template code (no arbitrary text is accepted).
+  string template_code = 2;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 3;
+  // Only variables that appear in the template; keys snake_case, short values, no PII.
+  map<string, string> allowed_variables = 4;
+  // Reference of the source fact (UUID); with recipient and template it deduplicates.
+  string event_ref = 5;
+  // Client idempotency key (UUID).
+  string command_id = 6;
+}
+
+message RequestNotificationResponse {
+  string notification_id = 1;
+  // CREATED, or DUPLICATE when the command or the recipient/event/template already existed.
+  string status = 2;
+}
+
+message MyNotificationsRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  bool unread_only = 3;
+  // Page size, 1..50 (default 20).
+  int32 first = 4;
+  // Opaque cursor returned by the previous page.
+  string after = 5;
+}
+
+message MyNotificationsResponse {
+  repeated NotificationItem items = 1;
+  int64 unread_count = 2;
+  // Empty when there is no further page.
+  string next_cursor = 3;
+}
+
+message NotificationItem {
+  string notification_id = 1;
+  string template_code = 2;
+  string title = 3;
+  string body = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset while unread.
+  google.protobuf.Timestamp read_at = 6;
+}
+
+message MarkNotificationReadRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  string notification_id = 3;
+  string command_id = 4;
+}
+
+message MarkNotificationReadResponse {
+  string notification_id = 1;
+  google.protobuf.Timestamp read_at = 2;
+}
+
+message CountUnreadRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+}
+
+message CountUnreadResponse {
+  int64 count = 1;
+  google.protobuf.Timestamp as_of = 2;
+}

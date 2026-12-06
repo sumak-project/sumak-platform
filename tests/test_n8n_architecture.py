@@ -85,7 +85,7 @@ GATEWAY_PACKAGE = GATEWAY + "java/ec/gob/sumak/gateway/notification/"
 GATEWAY_SENDER = GATEWAY_PACKAGE + "LoginNotifier.java"
 WEBHOOK_REFERENCE = re.compile(
     r"SUMAK_NOTIFY_|X-Sumak-(Credential|Signature)|notify-telegram\"|/hooks/v1/"
-    r"|sumak\.[a-z]+\.[a-z.-]*notif"
+    r"|sumak\.(?!contracts\b)[a-z]+\.[a-z.-]*notif"
 )
 WEBHOOK_OWNERS = (
     CONFIG_JAVA + "adapter/out/",

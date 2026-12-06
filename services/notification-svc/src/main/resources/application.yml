@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: notification-svc
+  datasource:
+    url: ${NOTIFICATION_DB_URL}
+    username: ${NOTIFICATION_DB_USERNAME}
+    password: ${NOTIFICATION_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  notification:
+    grpc:
+      enabled: ${NOTIFICATION_GRPC_ENABLED:true}
+      port: ${NOTIFICATION_GRPC_PORT:9090}
+      shutdown-grace: ${NOTIFICATION_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of the callers (BFF, authorized services). Empty: every call is refused.
+      service-token: ${NOTIFICATION_GRPC_SERVICE_TOKEN:}
+    read:
+      # Per-attempt timeout, retry (reads are idempotent) and circuit breaker of the inbox reads.
+      timeout: ${NOTIFICATION_READ_TIMEOUT:PT2S}
+      retry-attempts: ${NOTIFICATION_READ_RETRY_ATTEMPTS:3}
+      breaker-failure-threshold: ${NOTIFICATION_READ_BREAKER_FAILURES:5}
+      breaker-open-duration: ${NOTIFICATION_READ_BREAKER_OPEN:PT30S}
+    write:
+      # Command writes are idempotent (command id / natural key), so they may retry.
+      timeout: ${NOTIFICATION_WRITE_TIMEOUT:PT3S}
+      retry-attempts: ${NOTIFICATION_WRITE_RETRY_ATTEMPTS:3}
+      breaker-failure-threshold: ${NOTIFICATION_WRITE_BREAKER_FAILURES:5}
+      breaker-open-duration: ${NOTIFICATION_WRITE_BREAKER_OPEN:PT30S}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState
