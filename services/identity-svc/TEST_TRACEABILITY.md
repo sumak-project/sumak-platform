@@ -22,6 +22,7 @@ is not requirement acceptance.
 | Suspension and role change end provider sessions after commit; replay repeats it | RF-AUTH-17; README "Session revocation" | the two command service tests, `app/IdentityCommandTransitionTest#replayed*` | `security/RevocationDenialTest`; rejected, conflicting or reactivation commands end none |
 | Only active accounts authenticate; own identity and listing reads | RF-AUTH-15, 18 | `app/AuthenticateCallerServiceTest`, `app/MyAdminIdentityServiceTest`, `app/ListInstitutionalUsersServiceTest` | same classes, `security/InstitutionalAccessDenialTest` |
 | Outbox delivery retries without losing events | README "Outbox events and relay" | `app/OutboxRelayServiceTest` | same class |
+| Staff directory proof is read-only and fails closed (disabled, unknown, no approved group, non-federated subject, directory error); approved groups and LDAP settings are validated | RF-AUTH-18; SCRUM-205 | `infrastructure/directory/LdapStaffDirectoryTest`, `ApprovedGroupRolesTest`, `LdapDirectorySettingsTest` | `infrastructure/directory/JndiLdapLookupIT` (OpenLDAP Testcontainer with `infra/local/ldap/seed.ldif`; skipped without Docker) |
 
 PostgreSQL enforcement of these rules belongs to the `*IT` classes
 (`integrationTest`).

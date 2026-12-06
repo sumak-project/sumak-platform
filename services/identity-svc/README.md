@@ -202,10 +202,40 @@ the idempotency record in one transaction. It never creates a directory user.
 The role has no effect until the account is activated (see "Account status").
 
 The subject is proven through the `StaffDirectory` port, which supplies
-`staff_directory_ref`, `proof_ref`, `method` and `verified_at`. The only wired
-adapter, `UnavailableStaffDirectory`, rejects every subject: no directory
-integration or verification method is approved, so linking fails closed at
-runtime.
+`staff_directory_ref`, `proof_ref`, `method` and `verified_at`. Two adapters exist:
+`UnavailableStaffDirectory` (default, rejects every subject, fail closed) and
+`LdapStaffDirectory` (SCRUM-205), enabled only when
+`sumak.identity.directory.ldap.url` is set. No real AD, LDAPS chain or service
+account is approved yet (`pendiente`, GAD); the LDAP adapter is verified only
+against the local OpenLDAP stand-in.
+
+### LDAP staff directory (SCRUM-205)
+
+- Read-only: one simple bind per lookup, connect/read timeouts
+  (`...ldap.timeout`, default `PT3S`), never writes. `ldap://` is accepted only
+  with `...ldap.allow-plain=true` (local stack); everything else needs `ldaps://`.
+- The subject is the Keycloak federated id `f:<component>:<directory id>` (realm
+  with *Import Users* off, see `infra/local/keycloak/sumak-dev-realm.json`); the
+  directory id is matched against `...ldap.uuid-attribute` (`entryUUID`).
+  Non-federated subjects are not proven.
+- Proof is refused (fail closed, WARN, no sensitive data logged) when the entry
+  is missing, disabled (`...ldap.disabled-attribute`=`employeeType`,
+  `...ldap.disabled-value`=`disabled`), in no approved group, or the directory
+  fails (ERROR `DIRECTORY_UNAVAILABLE`).
+- Approved groups come from the versioned `config/approved-groups.properties`
+  (`<group cn>=<InstitutionalRole>`); unknown groups grant nothing (WARN). The
+  file path is `...ldap.approved-groups-file`. Group names are synthetic until
+  GAD supplies the real ones.
+- Settings: `url`, `allow-plain`, `bind-dn`, `bind-password` (from the
+  environment, never committed), `user-base-dn`, `group-base-dn`.
+- Local run: `infra/local/compose.yaml` profile `identity` starts OpenLDAP
+  (`seed.ldif`: two approved users, one disabled, one without group) and Keycloak
+  with LDAP federation imported as code. The seed has no passwords; set one for a
+  login check with `ldappasswd` using a local-only value.
+
+Not done (`NOT_RUN`/`pendiente`): real AD/LDAPS/AD FS/Entra, MFA modality, and
+restricting Keycloak login to approved groups at the provider (the approved-group
+check currently happens in identity-svc when linking, not at Keycloak login).
 
 Choices made where the documentation is silent, pending review:
 
@@ -531,3 +561,21 @@ Spans use the shared `:libs:sumak-observability` (OTLP only, no vendor SDK). `Ob
 | `<topic> publish` | PRODUCER | `KafkaEventPublisher`; `traceparent` goes in the record header, not the payload |
 
 Environment (code defaults; no deploy config here): `OTEL_EXPORTER_OTLP_ENDPOINT` (absent = no exporter, spans still correlate logs), `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc` default, or `http/protobuf`), `OTEL_TRACES_SAMPLER_ARG` (default `1.0`, 100%), `APP_VERSION`, `SUMAK_ENVIRONMENT`/`SUMAK_ENV`. Only the failure class name is recorded on errors; headers, messages, SQL and payloads never become span attributes. Runtime export to a real Collector is `NOT_RUN` until SCRUM-193.
+
+## Event contract gap check (SCRUM-205, 2026-12-06)
+
+Compared the emitted `IdentityLinked`, `RoleAssignmentChanged` and `AccountSuspended`
+with the AsyncAPI package (`contracts/asyncapi/kafka.asyncapi.json`, `schemas/events/*`).
+Result: `GAP` for all three; **nothing was changed in this ticket**, the fix needs its own
+ticket and a versioning review.
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| Envelope (`producer`, `aggregateType`, `aggregateRef`, `environment`, `audience`, `eventType`, `schemaVersion`) | GAP: some fields exist only as outbox columns, `aggregateId` is emitted instead of `aggregateRef` | `JdbcIdentityEventOutbox`, `KafkaEventPublisher` |
+| Topic | GAP: `sumak.identity.identity-linked.v1` vs contract `{environment}.sumak.identity.restricted.v1` | `KafkaEventPublisher.java:33-37` |
+| `IdentityLinked.channel` | GAP: emits `STAFF`; contract enum is `CITIZEN\|ADMIN_WEB\|ADMIN_DESKTOP` | `LinkInstitutionalUserService.java:123` |
+| `RoleAssignmentChanged.affectedScopeRef` | GAP: literal `GLOBAL`, contract requires a uuid | `AssignInstitutionalRolesService.java` |
+| `version` / `authorizationVersion` | GAP: number, contract expects a string | outbox payloads |
+| Kafka key | MATCH on value (`accountRef`); `docs/11_Contratos/05_...` line 11 says `subjectRef` (documentation conflict) | `JdbcOutboxStore.java:85` |
+| Reactivation event | NOT_DEFINED in the contract; only a security-log record is written | `SetInstitutionalUserStatusService.java:148-150` |
+| `traceparent` Kafka header | NOT_DEFINED in the contract; the service sends it as an extra header. A `docs/` change is only proposed, not made | `KafkaEventPublisher.java:86` |
