@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Structured JSON logging standard (AGENTS.md "Logging standard", SCRUM-185). -->
+<configuration>
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="ec.gob.sumak.logging.SumakJsonEncoder">
+      <service>identity-svc</service>
+      <version>${APP_VERSION:-unknown}</version>
+      <environment>${SUMAK_ENVIRONMENT:-${SUMAK_ENV:-dev}}</environment>
+      <urna>false</urna>
+    </encoder>
+  </appender>
+
+  <!-- DEBUG is diagnostic detail: enable per environment with SUMAK_LOG_LEVEL=DEBUG. -->
+  <logger name="ec.gob.sumak" level="${SUMAK_LOG_LEVEL:-INFO}"/>
+  <logger name="identity" level="${SUMAK_LOG_LEVEL:-INFO}"/>
+
+  <root level="INFO">
+    <appender-ref ref="JSON"/>
+  </root>
+</configuration>
