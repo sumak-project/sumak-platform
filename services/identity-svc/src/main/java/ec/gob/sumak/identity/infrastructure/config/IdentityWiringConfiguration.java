@@ -27,6 +27,7 @@ import ec.gob.sumak.identity.infrastructure.telemetry.AuthenticationFailureTelem
 import ec.gob.sumak.identity.infrastructure.telemetry.ObservedIdentityOperationTelemetry;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.Bean;
@@ -52,8 +53,8 @@ class IdentityWiringConfiguration {
   }
 
   @Bean
-  JdbcIdentityTransaction identityTransaction(DataSource dataSource) {
-    return new JdbcIdentityTransaction(dataSource);
+  JdbcIdentityTransaction identityTransaction(DataSource dataSource, OpenTelemetry telemetry) {
+    return new JdbcIdentityTransaction(dataSource, telemetry);
   }
 
   @Bean

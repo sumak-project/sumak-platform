@@ -91,7 +91,9 @@ class HexagonalArchitectureTest {
             "java.sql..",
             "javax.sql..",
             "org.slf4j..",
-            "io.micrometer..");
+            "io.micrometer..",
+            "io.opentelemetry..",
+            "ec.gob.sumak.observability..");
   }
 
   static ArchRule grpcRuntimeStaysInGrpcAdapterAndWiring(String root) {
@@ -156,7 +158,8 @@ class HexagonalArchitectureTest {
                         root + "..",
                         "ec.gob.sumak.contracts..",
                         // Technical library without domain types (SCRUM-184).
-                        "ec.gob.sumak.logging..")));
+                        "ec.gob.sumak.logging..",
+                        "ec.gob.sumak.observability..")));
   }
 
   static ArchRule noJpa(String root) {
