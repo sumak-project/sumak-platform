@@ -151,7 +151,10 @@ class HexagonalArchitectureTest {
             resideInAPackage("ec.gob.sumak..")
                 .and(
                     resideOutsideOfPackages(
-                        root + "..", "ec.gob.sumak.contracts..", "ec.gob.sumak.logging..")));
+                        root + "..",
+                        "ec.gob.sumak.contracts..",
+                        "ec.gob.sumak.logging..",
+                        "ec.gob.sumak.observability..")));
   }
 
   static ArchRule noRestOrJpaDependencies(String root) {

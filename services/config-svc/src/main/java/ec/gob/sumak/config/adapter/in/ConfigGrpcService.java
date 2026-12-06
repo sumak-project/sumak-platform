@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.adapter.in;
 
+import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.AgeThresholdQueryService;
 import ec.gob.sumak.config.application.AuthorizeConfigAccessService;
 import ec.gob.sumak.config.application.ConfigurationQueryService;
@@ -21,6 +22,7 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+import io.opentelemetry.api.trace.SpanKind;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -39,12 +41,23 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
   private final ConfigurationQueryService configuration;
   private final AgeThresholdQueryService ageThresholds;
   private final UpdateAgeThresholdsService ageThresholdUpdates;
+  private final ConfigTelemetry telemetry;
 
   public ConfigGrpcService(
       AuthorizeConfigAccessService access,
       ConfigurationQueryService configuration,
       AgeThresholdQueryService ageThresholds,
       UpdateAgeThresholdsService ageThresholdUpdates) {
+    this(access, configuration, ageThresholds, ageThresholdUpdates, ConfigTelemetry.noop());
+  }
+
+  public ConfigGrpcService(
+      AuthorizeConfigAccessService access,
+      ConfigurationQueryService configuration,
+      AgeThresholdQueryService ageThresholds,
+      UpdateAgeThresholdsService ageThresholdUpdates,
+      ConfigTelemetry telemetry) {
+    this.telemetry = telemetry;
     this.ageThresholdUpdates = ageThresholdUpdates;
     this.access = access;
     this.configuration = configuration;
@@ -134,6 +147,36 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
       Consumer<String> authorization,
       Supplier<T> call) {
     try (var scope = CorrelationId.open(BearerTokenInterceptor.INBOUND_CORRELATION_ID.get())) {
+      // Started after the correlation scope so the span carries the correlation_id attribute.
+      var span =
+          telemetry.start(
+              "sumak.config.v1.ConfigService/" + operation,
+              SpanKind.SERVER,
+              BearerTokenInterceptor.TRACE_HEADERS.get());
+      span.setAttribute("rpc.system", "grpc");
+      span.setAttribute("rpc.service", "sumak.config.v1.ConfigService");
+      span.setAttribute("rpc.method", operation);
+      Runnable reply;
+      try (var current = span.makeCurrent();
+          var mdc = telemetry.mdc(span)) {
+        reply = handleTraced(operation, observer, authorization, call, span);
+      } finally {
+        span.end();
+      }
+      // The reply is sent only after the span ended: once the client sees the response, the
+      // server span is already finished and exported (no race with the caller).
+      reply.run();
+    }
+  }
+
+  /** Runs the call inside the span and returns the reply to deliver once the span has ended. */
+  private <T> Runnable handleTraced(
+      String operation,
+      StreamObserver<T> observer,
+      Consumer<String> authorization,
+      Supplier<T> call,
+      io.opentelemetry.api.trace.Span span) {
+    {
       long started = System.nanoTime();
       LOG.atDebug().addKeyValue("operation", operation).log("gRPC call started");
       T response;
@@ -144,12 +187,14 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
         requireLiveCall();
         response = call.get();
       } catch (StatusRuntimeException ended) {
+        span.setAttribute("rpc.grpc.status_code", (long) ended.getStatus().getCode().value());
         logRejection(operation, ended, started);
-        fail(observer, ended);
-        return;
+        return () -> fail(observer, ended);
       } catch (RuntimeException failure) {
         var status = GrpcErrorMapper.toStatus(failure);
+        span.setAttribute("rpc.grpc.status_code", (long) status.getStatus().getCode().value());
         if (status.getStatus().getCode() == Status.Code.INTERNAL) {
+          ConfigTelemetry.fail(span, failure);
           LOG.atError()
               .addKeyValue("operation", operation)
               .addKeyValue("error_code", "INTERNAL")
@@ -158,17 +203,19 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
         } else {
           logRejection(operation, status, started);
         }
-        fail(observer, status);
-        return;
+        return () -> fail(observer, status);
       }
       LOG.atInfo()
           .addKeyValue("operation", operation)
           .addKeyValue("duration_ms", millisSince(started))
           .log("gRPC call completed");
-      if (!isCancelled(observer)) {
-        observer.onNext(response);
-        observer.onCompleted();
-      }
+      span.setAttribute("rpc.grpc.status_code", 0L);
+      return () -> {
+        if (!isCancelled(observer)) {
+          observer.onNext(response);
+          observer.onCompleted();
+        }
+      };
     }
   }
 

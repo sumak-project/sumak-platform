@@ -1,7 +1,9 @@
 package ec.gob.sumak.config.adapter.out;
 
+import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.OutboxRelayService;
 import ec.gob.sumak.logging.CorrelationId;
+import io.opentelemetry.api.trace.SpanKind;
 import java.time.Clock;
 import java.time.Duration;
 import javax.sql.DataSource;
@@ -27,8 +29,9 @@ class OutboxRelayConfiguration {
 
   @Bean
   KafkaEventPublisher kafkaEventPublisher(
-      @Value("${sumak.config.outbox.kafka.bootstrap-servers:}") String bootstrapServers) {
-    return new KafkaEventPublisher(bootstrapServers);
+      @Value("${sumak.config.outbox.kafka.bootstrap-servers:}") String bootstrapServers,
+      ConfigTelemetry telemetry) {
+    return new KafkaEventPublisher(bootstrapServers, telemetry);
   }
 
   @Bean
@@ -38,24 +41,35 @@ class OutboxRelayConfiguration {
   }
 
   @Bean
-  OutboxRelaySchedule outboxRelaySchedule(OutboxRelayService relay) {
-    return new OutboxRelaySchedule(relay);
+  OutboxRelaySchedule outboxRelaySchedule(OutboxRelayService relay, ConfigTelemetry telemetry) {
+    return new OutboxRelaySchedule(relay, telemetry);
   }
 
   static final class OutboxRelaySchedule {
     private static final Logger LOG = LoggerFactory.getLogger(OutboxRelaySchedule.class);
 
     private final OutboxRelayService relay;
+    private final ConfigTelemetry telemetry;
 
-    OutboxRelaySchedule(OutboxRelayService relay) {
+    OutboxRelaySchedule(OutboxRelayService relay, ConfigTelemetry telemetry) {
       this.relay = relay;
+      this.telemetry = telemetry;
     }
 
     @Scheduled(fixedDelayString = "${sumak.config.outbox.relay.delay:PT1S}")
     void run() {
       // Each pass is a unit of work of its own, so it gets its own correlation id.
       try (var scope = CorrelationId.open(null)) {
-        relay.relayBatch();
+        var span = telemetry.start("relay_outbox", SpanKind.INTERNAL, null);
+        try (var current = span.makeCurrent();
+            var mdc = telemetry.mdc(span)) {
+          relay.relayBatch();
+        } catch (RuntimeException failure) {
+          ConfigTelemetry.fail(span, failure);
+          throw failure;
+        } finally {
+          span.end();
+        }
       } catch (RuntimeException failure) {
         LOG.atError()
             .addKeyValue("operation", "relay_outbox")

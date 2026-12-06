@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.adapter.in;
 
+import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.AgeThresholdQueryService;
 import ec.gob.sumak.config.application.AuthorizeConfigAccessService;
 import ec.gob.sumak.config.application.ConfigurationQueryService;
@@ -22,8 +23,10 @@ class GrpcServerConfiguration {
       AuthorizeConfigAccessService access,
       ConfigurationQueryService configuration,
       AgeThresholdQueryService ageThresholds,
-      UpdateAgeThresholdsService ageThresholdUpdates) {
-    return new ConfigGrpcService(access, configuration, ageThresholds, ageThresholdUpdates);
+      UpdateAgeThresholdsService ageThresholdUpdates,
+      ConfigTelemetry telemetry) {
+    return new ConfigGrpcService(
+        access, configuration, ageThresholds, ageThresholdUpdates, telemetry);
   }
 
   @Bean

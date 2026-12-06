@@ -76,11 +76,13 @@ class ConfigGrpcServerTest {
       token -> List.of(new RoleGrant(InstitutionalRole.SUPER_ADMINISTRATOR, "GLOBAL"));
   private volatile ConfigurationRevisionQuery store = (keys, asOf) -> List.of(ages());
   private WritableStore writes = new WritableStore();
+  private ec.gob.sumak.config.adapter.TestTelemetry tracing;
   private ConfigGrpcServer server;
   private ManagedChannel channel;
 
   @BeforeEach
   void start() {
+    tracing = new ec.gob.sumak.config.adapter.TestTelemetry();
     var name = InProcessServerBuilder.generateName();
     var clock = Clock.fixed(NOW, ZoneOffset.UTC);
     var configuration =
@@ -95,7 +97,8 @@ class ConfigGrpcServerTest {
                 writes,
                 new PublishConfigurationRuleService(writes.publications, clock),
                 new AgeBounds(1, 120),
-                clock));
+                clock),
+            tracing.telemetry);
     server =
         new ConfigGrpcServer(InProcessServerBuilder.forName(name), service, Duration.ofSeconds(1));
     server.start();
@@ -104,6 +107,7 @@ class ConfigGrpcServerTest {
 
   @AfterEach
   void stop() {
+    tracing.close();
     channel.shutdownNow();
     server.stop();
   }
@@ -412,6 +416,46 @@ class ConfigGrpcServerTest {
         () -> stub.updateAgeThresholds(UpdateAgeThresholdsRequest.getDefaultInstance()),
         () -> stub.featureAvailability(FeatureAvailabilityRequest.getDefaultInstance()),
         () -> stub.getEffectiveRule(rule()));
+  }
+
+  @Test
+  void callCreatesAServerSpanWithTheRemoteParentAndLogsTraceIds() {
+    var trace = "0af7651916cd43dd8448eb211c80319c";
+    var headers = new Metadata();
+    headers.put(BearerTokenInterceptor.AUTHORIZATION, "Bearer synthetic-token-secret");
+    headers.put(
+        Metadata.Key.of("traceparent", Metadata.ASCII_STRING_MARSHALLER),
+        "00-" + trace + "-b7ad6b7169203331-01");
+    try (var capture = new LogCapture()) {
+      ConfigServiceGrpc.newBlockingStub(channel)
+          .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+          .configuration(ConfigurationRequest.getDefaultInstance());
+
+      var span = tracing.exporter.getFinishedSpanItems().getFirst();
+      assertThat(span.getName()).isEqualTo("sumak.config.v1.ConfigService/configuration");
+      assertThat(span.getKind()).isEqualTo(io.opentelemetry.api.trace.SpanKind.SERVER);
+      assertThat(span.getTraceId()).isEqualTo(trace);
+      assertThat(span.getParentSpanId()).isEqualTo("b7ad6b7169203331");
+      assertThat(span.getAttributes().toString())
+          .contains("rpc.method")
+          .doesNotContain("synthetic-token-secret")
+          .doesNotContain("Bearer");
+      assertThat(capture.output())
+          .contains("\"trace_id\":\"" + trace + "\"")
+          .contains("\"span_id\":\"" + span.getSpanId() + "\"");
+    }
+    assertThat(MDC.get("trace_id")).isNull();
+  }
+
+  @Test
+  void rejectedCallStillEndsItsSpanWithTheGrpcStatusCode() {
+    authority = token -> List.of();
+    assertFailure(
+        () -> stub().configuration(ConfigurationRequest.getDefaultInstance()),
+        Status.Code.PERMISSION_DENIED,
+        "AUTHORIZATION_DENIED");
+    var span = tracing.exporter.getFinishedSpanItems().getFirst();
+    assertThat(span.getAttributes().toString()).contains("rpc.grpc.status_code");
   }
 
   private ConfigServiceGrpc.ConfigServiceBlockingStub stub() {
