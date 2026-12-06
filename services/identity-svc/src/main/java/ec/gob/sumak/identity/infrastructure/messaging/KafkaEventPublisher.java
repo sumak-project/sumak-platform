@@ -15,9 +15,12 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Sends the stored payload to its topic of {@code contracts/events/identity-v1.asyncapi.yaml}. */
 public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
+  private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
   static final Map<String, String> TOPICS =
       Map.of(
           "IdentityLinked", "sumak.identity.identity-linked.v1",
@@ -63,6 +66,9 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
       producer
           .send(new ProducerRecord<>(topic, message.key().toString(), message.payload()))
           .get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+      LOG.atDebug()
+          .addKeyValue("operation", "identity.outbox.publish")
+          .log("event acknowledged by the broker on topic {}", topic);
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw failed(interrupted);

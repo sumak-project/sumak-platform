@@ -23,12 +23,16 @@ import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import java.util.UUID;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Inbound adapter of {@code sumak.auth.v1.IdentityService}. The actor always comes from the access
  * token; each use case authorizes the action again.
  */
 public final class IdentityGrpcService extends IdentityServiceGrpc.IdentityServiceImplBase {
+  private static final Logger LOG = LoggerFactory.getLogger(IdentityGrpcService.class);
+
   private final AuthenticateCallerService authentication;
   private final MyAdminIdentityService myAdminIdentity;
   private final ListInstitutionalUsersService listUsers;
@@ -105,6 +109,7 @@ public final class IdentityGrpcService extends IdentityServiceGrpc.IdentityServi
 
   private <T> void handle(StreamObserver<T> observer, Function<UUID, T> call) {
     T response;
+    LOG.atDebug().addKeyValue("operation", "identity.grpc.call").log("identity gRPC call received");
     try {
       requireLiveCall();
       var caller = authentication.authenticate(BearerTokenInterceptor.ACCESS_TOKEN.get());
@@ -112,6 +117,11 @@ public final class IdentityGrpcService extends IdentityServiceGrpc.IdentityServi
       requireLiveCall();
       response = call.apply(caller.accountId());
     } catch (StatusRuntimeException ended) {
+      // Deadline or cancellation: handled, not a failure of the service.
+      LOG.atWarn()
+          .addKeyValue("operation", "identity.grpc.call")
+          .addKeyValue("error_code", ended.getStatus().getCode().name())
+          .log("identity gRPC call ended before completion");
       fail(observer, ended);
       return;
     } catch (RuntimeException failure) {
@@ -122,6 +132,7 @@ public final class IdentityGrpcService extends IdentityServiceGrpc.IdentityServi
       fail(observer, status);
       return;
     }
+    LOG.atDebug().addKeyValue("operation", "identity.grpc.call").log("identity gRPC call answered");
     if (!isCancelled(observer)) {
       observer.onNext(response);
       observer.onCompleted();

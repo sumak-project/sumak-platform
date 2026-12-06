@@ -105,22 +105,25 @@ class SubjectLinkDenialTest {
   }
 
   @Test
-  void onlyTheSanitizingTelemetryAdapterMayLog() {
+  void onlyAdaptersMayLogAndNeverThroughAnotherApi() {
     var classes =
         new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("ec.gob.sumak.identity");
 
+    // SCRUM-185: adapters log through SLF4J (structured JSON encoder); the core stays pure.
     noClasses()
         .that()
-        .resideOutsideOfPackage("ec.gob.sumak.identity.infrastructure.telemetry..")
+        .resideInAnyPackage("ec.gob.sumak.identity.domain..", "ec.gob.sumak.identity.application..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("org.slf4j..", "ch.qos.logback..")
+        .check(classes);
+    noClasses()
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
-            "org.slf4j..",
-            "java.util.logging..",
-            "org.apache.logging..",
-            "org.apache.commons.logging..")
+            "java.util.logging..", "org.apache.logging..", "org.apache.commons.logging..")
         .check(classes);
     // The logging package never sees commands or domain objects, which carry subjects.
     noClasses()

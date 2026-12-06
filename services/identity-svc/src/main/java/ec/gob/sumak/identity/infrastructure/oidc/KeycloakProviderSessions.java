@@ -14,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.time.Duration;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Ends the sessions of a user through the Keycloak administration API, authenticating with the
@@ -22,6 +24,8 @@ import java.util.Objects;
  */
 public final class KeycloakProviderSessions implements IdentityProviderSessions {
   private static final Duration TIMEOUT = Duration.ofSeconds(2);
+
+  private static final Logger LOG = LoggerFactory.getLogger(KeycloakProviderSessions.class);
 
   private final KeycloakAdminSettings settings;
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
@@ -33,6 +37,22 @@ public final class KeycloakProviderSessions implements IdentityProviderSessions 
   @Override
   public void terminateSessions(OidcIdentity identity) {
     Objects.requireNonNull(identity, "identity");
+    try {
+      terminate(identity);
+      LOG.atDebug()
+          .addKeyValue("operation", "identity.oidc.terminate_sessions")
+          .log("provider sessions terminated");
+    } catch (ProviderSessionTerminationException failure) {
+      // The exception carries no detail; the subject is never logged.
+      LOG.atWarn()
+          .addKeyValue("operation", "identity.oidc.terminate_sessions")
+          .addKeyValue("error_code", "SESSION_TERMINATION_FAILED")
+          .log("provider session termination failed");
+      throw failure;
+    }
+  }
+
+  private void terminate(OidcIdentity identity) {
     String subject = identity.subject();
     // Dot segments would change the target path even when encoded by some servers.
     if (!settings.issuer().equals(identity.issuer()) || subject.matches("\\.{1,2}")) {

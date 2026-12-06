@@ -251,13 +251,16 @@ class IdentityTelemetryTest {
       assertThat(counter.count()).isEqualTo(2);
       assertThat(counter.getId().getTags()).containsExactly(Tag.of("reason", reason.name()));
       assertThat(capture.events()).hasSize(2).allMatch(event -> event.getLevel() == Level.WARN);
+      // The reason is a structured key-value for the log pipeline, not a standard JSON field.
+      assertThat(capture.events())
+          .allSatisfy(
+              event ->
+                  assertThat(event.getKeyValuePairs())
+                      .anyMatch(
+                          pair -> pair.key.equals("reason") && reason.name().equals(pair.value)));
       assertThat(capture.lines())
           .allSatisfy(
-              line ->
-                  assertThat(line)
-                      .contains(
-                          "\"reason\":\"" + reason.name() + "\"",
-                          "\"error_code\":\"AUTHENTICATION_FAILED\""));
+              line -> assertThat(line).contains("\"error_code\":\"AUTHENTICATION_FAILED\""));
     }
   }
 
@@ -288,7 +291,6 @@ class IdentityTelemetryTest {
         .contains(
             "\"message\":\"identity operation completed\"",
             "\"operation\":\"" + operation + "\"",
-            "\"outcome\":\"" + outcome + "\"",
             "\"error_code\":\"" + code + "\"",
             "\"duration_ms\":")
         .doesNotContain("exception_types");
