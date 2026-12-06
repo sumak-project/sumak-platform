@@ -14,6 +14,7 @@ import ec.gob.sumak.contracts.config.v1.FeatureAvailabilityResponse;
 import ec.gob.sumak.contracts.config.v1.RequestContext;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsRequest;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsResponse;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Duration;
 import java.util.function.BiFunction;
 import reactor.core.publisher.Mono;
@@ -26,7 +27,12 @@ public final class ConfigBackend implements AutoCloseable {
   private final GrpcClient client;
 
   ConfigBackend(String target, Duration queryDeadline, Duration commandDeadline) {
-    this.client = new GrpcClient("config", target, queryDeadline, commandDeadline);
+    this(target, queryDeadline, commandDeadline, OpenTelemetry.noop());
+  }
+
+  ConfigBackend(
+      String target, Duration queryDeadline, Duration commandDeadline, OpenTelemetry telemetry) {
+    this.client = new GrpcClient("config", target, queryDeadline, commandDeadline, telemetry);
   }
 
   public Mono<ConfigurationResponse> configuration(

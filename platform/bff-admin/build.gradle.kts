@@ -12,6 +12,8 @@ extra["graphql-java.version"] = "26.2"
 
 dependencies {
     implementation(project(":libs:sumak-logging"))
+    // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
+    implementation(project(":libs:sumak-observability"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-graphql")
     implementation("org.springframework.boot:spring-boot-starter-webflux")
@@ -30,6 +32,8 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
     testImplementation(testFixtures(project(":libs:sumak-logging")))
+    testImplementation(testFixtures(project(":libs:sumak-observability")))
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
