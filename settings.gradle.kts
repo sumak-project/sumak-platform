@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 rootProject.name = "sumak-platform"
 
 include(
+    ":libs:sumak-logging",
     ":services:identity-svc",
     ":services:config-svc",
     ":services:citizen-profile-svc",
