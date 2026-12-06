@@ -1,21 +1,27 @@
 package ec.gob.sumak.identity.infrastructure.telemetry;
 
 import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import ec.gob.sumak.logging.SumakJsonLayout;
 import java.util.List;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.env.StandardEnvironment;
 
-/** Captures real events of one logger and renders them as the console formatter would. */
+/** Captures real events of one logger and renders them as the console encoder does. */
 final class LogCapture implements AutoCloseable {
   private final Logger logger;
   private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
-  private final SanitizedJsonLogFormatter formatter =
-      new SanitizedJsonLogFormatter(new StandardEnvironment());
+  private final SumakJsonLayout layout = new SumakJsonLayout();
 
   LogCapture(String name) {
     logger = (Logger) LoggerFactory.getLogger(name);
+    // Same encoder as logback.xml, with a fixed version and environment for assertions.
+    layout.setContext((LoggerContext) LoggerFactory.getILoggerFactory());
+    layout.setService("identity-svc");
+    layout.setVersion("test");
+    layout.setEnvironment("test");
+    layout.start();
     appender.start();
     logger.addAppender(appender);
   }
@@ -25,7 +31,7 @@ final class LogCapture implements AutoCloseable {
   }
 
   List<String> lines() {
-    return appender.list.stream().map(formatter::format).toList();
+    return appender.list.stream().map(layout::doLayout).toList();
   }
 
   @Override

@@ -42,6 +42,7 @@ public final class ObservedIdentityOperationTelemetry implements IdentityOperati
             .lowCardinalityKeyValue("operation", operation.name())
             .start();
     long started = System.nanoTime();
+    LOG.atDebug().addKeyValue("operation", operation.name()).log("identity operation started");
     // Anything that leaves without a classification, including an Error, is internal.
     var error = IdentityErrorCode.INTERNAL;
     try (var scope = observation.openScope()) {

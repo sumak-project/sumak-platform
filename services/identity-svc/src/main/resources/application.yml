@@ -1,6 +1,9 @@
 spring:
   application:
     name: identity-svc
+  main:
+    # The banner is printed to System.out, bypassing structured logging.
+    banner-mode: "off"
   datasource:
     url: ${IDENTITY_DB_URL}
     username: ${IDENTITY_DB_USERNAME}
@@ -31,10 +34,7 @@ management:
         startup:
           include: livenessState
 
-logging:
-  structured:
-    format:
-      console: ec.gob.sumak.identity.infrastructure.telemetry.SanitizedJsonLogFormatter
+# Log output is configured in logback.xml (shared SumakJsonEncoder, SCRUM-185).
 
 sumak:
   # Without a broker the relay stays off and events remain pending in the outbox.

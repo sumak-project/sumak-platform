@@ -11,6 +11,7 @@ COPY gradlew build.gradle.kts settings.gradle.kts ./
 COPY gradle ./gradle
 COPY build-logic ./build-logic
 COPY services ./services
+COPY libs ./libs
 COPY platform ./platform
 COPY contracts ./contracts
 
