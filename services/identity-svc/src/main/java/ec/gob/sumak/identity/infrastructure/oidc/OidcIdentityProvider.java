@@ -19,6 +19,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -34,6 +36,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
  * set makes the token invalid, also while the rate limit forbids another reload.
  */
 public final class OidcIdentityProvider implements IdentityProvider {
+  private static final Logger LOG = LoggerFactory.getLogger(OidcIdentityProvider.class);
   private static final int MAX_TOKEN_LENGTH = 16 * 1024;
   private static final int JWKS_TIMEOUT_MILLIS = 2_000;
   private static final int JWKS_SIZE_LIMIT = 64 * 1024;
@@ -103,8 +106,16 @@ public final class OidcIdentityProvider implements IdentityProvider {
     } catch (BadJwtException invalid) {
       throw new AuthenticationFailedException(Reason.INVALID_CREDENTIALS);
     } catch (RuntimeException failure) {
+      boolean unknownKey = isUnknownKey(failure);
+      if (!unknownKey) {
+        // Only the type is logged: library messages can quote token content.
+        LOG.atError()
+            .addKeyValue("operation", "identity.oidc.authenticate")
+            .addKeyValue("error_code", "OIDC_PROVIDER_UNAVAILABLE")
+            .log("token validation failed: {}", failure.getClass().getSimpleName());
+      }
       throw new AuthenticationFailedException(
-          isUnknownKey(failure) ? Reason.INVALID_CREDENTIALS : Reason.PROVIDER_UNAVAILABLE);
+          unknownKey ? Reason.INVALID_CREDENTIALS : Reason.PROVIDER_UNAVAILABLE);
     }
   }
 
