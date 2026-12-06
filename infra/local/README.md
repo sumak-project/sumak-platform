@@ -3,7 +3,7 @@
 Local-first DEV per ADR-0009 (SCRUM-206). Synthetic data and throwaway credentials only; no AWS. One broker/one node: a
 local demonstration, not HA, not a performance environment. Local results are not evidence for QA or PROD gates.
 
-Requirements: Docker Engine with Compose v2 (validated with Docker 29.10 / Compose 5.8), about 6 GB RAM for all profiles, `bash`, `curl`, `openssl`.
+Requirements: Docker Engine with Compose v2 (validated with Docker 29.10 / Compose 5.8), about 8 GB RAM for all profiles (the first build of the four Java images takes several minutes), `bash`, `curl`, `openssl`.
 
 ## Commands
 
@@ -16,7 +16,7 @@ cd infra/local
 ./stack.sh reset                # stop AND delete volumes (all local data lost)
 ```
 
-Without arguments all profiles run. Scripts log JSON lines on stderr (`DEBUG` with `LOG_DEBUG=1`, `INFO`, `WARN`, `ERROR`; `lib/log.sh`).
+Without arguments all profiles run (including `apps`). Scripts log JSON lines on stderr (`DEBUG` with `LOG_DEBUG=1`, `INFO`, `WARN`, `ERROR`; `lib/log.sh`).
 Plain compose also works: `docker compose --env-file .env --profile core --profile messaging up -d --wait`.
 
 ## Profiles and host ports (all bound to 127.0.0.1, overridable in `.env`)
@@ -28,10 +28,32 @@ Plain compose also works: `docker compose --env-file .env --profile core --profi
 | telemetry | OTel Collector, Loki, Tempo, Grafana | OTLP gRPC 14317, OTLP HTTP 14318, collector health 13133, Loki 13100, Tempo 13200, Grafana 13000 |
 | identity | Keycloak 26.8.2 (realm `sumak-dev`, public client `sumak-local-cli`, no secrets), OpenLDAP with 2 synthetic staff entries (no passwords) | Keycloak 18080 (mgmt 19000), LDAP 10389 |
 | automation | n8n (image built from `infra/images/n8n`, workflow `sumak-notify-telegram`) and the Telegram stub (`integration/n8n/tests/telegram_stub.js`) | n8n 15679, stub 18081 |
+| apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104 |
 
-Keycloak LDAP federation and Keycloak/LDAP details belong to SCRUM-205. Application services (identity-svc, config-svc,
-api-gateway, bff-admin, citizen-profile-svc, notification-svc) are added by their own tickets; run them on the `sumak-local`
-network (or from the host against the ports above).
+Keycloak LDAP federation and Keycloak/LDAP details belong to SCRUM-205. `api-gateway` and `bff-admin` are not implemented yet.
+
+## Application services (`apps` profile, SCRUM-228)
+
+`./stack.sh up` builds each service from `services/<svc>/Dockerfile` (context = repository root; no Gradle needed on the host),
+runs its migration container, then starts it. The `apps` profile depends on `core`, `messaging`, `telemetry` and `identity`, so run
+it with all profiles (the default) rather than alone. All credentials come from `.env` (copied from `.env.example`): the
+`*_MIGRATION_PASSWORD` / `*_RUNTIME_PASSWORD` roles of `postgres/init-owners.sh` and the throwaway `CITIZEN_GRPC_SERVICE_TOKEN` /
+`NOTIFICATION_GRPC_SERVICE_TOKEN`. Host ports are overridable in `.env` (see the comments there).
+
+| Service | Wiring |
+|---|---|
+| identity-svc | Flyway migration as `identity_migration` (`SET ROLE identity_owner`); outbox relay on, Kafka `kafka:9092`; OIDC issuer `http://localhost:18080/realms/sumak-dev`, audience `identity-svc`, JWKS over `keycloak:8080` (HTTP allowed locally only). The realm has no `identity-svc-admin` client, so session termination (admin client) is not configured locally |
+| config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed n8n webhook stays off: the sender requires HTTPS and local n8n is HTTP |
+| citizen-profile-svc | `migration` profile; IdentityLinked consumer and outbox relay on; gRPC token from `.env` |
+| notification-svc | `migration` profile; gRPC token from `.env`; no Kafka consumers/outbox exist yet |
+
+Kafka topics are created by `kafka-topics-init` (auto creation is off): `dev.sumak.identity.restricted.v1`,
+`dev.sumak.citizen_profile.restricted.v1`, `dev.sumak.citizen-profile.dlq.v1`, `sumak.config.configuration-rule-published.v1`
+(derived from `KafkaEventPublisher`/`KafkaTopics` in the services). Each service exports OTLP only to `otel-collector:4317`
+(`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER_ARG=1.0`, `SUMAK_ENV=dev`). Application logs are JSON on
+stdout (`docker compose logs <svc>`); they are not shipped to Loki locally because the services export traces only.
+Healthchecks call `/health/ready`; each service container is limited to 640 MB. `smoke.sh` checks health, gRPC port, applied Flyway migrations, topics and
+traces in Tempo for identity, config and citizen-profile (notification-svc emits spans only on gRPC calls, so it is not required to have traces).
 
 ## Where the patterns are wired
 

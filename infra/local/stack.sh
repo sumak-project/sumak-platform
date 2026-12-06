@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for the local DEV stack: ./stack.sh up|down|reset|status|smoke|config [profile...]
-# Default profiles: core messaging telemetry identity automation. Logs are JSON on stderr (lib/log.sh).
+# Default profiles: core messaging telemetry identity automation apps. Logs are JSON on stderr (lib/log.sh).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 LOG_SERVICE=stack-sh
@@ -8,7 +8,7 @@ LOG_OPERATION="${1:-help}"
 # shellcheck source=lib/log.sh
 source lib/log.sh
 
-ALL_PROFILES=(core messaging telemetry identity automation)
+ALL_PROFILES=(core messaging telemetry identity automation apps)
 cmd="${1:-help}"; shift || true
 profiles=("$@"); [ "${#profiles[@]}" -eq 0 ] && profiles=("${ALL_PROFILES[@]}")
 
