@@ -20,8 +20,16 @@ class ErrorResolver extends DataFetcherExceptionResolverAdapter {
     var code = ApiError.Code.INTERNAL;
     if (failure instanceof ApiError known) {
       code = known.code();
+      LOG.atWarn()
+          .addKeyValue("operation", field.getField().getName())
+          .addKeyValue("error_code", code.name())
+          .log("field rejected");
     } else {
-      LOG.error("unexpected resolver failure", failure);
+      LOG.atError()
+          .addKeyValue("operation", field.getField().getName())
+          .addKeyValue("error_code", code.name())
+          .setCause(failure)
+          .log("unexpected resolver failure");
     }
     return GraphqlErrorBuilder.newError(field)
         .message(code.name())
