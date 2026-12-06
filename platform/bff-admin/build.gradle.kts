@@ -11,6 +11,7 @@ description = "Administration GraphQL backend for frontend"
 extra["graphql-java.version"] = "26.2"
 
 dependencies {
+    implementation(project(":libs:sumak-logging"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-graphql")
     implementation("org.springframework.boot:spring-boot-starter-webflux")
@@ -28,6 +29,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
+    testImplementation(testFixtures(project(":libs:sumak-logging")))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

@@ -5,6 +5,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import ec.gob.sumak.bffadmin.ApiError;
+import ec.gob.sumak.logging.CorrelationId;
 import io.grpc.Channel;
 import io.grpc.Deadline;
 import io.grpc.ManagedChannel;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import reactor.core.publisher.Mono;
 
 /**
@@ -29,6 +31,8 @@ public final class GrpcClient implements AutoCloseable {
   private static final Duration MAX_DEADLINE = Duration.ofSeconds(5);
   private static final Metadata.Key<String> AUTHORIZATION =
       Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
+  private static final Metadata.Key<String> CORRELATION_ID =
+      Metadata.Key.of(CorrelationId.HEADER, Metadata.ASCII_STRING_MARSHALLER);
   private static final Logger LOG = LoggerFactory.getLogger(GrpcClient.class);
 
   private final String service;
@@ -48,6 +52,9 @@ public final class GrpcClient implements AutoCloseable {
             .usePlaintext()
             .disableRetry()
             .build();
+    LOG.atInfo()
+        .addKeyValue("operation", "open_channel")
+        .log("{} backend channel created", service);
   }
 
   private static Duration bounded(Duration deadline) {
@@ -90,6 +97,11 @@ public final class GrpcClient implements AutoCloseable {
         sink -> {
           var headers = new Metadata();
           headers.put(AUTHORIZATION, "Bearer " + caller.requireAccessToken());
+          headers.put(CORRELATION_ID, caller.correlationId());
+          LOG.atDebug()
+              .addKeyValue("operation", operation)
+              .addKeyValue("correlation_id", caller.correlationId())
+              .log("{} call started", service);
           var stub =
               stubs
                   .apply(channel)
@@ -105,14 +117,14 @@ public final class GrpcClient implements AutoCloseable {
               new FutureCallback<T>() {
                 @Override
                 public void onSuccess(T response) {
-                  log(operation, "OK", caller, start);
+                  log(operation, null, caller, start);
                   sink.success(response);
                 }
 
                 @Override
                 public void onFailure(Throwable failure) {
                   var code = code(Status.fromThrowable(failure).getCode());
-                  log(operation, code.name(), caller, start);
+                  log(operation, code, caller, start);
                   sink.error(new ApiError(code));
                 }
               },
@@ -136,17 +148,31 @@ public final class GrpcClient implements AutoCloseable {
     };
   }
 
-  private void log(String operation, String outcome, CallContext caller, long start) {
-    LOG.atInfo()
-        .addKeyValue("operation", operation)
-        .addKeyValue("outcome", outcome)
-        .addKeyValue("request_id", caller.requestId())
-        .addKeyValue("duration_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
-        .log("{} call completed", service);
+  /** OK is detail; handled rejections are warnings; failures of the backend are errors. */
+  private void log(String operation, ApiError.Code outcome, CallContext caller, long start) {
+    var level =
+        outcome == null
+            ? Level.DEBUG
+            : switch (outcome) {
+              case UNAVAILABLE, DEADLINE_EXCEEDED, INTERNAL -> Level.ERROR;
+              default -> Level.WARN;
+            };
+    var event =
+        LOG.atLevel(level)
+            .addKeyValue("operation", operation)
+            .addKeyValue("correlation_id", caller.correlationId())
+            .addKeyValue("duration_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    if (outcome != null) {
+      event = event.addKeyValue("error_code", outcome.name());
+    }
+    event.log("{} call {}", service, outcome == null ? "completed" : "failed");
   }
 
   @Override
   public void close() {
+    LOG.atInfo()
+        .addKeyValue("operation", "close_channel")
+        .log("{} backend channel closed", service);
     channel.shutdownNow();
   }
 }

@@ -4,6 +4,7 @@ import ec.gob.sumak.bffadmin.ApiError;
 import ec.gob.sumak.bffadmin.backend.CallContext;
 import ec.gob.sumak.bffadmin.backend.GrpcClient;
 import ec.gob.sumak.bffadmin.security.AccessTokenVerifier;
+import ec.gob.sumak.logging.CorrelationId;
 import graphql.ErrorClassification;
 import graphql.ExecutionResult;
 import graphql.GraphQLError;
@@ -11,6 +12,9 @@ import graphql.language.SourceLocation;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.graphql.server.WebGraphQlInterceptor;
 import org.springframework.graphql.server.WebGraphQlRequest;
 import org.springframework.graphql.server.WebGraphQlResponse;
@@ -25,6 +29,7 @@ import reactor.core.scheduler.Schedulers;
  */
 @Component
 class RequestInterceptor implements WebGraphQlInterceptor {
+  private static final Logger LOG = LoggerFactory.getLogger(RequestInterceptor.class);
   static final String CALLER = "caller";
   private static final String SCHEME = "Bearer ";
 
@@ -39,9 +44,17 @@ class RequestInterceptor implements WebGraphQlInterceptor {
     return Mono.defer(
         () -> {
           var requestId = UUID.randomUUID().toString();
+          var correlationId =
+              CorrelationId.resolve(request.getHeaders().getFirst(CorrelationId.HEADER));
+          var operation = operationOf(request);
+          long start = System.nanoTime();
+          LOG.atInfo()
+              .addKeyValue("operation", operation)
+              .addKeyValue("correlation_id", correlationId)
+              .log("graphql operation started");
           var deadline = GrpcClient.requestDeadline();
           String header = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-          return Mono.fromSupplier(() -> authenticate(header, requestId, deadline))
+          return Mono.fromSupplier(() -> authenticate(header, requestId, deadline, correlationId))
               .subscribeOn(Schedulers.boundedElastic())
               .flatMap(
                   caller -> {
@@ -49,21 +62,56 @@ class RequestInterceptor implements WebGraphQlInterceptor {
                         (input, builder) -> builder.graphQLContext(Map.of(CALLER, caller)).build());
                     return chain.next(request);
                   })
-              .map(RequestInterceptor::sanitize);
+              .map(response -> finish(sanitize(response), operation, correlationId, start));
         });
   }
 
-  private CallContext authenticate(String header, String requestId, io.grpc.Deadline deadline) {
+  private static String operationOf(WebGraphQlRequest request) {
+    String name = request.getOperationName();
+    return name != null && name.matches("[A-Za-z][A-Za-z0-9_]{0,63}") ? name : "anonymous";
+  }
+
+  /** Echoes the correlation id and logs the end of the operation without the response data. */
+  private static WebGraphQlResponse finish(
+      WebGraphQlResponse response, String operation, String correlationId, long start) {
+    var errors = response.getExecutionResult().getErrors();
+    var event =
+        (errors.isEmpty() ? LOG.atInfo() : LOG.atWarn())
+            .addKeyValue("operation", operation)
+            .addKeyValue("correlation_id", correlationId)
+            .addKeyValue("duration_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    if (!errors.isEmpty()) {
+      Object code = errors.get(0).getExtensions().get("code");
+      event = event.addKeyValue("error_code", String.valueOf(code));
+    }
+    event.log(errors.isEmpty() ? "graphql operation completed" : "graphql operation failed");
+    response.getResponseHeaders().set(CorrelationId.HEADER, correlationId);
+    return response;
+  }
+
+  private CallContext authenticate(
+      String header, String requestId, io.grpc.Deadline deadline, String correlationId) {
+    try (var scope = CorrelationId.open(correlationId)) {
+      return verify(header, requestId, deadline, correlationId);
+    }
+  }
+
+  private CallContext verify(
+      String header, String requestId, io.grpc.Deadline deadline, String correlationId) {
     if (header == null || !header.regionMatches(true, 0, SCHEME, 0, SCHEME.length())) {
-      return CallContext.rejected(ApiError.Code.UNAUTHENTICATED, requestId, deadline);
+      LOG.atWarn().addKeyValue("error_code", "UNAUTHENTICATED").log("missing bearer credentials");
+      return CallContext.rejected(
+          ApiError.Code.UNAUTHENTICATED, requestId, deadline, correlationId);
     }
     String token = header.substring(SCHEME.length());
     try {
       tokens.verify(token);
     } catch (ApiError rejected) {
-      return CallContext.rejected(rejected.code(), requestId, deadline);
+      LOG.atWarn().addKeyValue("error_code", rejected.code().name()).log("access token rejected");
+      return CallContext.rejected(rejected.code(), requestId, deadline, correlationId);
     }
-    return CallContext.accepted(token, requestId, deadline);
+    LOG.atDebug().log("access token accepted");
+    return CallContext.accepted(token, requestId, deadline, correlationId);
   }
 
   private static WebGraphQlResponse sanitize(WebGraphQlResponse response) {
