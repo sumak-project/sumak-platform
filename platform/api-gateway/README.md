@@ -45,10 +45,33 @@ without any user data.
 | `SUMAK_NOTIFY_WEBHOOK_URL` (HTTPS), `_CREDENTIAL`, `_HMAC_KEY` | empty: no login notification. A partial set fails startup |
 | `GATEWAY_LOGIN_NOTIFICATION_MIN_INTERVAL` | `PT5S` |
 | `APP_VERSION` | `unknown` |
+| `SUMAK_ENV` (log `environment` field) | `dev` |
+| `SUMAK_LOG_LEVEL` (`ec.gob.sumak` loggers: `DEBUG`/`INFO`/`WARN`/`ERROR`) | `INFO` |
 | `SERVER_PORT` | `8080` |
 
 Server TLS uses the standard `SERVER_SSL_*` properties. The image `HEALTHCHECK`
 calls plain HTTP, so it reports unhealthy when TLS is enabled.
+
+## Logging
+
+Structured JSON on stdout per the repository logging standard
+(`libs/sumak-logging`, `AGENTS.md` "Logging standard"; `service=api-gateway`).
+
+- The gateway is the entry point of `correlation_id`: a well-formed inbound
+  `x-correlation-id` is kept, otherwise a UUID is generated. The id is returned
+  in every response (also `401` and gateway errors), forwarded to bff-admin and
+  Keycloak, and sent to the n8n login webhook. A malformed value is never
+  echoed or logged.
+- `INFO` request started/completed with `operation` (`graphql`, `token_exchange`,
+  `management`, `web_asset`, `unmatched`) and `duration_ms` (to response commit);
+  probes are `DEBUG`. `WARN` for authentication rejections (`AUTH_REJECTED`),
+  oversized or slow bodies and failed notifications. `ERROR` with `error_code`
+  (`UPSTREAM_UNREACHABLE`, `KEYSET_UNAVAILABLE`, `UPSTREAM_TIMEOUT`,
+  `GATEWAY_INTERNAL_ERROR`, `UPSTREAM_5xx`).
+- Never logged: paths, queries, headers, JWTs, bodies, webhook URL or secrets.
+- Operations: filter by `correlation_id` to follow a request across services;
+  raise detail in DEV with `SUMAK_LOG_LEVEL=DEBUG`. There is no WebSocket path
+  in the gateway yet; add logging with the first one.
 
 ## Image
 

@@ -1,6 +1,10 @@
 package ec.gob.sumak.gateway.routing;
 
+import ec.gob.sumak.gateway.logging.GatewayLogs;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -25,6 +29,8 @@ import reactor.core.publisher.Mono;
  */
 @Component
 class RequestSizeLimitFilter implements GlobalFilter, Ordered {
+  private static final Logger LOG = LoggerFactory.getLogger(RequestSizeLimitFilter.class);
+
   private final int maxBytes;
   private final Duration readTimeout;
 
@@ -42,21 +48,36 @@ class RequestSizeLimitFilter implements GlobalFilter, Ordered {
   @Override
   public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
     if (exchange.getRequest().getHeaders().getContentLength() > maxBytes) {
+      rejected(exchange, "REQUEST_TOO_LARGE");
       return Mono.error(new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE));
     }
     return DataBufferUtils.join(exchange.getRequest().getBody(), maxBytes)
         .map(RequestSizeLimitFilter::drain)
         .defaultIfEmpty(new byte[0])
-        .timeout(readTimeout, Mono.error(new ResponseStatusException(HttpStatus.REQUEST_TIMEOUT)))
+        .timeout(
+            readTimeout,
+            Mono.defer(
+                () -> {
+                  rejected(exchange, "REQUEST_BODY_TIMEOUT");
+                  return Mono.error(new ResponseStatusException(HttpStatus.REQUEST_TIMEOUT));
+                }))
         .onErrorMap(
             DataBufferLimitException.class,
-            tooLarge -> new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE))
+            tooLarge -> {
+              rejected(exchange, "REQUEST_TOO_LARGE");
+              return new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE);
+            })
         .flatMap(body -> chain.filter(exchange.mutate().request(buffered(exchange, body)).build()));
   }
 
   @Override
   public int getOrder() {
     return Ordered.HIGHEST_PRECEDENCE;
+  }
+
+  private static void rejected(ServerWebExchange exchange, String errorCode) {
+    GatewayLogs.log(
+        LOG, Level.WARN, exchange, "request_validation", errorCode, null, "request rejected");
   }
 
   private static byte[] drain(DataBuffer buffer) {

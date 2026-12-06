@@ -20,6 +20,7 @@ WORKDIR /workspace
 COPY gradlew build.gradle.kts settings.gradle.kts ./
 COPY gradle ./gradle
 COPY build-logic ./build-logic
+COPY libs ./libs
 COPY services ./services
 COPY platform ./platform
 
