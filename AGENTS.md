@@ -75,10 +75,23 @@ Decided by the user on 2026-12-06 (SCRUM-184). Every service, adapter, handler, 
 
 - API: SLF4J (`LoggerFactory.getLogger`); implementation Logback. Never `System.out`, `printStackTrace` or `java.util.logging`.
 - Exactly 4 levels, one meaning each: `DEBUG` (diagnostic detail, off by default outside DEV), `INFO` (normal business/lifecycle events: operation start/end, state changes), `WARN` (recoverable or unexpected-but-handled: retries, fallbacks, validation rejections), `ERROR` (operation failed or needs attention; critical failures are `ERROR` plus a `severity` field). There is no `FATAL`.
+- `trace_id` and `span_id` come from the active OpenTelemetry span context (see "Observability standard").
 - Output is JSON with one naming scheme: `timestamp` (UTC ISO-8601), `level`, `service`, `version`, `environment`, `message`, `correlation_id`, `trace_id`, `span_id`, `operation`, `duration_ms` (when applicable), `error_code` (when applicable). Snake_case field names, no variants.
 - Propagate `correlation_id` through MDC across HTTP, gRPC, events and n8n. Exception: the ballot box (urna) must not correlate `trace_id`.
 - Never log JWT, cédula, credentials, ballots/votes, photos/EXIF, presigned URLs, keys or exact GPS. Technical logs never replace business audit records.
 - Log guards are tested (ArchUnit/security tests). Authoritative sources: `docs/01_Producto/Requisitos_Trazados/RTO_OBS.md` (RTO-OBS-01/02) and `docs/09_DevOps/04_Observabilidad_SLO_alertas_y_costos.md`.
+
+## Observability standard (mandatory, everywhere)
+
+Decided by the user on 2026-12-06 (SCRUM-190, `architecture/decisions/ADR-0008-opentelemetry-observability.md`). Implementation is `pendiente`; nothing is deployed.
+
+- OpenTelemetry is the single instrumentation standard for every service, adapter, handler, job, function and script: traces, metrics and log correlation (`trace_id`, `span_id`).
+- Services speak only OTLP to an OpenTelemetry Collector (AWS ADOT). Never call X-Ray, CloudWatch, Loki, Tempo, Prometheus or vendor SDKs directly; an ArchUnit rule is planned in SCRUM-191.
+- Backends are configured only in the Collector: CloudWatch (logs, EMF metrics) and X-Ray (traces) first; Grafana/Loki/Tempo/Prometheus are added or replace them by Collector configuration, with no service code change.
+- Urna (ballot box): OpenTelemetry is a no-op (no exporter, no instrumentation, no `traceparent` in or out); no `trace_id`/`span_id`; correlation only through `correlation_id`.
+- Span attributes, events and metric labels follow the same sensitive-data rules as logs (`LogSanitizer`); labels are low cardinality.
+- Sampling: 100% DEV, 10% QA/PROD (configurable by environment), parent-based; errors kept by Collector tail sampling (proposal).
+- No AWS deploy (Terraform, Helm, Collector) for this standard until the user approves it.
 
 ## Challenge the documentation (mandatory)
 
