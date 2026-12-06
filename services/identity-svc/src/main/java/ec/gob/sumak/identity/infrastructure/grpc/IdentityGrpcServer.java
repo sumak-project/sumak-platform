@@ -1,13 +1,16 @@
 package ec.gob.sumak.identity.infrastructure.grpc;
 
+import ec.gob.sumak.observability.SumakObservability;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
+import io.grpc.ServerInterceptor;
 import io.grpc.ServerInterceptors;
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus;
 import io.grpc.protobuf.services.HealthStatusManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,16 +32,29 @@ public final class IdentityGrpcServer implements SmartLifecycle {
 
   public IdentityGrpcServer(
       ServerBuilder<?> builder, IdentityGrpcService service, Duration shutdownGrace) {
+    this(builder, service, shutdownGrace, null);
+  }
+
+  /** With observability, every call gets an inbound span; without it the server is untraced. */
+  public IdentityGrpcServer(
+      ServerBuilder<?> builder,
+      IdentityGrpcService service,
+      Duration shutdownGrace,
+      SumakObservability observability) {
     this.builder = builder;
     this.service = service;
     this.shutdownGrace = shutdownGrace;
+    var interceptors = new ArrayList<ServerInterceptor>();
+    interceptors.add(new BearerTokenInterceptor());
+    if (observability != null) {
+      // Called after the correlation interceptor, so the span carries correlation_id.
+      interceptors.add(new TracingInterceptor(observability));
+    }
+    // Last listed is called first, so every later callback already has the id.
+    interceptors.add(new CorrelationIdInterceptor());
     builder
         .addService(
-            ServerInterceptors.intercept(
-                service,
-                new BearerTokenInterceptor(),
-                // Last listed is called first, so every later callback already has the id.
-                new CorrelationIdInterceptor()))
+            ServerInterceptors.intercept(service, interceptors.toArray(ServerInterceptor[]::new)))
         .addService(health.getHealthService())
         .maxInboundMessageSize(MAX_INBOUND_MESSAGE_BYTES);
   }

@@ -4,6 +4,7 @@ import ec.gob.sumak.identity.application.OutboxRelayService;
 import ec.gob.sumak.identity.infrastructure.messaging.KafkaEventPublisher;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcOutboxStore;
 import ec.gob.sumak.logging.CorrelationId;
+import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import java.time.Duration;
 import javax.sql.DataSource;
@@ -29,8 +30,9 @@ class OutboxRelayConfiguration {
 
   @Bean
   KafkaEventPublisher kafkaEventPublisher(
-      @Value("${sumak.identity.outbox.kafka.bootstrap-servers:}") String bootstrapServers) {
-    return new KafkaEventPublisher(bootstrapServers);
+      @Value("${sumak.identity.outbox.kafka.bootstrap-servers:}") String bootstrapServers,
+      OpenTelemetry telemetry) {
+    return new KafkaEventPublisher(bootstrapServers, telemetry);
   }
 
   @Bean
