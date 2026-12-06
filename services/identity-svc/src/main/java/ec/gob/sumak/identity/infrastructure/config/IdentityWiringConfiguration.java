@@ -30,6 +30,7 @@ import io.micrometer.observation.ObservationRegistry;
 import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import javax.sql.DataSource;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -77,7 +78,9 @@ class IdentityWiringConfiguration {
     return new JdbcIdentityPersonLinkRepository(transactions);
   }
 
+  /** Fail-closed default: used until an LDAP directory URL is configured. */
   @Bean
+  @ConditionalOnExpression("'${sumak.identity.directory.ldap.url:}'.isEmpty()")
   StaffDirectory staffDirectory() {
     return new UnavailableStaffDirectory();
   }
