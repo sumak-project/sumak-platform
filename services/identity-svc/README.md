@@ -258,25 +258,54 @@ Choices made where the documentation is silent or conflicting, pending review:
 
 ## Observability (SCRUM-70)
 
-Console output is one JSON object per line (`SanitizedJsonLogFormatter`). Set
-`SUMAK_ENVIRONMENT` and `AWS_REGION` to fill `environment` and `region`; both
-default to `unknown`.
+### Logging (SCRUM-185, AGENTS.md "Logging standard")
+
+Console output is one JSON object per line, written by the shared
+`ec.gob.sumak.logging.SumakJsonEncoder` configured in
+`src/main/resources/logback.xml` (library: `libs/sumak-logging`, see its README).
+Call sites use SLF4J only; `System.out`, `printStackTrace` and `java.util.logging`
+are rejected by ArchUnit (`LoggingArchitectureTest`, `SubjectLinkDenialTest`).
+
+| Setting | Default | Effect |
+|---|---|---|
+| `SUMAK_ENVIRONMENT` (then `SUMAK_ENV`) | `dev` | `environment` field |
+| `APP_VERSION` | `unknown` | `version` field |
+| `SUMAK_LOG_LEVEL` | `INFO` | level of `ec.gob.sumak` and `identity.*` loggers; `DEBUG` adds diagnostic detail |
 
 | Log field | Source |
 |---|---|
-| `timestamp_utc`, `severity`, `logger`, `message` | log event; the message is redacted |
-| `service`, `environment`, `region` | configuration |
-| `trace_id`, `span_id`, `request_id` | MDC; `request_id` only if it is a UUID |
-| `operation`, `outcome`, `error_code`, `duration_ms`, `reason` | allowlisted key-values |
-| `exception_types`, `root_cause_frames` | types and frames, never exception messages |
+| `timestamp` (UTC ISO-8601), `level`, `message` | log event; the message is sanitized and exceptions are reduced to class names |
+| `service`, `version`, `environment` | `logback.xml` |
+| `correlation_id` | MDC, set by `CorrelationIdInterceptor` per gRPC call and per outbox relay batch |
+| `trace_id`, `span_id` | MDC (`traceId`, `spanId`) from Micrometer tracing |
+| `operation`, `duration_ms`, `error_code` | SLF4J key-values; format-checked by the encoder |
 
-Every other MDC entry or key-value is dropped.
+Any other MDC entry or key-value (for example `reason`) is dropped. Levels:
+`DEBUG` call and lease detail; `INFO` operation completion, server and relay
+lifecycle; `WARN` handled rejections (denied, unauthenticated, conflicts,
+retries, deadlines); `ERROR` failures with an `error_code`
+(`INTERNAL`, `OUTBOX_STORE_FAILED`, `OIDC_PROVIDER_UNAVAILABLE`, ...).
+
+Correlation: the gRPC interceptor reads `x-correlation-id` (8-64 chars of
+`[A-Za-z0-9._-]`), otherwise generates a UUID, returns it in the response headers
+and restores the MDC after every callback. Not covered: the actuator HTTP
+endpoints are not correlated (no business logs; `org.springframework.web` is
+forbidden by the hexagonal rules), and Kafka messages do not carry the id yet.
+
+Never logged: access tokens, subjects, issuers, cedula, credentials, keys, event
+payloads, SQL messages (only exception class names). Logging stays in the
+infrastructure adapters; `domain` and `application` use no logger (the
+`IdentityOperationTelemetry` port logs operation start and completion). The
+sanitizer no longer masks e-mail addresses or `subject=` pairs that the former
+service formatter caught; they are protected by never being passed to a logger and
+by the encoder dropping exception messages. Technical logs never replace the
+business audit records (`identity_security_event`).
 
 | Signal | Labels or attributes |
 |---|---|
 | timer and span `identity.operation` | `operation`, `outcome`, `error_code`, `error` |
-| log `identity.operation` (INFO, WARN, ERROR) | the same, plus `duration_ms` |
-| counter `identity.authentication.failures` and WARN log | `reason` |
+| log `identity.operation` (INFO, WARN, ERROR; start at DEBUG) | `operation`, `error_code`, `duration_ms` (`outcome` only in metrics and spans) |
+| counter `identity.authentication.failures`; WARN log | `reason` (counter only), `error_code` |
 
 `operation` is one of the five use cases above. `error_code` is a value of
 `IdentityErrorCode`, so link, role and status failures are told apart without

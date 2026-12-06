@@ -3,9 +3,12 @@ package ec.gob.sumak.identity.infrastructure.config;
 import ec.gob.sumak.identity.application.OutboxRelayService;
 import ec.gob.sumak.identity.infrastructure.messaging.KafkaEventPublisher;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcOutboxStore;
+import ec.gob.sumak.logging.CorrelationId;
 import java.time.Clock;
 import java.time.Duration;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -42,6 +45,8 @@ class OutboxRelayConfiguration {
   }
 
   static final class OutboxRelaySchedule {
+    private static final Logger LOG = LoggerFactory.getLogger(OutboxRelaySchedule.class);
+
     private final OutboxRelayService relay;
 
     OutboxRelaySchedule(OutboxRelayService relay) {
@@ -50,7 +55,26 @@ class OutboxRelayConfiguration {
 
     @Scheduled(fixedDelayString = "${sumak.identity.outbox.relay.delay:PT1S}")
     void run() {
-      relay.relayBatch();
+      // Each scheduled batch is its own unit of work and gets its own correlation id.
+      try (var scope = CorrelationId.open(null)) {
+        long started = System.nanoTime();
+        int published = relay.relayBatch();
+        if (published > 0) {
+          LOG.atInfo()
+              .addKeyValue("operation", "identity.outbox.relay")
+              .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
+              .log("outbox batch relayed: {} events published", published);
+        } else {
+          LOG.atDebug()
+              .addKeyValue("operation", "identity.outbox.relay")
+              .log("no outbox events due");
+        }
+      } catch (RuntimeException failure) {
+        LOG.atError()
+            .addKeyValue("operation", "identity.outbox.relay")
+            .addKeyValue("error_code", "OUTBOX_RELAY_FAILED")
+            .log("outbox relay batch failed", failure);
+      }
     }
   }
 }

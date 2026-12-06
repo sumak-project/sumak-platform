@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 /**
@@ -16,6 +18,7 @@ import org.springframework.context.SmartLifecycle;
  * belongs to the platform and is not configured here.
  */
 public final class IdentityGrpcServer implements SmartLifecycle {
+  private static final Logger LOG = LoggerFactory.getLogger(IdentityGrpcServer.class);
   private static final int MAX_INBOUND_MESSAGE_BYTES = 64 * 1024;
 
   private final ServerBuilder<?> builder;
@@ -30,7 +33,12 @@ public final class IdentityGrpcServer implements SmartLifecycle {
     this.service = service;
     this.shutdownGrace = shutdownGrace;
     builder
-        .addService(ServerInterceptors.intercept(service, new BearerTokenInterceptor()))
+        .addService(
+            ServerInterceptors.intercept(
+                service,
+                new BearerTokenInterceptor(),
+                // Last listed is called first, so every later callback already has the id.
+                new CorrelationIdInterceptor()))
         .addService(health.getHealthService())
         .maxInboundMessageSize(MAX_INBOUND_MESSAGE_BYTES);
   }
@@ -43,9 +51,16 @@ public final class IdentityGrpcServer implements SmartLifecycle {
     try {
       server = builder.build().start();
     } catch (IOException failure) {
+      LOG.atError()
+          .addKeyValue("operation", "identity.grpc.start")
+          .addKeyValue("error_code", "GRPC_START_FAILED")
+          .log("identity gRPC server cannot start", failure);
       throw new UncheckedIOException("gRPC server cannot start", failure);
     }
     setHealth(ServingStatus.SERVING);
+    LOG.atInfo()
+        .addKeyValue("operation", "identity.grpc.start")
+        .log("identity gRPC server started on port {}", server.getPort());
   }
 
   @Override
@@ -54,10 +69,16 @@ public final class IdentityGrpcServer implements SmartLifecycle {
       return;
     }
     // Not the terminal state: the lifecycle may start this server again.
+    LOG.atInfo()
+        .addKeyValue("operation", "identity.grpc.stop")
+        .log("identity gRPC server stopping");
     setHealth(ServingStatus.NOT_SERVING);
     server.shutdown();
     try {
       if (!server.awaitTermination(shutdownGrace.toMillis(), TimeUnit.MILLISECONDS)) {
+        LOG.atWarn()
+            .addKeyValue("operation", "identity.grpc.stop")
+            .log("identity gRPC server did not stop within the grace period; forcing shutdown");
         server.shutdownNow();
       }
     } catch (InterruptedException interrupted) {

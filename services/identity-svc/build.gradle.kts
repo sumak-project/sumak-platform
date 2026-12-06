@@ -31,6 +31,8 @@ dependencies {
     implementation("org.apache.kafka:kafka-clients")
     // JWT access-token validation only; the Spring Security filter chain is not used.
     implementation("org.springframework.security:spring-security-oauth2-jose")
+    // Shared structured JSON logging (SCRUM-184); technical library exempt from the project-dependency rule.
+    implementation(project(":libs:sumak-logging"))
     constraints {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")
@@ -44,6 +46,7 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("io.grpc:grpc-inprocess")
+    testImplementation(testFixtures(project(":libs:sumak-logging")))
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)
     testImplementation("org.testcontainers:testcontainers:1.21.4")
