@@ -16,7 +16,12 @@ class ApplyIdentityLinkedServiceTest {
 
   private final InMemoryStores stores = new InMemoryStores();
   private final ApplyIdentityLinkedService service =
-      new ApplyIdentityLinkedService(stores, stores, stores, Clock.fixed(NOW, ZoneOffset.UTC));
+      new ApplyIdentityLinkedService(
+          stores,
+          stores,
+          stores,
+          Clock.fixed(NOW, ZoneOffset.UTC),
+          new ProfileEventRecorder(stores, Clock.fixed(NOW, ZoneOffset.UTC), "dev"));
   private final UUID account = UUID.randomUUID();
 
   private IdentityLinkedEvent event(UUID id, String channel, String status, long version) {
@@ -126,5 +131,44 @@ class ApplyIdentityLinkedServiceTest {
         .isEqualTo(event(id, "CITIZEN", "PENDING", 1).digest())
         .isNotEqualTo(event(id, "CITIZEN", "ACTIVE", 1).digest())
         .hasSize(64);
+  }
+
+  @Test
+  void statusChangeRecordsExactlyOneUpdatedEventWithTheNewRowVersion() {
+    service.apply(event(UUID.randomUUID(), "CITIZEN", "PENDING", 1));
+    assertThat(stores.outbox).isEmpty();
+
+    service.apply(event(UUID.randomUUID(), "CITIZEN", "ACTIVE", 2));
+
+    assertThat(stores.outbox).hasSize(1);
+    var recorded = stores.outbox.getFirst();
+    var profile = stores.profiles.get(account);
+    assertThat(recorded.eventType()).isEqualTo(ProfileEventRecorder.UPDATED);
+    assertThat(recorded.aggregateRef()).isEqualTo(profile.id());
+    assertThat(recorded.aggregateVersion()).isEqualTo(profile.rowVersion());
+    assertThat(recorded.envelope()).contains("\"changedFieldCodes\":[\"status\"]");
+  }
+
+  @Test
+  void replayAndUnchangedStatusRecordNoEvent() {
+    var id = UUID.randomUUID();
+    service.apply(event(id, "CITIZEN", "ACTIVE", 1));
+    service.apply(event(id, "CITIZEN", "ACTIVE", 1));
+    service.apply(event(UUID.randomUUID(), "CITIZEN", "ACTIVE", 2));
+
+    assertThat(stores.outbox).isEmpty();
+  }
+
+  @Test
+  void aFailingOutboxWriteRollsBackTheProfileChange() {
+    service.apply(event(UUID.randomUUID(), "CITIZEN", "PENDING", 1));
+    stores.outboxFailure = new IllegalStateException("outbox down");
+
+    assertThatThrownBy(() -> service.apply(event(UUID.randomUUID(), "CITIZEN", "ACTIVE", 2)))
+        .isInstanceOf(IllegalStateException.class);
+
+    assertThat(stores.profiles.get(account).status()).isEqualTo(ProfileStatus.PENDING);
+    assertThat(stores.inbox).hasSize(1);
+    assertThat(stores.outbox).isEmpty();
   }
 }

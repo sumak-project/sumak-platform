@@ -1,6 +1,7 @@
 package ec.gob.sumak.citizen.adapter.out;
 
 import ec.gob.sumak.citizen.application.ApplyIdentityLinkedService;
+import ec.gob.sumak.citizen.application.ProfileEventRecorder;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
 import ec.gob.sumak.citizen.application.port.ProfileStoreException;
 import ec.gob.sumak.citizen.application.port.UnitOfWork;
@@ -50,9 +51,20 @@ class CitizenPersistenceConfiguration {
   }
 
   @Bean
+  PostgresOutboxStore postgresOutboxStore(JdbcTemplate jdbc) {
+    return new PostgresOutboxStore(jdbc);
+  }
+
+  @Bean
+  ProfileEventRecorder profileEventRecorder(
+      PostgresOutboxStore outbox, @Value("${SUMAK_ENV:dev}") String environment) {
+    return new ProfileEventRecorder(outbox, Clock.systemUTC(), environment);
+  }
+
+  @Bean
   ApplyIdentityLinkedService applyIdentityLinkedService(
-      UnitOfWork unitOfWork, PostgresCitizenStore store) {
-    return new ApplyIdentityLinkedService(unitOfWork, store, store, Clock.systemUTC());
+      UnitOfWork unitOfWork, PostgresCitizenStore store, ProfileEventRecorder events) {
+    return new ApplyIdentityLinkedService(unitOfWork, store, store, Clock.systemUTC(), events);
   }
 
   /**

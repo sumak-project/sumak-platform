@@ -7,6 +7,7 @@ import ec.gob.sumak.citizen.application.ApplyIdentityLinkedService;
 import ec.gob.sumak.citizen.application.ApplyOutcome;
 import ec.gob.sumak.citizen.application.EventIntegrityException;
 import ec.gob.sumak.citizen.application.IdentityLinkedEvent;
+import ec.gob.sumak.citizen.application.ProfileEventRecorder;
 import ec.gob.sumak.citizen.application.ProfileNotFoundException;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
 import ec.gob.sumak.citizen.domain.ProfileStatus;
@@ -54,7 +55,14 @@ class CitizenProfilePersistenceIT {
             new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
     consumer =
         new ApplyIdentityLinkedService(
-            unitOfWork, store, store, Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+            unitOfWork,
+            store,
+            store,
+            Clock.fixed(NOW, java.time.ZoneOffset.UTC),
+            new ProfileEventRecorder(
+                new PostgresOutboxStore(new JdbcTemplate(dataSource)),
+                Clock.fixed(NOW, java.time.ZoneOffset.UTC),
+                "dev"));
     queries =
         new ProfileQueryService(
             store,

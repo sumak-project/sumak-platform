@@ -29,6 +29,13 @@ sumak:
       breaker-failure-threshold: ${CITIZEN_KAFKA_BREAKER_FAILURES:5}
       breaker-open-duration: ${CITIZEN_KAFKA_BREAKER_OPEN:PT30S}
       pause-duration: ${CITIZEN_KAFKA_PAUSE:PT30S}
+    outbox:
+      # Outbox relay (SCRUM-220). Off by default: events stay PENDING where no broker exists.
+      relay:
+        enabled: ${CITIZEN_OUTBOX_RELAY_ENABLED:false}
+        delay: ${CITIZEN_OUTBOX_RELAY_DELAY:PT1S}
+      kafka:
+        bootstrap-servers: ${CITIZEN_OUTBOX_KAFKA_BOOTSTRAP_SERVERS:${CITIZEN_KAFKA_BOOTSTRAP_SERVERS:}}
     read:
       # Per-attempt timeout, retry (reads are idempotent) and circuit breaker of the profile read.
       timeout: ${CITIZEN_READ_TIMEOUT:PT2S}
