@@ -1,9 +1,12 @@
 package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.OutboxRelayService;
+import ec.gob.sumak.logging.CorrelationId;
 import java.time.Clock;
 import java.time.Duration;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +43,8 @@ class OutboxRelayConfiguration {
   }
 
   static final class OutboxRelaySchedule {
+    private static final Logger LOG = LoggerFactory.getLogger(OutboxRelaySchedule.class);
+
     private final OutboxRelayService relay;
 
     OutboxRelaySchedule(OutboxRelayService relay) {
@@ -48,7 +53,15 @@ class OutboxRelayConfiguration {
 
     @Scheduled(fixedDelayString = "${sumak.config.outbox.relay.delay:PT1S}")
     void run() {
-      relay.relayBatch();
+      // Each pass is a unit of work of its own, so it gets its own correlation id.
+      try (var scope = CorrelationId.open(null)) {
+        relay.relayBatch();
+      } catch (RuntimeException failure) {
+        LOG.atError()
+            .addKeyValue("operation", "relay_outbox")
+            .addKeyValue("error_code", "RELAY_PASS_FAILED")
+            .log("outbox relay pass failed: {}", failure.getClass().getSimpleName());
+      }
     }
   }
 }

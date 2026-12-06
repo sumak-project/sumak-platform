@@ -26,6 +26,7 @@ import ec.gob.sumak.config.domain.ConfigurationParameter;
 import ec.gob.sumak.config.domain.ConfigurationRuleRevision;
 import ec.gob.sumak.config.domain.ConfigurationRuleStatus;
 import ec.gob.sumak.config.domain.ParameterValue;
+import ec.gob.sumak.config.logging.LogCapture;
 import ec.gob.sumak.contracts.config.v1.AgeThresholdsRequest;
 import ec.gob.sumak.contracts.config.v1.ConfigServiceGrpc;
 import ec.gob.sumak.contracts.config.v1.ConfigurationRequest;
@@ -61,6 +62,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 
 /** Contract and security behaviour of the Config gRPC adapter over an in-process transport. */
 class ConfigGrpcServerTest {
@@ -512,6 +514,106 @@ class ConfigGrpcServerTest {
               publishedAt);
       results.put(command.commandId(), revision);
       return revision;
+    }
+  }
+
+  // Structured logging (SCRUM-186)
+
+  private static final String SYNTHETIC_JWT =
+      "eyJhbGciOi" + "JIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.c2lnbmF0dXJlLXN5bnRoZXRpYw";
+
+  private ConfigServiceGrpc.ConfigServiceBlockingStub stubWith(String token, String correlationId) {
+    var headers = new Metadata();
+    headers.put(BearerTokenInterceptor.AUTHORIZATION, "Bearer " + token);
+    if (correlationId != null) {
+      headers.put(BearerTokenInterceptor.CORRELATION, correlationId);
+    }
+    return ConfigServiceGrpc.newBlockingStub(channel)
+        .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers));
+  }
+
+  @Test
+  void completedCallLogsStandardFieldsWithTheInboundCorrelationIdAndNoToken() {
+    try (var capture = new LogCapture()) {
+      stubWith(SYNTHETIC_JWT, "corr-inbound-0001")
+          .ageThresholds(AgeThresholdsRequest.getDefaultInstance());
+
+      var info =
+          capture.lines().stream()
+              .filter(line -> line.contains("\"level\":\"INFO\""))
+              .findFirst()
+              .orElseThrow();
+      assertThat(info)
+          .contains("\"service\":\"config-svc\"")
+          .contains("\"correlation_id\":\"corr-inbound-0001\"")
+          .contains("\"operation\":\"age_thresholds\"")
+          .contains("\"duration_ms\":")
+          .doesNotContain("error_code");
+      assertThat(capture.output()).doesNotContain(SYNTHETIC_JWT).doesNotContain("Bearer");
+    }
+    assertThat(MDC.get("correlation_id")).isNull();
+  }
+
+  @Test
+  void callWithoutCorrelationIdGetsAGeneratedOneAndMalformedIsReplaced() {
+    try (var capture = new LogCapture()) {
+      stubWith("synthetic-token", null).configuration(ConfigurationRequest.getDefaultInstance());
+      stubWith("synthetic-token", "bad id!")
+          .configuration(ConfigurationRequest.getDefaultInstance());
+
+      assertThat(capture.output())
+          .containsPattern("\"correlation_id\":\"[0-9a-f-]{36}\"")
+          .doesNotContain("bad id!");
+    }
+  }
+
+  @Test
+  void deniedCallWarnsWithErrorCodeAndWritesNoSensitiveData() {
+    authority = token -> List.of();
+    try (var capture = new LogCapture()) {
+      assertFailure(
+          () ->
+              stubWith(SYNTHETIC_JWT, "corr-denied-0001")
+                  .updateAgeThresholds(UpdateAgeThresholdsRequest.getDefaultInstance()),
+          Status.Code.PERMISSION_DENIED,
+          "AUTHORIZATION_DENIED");
+
+      var output = capture.output();
+      assertThat(output)
+          .contains("\"level\":\"WARN\"")
+          .contains("\"error_code\":\"PERMISSION_DENIED\"")
+          .contains("\"operation\":\"update_age_thresholds\"")
+          .doesNotContain(SYNTHETIC_JWT);
+    }
+  }
+
+  @Test
+  void unexpectedFailureLogsErrorWithCodeAndNoExceptionMessage() {
+    store =
+        (keys, asOf) -> {
+          throw new UnsupportedOperationException("password" + "=SyntheticPass1");
+        };
+    try (var capture = new LogCapture()) {
+      assertFailure(
+          () -> stub().configuration(ConfigurationRequest.getDefaultInstance()),
+          Status.Code.INTERNAL,
+          "INTERNAL");
+
+      assertThat(capture.output())
+          .contains("\"level\":\"ERROR\"")
+          .contains("\"error_code\":\"INTERNAL\"")
+          .doesNotContain("SyntheticPass1");
+    }
+  }
+
+  @Test
+  void updateWritesStartAndEndInfoLogs() {
+    try (var capture = new LogCapture()) {
+      stub().updateAgeThresholds(update().build());
+
+      assertThat(capture.lines().stream().filter(l -> l.contains("update_age_thresholds")))
+          .anyMatch(l -> l.contains("\"level\":\"INFO\"") && l.contains("started"))
+          .anyMatch(l -> l.contains("\"level\":\"INFO\"") && l.contains("duration_ms"));
     }
   }
 }

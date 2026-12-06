@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The use case behind {@code UpdateAgeThresholds}. The caller must already be authorized. A change
@@ -28,6 +30,8 @@ import java.util.UUID;
  * in the past, and never rewrites a stored value.
  */
 public final class UpdateAgeThresholdsService {
+  private static final Logger LOG = LoggerFactory.getLogger(UpdateAgeThresholdsService.class);
+  private static final String OPERATION = "update_age_thresholds";
   private static final List<String> AGES = List.of(REGISTRATION_AGE, VOTE_AGE, INCIDENT_AGE);
 
   private final ConfigurationParameterRepository parameters;
@@ -53,6 +57,28 @@ public final class UpdateAgeThresholdsService {
   }
 
   public ConfigurationRuleRevision update(UpdateAgeThresholdsCommand command) {
+    long started = System.nanoTime();
+    LOG.atInfo()
+        .addKeyValue("operation", OPERATION)
+        .log("age thresholds update started: expected version {}", command.expectedVersion());
+    try {
+      var revision = apply(command);
+      LOG.atInfo()
+          .addKeyValue("operation", OPERATION)
+          .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
+          .log("age thresholds update finished: rule version {}", revision.version());
+      return revision;
+    } catch (AgeThresholdUpdateRejectedException rejected) {
+      LOG.atWarn()
+          .addKeyValue("operation", OPERATION)
+          .addKeyValue("error_code", rejected.reason().name())
+          .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
+          .log("age thresholds update rejected");
+      throw rejected;
+    }
+  }
+
+  private ConfigurationRuleRevision apply(UpdateAgeThresholdsCommand command) {
     var publish =
         new PublishConfigurationRuleCommand(
             command.commandId(),
@@ -65,6 +91,9 @@ public final class UpdateAgeThresholdsService {
     // A repeated command keeps its first result even after its effective date has passed.
     var replayed = history.replay(publish);
     if (replayed.isPresent()) {
+      LOG.atInfo()
+          .addKeyValue("operation", OPERATION)
+          .log("repeated command answered with its first result");
       return replayed.get();
     }
     validate((ParameterValue.IntegerSetValue) publish.value(), publish);

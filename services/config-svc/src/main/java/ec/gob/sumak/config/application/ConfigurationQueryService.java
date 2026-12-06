@@ -12,9 +12,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Effective-date queries behind {@code Configuration} and {@code GetEffectiveRule}. */
 public final class ConfigurationQueryService {
+  private static final Logger LOG = LoggerFactory.getLogger(ConfigurationQueryService.class);
   private static final int MAX_KEY_LENGTH = 100;
 
   private final ConfigurationRevisionQuery revisions;
@@ -37,16 +40,25 @@ public final class ConfigurationQueryService {
       ruleKeys.forEach(key -> keys.add(requireKey(key, "key")));
     }
     var instant = asOf == null ? clock.instant() : asOf;
-    return revisions.effectiveAt(Set.copyOf(keys), storePrecision(instant)).stream()
-        .sorted(Comparator.comparing(ConfigurationRuleRevision::ruleKey))
-        .toList();
+    var found =
+        revisions.effectiveAt(Set.copyOf(keys), storePrecision(instant)).stream()
+            .sorted(Comparator.comparing(ConfigurationRuleRevision::ruleKey))
+            .toList();
+    LOG.atDebug()
+        .addKeyValue("operation", "read_configuration")
+        .log("configuration read: {} requested keys, {} in force", keys.size(), found.size());
+    return found;
   }
 
   /** The revision of one rule in force at {@code asOf}; empty if there is none. */
   public Optional<ConfigurationRuleRevision> effectiveRule(String ruleCode, Instant asOf) {
     var key = requireKey(ruleCode, "ruleCode");
     Objects.requireNonNull(asOf, "asOf");
-    return revisions.effectiveAt(Set.of(key), storePrecision(asOf)).stream().findFirst();
+    var found = revisions.effectiveAt(Set.of(key), storePrecision(asOf)).stream().findFirst();
+    LOG.atDebug()
+        .addKeyValue("operation", "read_effective_rule")
+        .log("effective rule {} {}", key, found.isPresent() ? "found" : "not in force");
+    return found;
   }
 
   private static String requireKey(String key, String field) {

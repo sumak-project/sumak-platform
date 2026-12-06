@@ -1,6 +1,7 @@
 package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.NotificationWebhookService;
+import ec.gob.sumak.logging.CorrelationId;
 import java.time.Clock;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -58,24 +59,21 @@ class NotificationWebhookConfiguration {
     }
 
     void start() {
+      LOG.atInfo().addKeyValue("operation", "notify_webhook").log("notification sender started");
       executor.scheduleWithFixedDelay(this::run, 1, 1, TimeUnit.SECONDS);
     }
 
     void run() {
-      try {
-        service
-            .deliverNext()
-            .ifPresent(
-                delivery ->
-                    LOG.info(
-                        "notification {} of event {} recorded {} ({})",
-                        delivery.notification().deliveryId(),
-                        delivery.notification().eventId(),
-                        delivery.state(),
-                        delivery.reason()));
+      // Each pass is a unit of work of its own, so it gets its own correlation id. The service
+      // logs the outcome of every delivery.
+      try (var scope = CorrelationId.open(null)) {
+        service.deliverNext();
       } catch (RuntimeException failure) {
         // A thrown task would cancel the schedule.
-        LOG.warn("notification delivery pass failed: {}", failure.getClass().getSimpleName());
+        LOG.atError()
+            .addKeyValue("operation", "notify_webhook")
+            .addKeyValue("error_code", "DELIVERY_PASS_FAILED")
+            .log("notification delivery pass failed: {}", failure.getClass().getSimpleName());
       }
     }
 

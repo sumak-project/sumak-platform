@@ -9,9 +9,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class PostgresConfigurationParameterRepository
     implements ConfigurationParameterRepository {
+  private static final Logger LOG =
+      LoggerFactory.getLogger(PostgresConfigurationParameterRepository.class);
   private static final String INSERT =
       """
       INSERT INTO configuration_parameter (id, key, description, value_type, enabled)
@@ -42,9 +46,16 @@ public final class PostgresConfigurationParameterRepository
       statement.setString(4, parameter.valueType().name());
       statement.setBoolean(5, parameter.enabled());
       if (statement.executeUpdate() != 1) {
+        LOG.atDebug()
+            .addKeyValue("operation", "store_register_parameter")
+            .log("parameter {} is already registered", parameter.key());
         throw new DuplicateParameterKeyException(parameter.key());
       }
+      LOG.atInfo()
+          .addKeyValue("operation", "store_register_parameter")
+          .log("parameter {} registered", parameter.key());
     } catch (SQLException failure) {
+      logStoreFailure("store_register_parameter", failure);
       throw new IllegalStateException("failed to register configuration parameter", failure);
     }
   }
@@ -67,7 +78,15 @@ public final class PostgresConfigurationParameterRepository
                 result.getBoolean("enabled")));
       }
     } catch (SQLException failure) {
+      logStoreFailure("store_read_parameter", failure);
       throw new IllegalStateException("failed to read configuration parameter", failure);
     }
+  }
+
+  private static void logStoreFailure(String operation, SQLException failure) {
+    LOG.atError()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", "STORE_UNAVAILABLE")
+        .log("parameter store failed: SQLState {}", failure.getSQLState());
   }
 }

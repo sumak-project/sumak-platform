@@ -11,9 +11,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Leases Kafka outbox rows with {@code SKIP LOCKED}, so several instances can relay safely. */
 public final class PostgresOutboxStore implements OutboxStore {
+  private static final Logger LOG = LoggerFactory.getLogger(PostgresOutboxStore.class);
   private static final String LEASE =
       """
       WITH due AS (
@@ -90,6 +93,7 @@ public final class PostgresOutboxStore implements OutboxStore {
           .map(Leased::message)
           .toList();
     } catch (SQLException failure) {
+      logStoreFailure("store_lease_outbox", failure);
       throw new IllegalStateException("failed to lease outbox events", failure);
     }
   }
@@ -102,6 +106,7 @@ public final class PostgresOutboxStore implements OutboxStore {
       statement.setObject(2, message.eventId());
       statement.executeUpdate();
     } catch (SQLException failure) {
+      logStoreFailure("store_mark_published", failure);
       throw new IllegalStateException("failed to mark outbox event as published", failure);
     }
   }
@@ -115,8 +120,16 @@ public final class PostgresOutboxStore implements OutboxStore {
       statement.setObject(3, timestamp(message.leaseUntil()));
       statement.executeUpdate();
     } catch (SQLException failure) {
+      logStoreFailure("store_reschedule_outbox", failure);
       throw new IllegalStateException("failed to reschedule outbox event", failure);
     }
+  }
+
+  private static void logStoreFailure(String operation, SQLException failure) {
+    LOG.atError()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", "STORE_UNAVAILABLE")
+        .log("outbox store failed: SQLState {}", failure.getSQLState());
   }
 
   private static OffsetDateTime timestamp(Instant instant) {

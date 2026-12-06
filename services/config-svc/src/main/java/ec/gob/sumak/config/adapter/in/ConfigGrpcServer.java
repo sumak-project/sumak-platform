@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 /**
@@ -17,6 +19,7 @@ import org.springframework.context.SmartLifecycle;
  */
 public final class ConfigGrpcServer implements SmartLifecycle {
   private static final int MAX_INBOUND_MESSAGE_BYTES = 64 * 1024;
+  private static final Logger LOG = LoggerFactory.getLogger(ConfigGrpcServer.class);
 
   private final ServerBuilder<?> builder;
   private final ConfigGrpcService service;
@@ -43,9 +46,16 @@ public final class ConfigGrpcServer implements SmartLifecycle {
     try {
       server = builder.build().start();
     } catch (IOException failure) {
+      LOG.atError()
+          .addKeyValue("operation", "grpc_server_start")
+          .addKeyValue("error_code", "GRPC_START_FAILED")
+          .log("gRPC server cannot start: {}", failure.getClass().getSimpleName());
       throw new UncheckedIOException("gRPC server cannot start", failure);
     }
     setHealth(ServingStatus.SERVING);
+    LOG.atInfo()
+        .addKeyValue("operation", "grpc_server_start")
+        .log("gRPC server started on port {}", server.getPort());
   }
 
   @Override
@@ -65,6 +75,7 @@ public final class ConfigGrpcServer implements SmartLifecycle {
       Thread.currentThread().interrupt();
     }
     server = null;
+    LOG.atInfo().addKeyValue("operation", "grpc_server_stop").log("gRPC server stopped");
   }
 
   private void setHealth(ServingStatus status) {

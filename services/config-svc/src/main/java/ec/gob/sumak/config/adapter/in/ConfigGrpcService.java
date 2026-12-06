@@ -15,6 +15,7 @@ import ec.gob.sumak.contracts.config.v1.GetEffectiveRuleRequest;
 import ec.gob.sumak.contracts.config.v1.GetEffectiveRuleResponse;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsRequest;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsResponse;
+import ec.gob.sumak.logging.CorrelationId;
 import io.grpc.Context;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -54,6 +55,7 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
   public void configuration(
       ConfigurationRequest request, StreamObserver<ConfigurationResponse> observer) {
     handle(
+        "configuration",
         observer,
         access::requireRead,
         () ->
@@ -67,6 +69,7 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
   public void ageThresholds(
       AgeThresholdsRequest request, StreamObserver<AgeThresholdsResponse> observer) {
     handle(
+        "age_thresholds",
         observer,
         access::requireRead,
         () ->
@@ -79,6 +82,7 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
   public void getEffectiveRule(
       GetEffectiveRuleRequest request, StreamObserver<GetEffectiveRuleResponse> observer) {
     handle(
+        "get_effective_rule",
         observer,
         access::requireRead,
         () -> {
@@ -99,6 +103,7 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
       UpdateAgeThresholdsRequest request, StreamObserver<UpdateAgeThresholdsResponse> observer) {
     var actor = new AtomicReference<UUID>();
     handle(
+        "update_age_thresholds",
         observer,
         token -> actor.set(access.requireAgeThresholdUpdate(token)),
         () ->
@@ -111,6 +116,7 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
   public void featureAvailability(
       FeatureAvailabilityRequest request, StreamObserver<FeatureAvailabilityResponse> observer) {
     handle(
+        "feature_availability",
         observer,
         access::requireRead,
         () -> {
@@ -118,30 +124,65 @@ public final class ConfigGrpcService extends ConfigServiceGrpc.ConfigServiceImpl
         });
   }
 
+  /**
+   * Opens the correlation scope of the call (the inbound {@code x-correlation-id} or a new one) and
+   * closes it on every exit, so no id leaks to the next call of the executor thread.
+   */
   private <T> void handle(
-      StreamObserver<T> observer, Consumer<String> authorization, Supplier<T> call) {
-    T response;
-    try {
-      requireLiveCall();
-      authorization.accept(BearerTokenInterceptor.ACCESS_TOKEN.get());
-      // Authorization can consume the budget; no work starts after it ran out.
-      requireLiveCall();
-      response = call.get();
-    } catch (StatusRuntimeException ended) {
-      fail(observer, ended);
-      return;
-    } catch (RuntimeException failure) {
-      var status = GrpcErrorMapper.toStatus(failure);
-      if (status.getStatus().getCode() == Status.Code.INTERNAL) {
-        LOG.error("gRPC call failed: {}", failure.getClass().getName());
+      String operation,
+      StreamObserver<T> observer,
+      Consumer<String> authorization,
+      Supplier<T> call) {
+    try (var scope = CorrelationId.open(BearerTokenInterceptor.INBOUND_CORRELATION_ID.get())) {
+      long started = System.nanoTime();
+      LOG.atDebug().addKeyValue("operation", operation).log("gRPC call started");
+      T response;
+      try {
+        requireLiveCall();
+        authorization.accept(BearerTokenInterceptor.ACCESS_TOKEN.get());
+        // Authorization can consume the budget; no work starts after it ran out.
+        requireLiveCall();
+        response = call.get();
+      } catch (StatusRuntimeException ended) {
+        logRejection(operation, ended, started);
+        fail(observer, ended);
+        return;
+      } catch (RuntimeException failure) {
+        var status = GrpcErrorMapper.toStatus(failure);
+        if (status.getStatus().getCode() == Status.Code.INTERNAL) {
+          LOG.atError()
+              .addKeyValue("operation", operation)
+              .addKeyValue("error_code", "INTERNAL")
+              .addKeyValue("duration_ms", millisSince(started))
+              .log("gRPC call failed: {}", failure.getClass().getName());
+        } else {
+          logRejection(operation, status, started);
+        }
+        fail(observer, status);
+        return;
       }
-      fail(observer, status);
-      return;
+      LOG.atInfo()
+          .addKeyValue("operation", operation)
+          .addKeyValue("duration_ms", millisSince(started))
+          .log("gRPC call completed");
+      if (!isCancelled(observer)) {
+        observer.onNext(response);
+        observer.onCompleted();
+      }
     }
-    if (!isCancelled(observer)) {
-      observer.onNext(response);
-      observer.onCompleted();
-    }
+  }
+
+  /** A handled refusal, not a service failure: it carries only the status code as its code. */
+  private static void logRejection(String operation, StatusRuntimeException ended, long started) {
+    LOG.atWarn()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", ended.getStatus().getCode().name())
+        .addKeyValue("duration_ms", millisSince(started))
+        .log("gRPC call rejected");
+  }
+
+  private static long millisSince(long startedNanos) {
+    return (System.nanoTime() - startedNanos) / 1_000_000;
   }
 
   private static void requireLiveCall() {
