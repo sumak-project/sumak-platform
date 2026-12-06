@@ -68,10 +68,11 @@ Each item is a PoC task for SCRUM-193/194 and must be recorded before any "PASS"
 
 Every signal carries `service.name`, `service.version` (same value as the log `version`), `deployment.environment` (`dev`, `qa`, `prod`, same value as the log `environment`) and, from the agent, Kubernetes namespace/pod. Log field names stay snake_case as in the Logging standard.
 
-## Sampling policy (propuesto)
+## Sampling policy
 
-- Head sampling, parent-based: `parentbased_traceidratio`. DEV ratio `1.0`; QA and PROD `0.1`, configurable per environment through `OTEL_TRACES_SAMPLER_ARG`.
-- Always keep errors and slow traces: Collector **tail sampling** at the gateway (policies: status error, latency above a threshold, plus the probabilistic baseline). Because head sampling already discards 90%, tail sampling only helps for traces the head kept; to guarantee errors the services may need `1.0` head sampling with the gateway deciding. This trade-off (more Collector load versus lost error traces) is decided with measurements in SCRUM-194 (`pendiente`).
+- **Decision (user, 2026-12-06): 100% sampling in DEV, QA and PROD for now**, because volume is low. Head sampling stays parent-based (`parentbased_traceidratio`) and the ratio is configurable per environment through `OTEL_TRACES_SAMPLER_ARG` (default `1.0` everywhere, implemented by `libs/sumak-observability`, SCRUM-191). Invalid values log `WARN` and fall back to `1.0`.
+- This supersedes the earlier proposal of `0.1` for QA and PROD. Because every trace is kept at the head, errors and slow traces are not lost to head sampling.
+- **Revisit with real traffic (SCRUM-194, `pendiente`):** when volume and CloudWatch/X-Ray cost are measured, decide between lowering the head ratio and Collector **tail sampling** at the gateway (policies: status error, latency above a threshold, plus a probabilistic baseline). Trade-off: a low head ratio discards traces before the Collector can keep errors, so tail sampling needs a head ratio of `1.0`, at the price of more Collector load.
 - Metrics are not sampled.
 
 ## Urna (ballot box) exclusion
