@@ -115,7 +115,7 @@ public final class SetInstitutionalUserStatusService {
           Map.of(
               "accountRef", account.id().toString(),
               "status", account.status().name(),
-              "authorizationVersion", account.version()));
+              "authorizationVersion", Long.toString(account.version())));
     }
     receipts.complete(key, digest, account.id());
     return new Change(

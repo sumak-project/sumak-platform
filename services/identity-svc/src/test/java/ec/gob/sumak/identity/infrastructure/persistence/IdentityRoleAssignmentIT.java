@@ -46,6 +46,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** SCRUM-68 — role replacement and staff directory on real PostgreSQL. Synthetic data only. */
 @Testcontainers
 class IdentityRoleAssignmentIT {
+  private static final String BUDGET_SCOPE = "6f1f7a0e-3a55-4c1e-9d0a-5b6f0f3a2c11";
   private static final Instant NOW = Instant.parse("2026-11-26T12:00:00Z");
 
   @Container
@@ -142,18 +143,20 @@ class IdentityRoleAssignmentIT {
 
   @Test
   void commitsSecurityEventOutboxFactAndReceiptTogether() throws SQLException {
-    assignService(null).assign(command(1, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "BUDG:b-1")));
+    assignService(null)
+        .assign(command(1, scope(WORKS_AND_FINANCE_ADMINISTRATOR, "BUDG:" + BUDGET_SCOPE)));
 
     assertThat(
             rows(
                 "SELECT concat_ws('|', event_type, schema_version, aggregate_ref,"
                     + " aggregate_version, aggregate_type, destination, state,"
-                    + " jsonb_typeof(payload->'authorizationVersion'),"
-                    + " payload->>'authorizationVersion', payload->>'accountRef',"
-                    + " payload->>'affectedScopeRef') FROM outbox_event"))
+                    + " jsonb_typeof(payload->'payload'->'authorizationVersion'),"
+                    + " payload->'payload'->>'authorizationVersion',"
+                    + " payload->'payload'->>'accountRef',"
+                    + " payload->'payload'->>'affectedScopeRef') FROM outbox_event"))
         .containsExactly(
-            "RoleAssignmentChanged|1|%s|2|identity_account|KAFKA|PENDING|number|2|%s|BUDG:b-1"
-                .formatted(target, target));
+            "RoleAssignmentChanged|1|%s|2|identity_account|KAFKA|PENDING|string|2|%s|%s"
+                .formatted(target, target, BUDGET_SCOPE));
     assertThat(
             rows("SELECT concat_ws('|', account_id, kind, outcome) FROM identity_security_event"))
         .containsExactly(target + "|ROLE_ASSIGNMENT_REPLACED|SUCCESS");

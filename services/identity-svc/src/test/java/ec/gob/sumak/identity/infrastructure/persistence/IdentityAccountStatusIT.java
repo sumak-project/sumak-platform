@@ -87,7 +87,7 @@ class IdentityAccountStatusIT {
   }
 
   @Test
-  void suspendThenReactivatePersistsAccountSecurityEventsAndNumericOutboxJson()
+  void suspendThenReactivatePersistsAccountSecurityEventsAndStringVersionsInOutboxJson()
       throws SQLException {
     var service = service(null, null);
 
@@ -106,10 +106,11 @@ class IdentityAccountStatusIT {
     assertThat(
             rows(
                 "SELECT concat_ws('|', event_type, aggregate_ref, aggregate_version,"
-                    + " jsonb_typeof(payload->'authorizationVersion'),"
-                    + " payload->>'authorizationVersion', payload->>'accountRef',"
-                    + " payload->>'status') FROM outbox_event"))
-        .containsExactly("AccountSuspended|%s|2|number|2|%s|SUSPENDED".formatted(target, target));
+                    + " jsonb_typeof(payload->'payload'->'authorizationVersion'),"
+                    + " payload->'payload'->>'authorizationVersion',"
+                    + " payload->'payload'->>'accountRef',"
+                    + " payload->'payload'->>'status') FROM outbox_event"))
+        .containsExactly("AccountSuspended|%s|2|string|2|%s|SUSPENDED".formatted(target, target));
     assertThat(
             rows(
                 "SELECT concat_ws('|', scope_key, operation, status, resource_ref) FROM"

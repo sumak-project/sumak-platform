@@ -13,6 +13,7 @@ import ec.gob.sumak.identity.application.port.StaffDirectory;
 import ec.gob.sumak.identity.application.port.StaffSubjectNotProvisionedException;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
+import ec.gob.sumak.identity.domain.IdentityChannel;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import ec.gob.sumak.identity.domain.RoleAssignment;
 import java.nio.charset.StandardCharsets;
@@ -120,9 +121,9 @@ public final class LinkInstitutionalUserService {
         now,
         Map.of(
             "accountRef", account.id().toString(),
-            "channel", account.channel().name(),
+            "channel", eventChannel(account.channel()),
             "status", account.status().name(),
-            "version", account.version()));
+            "version", Long.toString(account.version())));
     receipts.complete(key, digest, account.id());
     return new InstitutionalUser(
         account.id(), account.status(), List.of(initial), account.version());
@@ -177,5 +178,16 @@ public final class LinkInstitutionalUserService {
     } catch (NoSuchAlgorithmException exception) {
       throw new IllegalStateException("SHA-256 is unavailable", exception);
     }
+  }
+
+  /**
+   * Contract enum of {@code IdentityLinked.channel}; every staff account is an admin web user
+   * (ADR-0011).
+   */
+  private static String eventChannel(IdentityChannel channel) {
+    return switch (channel) {
+      case CITIZEN -> "CITIZEN";
+      case STAFF -> "ADMIN_WEB";
+    };
   }
 }

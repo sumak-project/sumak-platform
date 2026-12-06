@@ -24,7 +24,7 @@ class KafkaTracingTest {
       var producer =
           new MockProducer<String, String>(
               true, null, new StringSerializer(), new StringSerializer());
-      var publisher = new KafkaEventPublisher(producer, otlp.observability.openTelemetry());
+      var publisher = new KafkaEventPublisher(producer, otlp.observability.openTelemetry(), "dev");
       var message =
           new OutboxMessage(
               UUID.randomUUID(),
@@ -37,14 +37,14 @@ class KafkaTracingTest {
       publisher.publish(message);
 
       var sent = producer.history().getFirst();
-      assertThat(sent.topic()).isEqualTo("sumak.identity.identity-linked.v1");
+      assertThat(sent.topic()).isEqualTo("dev.sumak.identity.restricted.v1");
       assertThat(sent.value()).isEqualTo(message.payload());
       var header = sent.headers().lastHeader("traceparent");
       assertThat(header).isNotNull();
       assertThat(new String(header.value(), StandardCharsets.UTF_8))
           .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[1-3]");
       assertThat(otlp.exported())
-          .contains("sumak.identity.identity-linked.v1 publish", "messaging.system", "kafka")
+          .contains("dev.sumak.identity.restricted.v1 publish", "messaging.system", "kafka")
           .doesNotContain("synthetic-payload");
     }
   }
@@ -54,7 +54,7 @@ class KafkaTracingTest {
     var producer =
         new MockProducer<String, String>(
             false, null, new StringSerializer(), new StringSerializer());
-    var publisher = new KafkaEventPublisher(producer, OpenTelemetry.noop());
+    var publisher = new KafkaEventPublisher(producer, OpenTelemetry.noop(), "dev");
     var message =
         new OutboxMessage(UUID.randomUUID(), UUID.randomUUID(), "IdentityLinked", "{}", 0, NOW);
     Thread failer =
@@ -76,7 +76,7 @@ class KafkaTracingTest {
     var producer =
         new MockProducer<String, String>(
             true, null, new StringSerializer(), new StringSerializer());
-    var publisher = new KafkaEventPublisher(producer, OpenTelemetry.noop());
+    var publisher = new KafkaEventPublisher(producer, OpenTelemetry.noop(), "dev");
     var message = new OutboxMessage(UUID.randomUUID(), UUID.randomUUID(), "Unknown", "{}", 0, NOW);
 
     assertThatThrownBy(() -> publisher.publish(message))
