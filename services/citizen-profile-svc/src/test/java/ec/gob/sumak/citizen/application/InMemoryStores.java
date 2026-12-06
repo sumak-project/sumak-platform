@@ -1,24 +1,32 @@
 package ec.gob.sumak.citizen.application;
 
 import ec.gob.sumak.citizen.application.port.CitizenProfileStore;
+import ec.gob.sumak.citizen.application.port.OutboxEvent;
+import ec.gob.sumak.citizen.application.port.OutboxWriter;
 import ec.gob.sumak.citizen.application.port.ProcessedEventStore;
 import ec.gob.sumak.citizen.application.port.UnitOfWork;
 import ec.gob.sumak.citizen.domain.CitizenProfile;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 /** Test double: snapshot-and-restore transaction over in-memory maps. */
-final class InMemoryStores implements CitizenProfileStore, ProcessedEventStore, UnitOfWork {
+final class InMemoryStores
+    implements CitizenProfileStore, ProcessedEventStore, UnitOfWork, OutboxWriter {
   final Map<UUID, CitizenProfile> profiles = new HashMap<>();
   final Map<UUID, String> inbox = new HashMap<>();
+  final List<OutboxEvent> outbox = new ArrayList<>();
+  RuntimeException outboxFailure;
 
   @Override
   public <T> T inTransaction(Supplier<T> work) {
     var profileSnapshot = new HashMap<>(profiles);
     var inboxSnapshot = new HashMap<>(inbox);
+    var outboxSnapshot = new ArrayList<>(outbox);
     try {
       return work.get();
     } catch (RuntimeException failure) {
@@ -26,6 +34,8 @@ final class InMemoryStores implements CitizenProfileStore, ProcessedEventStore, 
       profiles.putAll(profileSnapshot);
       inbox.clear();
       inbox.putAll(inboxSnapshot);
+      outbox.clear();
+      outbox.addAll(outboxSnapshot);
       throw failure;
     }
   }
@@ -59,5 +69,20 @@ final class InMemoryStores implements CitizenProfileStore, ProcessedEventStore, 
   public boolean register(
       UUID eventId, String eventType, String digest, UUID accountRef, long aggregateVersion) {
     return inbox.putIfAbsent(eventId, digest) == null;
+  }
+
+  @Override
+  public boolean append(OutboxEvent event) {
+    if (outboxFailure != null) {
+      throw outboxFailure;
+    }
+    boolean duplicate =
+        outbox.stream()
+            .anyMatch(
+                known ->
+                    known.aggregateRef().equals(event.aggregateRef())
+                        && known.aggregateVersion() == event.aggregateVersion()
+                        && known.eventType().equals(event.eventType()));
+    return !duplicate && outbox.add(event);
   }
 }

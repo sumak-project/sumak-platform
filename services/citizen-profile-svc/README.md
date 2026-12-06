@@ -109,6 +109,29 @@ CITIZEN_DB_URL=jdbc:postgresql://localhost:15432/sumak_citizen CITIZEN_DB_USERNA
 
 Integration tests (`*IT`) need Docker. Unit tests need no database or credentials.
 
+## Outbox and Kafka relay (SCRUM-220)
+
+- A profile change writes exactly one `outbox_event` row in the same transaction (`UnitOfWork`), so a
+  rollback leaves zero rows. Today the IdentityLinked flow records `CitizenProfileUpdated`
+  (`changedFieldCodes: ["status"]`) when the status changes; a new profile or a watermark-only change
+  records nothing (the profile is not complete yet).
+- `ProfileEventRecorder` also builds `CitizenProfileCompleted` and `ConsentChanged`. No existing
+  operation completes a profile or stores consent, so these have no caller yet (tested only). Scoped
+  exception: the `ConsentChanged` consumer (notification-svc) and the consent tables are outside this
+  slice.
+- The relay publishes at least once to `{environment}.sumak.citizen_profile.restricted.v1`, key =
+  `aggregate_ref`, and marks `PUBLISHED` only after the broker acknowledged (acks=all, idempotent
+  producer, 2 s request / 4 s delivery timeout). The `traceparent` travels as a record header only.
+  A failure keeps the same event id pending with capped exponential backoff (1 s doubling to 60 s,
+  stored in `next_attempt_at`); several instances are safe (`FOR UPDATE SKIP LOCKED`, lowest pending
+  version per aggregate first).
+- Envelope: AsyncAPI shape with sorted keys and `aggregateVersion` as a string; payloads carry
+  references, status codes and field names only (never values, names or cedula).
+- Off by default: `CITIZEN_OUTBOX_RELAY_ENABLED=true` plus `CITIZEN_OUTBOX_KAFKA_BOOTSTRAP_SERVERS`
+  (falls back to `CITIZEN_KAFKA_BOOTSTRAP_SERVERS`); `CITIZEN_OUTBOX_RELAY_DELAY` (default `PT1S`).
+- Troubleshooting: `EVENT_NOT_ACKNOWLEDGED` WARN means the broker did not answer; the event stays
+  pending and retries by itself. `RELAY_PASS_FAILED` ERROR means the store failed during a pass.
+
 ## Troubleshooting
 
 - `UNAUTHENTICATED` on every call: `CITIZEN_GRPC_SERVICE_TOKEN` is empty or the caller sent another
