@@ -7,6 +7,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Delivers pending outbox events at least once. An event is marked published only after the broker
@@ -14,6 +16,7 @@ import java.util.Objects;
  * exponential delay. No attempt limit applies.
  */
 public final class OutboxRelayService {
+  private static final Logger LOG = LoggerFactory.getLogger(OutboxRelayService.class);
   static final Duration FIRST_DELAY = Duration.ofSeconds(1);
   static final Duration MAX_DELAY = Duration.ofMinutes(1);
 
@@ -42,16 +45,36 @@ public final class OutboxRelayService {
   /** Runs one batch and returns how many events were acknowledged. */
   public int relayBatch() {
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    long started = System.nanoTime();
     int published = 0;
-    for (var message : store.lease(batchSize, now, now.plus(lease))) {
+    var leased = store.lease(batchSize, now, now.plus(lease));
+    LOG.atDebug()
+        .addKeyValue("operation", "relay_outbox")
+        .log("outbox batch leased: {} events", leased.size());
+    for (var message : leased) {
       try {
         publisher.publish(message);
       } catch (EventPublicationException failure) {
-        store.reschedule(message, clock.instant().plus(delay(message.attempts())));
+        var delay = delay(message.attempts());
+        store.reschedule(message, clock.instant().plus(delay));
+        LOG.atWarn()
+            .addKeyValue("operation", "relay_outbox")
+            .addKeyValue("error_code", "EVENT_NOT_ACKNOWLEDGED")
+            .log(
+                "outbox event {} not acknowledged on attempt {}; retry in {} s",
+                message.eventId(),
+                message.attempts() + 1,
+                delay.toSeconds());
         continue;
       }
       store.markPublished(message, clock.instant());
       published++;
+    }
+    if (published > 0) {
+      LOG.atInfo()
+          .addKeyValue("operation", "relay_outbox")
+          .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
+          .log("outbox batch relayed: {} events acknowledged", published);
     }
     return published;
   }

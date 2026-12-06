@@ -16,6 +16,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -23,6 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code idempotency_record}. The Kafka state of the outbox row is neither used nor changed.
  */
 public final class PostgresNotificationDeliveryStore implements NotificationDeliveryStore {
+  private static final Logger LOG =
+      LoggerFactory.getLogger(PostgresNotificationDeliveryStore.class);
   private static final String SCOPE = "notify-webhook";
   private static final String DESTINATION_REF = "SPRINT1_TEST_CHAT";
   private static final String CHANNEL = "TELEGRAM";
@@ -89,10 +93,14 @@ public final class PostgresNotificationDeliveryStore implements NotificationDeli
           return Optional.empty();
         }
         if (claim(connection, candidate.get(), now)) {
+          LOG.atDebug()
+              .addKeyValue("operation", "store_claim_notification")
+              .log("notification {} claimed", candidate.get().notification().deliveryId());
           return Optional.of(candidate.get().notification());
         }
       }
     } catch (SQLException failure) {
+      logStoreFailure("store_claim_notification", failure);
       throw new IllegalStateException("failed to claim a notification delivery", failure);
     }
   }
@@ -111,8 +119,16 @@ public final class PostgresNotificationDeliveryStore implements NotificationDeli
       statement.setObject(5, notification.deliveryId());
       statement.executeUpdate();
     } catch (SQLException failure) {
+      logStoreFailure("store_record_notification", failure);
       throw new IllegalStateException("failed to record a notification delivery", failure);
     }
+  }
+
+  private static void logStoreFailure(String operation, SQLException failure) {
+    LOG.atError()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", "STORE_UNAVAILABLE")
+        .log("notification store failed: SQLState {}", failure.getSQLState());
   }
 
   private static void expireAbandoned(Connection connection, Instant now) throws SQLException {

@@ -2,6 +2,7 @@ package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.application.port.ConfigRuleNotification;
 import ec.gob.sumak.config.application.port.NotificationGateway;
+import ec.gob.sumak.logging.CorrelationId;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,6 +22,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * here logs or returns the URL, a secret or the payload.
  */
 public final class SignedWebhookGateway implements NotificationGateway, AutoCloseable {
+  private static final Logger LOG = LoggerFactory.getLogger(SignedWebhookGateway.class);
   private static final String TEMPLATE_CODE = "CONFIG_RULE_PUBLISHED";
   private static final String HMAC = "HmacSHA256";
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
@@ -81,28 +85,48 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
   @Override
   public Attempt send(ConfigRuleNotification notification, Instant sentAt) {
     var body = body(notification, sentAt, nonce());
-    var request =
+    var builder =
         HttpRequest.newBuilder(url)
             .timeout(responseTimeout)
             .header("Content-Type", "application/json")
             .header("X-Sumak-Credential", credential)
             .header("X-Sumak-Signature", sign(body))
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-            .build();
+            .POST(HttpRequest.BodyPublishers.ofByteArray(body));
+    var correlationId = CorrelationId.current();
+    if (correlationId != null) {
+      builder.header(CorrelationId.HEADER, correlationId);
+    }
+    var request = builder.build();
     // The request timeout ends at the response headers; the wait below also bounds the body.
     var exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
     try {
       var response = exchange.get(responseTimeout.toMillis(), TimeUnit.MILLISECONDS);
-      return classify(notification, response.statusCode(), response.body());
+      var attempt = classify(notification, response.statusCode(), response.body());
+      LOG.atDebug()
+          .addKeyValue("operation", "webhook_send")
+          .log("webhook answered HTTP {}: {}", response.statusCode(), attempt.outcome());
+      return attempt;
     } catch (InterruptedException interrupted) {
       exchange.cancel(true);
       Thread.currentThread().interrupt();
+      LOG.atWarn()
+          .addKeyValue("operation", "webhook_send")
+          .addKeyValue("error_code", "INTERRUPTED")
+          .log("webhook attempt interrupted");
       return new Attempt(Outcome.RETRY_UNCERTAIN, "INTERRUPTED");
     } catch (TimeoutException timeout) {
       exchange.cancel(true);
+      LOG.atWarn()
+          .addKeyValue("operation", "webhook_send")
+          .addKeyValue("error_code", "TIMEOUT")
+          .log("webhook attempt timed out");
       return new Attempt(Outcome.RETRY_UNCERTAIN, "TIMEOUT");
     } catch (ExecutionException failure) {
       var reason = failure.getCause() instanceof IOException ? "NETWORK_ERROR" : "CLIENT_ERROR";
+      LOG.atWarn()
+          .addKeyValue("operation", "webhook_send")
+          .addKeyValue("error_code", reason)
+          .log("webhook attempt failed before an answer");
       return new Attempt(Outcome.RETRY_UNCERTAIN, reason);
     }
   }

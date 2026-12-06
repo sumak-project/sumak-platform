@@ -31,6 +31,9 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
     if (bootstrapServers == null || bootstrapServers.isBlank()) {
       throw new IllegalArgumentException("Kafka bootstrap servers are required by the relay");
     }
+    LOG.atInfo()
+        .addKeyValue("operation", "kafka_start")
+        .log("Kafka producer configured for topic {}", TOPIC);
     producer =
         new KafkaProducer<>(
             Map.of(
@@ -57,10 +60,15 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
     if (!EVENT_TYPE.equals(message.eventType())) {
       throw failed(message, new IllegalStateException("no topic for this event type"));
     }
+    long started = System.nanoTime();
     try {
       producer
           .send(new ProducerRecord<>(TOPIC, message.key().toString(), message.payload()))
           .get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+      LOG.atDebug()
+          .addKeyValue("operation", "kafka_publish")
+          .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
+          .log("outbox event {} acknowledged by the broker", message.eventId());
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw failed(message, interrupted);
@@ -72,14 +80,18 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
   @Override
   public void close() {
     producer.close(DELIVERY_TIMEOUT);
+    LOG.atInfo().addKeyValue("operation", "kafka_close").log("Kafka producer closed");
   }
 
   private static EventPublicationException failed(OutboxMessage message, Exception cause) {
-    LOG.warn(
-        "outbox event {} not acknowledged (attempt {}): {}",
-        message.eventId(),
-        message.attempts() + 1,
-        cause.getClass().getSimpleName());
+    LOG.atWarn()
+        .addKeyValue("operation", "kafka_publish")
+        .addKeyValue("error_code", "KAFKA_NOT_ACKNOWLEDGED")
+        .log(
+            "outbox event {} not acknowledged (attempt {}): {}",
+            message.eventId(),
+            message.attempts() + 1,
+            cause.getClass().getSimpleName());
     return new EventPublicationException("event was not acknowledged", cause);
   }
 }
