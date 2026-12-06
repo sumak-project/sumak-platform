@@ -1,8 +1,10 @@
 package ec.gob.sumak.gateway.errors;
 
+import ec.gob.sumak.gateway.logging.GatewayLogs;
 import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -31,13 +33,42 @@ class SanitizedErrorHandler implements WebExceptionHandler {
     }
     HttpStatusCode status = status(failure);
     if (status.is5xxServerError()) {
-      LOG.warn(
-          "request failed status={} cause={}", status.value(), failure.getClass().getSimpleName());
+      exchange.getAttributes().put(GatewayLogs.FAILURE_LOGGED_ATTRIBUTE, Boolean.TRUE);
+      GatewayLogs.log(
+          LOG,
+          Level.ERROR,
+          exchange,
+          "gateway_error",
+          errorCode(status),
+          null,
+          "request failed status={} cause={}",
+          status.value(),
+          failure.getClass().getSimpleName());
+    } else {
+      GatewayLogs.log(
+          LOG,
+          Level.DEBUG,
+          exchange,
+          "gateway_error",
+          null,
+          null,
+          "request answered status={} cause={}",
+          status.value(),
+          failure.getClass().getSimpleName());
     }
     // Drop anything copied from an upstream response before the failure.
     response.getHeaders().clear();
     response.setStatusCode(status);
     return response.setComplete();
+  }
+
+  private static String errorCode(HttpStatusCode status) {
+    return switch (status.value()) {
+      case 502 -> "UPSTREAM_UNREACHABLE";
+      case 503 -> "KEYSET_UNAVAILABLE";
+      case 504 -> "UPSTREAM_TIMEOUT";
+      default -> "GATEWAY_INTERNAL_ERROR";
+    };
   }
 
   private static HttpStatusCode status(Throwable failure) {

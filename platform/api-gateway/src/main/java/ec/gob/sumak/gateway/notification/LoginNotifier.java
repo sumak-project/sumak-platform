@@ -1,5 +1,7 @@
 package ec.gob.sumak.gateway.notification;
 
+import ec.gob.sumak.gateway.logging.GatewayLogs;
+import ec.gob.sumak.logging.CorrelationId;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,6 +21,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * Sends the {@code LOGIN_SUCCEEDED} template of {@code
@@ -103,16 +106,22 @@ final class LoginNotifier implements AutoCloseable {
     return client != null;
   }
 
-  /** Starts one delivery and returns immediately. */
+  /** Starts one delivery for the correlation id of the current MDC. */
   void loginSucceeded() {
+    loginSucceeded(CorrelationId.current());
+  }
+
+  /** Starts one delivery and returns immediately. The id is forwarded and used by async logs. */
+  void loginSucceeded(String correlationId) {
     if (!enabled()) {
       return;
     }
+    String id = CorrelationId.resolve(correlationId);
     Instant now = clock.instant();
     Instant previous = lastSent.get();
     boolean tooSoon = !previous.equals(Instant.MIN) && now.isBefore(previous.plus(minInterval));
     if (tooSoon || !lastSent.compareAndSet(previous, now)) {
-      LOG.info("login notification skipped reason=RATE_LIMITED");
+      log(Level.DEBUG, id, null, "login notification skipped reason=RATE_LIMITED");
       return;
     }
     try {
@@ -121,6 +130,7 @@ final class LoginNotifier implements AutoCloseable {
           HttpRequest.newBuilder(url)
               .timeout(RESPONSE_TIMEOUT)
               .header("Content-Type", "application/json")
+              .header(CorrelationId.HEADER, id)
               .header("X-Sumak-Credential", credential)
               .header("X-Sumak-Signature", sign(body))
               .POST(HttpRequest.BodyPublishers.ofByteArray(body))
@@ -131,15 +141,29 @@ final class LoginNotifier implements AutoCloseable {
           .whenComplete(
               (response, failure) -> {
                 if (failure != null) {
-                  LOG.warn("login notification failed reason=NETWORK_ERROR");
+                  log(Level.WARN, id, "NOTIFY_NETWORK_ERROR", "login notification failed");
+                } else if (response.statusCode() / 100 == 2) {
+                  log(
+                      Level.INFO,
+                      id,
+                      null,
+                      "login notification answered status=" + response.statusCode());
                 } else {
-                  LOG.info("login notification answered status={}", response.statusCode());
+                  log(
+                      Level.WARN,
+                      id,
+                      "NOTIFY_REJECTED",
+                      "login notification answered status=" + response.statusCode());
                 }
               });
     } catch (RuntimeException failure) {
       // The message could repeat the URL or a header, so it is not logged.
-      LOG.warn("login notification failed reason=CLIENT_ERROR");
+      log(Level.WARN, id, "NOTIFY_CLIENT_ERROR", "login notification failed");
     }
+  }
+
+  private static void log(Level level, String id, String errorCode, String message) {
+    GatewayLogs.log(LOG, level, id, "login_notification", errorCode, null, message);
   }
 
   @Override

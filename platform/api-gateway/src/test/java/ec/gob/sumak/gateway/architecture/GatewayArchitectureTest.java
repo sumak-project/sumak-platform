@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import ec.gob.sumak.logging.LoggingArchRules;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,6 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
     packages = "ec.gob.sumak.gateway",
     importOptions = ImportOption.DoNotIncludeTests.class)
 class GatewayArchitectureTest {
+
+  @ArchTest static final ArchRule noSystemStreams = LoggingArchRules.NO_SYSTEM_STREAMS;
+
+  @ArchTest static final ArchRule noPrintStackTrace = LoggingArchRules.NO_PRINT_STACK_TRACE;
+
+  @ArchTest static final ArchRule noJavaUtilLogging = LoggingArchRules.NO_JAVA_UTIL_LOGGING;
 
   @ArchTest
   static final ArchRule gatewayDoesNotOwnPersistenceOrRepositories =

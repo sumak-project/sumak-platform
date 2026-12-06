@@ -1,5 +1,6 @@
 package ec.gob.sumak.gateway.notification;
 
+import ec.gob.sumak.gateway.logging.GatewayLogs;
 import ec.gob.sumak.gateway.routing.PublicRoutes;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -32,7 +33,7 @@ final class LoginNotificationFilter implements GlobalFilter, Ordered {
             Mono.fromRunnable(
                 () -> {
                   if (HttpStatus.OK.equals(exchange.getResponse().getStatusCode())) {
-                    notifier.loginSucceeded();
+                    notifier.loginSucceeded(GatewayLogs.correlationId(exchange));
                   }
                 }));
   }

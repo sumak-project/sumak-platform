@@ -123,7 +123,13 @@ class GatewayRoutingTest {
         .allSatisfy(
             name ->
                 assertThat(name.toLowerCase())
-                    .isIn("host", "content-length", "content-type", "accept", "user-agent"));
+                    .isIn(
+                        "host",
+                        "content-length",
+                        "content-type",
+                        "accept",
+                        "user-agent",
+                        "x-correlation-id"));
     assertThat(headers.getFirst("Host")).startsWith("localhost:");
   }
 
