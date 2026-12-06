@@ -86,6 +86,8 @@ Documentation is not always right. Agents MUST give the user opinions, correctio
 
 - `docs/` stays read-only by default. Once the user and agents jointly decide a change, agents MAY (and must) update `docs/` so it matches the decision, and record the decision in the ticket or an ADR.
 - Never edit `docs/` on a unilateral agent opinion.
+- Tickets: when new work supersedes an older ticket that is still in Backlog/To Do or an early phase and was poorly done, delete it and recreate it properly. Keep tickets that are already closed and done. Apply the same rule to future tickets.
+- Confluence mirrors `docs/`: when a decision changes documentation, update the matching Confluence page too (minimal edit) and link the page in the related Jira tickets.
 
 ## Authority and navigation
 

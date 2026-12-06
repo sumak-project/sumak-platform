@@ -39,6 +39,9 @@ val architectureBoundaryCheck = tasks.register("architectureBoundaryCheck") {
                 .flatMap { configuration ->
                     configuration.allDependencies
                         .withType(ProjectDependency::class.java)
+                        // Technical libraries under :libs carry no domain types (ADR-free
+                        // exception, SCRUM-184); bounded modules must still not depend on each other.
+                        .filterNot { it.path.startsWith(":libs:") }
                         .map { dependency ->
                             "${project.path}:${configuration.name} -> ${dependency.path}"
                         }

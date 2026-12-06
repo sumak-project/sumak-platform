@@ -25,6 +25,7 @@ Deadline: Monday 2026-11-30, both services working and well built plus n8n; late
 
 - **Logs everywhere:** every class, handler, job and script you write or touch gets SLF4J logs with the 4 standard levels (`DEBUG`, `INFO`, `WARN`, `ERROR`) and the JSON field scheme in `AGENTS.md` ("Logging standard"). No `FATAL`, no `System.out`, no sensitive data.
 - **Challenge the docs:** documentation can be wrong. Give opinions, corrections and recommendations with reasons and trade-offs. When the user decides a change, update `docs/` to match (see `AGENTS.md`, "Challenge the documentation").
+- **Tickets and Confluence:** delete superseded backlog tickets and recreate them well (never closed ones); mirror every `docs/` change in Confluence and link it in the Jira tickets (see `AGENTS.md`).
 - **Professional PRs:** use `.github/pull_request_template.md`; the title carries the Jira key and the body links `https://sumak-project.atlassian.net/browse/<KEY>`.
 
 ## State snapshot (2026-11-28, verify before relying on it)
