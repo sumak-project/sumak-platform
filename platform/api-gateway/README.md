@@ -73,6 +73,24 @@ Structured JSON on stdout per the repository logging standard
   raise detail in DEV with `SUMAK_LOG_LEVEL=DEBUG`. There is no WebSocket path
   in the gateway yet; add logging with the first one.
 
+## Tracing (OpenTelemetry, SCRUM-192, ADR-0008)
+
+- Library: `:libs:sumak-observability`. The gateway speaks OTLP only; set
+  `OTEL_EXPORTER_OTLP_ENDPOINT` (and optionally `OTEL_EXPORTER_OTLP_PROTOCOL`,
+  `OTEL_TRACES_SAMPLER_ARG`, `SUMAK_ENV`, `APP_VERSION`). Without an endpoint
+  spans exist only for log correlation. Sampling defaults to 100%.
+- One `SERVER` span per request (`gateway <operation>`, a new trace: a client
+  `traceparent` is never continued at the public edge) and one `CLIENT` span per
+  upstream call (`proxy <route-id>`). `trace_id` and `span_id` appear in every
+  gateway log line of the request.
+- The upstream receives the W3C `traceparent` of the gateway's client span next
+  to `x-correlation-id`. The gateway has no gRPC hop today (HTTP to bff-admin
+  and Keycloak); gRPC metadata propagation belongs to the services behind it.
+- Attributes are fixed values only (operation, route id, method, status,
+  `correlation_id`, `error_code`); never paths, queries, hosts, headers, tokens
+  or bodies.
+- Runtime behavior against a Collector is `NOT_RUN` (SCRUM-193).
+
 ## Image
 
 Build from the repository root:
