@@ -8,7 +8,7 @@ LOG_OPERATION=smoke
 source lib/log.sh
 set -a; source "${ENV_FILE:-.env}"; set +a
 
-DC=(docker compose -f compose.yaml --env-file "${ENV_FILE:-.env}" --profile core --profile messaging --profile telemetry --profile identity --profile automation)
+DC=(docker compose -f compose.yaml --env-file "${ENV_FILE:-.env}" --profile core --profile messaging --profile telemetry --profile identity --profile automation --profile apps)
 fail=0
 ok()  { log_info "PASS $1"; }
 bad() { log_error "FAIL $1" SMOKE_FAILED; fail=1; }
@@ -78,6 +78,33 @@ fi
 if running n8n; then
   check "n8n healthz" curl -fsS "http://127.0.0.1:${N8N_PORT:-15679}/healthz"
   check "telegram stub" curl -fsS "http://127.0.0.1:${TELEGRAM_STUB_PORT:-18081}/calls"
+fi
+
+if running identity-svc; then
+  # Application services: readiness over HTTP, gRPC port open, migrations applied, topics created, traces in Tempo.
+  declare -A http=( [identity]="${IDENTITY_HTTP_PORT:-18101}" [config]="${CONFIG_HTTP_PORT:-18102}" [citizen]="${CITIZEN_HTTP_PORT:-18103}" [notification]="${NOTIFICATION_HTTP_PORT:-18104}" )
+  declare -A grpc=( [identity]="${IDENTITY_GRPC_PORT:-19101}" [config]="${CONFIG_GRPC_PORT:-19102}" [citizen]="${CITIZEN_GRPC_HOST_PORT:-19103}" [notification]="${NOTIFICATION_GRPC_HOST_PORT:-19104}" )
+  for app in identity config citizen notification; do
+    check "$app-svc /health/ready 200" curl -fsS "http://127.0.0.1:${http[$app]}/health/ready"
+    check "$app-svc /health/live 200" curl -fsS "http://127.0.0.1:${http[$app]}/health/live"
+    check "$app-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${grpc[$app]}"
+    upper=$(echo "$app" | tr '[:lower:]' '[:upper:]'); eval "pw=\${${upper}_RUNTIME_PASSWORD}"
+    migrated() { "${DC[@]}" exec -T -e PGPASSWORD="$pw" postgres psql -h 127.0.0.1 -U "${app}_runtime" -d "sumak_${app}" -tAc 'select count(*) from flyway_schema_history where success' | grep -qv '^0$'; }
+    check "$app migrations applied (flyway_schema_history)" migrated
+  done
+  check "identity-svc /version" curl -fsS "http://127.0.0.1:${http[identity]}/version"
+  if running kafka; then
+    topics=$("${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null)
+    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 sumak.config.configuration-rule-published.v1; do
+      if grep -qx "$t" <<<"$topics"; then ok "kafka topic $t"; else bad "kafka topic $t missing"; fi
+    done
+  fi
+  # Traces must reach Tempo through the Collector (services never talk to a backend).
+  # notification-svc has no background work (no consumer/relay), so it emits spans only on gRPC calls: not required here.
+  for svc in identity-svc config-svc citizen-profile-svc; do
+    tempo_has() { curl -fsS -G "http://127.0.0.1:${TEMPO_PORT:-13200}/api/search" --data-urlencode "tags=service.name=$svc" --data-urlencode limit=1 | grep -q '"traceID"'; }
+    check "tempo has traces of $svc" retry 30 tempo_has
+  done
 fi
 
 if [ "$fail" -ne 0 ]; then log_error "smoke finished with failures" SMOKE_FAILED; exit 1; fi
