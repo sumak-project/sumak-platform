@@ -1,7 +1,9 @@
 package ec.gob.sumak.config.adapter.out;
 
+import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.NotificationWebhookService;
 import ec.gob.sumak.logging.CorrelationId;
+import io.opentelemetry.api.trace.SpanKind;
 import java.time.Clock;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -25,8 +27,9 @@ class NotificationWebhookConfiguration {
   SignedWebhookGateway signedWebhookGateway(
       @Value("${sumak.config.notify.webhook.url:}") String url,
       @Value("${sumak.config.notify.webhook.credential:}") String credential,
-      @Value("${sumak.config.notify.webhook.hmac-key:}") String hmacKey) {
-    return SignedWebhookGateway.secure(url, credential, hmacKey);
+      @Value("${sumak.config.notify.webhook.hmac-key:}") String hmacKey,
+      ConfigTelemetry telemetry) {
+    return SignedWebhookGateway.secure(url, credential, hmacKey, telemetry);
   }
 
   @Bean
@@ -41,8 +44,9 @@ class NotificationWebhookConfiguration {
   }
 
   @Bean(initMethod = "start")
-  NotificationWebhookSchedule notificationWebhookSchedule(NotificationWebhookService service) {
-    return new NotificationWebhookSchedule(service);
+  NotificationWebhookSchedule notificationWebhookSchedule(
+      NotificationWebhookService service, ConfigTelemetry telemetry) {
+    return new NotificationWebhookSchedule(service, telemetry);
   }
 
   /** Runs on its own thread, so retries never delay the Kafka relay. */
@@ -50,12 +54,14 @@ class NotificationWebhookConfiguration {
     private static final Logger LOG = LoggerFactory.getLogger(NotificationWebhookSchedule.class);
 
     private final NotificationWebhookService service;
+    private final ConfigTelemetry telemetry;
     private final ScheduledExecutorService executor =
         Executors.newSingleThreadScheduledExecutor(
             Thread.ofPlatform().name("notify-webhook").daemon().factory());
 
-    NotificationWebhookSchedule(NotificationWebhookService service) {
+    NotificationWebhookSchedule(NotificationWebhookService service, ConfigTelemetry telemetry) {
       this.service = service;
+      this.telemetry = telemetry;
     }
 
     void start() {
@@ -67,7 +73,16 @@ class NotificationWebhookConfiguration {
       // Each pass is a unit of work of its own, so it gets its own correlation id. The service
       // logs the outcome of every delivery.
       try (var scope = CorrelationId.open(null)) {
-        service.deliverNext();
+        var span = telemetry.start("notify_webhook_pass", SpanKind.INTERNAL, null);
+        try (var current = span.makeCurrent();
+            var mdc = telemetry.mdc(span)) {
+          service.deliverNext();
+        } catch (RuntimeException failure) {
+          ConfigTelemetry.fail(span, failure);
+          throw failure;
+        } finally {
+          span.end();
+        }
       } catch (RuntimeException failure) {
         // A thrown task would cancel the schedule.
         LOG.atError()

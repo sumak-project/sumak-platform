@@ -1,8 +1,10 @@
 package ec.gob.sumak.config.adapter.out;
 
+import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.port.ConfigRuleNotification;
 import ec.gob.sumak.config.application.port.NotificationGateway;
 import ec.gob.sumak.logging.CorrelationId;
+import io.opentelemetry.api.trace.SpanKind;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -43,6 +45,7 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
   private final String credential;
   private final SecretKeySpec key;
   private final Duration responseTimeout;
+  private final ConfigTelemetry telemetry;
   private final SecureRandom random = new SecureRandom();
   // Redirects are not followed, so the credential never leaves the configured endpoint.
   private final HttpClient client =
@@ -54,6 +57,11 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
 
   /** Requires an HTTPS URL, a credential and a different signing key. */
   static SignedWebhookGateway secure(String url, String credential, String hmacKey) {
+    return secure(url, credential, hmacKey, ConfigTelemetry.noop());
+  }
+
+  static SignedWebhookGateway secure(
+      String url, String credential, String hmacKey, ConfigTelemetry telemetry) {
     if (isBlank(url) || isBlank(credential) || isBlank(hmacKey)) {
       throw new IllegalArgumentException(
           "the notification webhook requires a URL, a credential and an HMAC key");
@@ -71,11 +79,21 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
     if (!"https".equalsIgnoreCase(target.getScheme()) || target.getHost() == null) {
       throw new IllegalArgumentException("the notification webhook URL must use HTTPS");
     }
-    return new SignedWebhookGateway(target, credential, hmacKey, RESPONSE_TIMEOUT);
+    return new SignedWebhookGateway(target, credential, hmacKey, RESPONSE_TIMEOUT, telemetry);
   }
 
   /** Accepts any scheme; production code goes through {@link #secure}. */
   SignedWebhookGateway(URI url, String credential, String hmacKey, Duration responseTimeout) {
+    this(url, credential, hmacKey, responseTimeout, ConfigTelemetry.noop());
+  }
+
+  SignedWebhookGateway(
+      URI url,
+      String credential,
+      String hmacKey,
+      Duration responseTimeout,
+      ConfigTelemetry telemetry) {
+    this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
     this.url = Objects.requireNonNull(url, "url");
     this.credential = Objects.requireNonNull(credential, "credential");
     this.key = new SecretKeySpec(hmacKey.getBytes(StandardCharsets.UTF_8), HMAC);
@@ -84,6 +102,24 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
 
   @Override
   public Attempt send(ConfigRuleNotification notification, Instant sentAt) {
+    // Outbound span: host only (never the URL, credential or payload).
+    var span = telemetry.start("notify_webhook_send", SpanKind.CLIENT, null);
+    span.setAttribute("http.request.method", "POST");
+    span.setAttribute("server.address", url.getHost());
+    try (var current = span.makeCurrent();
+        var mdc = telemetry.mdc(span)) {
+      var attempt = sendTraced(notification, sentAt);
+      span.setAttribute("sumak.webhook.outcome", attempt.outcome().name());
+      return attempt;
+    } catch (RuntimeException failure) {
+      ConfigTelemetry.fail(span, failure);
+      throw failure;
+    } finally {
+      span.end();
+    }
+  }
+
+  private Attempt sendTraced(ConfigRuleNotification notification, Instant sentAt) {
     var body = body(notification, sentAt, nonce());
     var builder =
         HttpRequest.newBuilder(url)
@@ -96,6 +132,7 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
     if (correlationId != null) {
       builder.header(CorrelationId.HEADER, correlationId);
     }
+    telemetry.inject(builder::header);
     var request = builder.build();
     // The request timeout ends at the response headers; the wait below also bounds the body.
     var exchange = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());

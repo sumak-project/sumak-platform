@@ -1,8 +1,11 @@
 package ec.gob.sumak.config.adapter.out;
 
+import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.port.EventPublicationException;
 import ec.gob.sumak.config.application.port.EventPublisher;
 import ec.gob.sumak.config.application.port.OutboxMessage;
+import io.opentelemetry.api.trace.SpanKind;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -26,8 +29,14 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
 
   private final Producer<String, String> producer;
+  private final ConfigTelemetry telemetry;
 
   public KafkaEventPublisher(String bootstrapServers) {
+    this(bootstrapServers, ConfigTelemetry.noop());
+  }
+
+  public KafkaEventPublisher(String bootstrapServers, ConfigTelemetry telemetry) {
+    this.telemetry = telemetry;
     if (bootstrapServers == null || bootstrapServers.isBlank()) {
       throw new IllegalArgumentException("Kafka bootstrap servers are required by the relay");
     }
@@ -61,19 +70,29 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
       throw failed(message, new IllegalStateException("no topic for this event type"));
     }
     long started = System.nanoTime();
-    try {
-      producer
-          .send(new ProducerRecord<>(TOPIC, message.key().toString(), message.payload()))
-          .get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+    var span = telemetry.start("kafka_publish", SpanKind.PRODUCER, null);
+    span.setAttribute("messaging.system", "kafka");
+    span.setAttribute("messaging.destination.name", TOPIC);
+    span.setAttribute("messaging.operation", "publish");
+    try (var current = span.makeCurrent();
+        var mdc = telemetry.mdc(span)) {
+      var record = new ProducerRecord<>(TOPIC, message.key().toString(), message.payload());
+      telemetry.inject(
+          (name, value) -> record.headers().add(name, value.getBytes(StandardCharsets.UTF_8)));
+      producer.send(record).get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
       LOG.atDebug()
           .addKeyValue("operation", "kafka_publish")
           .addKeyValue("duration_ms", (System.nanoTime() - started) / 1_000_000)
           .log("outbox event {} acknowledged by the broker", message.eventId());
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
+      ConfigTelemetry.fail(span, interrupted);
       throw failed(message, interrupted);
     } catch (ExecutionException | TimeoutException | KafkaException failure) {
+      ConfigTelemetry.fail(span, failure);
       throw failed(message, failure);
+    } finally {
+      span.end();
     }
   }
 
