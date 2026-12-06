@@ -25,6 +25,9 @@
       ":services:config-svc",
       ":platform:bff-admin"
     ],
+    "contracts/protobuf/citizen/v1/citizen_service.proto": [
+      ":services:citizen-profile-svc"
+    ],
     "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
       ":services:config-svc",
       ":platform:api-gateway"

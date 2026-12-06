@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package sumak.citizen.v1;
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.citizen.v1";
+
+// Read side of citizen-profile-svc (docs/11_Contratos/02, section citizen-profile-svc).
+// Internal gRPC only; clients reach it through the BFF GraphQL `myProfile` query.
+service CitizenProfileService {
+  // Minimal profile of the account owner. Never returns cedula, contact or birth date.
+  rpc MyProfile(MyProfileRequest) returns (MyProfileResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message MyProfileRequest {
+  RequestContext context = 1;
+  // Opaque account reference (UUID) issued by identity-svc.
+  string account_ref = 2;
+}
+
+message MyProfileResponse {
+  string profile_ref = 1;
+  string account_ref = 2;
+  // PENDING, ACTIVE or SUSPENDED.
+  string status = 3;
+  string language = 4;
+  int64 version = 5;
+}
