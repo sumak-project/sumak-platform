@@ -15,7 +15,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * migration and runtime roles per database) and the service migrations applied as the migration
  * role. Passwords exist only inside the throwaway container.
  */
-final class CitizenDatabase {
+public final class CitizenDatabase {
   static final String RUNTIME_USER = "citizen_runtime";
   static final String RUNTIME_PASSWORD = "synthetic-citizen-runtime";
   static final String MIGRATION_USER = "citizen_migration";
@@ -25,7 +25,7 @@ final class CitizenDatabase {
 
   private CitizenDatabase() {}
 
-  static void bootstrapRoles(PostgreSQLContainer<?> postgres) throws SQLException {
+  public static void bootstrapRoles(PostgreSQLContainer<?> postgres) throws SQLException {
     try (var connection = admin(postgres, "postgres");
         var statement = connection.createStatement()) {
       for (String owner : new String[] {"citizen", "config"}) {
@@ -68,7 +68,7 @@ final class CitizenDatabase {
     }
   }
 
-  static void migrate(PostgreSQLContainer<?> postgres) {
+  public static void migrate(PostgreSQLContainer<?> postgres) {
     var result =
         Flyway.configure()
             .dataSource(url(postgres, DATABASE), MIGRATION_USER, MIGRATION_PASSWORD)
@@ -88,7 +88,7 @@ final class CitizenDatabase {
         + database;
   }
 
-  static DataSource runtimeDataSource(PostgreSQLContainer<?> postgres) {
+  public static DataSource runtimeDataSource(PostgreSQLContainer<?> postgres) {
     return new DriverManagerDataSource(url(postgres, DATABASE), RUNTIME_USER, RUNTIME_PASSWORD);
   }
 

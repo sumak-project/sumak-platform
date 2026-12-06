@@ -20,6 +20,15 @@ sumak:
       shutdown-grace: ${CITIZEN_GRPC_SHUTDOWN_GRACE:PT10S}
       # Service credential of the callers (BFF). Empty: every call is refused (fail closed).
       service-token: ${CITIZEN_GRPC_SERVICE_TOKEN:}
+    kafka:
+      # IdentityLinked consumer (SCRUM-219). Off by default; the broker address is required when on.
+      enabled: ${CITIZEN_KAFKA_ENABLED:false}
+      bootstrap-servers: ${CITIZEN_KAFKA_BOOTSTRAP_SERVERS:}
+      apply-timeout: ${CITIZEN_KAFKA_APPLY_TIMEOUT:PT5S}
+      apply-retry-attempts: ${CITIZEN_KAFKA_APPLY_RETRY_ATTEMPTS:3}
+      breaker-failure-threshold: ${CITIZEN_KAFKA_BREAKER_FAILURES:5}
+      breaker-open-duration: ${CITIZEN_KAFKA_BREAKER_OPEN:PT30S}
+      pause-duration: ${CITIZEN_KAFKA_PAUSE:PT30S}
     read:
       # Per-attempt timeout, retry (reads are idempotent) and circuit breaker of the profile read.
       timeout: ${CITIZEN_READ_TIMEOUT:PT2S}

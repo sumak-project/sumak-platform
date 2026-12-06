@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * an integrity error; a version gap records nothing so the watermark never advances silently. Logs
  * carry event ids and outcomes only: never the account reference, token or cedula.
  */
-public final class ApplyIdentityLinkedService {
+public final class ApplyIdentityLinkedService implements IdentityLinkedUseCase {
   private static final Logger LOG = LoggerFactory.getLogger(ApplyIdentityLinkedService.class);
   private static final String OPERATION = "apply_identity_linked";
 
@@ -34,6 +34,7 @@ public final class ApplyIdentityLinkedService {
     this.clock = clock;
   }
 
+  @Override
   public ApplyOutcome apply(IdentityLinkedEvent event) {
     long started = System.nanoTime();
     LOG.atInfo()
