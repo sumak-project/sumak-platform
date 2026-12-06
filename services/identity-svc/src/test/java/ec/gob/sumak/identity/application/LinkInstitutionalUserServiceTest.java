@@ -122,9 +122,9 @@ class LinkInstitutionalUserServiceTest {
               assertThat(event.payload())
                   .containsOnlyKeys("accountRef", "channel", "status", "version")
                   .containsEntry("accountRef", result.accountRef().toString())
-                  .containsEntry("channel", "STAFF")
+                  .containsEntry("channel", "ADMIN_WEB")
                   .containsEntry("status", "PENDING")
-                  .containsEntry("version", 1L);
+                  .containsEntry("version", "1");
               assertThat(event.payload().toString()).doesNotContain(SUBJECT, ISSUER);
             });
     assertThat(fakes.receipts.results.values())

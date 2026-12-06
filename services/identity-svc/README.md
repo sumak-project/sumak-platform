@@ -562,20 +562,21 @@ Spans use the shared `:libs:sumak-observability` (OTLP only, no vendor SDK). `Ob
 
 Environment (code defaults; no deploy config here): `OTEL_EXPORTER_OTLP_ENDPOINT` (absent = no exporter, spans still correlate logs), `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc` default, or `http/protobuf`), `OTEL_TRACES_SAMPLER_ARG` (default `1.0`, 100%), `APP_VERSION`, `SUMAK_ENVIRONMENT`/`SUMAK_ENV`. Only the failure class name is recorded on errors; headers, messages, SQL and payloads never become span attributes. Runtime export to a real Collector is `NOT_RUN` until SCRUM-193.
 
-## Event contract gap check (SCRUM-205, 2026-12-06)
+## Event contract gap check (SCRUM-205, resolved in SCRUM-227, 2026-12-06)
 
 Compared the emitted `IdentityLinked`, `RoleAssignmentChanged` and `AccountSuspended`
-with the AsyncAPI package (`contracts/asyncapi/kafka.asyncapi.json`, `schemas/events/*`).
-Result: `GAP` for all three; **nothing was changed in this ticket**, the fix needs its own
-ticket and a versioning review.
+with the AsyncAPI package (`kafka.asyncapi.json`, `schemas/events/*`; verbatim copies in
+`src/test/resources/contracts/asyncapi/`). Decisions and trade-offs: `architecture/decisions/ADR-0011-identity-event-contract-alignment.md`.
+Evidence: `AsyncApiContractTest`, `KafkaEventPublisherContractTest`, `IdentityOutboxFactsIT`
+(the real use cases are validated against the three JSON schemas) and `IdentityOutboxKafkaIT`.
 
-| Item | Verdict | Evidence |
+| Item | Final verdict | Where |
 | --- | --- | --- |
-| Envelope (`producer`, `aggregateType`, `aggregateRef`, `environment`, `audience`, `eventType`, `schemaVersion`) | GAP: some fields exist only as outbox columns, `aggregateId` is emitted instead of `aggregateRef` | `JdbcIdentityEventOutbox`, `KafkaEventPublisher` |
-| Topic | GAP: `sumak.identity.identity-linked.v1` vs contract `{environment}.sumak.identity.restricted.v1` | `KafkaEventPublisher.java:33-37` |
-| `IdentityLinked.channel` | GAP: emits `STAFF`; contract enum is `CITIZEN\|ADMIN_WEB\|ADMIN_DESKTOP` | `LinkInstitutionalUserService.java:123` |
-| `RoleAssignmentChanged.affectedScopeRef` | GAP: literal `GLOBAL`, contract requires a uuid | `AssignInstitutionalRolesService.java` |
-| `version` / `authorizationVersion` | GAP: number, contract expects a string | outbox payloads |
-| Kafka key | MATCH on value (`accountRef`); `docs/11_Contratos/05_...` line 11 says `subjectRef` (documentation conflict) | `JdbcOutboxStore.java:85` |
-| Reactivation event | NOT_DEFINED in the contract; only a security-log record is written | `SetInstitutionalUserStatusService.java:148-150` |
-| `traceparent` Kafka header | NOT_DEFINED in the contract; the service sends it as an extra header. A `docs/` change is only proposed, not made | `KafkaEventPublisher.java:86` |
+| Envelope (`producer`, `aggregateType`, `aggregateRef`, `environment`, `audience`, `eventType`, `schemaVersion`) | FIXED: contract envelope with nested `payload`, no `aggregateId` | `JdbcIdentityEventOutbox` |
+| Topic | FIXED: `{environment}.sumak.identity.restricted.v1` | `KafkaEventPublisher`, `EventEnvironment` |
+| `IdentityLinked.channel` | DECIDED: `STAFF` is emitted as `ADMIN_WEB` (domain keeps `STAFF`) | `LinkInstitutionalUserService` |
+| `RoleAssignmentChanged.affectedScopeRef` | DECIDED: uuid of a single uuid scope, otherwise the nil uuid sentinel for GLOBAL or several scopes | `AssignInstitutionalRolesService` |
+| `version` / `authorizationVersion` | FIXED: strings | the three use-case services |
+| Kafka key | MATCH (`accountRef`); `docs/11_Contratos/05_...` line 11 (`subjectRef`) is a documentation conflict, correction proposed to the user, `docs/` untouched | `JdbcOutboxStore` |
+| Reactivation event | `pendiente`: not defined by the contract; owner is the contract owner with identity-svc; security log only | `SetInstitutionalUserStatusService` |
+| `traceparent` Kafka header | DECIDED: kept as a header (ADR-0008); contract documentation addition proposed, not made | `KafkaEventPublisher` |

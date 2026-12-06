@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Test;
 
 /** SCRUM-68 / RF-AUTH-14,15 — in-memory fakes; atomicity is proven by IdentityRoleAssignmentIT. */
 class AssignInstitutionalRolesServiceTest {
+  private static final String NEWREF = UUID.randomUUID().toString();
+  private static final String GEO_REF = UUID.randomUUID().toString();
 
   private final InstitutionalFakes fakes = new InstitutionalFakes();
   private final AssignInstitutionalRolesService service = fakes.assignService();
@@ -103,19 +105,19 @@ class AssignInstitutionalRolesServiceTest {
                 "accountRef",
                 target.toString(),
                 "authorizationVersion",
-                5L,
+                "5",
                 "affectedScopeRef",
-                "GEO:ec-17"));
+                "00000000-0000-0000-0000-000000000000"));
   }
 
   @Test
-  void affectedScopeCoversRemovedScopesAndWidensToGlobalWhenSeveral() {
+  void affectedScopeIsTheUuidReferenceOrTheGlobalSentinelWhenSeveralOrNotUuid() {
     var geo =
         new RoleAssignment(
             UUID.randomUUID(),
             WORKS_AND_FINANCE_ADMINISTRATOR,
             "GEO",
-            "a",
+            GEO_REF,
             NOW.minusSeconds(60),
             null,
             null,
@@ -123,11 +125,12 @@ class AssignInstitutionalRolesServiceTest {
     UUID revokedOnly = fakes.accounts.add(ACTIVE, 1, geo);
     service.assign(command(revokedOnly, 1));
     UUID moved = fakes.accounts.add(ACTIVE, 1, geo);
-    service.assign(command(moved, 1, role(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:b")));
+    service.assign(
+        command(moved, 1, role(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:" + UUID.randomUUID())));
 
     assertThat(fakes.events)
         .extracting(event -> event.payload().get("affectedScopeRef"))
-        .containsExactly("GEO:a", "GLOBAL");
+        .containsExactly(GEO_REF, "00000000-0000-0000-0000-000000000000");
     assertThat(fakes.accounts.get(revokedOnly).activeAssignments(NOW)).isEmpty();
   }
 
@@ -145,9 +148,9 @@ class AssignInstitutionalRolesServiceTest {
             "granter-ref");
     UUID target = fakes.accounts.add(ACTIVE, 1, old);
 
-    service.assign(command(target, 1, role(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:new")));
+    service.assign(command(target, 1, role(WORKS_AND_FINANCE_ADMINISTRATOR, "GEO:" + NEWREF)));
 
-    assertThat(fakes.events.get(0).payload()).containsEntry("affectedScopeRef", "GEO:new");
+    assertThat(fakes.events.get(0).payload()).containsEntry("affectedScopeRef", NEWREF);
   }
 
   @Test

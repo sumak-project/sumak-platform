@@ -94,7 +94,7 @@ class SetInstitutionalUserStatusServiceTest {
                 "status",
                 "SUSPENDED",
                 "authorizationVersion",
-                5L));
+                "5"));
   }
 
   @Test
