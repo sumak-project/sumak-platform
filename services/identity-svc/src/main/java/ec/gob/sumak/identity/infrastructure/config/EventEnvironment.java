@@ -11,8 +11,10 @@ public final class EventEnvironment {
   private EventEnvironment() {}
 
   /**
-   * Maps {@code SUMAK_ENVIRONMENT} to the contract enum. Blank or {@code unknown} falls back to
-   * {@code dev} with a warning; {@code local} is {@code dev}; any other value fails fast.
+   * Maps {@code SUMAK_ENVIRONMENT} to the contract enum {@code dev|qa|prod}. {@code local} is
+   * {@code dev}; blank or any other label (for example {@code e2e}, {@code unknown}) falls back to
+   * {@code dev} with a warning, because the contract has no other value and a non-deployed stack
+   * must still start. QA and PROD set their own value.
    */
   public static String resolve(String configured) {
     var value = configured == null ? "" : configured.strip().toLowerCase(Locale.ROOT);
@@ -21,20 +23,11 @@ public final class EventEnvironment {
         return value;
       case "local":
         return "dev";
-      case "", "unknown":
+      default:
         LOG.atWarn()
             .addKeyValue("operation", "identity.events.environment")
-            .log("environment is not configured, events use dev");
+            .log("environment is not dev, qa or prod; events use dev");
         return "dev";
-      default:
-        throw new IllegalArgumentException("environment must be dev, qa or prod");
     }
-  }
-
-  /**
-   * Kafka topic shared by the identity facts: {@code {environment}.sumak.identity.restricted.v1}.
-   */
-  public static String identityTopic(String environment) {
-    return environment + ".sumak.identity.restricted.v1";
   }
 }

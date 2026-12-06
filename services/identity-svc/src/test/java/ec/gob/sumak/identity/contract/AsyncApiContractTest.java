@@ -1,7 +1,6 @@
 package ec.gob.sumak.identity.contract;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.identity.infrastructure.config.EventEnvironment;
 import org.junit.jupiter.api.Test;
@@ -88,7 +87,6 @@ class AsyncApiContractTest {
     assertThat(EventEnvironment.resolve("PROD")).isEqualTo("prod");
     assertThat(EventEnvironment.resolve("LOCAL")).isEqualTo("dev");
     assertThat(EventEnvironment.resolve("unknown")).isEqualTo("dev");
-    assertThatThrownBy(() -> EventEnvironment.resolve("staging"))
-        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(EventEnvironment.resolve("e2e")).isEqualTo("dev");
   }
 }
