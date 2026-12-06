@@ -19,6 +19,7 @@ rootProject.name = "sumak-platform"
 include(
     ":libs:sumak-logging",
     ":libs:sumak-observability",
+    ":libs:sumak-resilience",
     ":services:identity-svc",
     ":services:config-svc",
     ":services:citizen-profile-svc",
