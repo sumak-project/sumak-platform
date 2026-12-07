@@ -92,7 +92,7 @@ final class PostgresEventStore
           jdbc.update(
               "INSERT INTO notification_destination (id, recipient_ref, channel, phone_hash,"
                   + " chat_id, active) VALUES (?, ?, ?, ?, ?, TRUE)"
-                  + " ON CONFLICT (recipient_ref, channel) DO UPDATE SET"
+                  + " ON CONFLICT (recipient_ref, channel) WHERE channel = 'TELEGRAM' DO UPDATE SET"
                   + " phone_hash = EXCLUDED.phone_hash, chat_id = EXCLUDED.chat_id, active = TRUE,"
                   + " updated_at = now(), row_version = notification_destination.row_version + 1"
                   + " WHERE notification_destination.phone_hash IS DISTINCT FROM EXCLUDED.phone_hash"

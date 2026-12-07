@@ -63,6 +63,9 @@ sumak:
         port: ${NOTIFICATION_TELEGRAM_INBOUND_PORT:8081}
         credential: ${NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL:}
         hmac-key: ${NOTIFICATION_TELEGRAM_INBOUND_SECRET:}
+    fcm:
+      # Google service account JSON (mounted file, never committed). Empty: no push is sent.
+      credential-file: ${NOTIFICATION_FCM_CREDENTIAL_FILE:}
     keycloak:
       # Login/logout poller. Empty base URL: disabled.
       base-url: ${NOTIFICATION_KEYCLOAK_BASE_URL:}
