@@ -123,7 +123,7 @@ class EventProcessingIT {
       }
     }
     assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_template", Integer.class))
-        .isEqualTo(20);
+        .isEqualTo(29);
   }
 
   @Test

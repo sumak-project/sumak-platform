@@ -115,11 +115,25 @@ notification-svc never holds the bot token.
 A destination linked this way has no phone, so `notification_destination.phone_hash` became nullable.
 Limitation: the issued token is not recoverable, so `command_id` is validated but not replayable.
 
+### FCM push channel (SCRUM-248, part A)
+
+Devices are destinations of channel `FCM` in `notification_destination` (migration V5): one per
+`(recipient_ref, device_key)`, platform `WEB`/`ANDROID`/`IOS`, token stored in `chat_id` (plain text
+locally; KMS envelope encryption is the same follow-up as Telegram). `DeviceDestinationService`
+registers/rotates (idempotent by command id and device key), revokes one device and revokes all
+devices (logout, consent withdrawal). `FcmHttpV1Gateway` sends through the FCM HTTP v1 API with a
+Google service account: it signs the OAuth JWT (RS256) with the JDK, caches the access token and
+maps `404`/`UNREGISTERED` to `INVALID_TOKEN` (device to disable), `429`/`401` to retryable and
+network errors to `UNKNOWN` (never resent). No vendor SDK is used. FCM templates exist for the nine
+codes. The gateway bean exists only when `NOTIFICATION_FCM_CREDENTIAL_FILE` is set (a mounted file,
+never committed). Part B (SCRUM follow-up): event fan-out to FCM deliveries, the
+`RegisterDevice`/`RevokeDevice` gRPC operations and revoke-on-logout.
+
 ### Not delivered
 
 `chat_id` is stored in plain text locally (encryption at rest with KMS is a follow-up before any shared
 environment); outbox (`NotificationCreated`/`NotificationRead`), `notification_preference`/consent
-checks before sending, RabbitMQ `notification.deliver` tasks, FCM, GraphQL exposure (BFF), template
+checks before sending, RabbitMQ `notification.deliver` tasks, FCM fan-out and gRPC (part B), GraphQL exposure (BFF), template
 administration, ResolveByPhone, a Kafka Testcontainers IT of the consumer loop (the loop is covered
 with `MockConsumer`), and the DLQ reprocessing tool. Telegram is sent without checking the user's
 consent: the consent/notification components of `docs/07_Integraciones/02` are outside this slice.
@@ -173,6 +187,7 @@ ADR-0008. No business REST: the only HTTP surface is `/health/*` (actuator).
 | `NOTIFICATION_N8N_WEBHOOK_URL`, `_CREDENTIAL`, `_HMAC_KEY`, `NOTIFICATION_N8N_PINNED_CERT_PATH` | Signed webhook; empty URL disables Telegram. HTTPS only, credential must differ from the key, PEM pins a self-signed certificate | empty |
 | `NOTIFICATION_TELEGRAM_BOT_USERNAME` | Bot of the "Connect with Telegram" deep link (`https://t.me/<bot>?start=<token>`); empty: `CreateTelegramLink` answers `UNAVAILABLE` | empty (local compose: `SumakLocalBot`) |
 | `NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL`, `NOTIFICATION_TELEGRAM_INBOUND_SECRET`, `NOTIFICATION_TELEGRAM_INBOUND_PORT` | Credential and HMAC key (must differ) of the signed completion endpoint n8n calls, and its port. Both secrets empty: the listener is not opened | empty, `8081` |
+| `NOTIFICATION_FCM_CREDENTIAL_FILE` | Path of the Google service account JSON mounted in the container; empty: no push is sent | empty |
 | `NOTIFICATION_TELEGRAM_SWEEP_INTERVAL` | Retry of stale `PENDING` deliveries | PT30S |
 | `NOTIFICATION_KEYCLOAK_BASE_URL`, `_REALM`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_POLL_INTERVAL`, `_LOOKBACK`, `_ALLOW_HTTP` | Login/logout poller (client credentials); empty base URL disables it; HTTP only with `_ALLOW_HTTP=true` (local) | disabled, PT5S, PT5M, false |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG`, `SUMAK_ENV`, `APP_VERSION`, `SUMAK_LOG_LEVEL` | Observability and logging | see ADR-0008 |

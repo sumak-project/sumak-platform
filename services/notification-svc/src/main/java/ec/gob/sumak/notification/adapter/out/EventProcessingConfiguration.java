@@ -1,6 +1,7 @@
 package ec.gob.sumak.notification.adapter.out;
 
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
+import ec.gob.sumak.notification.application.DeviceDestinationService;
 import ec.gob.sumak.notification.application.EventNotificationMapper;
 import ec.gob.sumak.notification.application.ProcessDomainEventService;
 import ec.gob.sumak.notification.application.RequestNotificationService;
@@ -63,6 +64,43 @@ class EventProcessingConfiguration {
   @Bean
   EventNotificationMapper eventNotificationMapper() {
     return new EventNotificationMapper();
+  }
+
+  @Bean
+  PostgresDeviceStore postgresDeviceStore(JdbcTemplate jdbc) {
+    return new PostgresDeviceStore(jdbc);
+  }
+
+  @Bean
+  DeviceDestinationService deviceDestinationService(
+      UnitOfWork unitOfWork,
+      PostgresDeviceStore devices,
+      IdempotencyStore idempotency,
+      SumakObservability observability,
+      @Value("${sumak.notification.write.timeout:PT3S}") Duration timeout,
+      @Value("${sumak.notification.write.retry-attempts:3}") int attempts,
+      @Value("${sumak.notification.write.breaker-failure-threshold:5}") int failureThreshold,
+      @Value("${sumak.notification.write.breaker-open-duration:PT30S}") Duration openDuration) {
+    return new DeviceDestinationService(
+        unitOfWork,
+        devices,
+        idempotency,
+        pipeline(
+            "notification-device",
+            observability,
+            timeout,
+            attempts,
+            failureThreshold,
+            openDuration));
+  }
+
+  /** FCM sender; without a service account file no push is sent (the bean does not exist). */
+  @Bean(destroyMethod = "close")
+  @ConditionalOnExpression("!'${sumak.notification.fcm.credential-file:}'.isBlank()")
+  FcmHttpV1Gateway fcmHttpV1Gateway(
+      NotificationTelemetry telemetry,
+      @Value("${sumak.notification.fcm.credential-file:}") String credentialFile) {
+    return FcmHttpV1Gateway.fromCredentialFile(credentialFile, telemetry);
   }
 
   @Bean
