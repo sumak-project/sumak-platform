@@ -23,12 +23,16 @@ Plain compose also works: `docker compose --env-file .env --profile core --profi
 
 | Profile | Services | Ports |
 |---|---|---|
-| core | PostgreSQL 16: `sumak_identity`, `sumak_citizen`, `sumak_notification`, `sumak_config`; each with `<owner>_owner` (NOLOGIN), `_migration`, `_runtime` roles that can connect only to their own DB | 15432 |
+| core | PostgreSQL 16: `sumak_identity`, `sumak_citizen`, `sumak_notification`, `sumak_config`; each with `<owner>_owner` (NOLOGIN), `_migration`, `_runtime` roles that can connect only to their own DB. Also `gad_external`, a synthetic stand-in for the GAD staff database (see below) | 15432 |
 | messaging | Kafka 4.1 KRaft single broker (auto topic creation off), RabbitMQ 4.1 with vhost `dev` | Kafka 19094, AMQP 15672, management 25672 |
 | telemetry | OTel Collector, Loki, Tempo, Grafana | OTLP gRPC 14317, OTLP HTTP 14318, collector health 13133, Loki 13100, Tempo 13200, Grafana 13000 |
 | identity | Keycloak 26.8.2 (realm `sumak-dev`, public client `sumak-local-cli`, no secrets), OpenLDAP with 2 synthetic staff entries (no passwords) | Keycloak 18080 (mgmt 19000), LDAP 10389 |
 | automation | n8n (image built from `infra/images/n8n`, workflow `sumak-notify-telegram`), the TLS edge `n8n-edge` (self-signed, pinned by config-svc; SCRUM-230) and the Telegram stub (`integration/n8n/tests/telegram_stub.js`) | n8n 15679, edge 18443, stub 18081 |
 | apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104 |
+
+### GAD staff database stand-in (`gad_external`)
+
+The real GAD keeps its staff in a system we do not own, so locally it is a separate database, not a service and not owned by any service (decision 2026-12-07: no new microservice before the four in progress are finished). The one-shot `gad-external-seed` job (profile `core`, idempotent) creates `gad_external.gad_staff_registry` with 30 synthetic rows: `national_id`, `first_names`, `last_names`. Identification numbers use province code `99`, which does not exist, so none can be a real cédula. `identity-svc` will read it to pre-register staff accounts; nothing reads it yet.
 
 Keycloak LDAP federation and Keycloak/LDAP details belong to SCRUM-205. `api-gateway` and `bff-admin` are not implemented yet.
 
