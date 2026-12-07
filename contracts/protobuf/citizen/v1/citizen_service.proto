@@ -5,11 +5,15 @@ package sumak.citizen.v1;
 option java_multiple_files = true;
 option java_package = "ec.gob.sumak.contracts.citizen.v1";
 
-// Read side of citizen-profile-svc (docs/11_Contratos/02, section citizen-profile-svc).
+// citizen-profile-svc (docs/11_Contratos/02, section citizen-profile-svc).
 // Internal gRPC only; clients reach it through the BFF GraphQL `myProfile` query.
 service CitizenProfileService {
   // Minimal profile of the account owner. Never returns cedula, contact or birth date.
   rpc MyProfile(MyProfileRequest) returns (MyProfileResponse);
+
+  // Holder edit of parish and language (docs/11_Contratos/02, updateMyProfile). Idempotent by
+  // command_id; refused with ABORTED/VERSION_CONFLICT when expected_version is stale.
+  rpc UpdateMyProfile(UpdateMyProfileRequest) returns (UpdateMyProfileResponse);
 }
 
 message RequestContext {
@@ -29,4 +33,27 @@ message MyProfileResponse {
   string status = 3;
   string language = 4;
   int64 version = 5;
+  // Empty until the holder sets a parish.
+  string parish_ref = 6;
+}
+
+message UpdateMyProfileRequest {
+  RequestContext context = 1;
+  // Opaque account reference (UUID) of the holder, taken from the verified token by the BFF.
+  string account_ref = 2;
+  // UUID chosen by the caller; a retry with the same content replays the stored result.
+  string command_id = 3;
+  // Row version the caller last read (MyProfileResponse.version).
+  int64 expected_version = 4;
+  // Optional: empty keeps the current parish. UUID of a geo-svc parish.
+  string parish_ref = 5;
+  // Optional: empty keeps the current language. One of es, en, qu.
+  string language = 6;
+}
+
+message UpdateMyProfileResponse {
+  // Profile version after the command.
+  int64 version = 1;
+  // False when nothing differed (no new version, no event).
+  bool changed = 2;
 }

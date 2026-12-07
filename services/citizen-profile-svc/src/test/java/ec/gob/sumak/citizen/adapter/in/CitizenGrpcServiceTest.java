@@ -6,15 +6,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import ec.gob.sumak.citizen.adapter.CitizenTelemetry;
 import ec.gob.sumak.citizen.adapter.TestTelemetry;
+import ec.gob.sumak.citizen.application.IdempotencyConflictException;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
+import ec.gob.sumak.citizen.application.ProfileSuspendedException;
+import ec.gob.sumak.citizen.application.UpdateMyProfileUseCase;
 import ec.gob.sumak.citizen.application.port.CitizenProfileStore;
 import ec.gob.sumak.citizen.application.port.ProfileStoreException;
+import ec.gob.sumak.citizen.application.port.StaleProfileException;
 import ec.gob.sumak.citizen.domain.CitizenProfile;
 import ec.gob.sumak.citizen.domain.ProfileStatus;
 import ec.gob.sumak.citizen.logging.LogCapture;
 import ec.gob.sumak.contracts.citizen.v1.CitizenProfileServiceGrpc;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileRequest;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileResponse;
+import ec.gob.sumak.contracts.citizen.v1.UpdateMyProfileRequest;
 import io.grpc.CallCredentials;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
@@ -46,6 +51,8 @@ class CitizenGrpcServiceTest {
           1,
           Instant.parse("2026-12-06T10:00:00Z"));
   private boolean storeDown;
+  private RuntimeException updateFailure;
+  private UpdateMyProfileUseCase.Command lastCommand;
   private Server server;
   private ManagedChannel channel;
   private TestTelemetry otel;
@@ -87,7 +94,15 @@ class CitizenGrpcServiceTest {
                 return operation.get();
               }
             });
-    var service = new CitizenGrpcService(queries, otel.telemetry);
+    UpdateMyProfileUseCase updates =
+        command -> {
+          lastCommand = command;
+          if (updateFailure != null) {
+            throw updateFailure;
+          }
+          return new UpdateMyProfileUseCase.Result(2, true);
+        };
+    var service = new CitizenGrpcService(queries, updates, otel.telemetry);
     String name = "citizen-" + UUID.randomUUID();
     server =
         InProcessServerBuilder.forName(name)
@@ -145,7 +160,8 @@ class CitizenGrpcServiceTest {
             .map(FieldDescriptor::getName)
             .toList();
     assertThat(fields)
-        .containsExactlyInAnyOrder("profile_ref", "account_ref", "status", "language", "version");
+        .containsExactlyInAnyOrder(
+            "profile_ref", "account_ref", "status", "language", "version", "parish_ref");
   }
 
   @Test
@@ -212,7 +228,7 @@ class CitizenGrpcServiceTest {
             .addService(
                 ServerInterceptors.intercept(
                     new CitizenGrpcService(
-                        new ProfileQueryService(null, null), CitizenTelemetry.noop()),
+                        new ProfileQueryService(null, null), null, CitizenTelemetry.noop()),
                     new ServiceCredentialInterceptor("")))
             .build()
             .start();
@@ -249,6 +265,114 @@ class CitizenGrpcServiceTest {
       stub(TOKEN).myProfile(request(account));
       assertThat(logs.output()).contains("\"level\":\"INFO\"").contains("my_profile");
       assertThat(logs.output()).doesNotContain(account.toString());
+    }
+  }
+
+  private UpdateMyProfileRequest.Builder update() {
+    return UpdateMyProfileRequest.newBuilder()
+        .setAccountRef(account.toString())
+        .setCommandId(UUID.randomUUID().toString())
+        .setExpectedVersion(1);
+  }
+
+  private void assertUpdateRejected(RuntimeException failure, Status.Code code, String reason) {
+    updateFailure = failure;
+    assertThatThrownBy(() -> stub(TOKEN).updateMyProfile(update().setLanguage("en").build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            error -> {
+              assertThat(error.getStatus().getCode()).isEqualTo(code);
+              assertThat(StatusProto.fromThrowable(error).getMessage()).isEqualTo(reason);
+            });
+  }
+
+  @Test
+  void updateMyProfileMapsTheRequestAndAnswersVersionAndChanged() {
+    var parish = UUID.randomUUID();
+    var response =
+        stub(TOKEN)
+            .updateMyProfile(update().setParishRef(parish.toString()).setLanguage("qu").build());
+
+    assertThat(response.getVersion()).isEqualTo(2);
+    assertThat(response.getChanged()).isTrue();
+    assertThat(lastCommand.accountRef()).isEqualTo(account);
+    assertThat(lastCommand.expectedVersion()).isEqualTo(1);
+    assertThat(lastCommand.parishRef()).isEqualTo(parish);
+    assertThat(lastCommand.language()).isEqualTo("qu");
+  }
+
+  @Test
+  void updateMyProfileTreatsEmptyOptionalFieldsAsKeep() {
+    stub(TOKEN).updateMyProfile(update().build());
+
+    assertThat(lastCommand.parishRef()).isNull();
+    assertThat(lastCommand.language()).isNull();
+  }
+
+  @Test
+  void updateMyProfileMapsDomainFailuresToFixedStatusAndReason() {
+    assertUpdateRejected(new StaleProfileException(), Status.Code.ABORTED, "VERSION_CONFLICT");
+    assertUpdateRejected(
+        new IdempotencyConflictException(),
+        Status.Code.FAILED_PRECONDITION,
+        "IDEMPOTENCY_CONFLICT");
+    assertUpdateRejected(
+        new ProfileSuspendedException(), Status.Code.FAILED_PRECONDITION, "PROFILE_SUSPENDED");
+    assertUpdateRejected(
+        new ec.gob.sumak.citizen.application.ProfileNotFoundException(),
+        Status.Code.NOT_FOUND,
+        "PROFILE_NOT_FOUND");
+    assertUpdateRejected(
+        new IllegalArgumentException("language is not supported"),
+        Status.Code.INVALID_ARGUMENT,
+        "INVALID_REQUEST");
+    assertUpdateRejected(new IllegalStateException("boom"), Status.Code.INTERNAL, "INTERNAL");
+  }
+
+  @Test
+  void updateMyProfileRejectsMalformedIdentifiers() {
+    assertThatThrownBy(() -> stub(TOKEN).updateMyProfile(update().setCommandId("nope").build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            error ->
+                assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
+    assertThatThrownBy(() -> stub(TOKEN).updateMyProfile(update().setParishRef("nope").build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            error ->
+                assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
+  }
+
+  @Test
+  void updateMyProfileLogsAndSpansNeverCarryParishLanguageOrReferences() {
+    var parish = UUID.randomUUID();
+    try (var logs = new LogCapture()) {
+      stub(TOKEN)
+          .updateMyProfile(update().setParishRef(parish.toString()).setLanguage("qu").build());
+      updateFailure = new StaleProfileException();
+      assertThatThrownBy(
+              () ->
+                  stub(TOKEN)
+                      .updateMyProfile(
+                          update().setParishRef(parish.toString()).setLanguage("qu").build()))
+          .isInstanceOf(StatusRuntimeException.class);
+
+      assertThat(logs.output()).contains("update_my_profile").contains("\"level\":\"INFO\"");
+      assertThat(logs.output())
+          .contains("\"level\":\"WARN\"")
+          .doesNotContain(parish.toString())
+          .doesNotContain(account.toString())
+          .doesNotContain("\"qu\"");
+    }
+    var spans = otel.exporter.getFinishedSpanItems();
+    assertThat(spans).hasSize(2);
+    for (var span : spans) {
+      assertThat(span.getName())
+          .isEqualTo("sumak.citizen.v1.CitizenProfileService/UpdateMyProfile");
+      assertThat(span.getAttributes().toString())
+          .doesNotContain(parish.toString())
+          .doesNotContain(account.toString())
+          .doesNotContain("qu");
     }
   }
 }

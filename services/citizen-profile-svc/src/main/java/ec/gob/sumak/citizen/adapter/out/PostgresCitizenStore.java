@@ -1,6 +1,7 @@
 package ec.gob.sumak.citizen.adapter.out;
 
 import ec.gob.sumak.citizen.application.port.CitizenProfileStore;
+import ec.gob.sumak.citizen.application.port.IdempotencyStore;
 import ec.gob.sumak.citizen.application.port.ProcessedEventStore;
 import ec.gob.sumak.citizen.application.port.ProfileStoreException;
 import ec.gob.sumak.citizen.application.port.StaleProfileException;
@@ -20,10 +21,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * PostgreSQL adapter over the service's own database. Parameterized SQL only; technical failures
  * surface as {@link ProfileStoreException} without SQL text or values.
  */
-final class PostgresCitizenStore implements CitizenProfileStore, ProcessedEventStore {
+final class PostgresCitizenStore
+    implements CitizenProfileStore, ProcessedEventStore, IdempotencyStore {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresCitizenStore.class);
   private static final String COLUMNS =
-      "id, account_ref, status, language, identity_version, created_at, updated_at, row_version";
+      "id, account_ref, status, language, parish_ref, identity_version, created_at, updated_at,"
+          + " row_version";
 
   private final JdbcTemplate jdbc;
 
@@ -53,6 +56,7 @@ final class PostgresCitizenStore implements CitizenProfileStore, ProcessedEventS
                       rs.getObject("account_ref", UUID.class),
                       ProfileStatus.valueOf(rs.getString("status")),
                       rs.getString("language"),
+                      rs.getObject("parish_ref", UUID.class),
                       rs.getLong("identity_version"),
                       rs.getTimestamp("created_at").toInstant(),
                       rs.getTimestamp("updated_at").toInstant(),
@@ -69,12 +73,14 @@ final class PostgresCitizenStore implements CitizenProfileStore, ProcessedEventS
   public void insert(CitizenProfile profile) {
     try {
       jdbc.update(
-          "INSERT INTO citizen_profile (id, account_ref, status, language, identity_version,"
-              + " created_at, updated_at, row_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO citizen_profile (id, account_ref, status, language, parish_ref,"
+              + " identity_version, created_at, updated_at, row_version)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
           profile.id(),
           profile.accountRef(),
           profile.status().name(),
           profile.language(),
+          profile.parishRef(),
           profile.identityVersion(),
           Timestamp.from(profile.createdAt()),
           Timestamp.from(profile.updatedAt()),
@@ -98,9 +104,12 @@ final class PostgresCitizenStore implements CitizenProfileStore, ProcessedEventS
     try {
       rows =
           jdbc.update(
-              "UPDATE citizen_profile SET status = ?, identity_version = ?, updated_at = ?,"
-                  + " row_version = ? WHERE id = ? AND row_version = ?",
+              "UPDATE citizen_profile SET status = ?, language = ?, parish_ref = ?,"
+                  + " identity_version = ?, updated_at = ?, row_version = ?"
+                  + " WHERE id = ? AND row_version = ?",
               next.status().name(),
+              next.language(),
+              next.parishRef(),
               next.identityVersion(),
               Timestamp.from(next.updatedAt()),
               next.rowVersion(),
@@ -150,6 +159,51 @@ final class PostgresCitizenStore implements CitizenProfileStore, ProcessedEventS
           == 1;
     } catch (DataAccessException failure) {
       throw storeFailure("inbox insert", failure);
+    }
+  }
+
+  @Override
+  public Optional<Entry> find(UUID commandId, UUID accountRef, String operation) {
+    try {
+      return jdbc
+          .query(
+              "SELECT request_digest, result_version, changed FROM idempotency_record"
+                  + " WHERE scope_key = ? AND operation = ? AND command_id = ?",
+              (rs, row) -> new Entry(rs.getString(1), rs.getLong(2), rs.getBoolean(3)),
+              accountRef.toString(),
+              operation,
+              commandId)
+          .stream()
+          .findFirst();
+    } catch (DataAccessException failure) {
+      throw storeFailure("idempotency read", failure);
+    }
+  }
+
+  @Override
+  public void register(
+      UUID commandId,
+      UUID accountRef,
+      String operation,
+      String requestDigest,
+      UUID resourceRef,
+      long resultVersion,
+      boolean changed) {
+    try {
+      jdbc.update(
+          "INSERT INTO idempotency_record (scope_key, operation, command_id, request_digest,"
+              + " resource_ref, result_version, changed, created_at)"
+              + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          accountRef.toString(),
+          operation,
+          commandId,
+          requestDigest,
+          resourceRef,
+          resultVersion,
+          changed,
+          Timestamp.from(Instant.now()));
+    } catch (DataAccessException failure) {
+      throw storeFailure("idempotency insert", failure);
     }
   }
 
