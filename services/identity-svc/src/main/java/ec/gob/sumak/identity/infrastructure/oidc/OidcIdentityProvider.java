@@ -11,6 +11,7 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import ec.gob.sumak.identity.application.port.AuthenticationFailedException;
 import ec.gob.sumak.identity.application.port.AuthenticationFailedException.Reason;
 import ec.gob.sumak.identity.application.port.IdentityProvider;
+import ec.gob.sumak.identity.application.port.StaffLoginClaims;
 import ec.gob.sumak.identity.domain.OidcIdentity;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -18,6 +19,7 @@ import java.net.URL;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +37,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
  * unreachable key set, rejects the token. A key id that is absent from a successfully fetched key
  * set makes the token invalid, also while the rate limit forbids another reload.
  */
-public final class OidcIdentityProvider implements IdentityProvider {
+public final class OidcIdentityProvider implements IdentityProvider, StaffLoginClaims {
   private static final Logger LOG = LoggerFactory.getLogger(OidcIdentityProvider.class);
   private static final int MAX_TOKEN_LENGTH = 16 * 1024;
   private static final int JWKS_TIMEOUT_MILLIS = 2_000;
@@ -116,6 +118,17 @@ public final class OidcIdentityProvider implements IdentityProvider {
       }
       throw new AuthenticationFailedException(
           unknownKey ? Reason.INVALID_CREDENTIALS : Reason.PROVIDER_UNAVAILABLE);
+    }
+  }
+
+  /** Re-validates the token, then reads {@code preferred_username}; never logged. */
+  @Override
+  public Optional<String> loginName(String accessToken) {
+    try {
+      return Optional.ofNullable(
+          decoder.decode(accessToken).getClaimAsString("preferred_username"));
+    } catch (RuntimeException invalid) {
+      return Optional.empty();
     }
   }
 

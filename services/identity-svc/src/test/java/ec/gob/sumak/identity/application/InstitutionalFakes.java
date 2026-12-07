@@ -299,6 +299,14 @@ public final class InstitutionalFakes {
     }
 
     @Override
+    public Optional<UUID> findAccountIdByStaffDirectoryRef(String staffDirectoryRef) {
+      return stored.entrySet().stream()
+          .filter(entry -> entry.getValue().staffDirectoryRef().equals(staffDirectoryRef))
+          .map(Map.Entry::getKey)
+          .findFirst();
+    }
+
+    @Override
     public void addStaffLink(UUID accountId, StaffSubjectProof proof) {
       stored.put(accountId, proof);
     }

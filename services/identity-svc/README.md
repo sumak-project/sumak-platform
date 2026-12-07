@@ -163,7 +163,7 @@ Choices made where the documentation is silent, pending review:
 
 - The cédula is never stored or logged: the link keeps `gad:` + HMAC-SHA256(key, cédula); the key is `sumak.identity.gad.reference-key` (secret outside local).
 - Idempotent: a known reference is skipped; the account id derives from the reference. Counts only are logged.
-- `PRE_REGISTERED` accounts have no OIDC issuer/subject (migration V4 relaxes the columns only for that status), hold no roles and cannot authenticate; activation at first login is the next ticket.
+- `PRE_REGISTERED` accounts have no OIDC issuer/subject (migration V4 relaxes the columns only for that status), hold no roles and cannot authenticate; activation happens at the first login (SCRUM-245, below).
 - Enabled only when `sumak.identity.gad.url` (+ `username`, `password`, `reference-key`) is set; runs at startup when `sumak.identity.gad.import-on-start=true`. A registry outage is logged and does not stop the service.
 - Contracts: `PRE_REGISTERED = 4` added to `InstitutionalUserStatus` (additive; proto and GraphQL). Names are not copied: an admin list shows the status but not the person's name yet (open point for the admin-listing ticket).
 
@@ -590,3 +590,13 @@ Evidence: `AsyncApiContractTest`, `KafkaEventPublisherContractTest`, `IdentityOu
 | Kafka key | MATCH (`accountRef`); `docs/11_Contratos/05_...` line 11 (`subjectRef`) is a documentation conflict, correction proposed to the user, `docs/` untouched | `JdbcOutboxStore` |
 | Reactivation event | `pendiente`: not defined by the contract; owner is the contract owner with identity-svc; security log only | `SetInstitutionalUserStatusService` |
 | `traceparent` Kafka header | DECIDED: kept as a header (ADR-0008); contract documentation addition proposed, not made | `KafkaEventPublisher` |
+
+## First-login activation (SCRUM-245)
+
+`ActivateStaffAtFirstLoginService` (port `FirstLoginActivation`, wired only when `sumak.identity.gad.url` is set) runs inside `AuthenticateCallerService` when a validly signed access token carries a subject with no account:
+
+1. The token's `preferred_username` (the national identifier; Keycloak username) must be 10 digits. It is turned into the same keyed `gad:` reference used by the import and is never stored or logged (port `StaffLoginClaims`, implemented by `OidcIdentityProvider`).
+2. If that reference belongs to a `PRE_REGISTERED` account, the OIDC issuer/subject is bound, the status becomes `ACTIVE` (version +1, optimistic lock) and a `STAFF_FIRST_LOGIN_ACTIVATED` security event is appended. No roles are granted; an administrator assigns them afterwards.
+3. Anything else (unknown reference, non-pre-registered account, already bound subject, concurrent activation) keeps the existing `ACCOUNT_NOT_AUTHORIZED` rejection.
+
+Forced password change: a token only exists after Keycloak finished its required actions, so a valid token proves the first login completed. Marking federated (LDAP) users with the `UPDATE_PASSWORD` required action and LDAP as the credential source of truth is identity-provider configuration, not service code; it is not changed by this ticket.
