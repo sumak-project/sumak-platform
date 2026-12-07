@@ -97,6 +97,16 @@ public final class RequestNotificationService {
     }
   }
 
+  /**
+   * Same effect inside a transaction the caller already opened (event consumers write the inbox
+   * event, the notification and the delivery in one commit). No policy is applied here: the caller
+   * wraps the whole unit of work.
+   */
+  public RequestOutcome requestWithinTransaction(
+      String scopeKey, RequestNotificationCommand command) {
+    return inTransaction(scopeKey, command);
+  }
+
   /** One re-read is enough: the loser of a concurrent insert then sees the winner's rows. */
   private RequestOutcome attempt(String scopeKey, RequestNotificationCommand command) {
     try {

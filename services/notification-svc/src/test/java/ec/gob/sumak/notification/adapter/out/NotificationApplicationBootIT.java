@@ -3,9 +3,11 @@ package ec.gob.sumak.notification.adapter.out;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
+import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationRequest;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationRequest;
+import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationRequest;
 import ec.gob.sumak.notification.NotificationServiceApplication;
 import ec.gob.sumak.notification.adapter.in.NotificationGrpcServer;
 import io.grpc.CallCredentials;
@@ -107,6 +109,40 @@ class NotificationApplicationBootIT {
             stub.countUnread(CountUnreadRequest.newBuilder().setRecipientRef(recipient).build())
                 .getCount())
         .isEqualTo(1);
+  }
+
+  @Test
+  void telegramDestinationIsLinkedIdempotentlyAndUnlinkedThroughTheRealListener() throws Exception {
+    var recipient = UUID.randomUUID().toString();
+    var command = UUID.randomUUID().toString();
+    var stub =
+        NotificationServiceGrpc.newBlockingStub(channel)
+            .withCallCredentials(bearer("synthetic-boot-token"));
+    var link =
+        LinkTelegramDestinationRequest.newBuilder()
+            .setRecipientRef(recipient)
+            .setPhoneE164("+593990001122")
+            .setChatId("424242")
+            .setCommandId(command)
+            .build();
+
+    assertThat(stub.linkTelegramDestination(link).getStatus()).isEqualTo("LINKED");
+    assertThat(stub.linkTelegramDestination(link).getStatus()).isEqualTo("UNCHANGED");
+    try (var connection = NotificationDatabase.admin(postgres, NotificationDatabase.DATABASE);
+        var statement = connection.createStatement();
+        var rows =
+            statement.executeQuery(
+                "SELECT phone_hash, chat_id, active FROM notification_destination"
+                    + " WHERE recipient_ref = '"
+                    + recipient
+                    + "'")) {
+      assertThat(rows.next()).isTrue();
+      assertThat(rows.getString("phone_hash")).hasSize(64).doesNotContain("593990001122");
+      assertThat(rows.getBoolean("active")).isTrue();
+    }
+    var unlink = UnlinkTelegramDestinationRequest.newBuilder().setRecipientRef(recipient).build();
+    assertThat(stub.unlinkTelegramDestination(unlink).getStatus()).isEqualTo("UNLINKED");
+    assertThat(stub.unlinkTelegramDestination(unlink).getStatus()).isEqualTo("NOT_LINKED");
   }
 
   @Test

@@ -214,6 +214,25 @@ text):
 [SUMAK <environment>] Someone logged in at {occurredAt}.
 ```
 
+Contract 1.2.0 adds Spanish per-user templates for notification-svc:
+`IDENTITY_LINKED`, `ROLE_ASSIGNMENT_CHANGED`, `ACCOUNT_SUSPENDED`,
+`PROFILE_COMPLETED`, `PROFILE_UPDATED`, `CONSENT_CHANGED` and
+`LOGOUT_SUCCEEDED`. Each takes `occurredAt` (required) and an optional `status`
+(`^[A-Z_]{1,32}$`); the variable allowlist of the whole workflow is `occurredAt`,
+`status`, `ruleCode`, `ruleVersion` and `effectiveFrom`. Values are HTML-escaped
+(`parse_mode` HTML).
+
+## Per-recipient routing (contract 1.2.0)
+
+The body may carry an optional `chatId` (string, `^-?[0-9]{5,20}$`), accepted only
+with `destinationRef` `RECIPIENT_CHAT`; the message then goes to that chat.
+`RECIPIENT_CHAT` without `chatId` and `SPRINT1_TEST_CHAT` keep sending to
+`SUMAK_TELEGRAM_TEST_CHAT_ID`; `SPRINT1_TEST_CHAT` with a `chatId` is `422`. The
+chat id is never logged or stored: the delivery record keeps only a digest of the
+request that includes a SHA-256 of the chat id, so the same `deliveryId` with
+another chat is `409`. Locally the stub Telegram API exposes the chat id of every
+call on `GET /calls`.
+
 ## Per-environment configuration
 
 DEV, QA and PROD each use different values. Only names are tracked.

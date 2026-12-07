@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
   title: SUMAK notify-telegram webhook
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Signed machine-to-machine webhook from config-svc and api-gateway to n8n.
     Sprint 1 reduced flow with synthetic data only; not a business REST API.
+    1.2.0 (additive): optional chatId with destinationRef RECIPIENT_CHAT and
+    per-user templates sent by notification-svc.
     Signing, replay, idempotency and retry rules are in integration/n8n/README.md.
 servers:
   - url: https://n8n.invalid
@@ -29,6 +31,7 @@ paths:
               oneOf:
                 - $ref: '#/components/schemas/NotifyRequest'
                 - $ref: '#/components/schemas/LoginNotifyRequest'
+                - $ref: '#/components/schemas/RecipientNotifyRequest'
             example:
               deliveryId: 0b6f0c1e-2f4a-3c8d-9a51-7e2d4b6c8f10
               destinationRef: SPRINT1_TEST_CHAT
@@ -191,6 +194,73 @@ components:
       required: [occurredAt]
       properties:
         occurredAt:
+          type: string
+          format: date-time
+    RecipientNotifyRequest:
+      type: object
+      description: >-
+        Sent by notification-svc. Without chatId the message goes to the
+        environment test chat.
+      additionalProperties: false
+      required:
+        - deliveryId
+        - destinationRef
+        - templateCode
+        - variables
+        - sentAt
+        - nonce
+      properties:
+        deliveryId:
+          type: string
+          format: uuid
+        destinationRef:
+          type: string
+          enum: [RECIPIENT_CHAT]
+        chatId:
+          type: string
+          pattern: '^-?[0-9]{5,20}$'
+          description: Telegram chat of the recipient. Never logged or stored by n8n.
+        templateCode:
+          type: string
+          enum:
+            - IDENTITY_LINKED
+            - ROLE_ASSIGNMENT_CHANGED
+            - ACCOUNT_SUSPENDED
+            - PROFILE_COMPLETED
+            - PROFILE_UPDATED
+            - CONSENT_CHANGED
+            - LOGIN_SUCCEEDED
+            - LOGOUT_SUCCEEDED
+            - CONFIG_RULE_PUBLISHED
+        variables:
+          $ref: '#/components/schemas/RecipientVariables'
+        sentAt:
+          type: string
+          format: date-time
+        nonce:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+    RecipientVariables:
+      type: object
+      description: >-
+        Allowlist across templates; each template accepts its own subset
+        (occurredAt, optional status; rule templates keep their variables).
+      additionalProperties: false
+      properties:
+        occurredAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          pattern: '^[A-Z_]{1,32}$'
+        ruleCode:
+          type: string
+          enum: [AGE_THRESHOLDS]
+        ruleVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        effectiveFrom:
           type: string
           format: date-time
     DeliveryResult:

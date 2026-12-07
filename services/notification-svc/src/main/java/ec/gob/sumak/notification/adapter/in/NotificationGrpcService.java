@@ -5,6 +5,8 @@ import com.google.protobuf.Timestamp;
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadResponse;
+import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationRequest;
+import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationResponse;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadRequest;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadResponse;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
@@ -13,6 +15,8 @@ import ec.gob.sumak.contracts.notification.v1.NotificationItem;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationRequest;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationResponse;
+import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationRequest;
+import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationResponse;
 import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
 import ec.gob.sumak.notification.application.IdempotencyConflictException;
@@ -22,6 +26,7 @@ import ec.gob.sumak.notification.application.NotificationNotFoundException;
 import ec.gob.sumak.notification.application.NotificationUnavailableException;
 import ec.gob.sumak.notification.application.RequestNotificationCommand;
 import ec.gob.sumak.notification.application.RequestNotificationService;
+import ec.gob.sumak.notification.application.TelegramDestinationService;
 import ec.gob.sumak.notification.application.TemplateNotFoundException;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -50,16 +55,19 @@ public final class NotificationGrpcService
   private final RequestNotificationService requests;
   private final InboxQueryService queries;
   private final MarkReadService markRead;
+  private final TelegramDestinationService destinations;
   private final NotificationTelemetry telemetry;
 
   public NotificationGrpcService(
       RequestNotificationService requests,
       InboxQueryService queries,
       MarkReadService markRead,
+      TelegramDestinationService destinations,
       NotificationTelemetry telemetry) {
     this.requests = requests;
     this.queries = queries;
     this.markRead = markRead;
+    this.destinations = destinations;
     this.telemetry = telemetry;
   }
 
@@ -157,6 +165,40 @@ public final class NotificationGrpcService
             CountUnreadResponse.newBuilder()
                 .setCount(queries.countUnread(parse(request.getRecipientRef())))
                 .setAsOf(timestamp(Instant.now()))
+                .build());
+  }
+
+  @Override
+  public void linkTelegramDestination(
+      LinkTelegramDestinationRequest request,
+      StreamObserver<LinkTelegramDestinationResponse> observer) {
+    call(
+        "LinkTelegramDestination",
+        "link_telegram_destination",
+        observer,
+        () ->
+            LinkTelegramDestinationResponse.newBuilder()
+                .setStatus(
+                    destinations.link(
+                        IDEMPOTENCY_SCOPE,
+                        parse(request.getRecipientRef()),
+                        request.getPhoneE164(),
+                        request.getChatId(),
+                        parse(request.getCommandId())))
+                .build());
+  }
+
+  @Override
+  public void unlinkTelegramDestination(
+      UnlinkTelegramDestinationRequest request,
+      StreamObserver<UnlinkTelegramDestinationResponse> observer) {
+    call(
+        "UnlinkTelegramDestination",
+        "unlink_telegram_destination",
+        observer,
+        () ->
+            UnlinkTelegramDestinationResponse.newBuilder()
+                .setStatus(destinations.unlink(parse(request.getRecipientRef())))
                 .build());
   }
 

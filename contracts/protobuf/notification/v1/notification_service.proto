@@ -20,6 +20,11 @@ service NotificationService {
   rpc MarkNotificationRead(MarkNotificationReadRequest) returns (MarkNotificationReadResponse);
   // CountUnread: only the recipient.
   rpc CountUnread(CountUnreadRequest) returns (CountUnreadResponse);
+  // LinkTelegramDestination: idempotent upsert (by command_id) of the Telegram destination of a
+  // recipient. Only the SHA-256 of the E.164 phone and the chat id are stored; never logged.
+  rpc LinkTelegramDestination(LinkTelegramDestinationRequest) returns (LinkTelegramDestinationResponse);
+  // UnlinkTelegramDestination: deactivates the destination; idempotent by nature.
+  rpc UnlinkTelegramDestination(UnlinkTelegramDestinationRequest) returns (UnlinkTelegramDestinationResponse);
 }
 
 message RequestContext {
@@ -93,4 +98,31 @@ message CountUnreadRequest {
 message CountUnreadResponse {
   int64 count = 1;
   google.protobuf.Timestamp as_of = 2;
+}
+
+message LinkTelegramDestinationRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // E.164 phone, for example +593999999999. Only its SHA-256 is kept.
+  string phone_e164 = 3;
+  // Telegram chat id, digits (a leading minus is accepted for group chats).
+  string chat_id = 4;
+  // Client idempotency key (UUID).
+  string command_id = 5;
+}
+
+message LinkTelegramDestinationResponse {
+  // LINKED (created or changed) or UNCHANGED (same destination already active).
+  string status = 1;
+}
+
+message UnlinkTelegramDestinationRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+}
+
+message UnlinkTelegramDestinationResponse {
+  // UNLINKED, or NOT_LINKED when there was no active destination.
+  string status = 1;
 }

@@ -14,7 +14,8 @@ http.createServer((request, response) => {
     if (request.url === '/calls') return answer(200, calls);
     if (!request.url.endsWith('/sendMessage')) return answer(404, { ok: false, description: 'Not Found' });
     const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    calls.push(message);
+    // Every call keeps its chat_id so smoke tests can verify per-user routing (GET /calls).
+    calls.push({ ...message, chat_id: String(message.chat_id) });
     const version = Number((/version (\d+) /.exec(message.text) || [])[1]);
     const failure = (status, description) => answer(status, { ok: false, error_code: status, description });
     const sent = () => answer(200, { ok: true, result: { message_id: calls.length } });

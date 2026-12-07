@@ -92,6 +92,9 @@ WEBHOOK_OWNERS = (
     CONFIG + "resources/application.yml",
     GATEWAY_PACKAGE,
     GATEWAY + "resources/application.yaml",
+    # notification-svc (SCRUM-204): its outbound adapter and settings are the only places that know the webhook.
+    "services/notification-svc/src/main/java/ec/gob/sumak/notification/adapter/out/",
+    "services/notification-svc/src/main/resources/application.yml",
 )
 
 

@@ -45,10 +45,10 @@ it with all profiles (the default) rather than alone. All credentials come from 
 | identity-svc | Flyway migration as `identity_migration` (`SET ROLE identity_owner`); outbox relay on, Kafka `kafka:9092`; OIDC issuer `http://localhost:18080/realms/sumak-dev`, audience `identity-svc`, JWKS over `keycloak:8080` (HTTP allowed locally only). Admin client `identity-svc-admin` (service account, synthetic secret `IDENTITY_ADMIN_CLIENT_SECRET`, role `manage-users`) is imported with the realm and wired through `IDENTITY_OIDC_ADMIN_*` for session termination; `sumak-local-cli` tokens carry `aud=identity-svc` through an `oidc-audience-mapper`. Logs of all four services leave as OTLP to the Collector (OpenTelemetry logback appender, no Loki SDK) and reach Loki as `service_name` |
 | config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed webhook to n8n is on: it goes to `https://n8n-edge:8443` and pins the certificate `./.tls/n8n-edge.crt` that `stack.sh` generates (SCRUM-230; no domain needed) |
 | citizen-profile-svc | `migration` profile; IdentityLinked consumer and outbox relay on; gRPC token from `.env` |
-| notification-svc | `migration` profile; gRPC token from `.env`; no Kafka consumers/outbox exist yet |
+| notification-svc | `migration` profile; gRPC token from `.env`; 768 MB. Signed webhook to n8n through the same TLS edge and pinned certificate as config-svc (`NOTIFICATION_N8N_WEBHOOK_URL`, `NOTIFICATION_N8N_WEBHOOK_CREDENTIAL`, `NOTIFICATION_N8N_WEBHOOK_HMAC_KEY` reuse `SUMAK_NOTIFY_WEBHOOK_*`, `NOTIFICATION_N8N_PINNED_CERT_PATH=/etc/sumak/tls/n8n-edge.crt`). Kafka consumer: `NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS=kafka:9092`, `NOTIFICATION_KAFKA_TOPICS` (identity restricted, citizen-profile restricted, config rule published), dead letters in `NOTIFICATION_KAFKA_DLQ_TOPIC=dev.sumak.notification.dlq.v1`. Keycloak login/logout poller: `NOTIFICATION_KEYCLOAK_BASE_URL=http://keycloak:8080`, `_REALM=sumak-dev`, `_CLIENT_ID=notification-svc-events`, `_CLIENT_SECRET` (synthetic, `.env`), `_ALLOW_HTTP=true` (local only). Locally the poller logs in as the master-realm user `notification-events` (`NOTIFICATION_KEYCLOAK_USER_NAME`/`_PASSWORD`, created by the one-shot `keycloak-events-init`) because Keycloak 26 answers 401 to service-account tokens on the admin events API. Starts after `kafka-topics-init` and `n8n-edge` |
 
 Kafka topics are created by `kafka-topics-init` (auto creation is off): `dev.sumak.identity.restricted.v1`,
-`dev.sumak.citizen_profile.restricted.v1`, `dev.sumak.citizen-profile.dlq.v1`, `sumak.config.configuration-rule-published.v1`
+`dev.sumak.citizen_profile.restricted.v1`, `dev.sumak.citizen-profile.dlq.v1`, `dev.sumak.notification.dlq.v1`, `sumak.config.configuration-rule-published.v1`
 (derived from `KafkaEventPublisher`/`KafkaTopics` in the services). Each service exports OTLP only to `otel-collector:4317`
 (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER_ARG=1.0`, `SUMAK_ENV=dev`). Application logs are JSON on
 stdout (`docker compose logs <svc>`); they are not shipped to Loki locally because the services export traces only.
@@ -68,3 +68,25 @@ traces in Tempo for identity, config and citizen-profile (notification-svc emits
 from QA/PROD. The CloudWatch/X-Ray exporters are not defined here; QA/PROD Collector deployment is SCRUM-193. Collector and Tempo images have no shell,
 so their readiness is checked by `smoke.sh` from the host rather than a container healthcheck.
 Validation: `python3 -m unittest tests.test_local_compose_stack` (static checks plus `docker compose config` when Docker exists).
+
+## Login notifications and Telegram messages (local demo)
+
+- Realm `sumak-dev` records `LOGIN`, `LOGOUT` and `LOGIN_ERROR` events (kept 24 h). The confidential service-account client `notification-svc-events` (secret `NOTIFICATION_KEYCLOAK_CLIENT_SECRET`) has only the `realm-management` roles `view-events` and `view-users`. The realm is imported on first start only: to pick up these changes on an existing stack run `./stack.sh reset` (drops local volumes).
+- Two synthetic citizens, `demo-ciudadano-1` and `demo-ciudadano-2`, with the throwaway local password `DEMO_USER_PASSWORD` (default `local-demo-password`; never reuse it elsewhere). Log in with the public client `sumak-local-cli`:
+  `curl -s -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-1 --data-urlencode password=local-demo-password http://127.0.0.1:18080/realms/sumak-dev/protocol/openid-connect/token`.
+- Link a phone and chat to a recipient (gRPC, token `NOTIFICATION_GRPC_SERVICE_TOKEN`): `grpcurl -plaintext -import-path contracts/protobuf -proto notification/v1/notification_service.proto -H "authorization: Bearer $NOTIFICATION_GRPC_SERVICE_TOKEN" -d '{"recipientRef":"<uuid>","phoneE164":"+593999000001","chatId":"123456789","commandId":"<uuid>"}' 127.0.0.1:19104 sumak.notification.v1.NotificationService/LinkTelegramDestination`. With the local stub any digits work as a chat id; a real bot needs the user to have started the chat.
+- See the Telegram messages: the stub records every call, including its `chat_id`: `curl -s http://127.0.0.1:18081/calls`. Per-user routing is checked by `smoke.sh` (skipped with a WARN while `LinkTelegramDestination` is not implemented).
+
+### Local URLs
+
+| What | URL |
+|---|---|
+| Keycloak | http://127.0.0.1:18080 (realm `sumak-dev`) |
+| n8n | http://127.0.0.1:15679 |
+| n8n TLS edge | https://localhost:18443 (pin `./.tls/n8n-edge.crt`) |
+| Telegram stub calls | http://127.0.0.1:18081/calls |
+| identity / config / citizen-profile / notification HTTP | http://127.0.0.1:18101 / 18102 / 18103 / 18104 (`/health/ready`) |
+| gRPC (same order) | 127.0.0.1:19101 / 19102 / 19103 / 19104 |
+| Grafana / Loki / Tempo | http://127.0.0.1:13000 / 13100 / 13200 |
+| RabbitMQ management | http://127.0.0.1:25672 |
+| Kafka (host) | 127.0.0.1:19094 |

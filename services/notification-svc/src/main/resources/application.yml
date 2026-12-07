@@ -33,6 +33,43 @@ sumak:
       breaker-failure-threshold: ${NOTIFICATION_WRITE_BREAKER_FAILURES:5}
       breaker-open-duration: ${NOTIFICATION_WRITE_BREAKER_OPEN:PT30S}
 
+    events:
+      # Domain events: idempotent transaction per event, retry/breaker/timeout around it.
+      apply-timeout: ${NOTIFICATION_EVENT_APPLY_TIMEOUT:PT30S}
+      apply-retry-attempts: ${NOTIFICATION_EVENT_APPLY_RETRY_ATTEMPTS:3}
+      breaker-failure-threshold: ${NOTIFICATION_EVENT_BREAKER_FAILURES:5}
+      breaker-open-duration: ${NOTIFICATION_EVENT_BREAKER_OPEN:PT30S}
+    kafka:
+      # Consumer runs only with a broker address (empty: gRPC-only inbox).
+      bootstrap-servers: ${NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS:}
+      enabled: ${NOTIFICATION_KAFKA_ENABLED:true}
+      group-id: ${NOTIFICATION_KAFKA_GROUP_ID:notification-svc}
+      topics: ${NOTIFICATION_KAFKA_TOPICS:dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1}
+      dlq-topic: ${NOTIFICATION_KAFKA_DLQ_TOPIC:dev.sumak.notification.dlq.v1}
+      pause-duration: ${NOTIFICATION_KAFKA_PAUSE_DURATION:PT30S}
+    telegram:
+      # Signed webhook to n8n. Empty URL: no Telegram delivery (in-app only).
+      sweep-interval: ${NOTIFICATION_TELEGRAM_SWEEP_INTERVAL:PT30S}
+      webhook:
+        url: ${NOTIFICATION_N8N_WEBHOOK_URL:}
+        credential: ${NOTIFICATION_N8N_WEBHOOK_CREDENTIAL:}
+        hmac-key: ${NOTIFICATION_N8N_WEBHOOK_HMAC_KEY:}
+        trusted-certificate-file: ${NOTIFICATION_N8N_PINNED_CERT_PATH:}
+    keycloak:
+      # Login/logout poller. Empty base URL: disabled.
+      base-url: ${NOTIFICATION_KEYCLOAK_BASE_URL:}
+      realm: ${NOTIFICATION_KEYCLOAK_REALM:}
+      client-id: ${NOTIFICATION_KEYCLOAK_CLIENT_ID:}
+      client-secret: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:}
+      allow-http: ${NOTIFICATION_KEYCLOAK_ALLOW_HTTP:false}
+      # Optional admin user instead of the service account (local stack; see KeycloakEventsClient).
+      user:
+        realm: ${NOTIFICATION_KEYCLOAK_USER_REALM:master}
+        name: ${NOTIFICATION_KEYCLOAK_USER_NAME:}
+        password: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:}
+      poll-interval: ${NOTIFICATION_KEYCLOAK_POLL_INTERVAL:PT5S}
+      lookback: ${NOTIFICATION_KEYCLOAK_LOOKBACK:PT5M}
+
 management:
   endpoints:
     web:

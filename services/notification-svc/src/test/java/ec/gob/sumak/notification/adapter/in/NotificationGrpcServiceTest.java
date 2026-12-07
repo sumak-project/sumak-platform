@@ -67,6 +67,8 @@ class NotificationGrpcServiceTest {
             new RequestNotificationService(stores, stores, stores, direct, clock),
             new InboxQueryService(stores, direct, clock),
             new MarkReadService(stores, stores, direct, clock),
+            new ec.gob.sumak.notification.application.TelegramDestinationService(
+                stores, new InMemoryDestinations(), stores, direct),
             otel.telemetry);
     String name = "notification-" + UUID.randomUUID();
     server =
