@@ -19,8 +19,7 @@ import org.slf4j.MDC;
  * ConsentChanged) and appends them to the outbox. It must run inside the unit of work that changes
  * the profile, so exactly one row commits with the change. Payloads hold references, status codes
  * and field names only: never a display name, cedula, contact data or a field value. The recorder
- * is the single place that knows the envelope; consent storage is outside this slice, so {@link
- * #consentChanged} is available to the future consent use case.
+ * is the single place that knows the envelope.
  */
 public final class ProfileEventRecorder {
   private static final Logger LOG = LoggerFactory.getLogger(ProfileEventRecorder.class);

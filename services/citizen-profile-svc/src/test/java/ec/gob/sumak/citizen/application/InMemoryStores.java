@@ -1,13 +1,16 @@
 package ec.gob.sumak.citizen.application;
 
 import ec.gob.sumak.citizen.application.port.CitizenProfileStore;
+import ec.gob.sumak.citizen.application.port.ConsentStore;
 import ec.gob.sumak.citizen.application.port.IdempotencyStore;
 import ec.gob.sumak.citizen.application.port.OutboxEvent;
 import ec.gob.sumak.citizen.application.port.OutboxWriter;
 import ec.gob.sumak.citizen.application.port.ProcessedEventStore;
 import ec.gob.sumak.citizen.application.port.UnitOfWork;
 import ec.gob.sumak.citizen.domain.CitizenProfile;
+import ec.gob.sumak.citizen.domain.ConsentDecision;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,11 +24,13 @@ final class InMemoryStores
         ProcessedEventStore,
         UnitOfWork,
         OutboxWriter,
-        IdempotencyStore {
+        IdempotencyStore,
+        ConsentStore {
   final Map<UUID, CitizenProfile> profiles = new HashMap<>();
   final Map<UUID, String> inbox = new HashMap<>();
   final List<OutboxEvent> outbox = new ArrayList<>();
   final Map<String, Entry> commands = new HashMap<>();
+  final List<ConsentDecision> consents = new ArrayList<>();
   RuntimeException outboxFailure;
 
   @Override
@@ -34,6 +39,7 @@ final class InMemoryStores
     var inboxSnapshot = new HashMap<>(inbox);
     var outboxSnapshot = new ArrayList<>(outbox);
     var commandSnapshot = new HashMap<>(commands);
+    var consentSnapshot = new ArrayList<>(consents);
     try {
       return work.get();
     } catch (RuntimeException failure) {
@@ -45,6 +51,8 @@ final class InMemoryStores
       outbox.addAll(outboxSnapshot);
       commands.clear();
       commands.putAll(commandSnapshot);
+      consents.clear();
+      consents.addAll(consentSnapshot);
       throw failure;
     }
   }
@@ -114,6 +122,20 @@ final class InMemoryStores
       long resultVersion,
       boolean changed) {
     commands.put(
-        key(commandId, accountRef, operation), new Entry(requestDigest, resultVersion, changed));
+        key(commandId, accountRef, operation),
+        new Entry(requestDigest, resourceRef, resultVersion, changed));
+  }
+
+  @Override
+  public Optional<ConsentDecision> latest(UUID citizenId, String purpose) {
+    // Ties on decidedAt resolve to the last appended, like a monotonic clock would.
+    return consents.stream()
+        .filter(c -> c.citizenId().equals(citizenId) && c.purpose().equals(purpose))
+        .max(Comparator.comparing(ConsentDecision::decidedAt));
+  }
+
+  @Override
+  public void append(ConsentDecision decision) {
+    consents.add(decision);
   }
 }

@@ -122,4 +122,35 @@ class CitizenProfileTest {
     assertThatThrownBy(() -> suspended.changeDetails(UUID.randomUUID(), "en", T1))
         .isInstanceOf(IllegalStateException.class);
   }
+
+  @Test
+  void advancedOnlyBumpsRowVersionAndUpdatedAt() {
+    var parish = UUID.randomUUID();
+    var profile =
+        pending()
+            .applyIdentityVersion(ProfileStatus.ACTIVE, 2, T0)
+            .changeDetails(parish, "qu", T0)
+            .profile();
+
+    var next = profile.advanced(T1);
+
+    assertThat(next.rowVersion()).isEqualTo(profile.rowVersion() + 1);
+    assertThat(next.updatedAt()).isEqualTo(T1);
+    assertThat(next.id()).isEqualTo(profile.id());
+    assertThat(next.accountRef()).isEqualTo(profile.accountRef());
+    assertThat(next.status()).isEqualTo(ProfileStatus.ACTIVE);
+    assertThat(next.language()).isEqualTo("qu");
+    assertThat(next.parishRef()).isEqualTo(parish);
+    assertThat(next.identityVersion()).isEqualTo(profile.identityVersion());
+    assertThat(next.createdAt()).isEqualTo(profile.createdAt());
+  }
+
+  @Test
+  void advancedIsAllowedOnASuspendedProfile() {
+    var suspended =
+        pending()
+            .applyIdentityVersion(ProfileStatus.ACTIVE, 2, T1)
+            .applyIdentityVersion(ProfileStatus.SUSPENDED, 3, T1);
+    assertThat(suspended.advanced(T1).status()).isEqualTo(ProfileStatus.SUSPENDED);
+  }
 }
