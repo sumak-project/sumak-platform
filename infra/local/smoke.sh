@@ -62,7 +62,7 @@ if running otel-collector; then
   trace_id=$(openssl rand -hex 16); span_id=$(openssl rand -hex 8); now=$(date +%s)
   payload="{\"resourceSpans\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"smoke-sh\"}}]},\"scopeSpans\":[{\"spans\":[{\"traceId\":\"$trace_id\",\"spanId\":\"$span_id\",\"name\":\"smoke-span\",\"kind\":1,\"startTimeUnixNano\":\"${now}000000000\",\"endTimeUnixNano\":\"${now}500000000\"}]}]}]}"
   check "otlp span accepted" curl -fsS -X POST -H 'content-type: application/json' -d "$payload" "http://127.0.0.1:${OTLP_HTTP_PORT:-14318}/v1/traces"
-  dbg() { "${DC[@]}" logs otel-collector 2>&1 | grep -q '"otelcol.signal":"traces".*"spans":1'; }
+  dbg() { local out; out=$("${DC[@]}" logs otel-collector 2>&1) || return 1; grep -q '"otelcol.signal":"traces".*"spans":1' <<<"$out"; }
   if retry 15 dbg; then ok "span visible in collector debug exporter"; else bad "span visible in collector debug exporter"; fi
   check "span stored in tempo" retry 20 curl -fsS "http://127.0.0.1:${TEMPO_PORT:-13200}/api/traces/$trace_id"
   check "grafana datasources" curl -fsS -u "${GRAFANA_ADMIN_USER}:${GRAFANA_ADMIN_PASSWORD}" "http://127.0.0.1:${GRAFANA_PORT:-13000}/api/datasources"
@@ -99,6 +99,31 @@ if running identity-svc; then
       if grep -qx "$t" <<<"$topics"; then ok "kafka topic $t"; else bad "kafka topic $t missing"; fi
     done
   fi
+  # Functional gRPC: MyProfile with the service credential (metadata "authorization: Bearer <token>", see
+  # ServiceCredentialInterceptor). A random account_ref must yield NOT_FOUND (auth + DB path work);
+  # no credential must yield Unauthenticated. grpcurl runs in Docker like scripts/ci/check_live_oidc.sh.
+  if command -v docker >/dev/null 2>&1; then
+    grpcurl_image="${GRPCURL_IMAGE:-fullstorydev/grpcurl:latest}"; proto_root="$(cd ../.. && pwd)/contracts/protobuf"
+    my_profile() { # $1 = authorization header value or empty
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto citizen/v1/citizen_service.proto "${hdr[@]}" \
+        -d "{\"context\":{\"requestId\":\"smoke-$(date +%s)\"},\"accountRef\":\"$(cat /proc/sys/kernel/random/uuid)\"}" \
+        "127.0.0.1:${grpc[citizen]}" sumak.citizen.v1.CitizenProfileService/MyProfile 2>&1
+    }
+    # Capture first: with pipefail, grep -q closing the pipe early would fail the pipeline (SIGPIPE).
+    authed_ok() { local out; out=$(my_profile "Bearer ${CITIZEN_GRPC_SERVICE_TOKEN}"); grep -Eq 'NotFound|"profileRef"' <<<"$out"; }
+    anon_denied() { local out; out=$(my_profile ""); grep -q 'Unauthenticated' <<<"$out"; }
+    check "citizen-profile-svc gRPC MyProfile with service credential (NotFound for unknown account)" retry 5 authed_ok
+    check "citizen-profile-svc gRPC MyProfile without credential is Unauthenticated" retry 3 anon_denied
+  else
+    log_warn "docker CLI missing: gRPC functional check NOT_RUN"
+  fi
+  # Logs must reach Loki through the Collector (OTLP logs; services never talk to Loki).
+  for svc in identity-svc config-svc citizen-profile-svc; do
+    loki_has() { curl -fsS -G "http://127.0.0.1:${LOKI_PORT:-13100}/loki/api/v1/query_range" --data-urlencode "query={service_name=\"$svc\"}" --data-urlencode limit=1 | grep -q '"values":\[\['; }
+    check "loki has logs of $svc" retry 30 loki_has
+  done
   # Traces must reach Tempo through the Collector (services never talk to a backend).
   # notification-svc has no background work (no consumer/relay), so it emits spans only on gRPC calls: not required here.
   for svc in identity-svc config-svc citizen-profile-svc; do

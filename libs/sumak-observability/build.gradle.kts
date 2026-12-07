@@ -14,6 +14,9 @@ dependencies {
     implementation("io.opentelemetry:opentelemetry-sdk")
     // OTLP only; no vendor backend SDK (X-Ray, CloudWatch, Loki, Grafana) is ever added here.
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+    // Logs: OTel appender bridges SLF4J/Logback to the SDK LoggerProvider; export stays OTLP to the Collector
+    // (the Collector, not the service, ships to Loki/CloudWatch). Alpha line pinned to the SDK 1.68 release.
+    implementation("io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:2.34.0-alpha")
     // Technical library exempt from the project-dependency rule; reuses the sanitizer and MDC keys.
     implementation(project(":libs:sumak-logging"))
 
