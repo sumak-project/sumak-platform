@@ -123,3 +123,5 @@ so use `localhost` (not `127.0.0.1`) when calling the BFF with a token from Keyc
 | Grafana / Loki / Tempo | http://127.0.0.1:13000 / 13100 / 13200 |
 | RabbitMQ management | http://127.0.0.1:25672 |
 | Kafka (host) | 127.0.0.1:19094 |
+
+Real FCM push (SCRUM-250): set `NOTIFICATION_FCM_CREDENTIAL_HOST_FILE` in `.env` to the Firebase service-account JSON (outside the repo, never committed) and recreate `notification-svc`; the file is mounted read-only at `/etc/sumak/fcm/credential.json` and `NOTIFICATION_FCM_CREDENTIAL_FILE` is derived from it. Unset: no push is sent and nothing changes. Web device registration from admin-web is not implemented yet (bff-admin has no device mutation).

@@ -613,9 +613,12 @@ services:
       NOTIFICATION_KEYCLOAK_ALLOW_HTTP: "true"
       NOTIFICATION_KEYCLOAK_USER_NAME: notification-events
       NOTIFICATION_KEYCLOAK_USER_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:-local-events-reader-password}
+      # Optional real FCM push: host path of the Firebase service-account JSON (never committed). Unset: no push is sent.
+      NOTIFICATION_FCM_CREDENTIAL_FILE: ${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:+/etc/sumak/fcm/credential.json}
     mem_limit: 768m
     volumes:
       - ./.tls/n8n-edge.crt:/etc/sumak/tls/n8n-edge.crt:ro
+      - ${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:-/dev/null}:/etc/sumak/fcm/credential.json:ro
     depends_on:
       notification-migration: {condition: service_completed_successfully}
       kafka-topics-init: {condition: service_completed_successfully}
