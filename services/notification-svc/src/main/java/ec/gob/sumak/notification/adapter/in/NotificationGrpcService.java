@@ -17,12 +17,17 @@ import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsResponse;
 import ec.gob.sumak.contracts.notification.v1.NotificationItem;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceResponse;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationRequest;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationResponse;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceResponse;
 import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationRequest;
 import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationResponse;
 import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
+import ec.gob.sumak.notification.application.DeviceDestinationService;
 import ec.gob.sumak.notification.application.IdempotencyConflictException;
 import ec.gob.sumak.notification.application.InboxQueryService;
 import ec.gob.sumak.notification.application.MarkReadService;
@@ -62,6 +67,7 @@ public final class NotificationGrpcService
   private final MarkReadService markRead;
   private final TelegramDestinationService destinations;
   private final TelegramLinkService links;
+  private final DeviceDestinationService devices;
   private final NotificationTelemetry telemetry;
 
   public NotificationGrpcService(
@@ -70,12 +76,14 @@ public final class NotificationGrpcService
       MarkReadService markRead,
       TelegramDestinationService destinations,
       TelegramLinkService links,
+      DeviceDestinationService devices,
       NotificationTelemetry telemetry) {
     this.requests = requests;
     this.queries = queries;
     this.markRead = markRead;
     this.destinations = destinations;
     this.links = links;
+    this.devices = devices;
     this.telemetry = telemetry;
   }
 
@@ -242,6 +250,39 @@ public final class NotificationGrpcService
         () ->
             GetTelegramLinkStatusResponse.newBuilder()
                 .setState(links.status(parse(request.getRecipientRef())).name())
+                .build());
+  }
+
+  @Override
+  public void registerDevice(
+      RegisterDeviceRequest request, StreamObserver<RegisterDeviceResponse> observer) {
+    call(
+        "RegisterDevice",
+        "register_fcm_device",
+        observer,
+        () ->
+            RegisterDeviceResponse.newBuilder()
+                .setStatus(
+                    devices.register(
+                        IDEMPOTENCY_SCOPE,
+                        parse(request.getRecipientRef()),
+                        request.getDeviceKey(),
+                        request.getPlatform(),
+                        request.getFcmToken(),
+                        parse(request.getCommandId())))
+                .build());
+  }
+
+  @Override
+  public void revokeDevice(
+      RevokeDeviceRequest request, StreamObserver<RevokeDeviceResponse> observer) {
+    call(
+        "RevokeDevice",
+        "revoke_fcm_device",
+        observer,
+        () ->
+            RevokeDeviceResponse.newBuilder()
+                .setStatus(devices.revoke(parse(request.getRecipientRef()), request.getDeviceKey()))
                 .build());
   }
 

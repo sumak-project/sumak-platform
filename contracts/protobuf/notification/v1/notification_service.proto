@@ -34,6 +34,13 @@ service NotificationService {
   // GetTelegramLinkStatus tells a client whether to offer "Connect with Telegram":
   // LINKED (active destination), PENDING (an unused, unexpired link was issued) or NOT_LINKED.
   rpc GetTelegramLinkStatus(GetTelegramLinkStatusRequest) returns (GetTelegramLinkStatusResponse);
+  // RegisterDevice (NOTIF side of registerMyDevice): idempotent upsert, by command_id and by
+  // (recipient, device_key), of an FCM destination. A new fcm_token for the same device_key rotates
+  // the token. The token is never logged nor returned.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
+  // RevokeDevice (NOTIF side of revokeMyDevice): deactivates the FCM destination; idempotent by
+  // nature. A revoked device receives no further pushes.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
 }
 
 message RequestContext {
@@ -163,4 +170,34 @@ message GetTelegramLinkStatusRequest {
 message GetTelegramLinkStatusResponse {
   // LINKED, PENDING or NOT_LINKED.
   string state = 1;
+}
+
+message RegisterDeviceRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // Stable client-chosen device id, 8..64 of letters, digits and . _ : -
+  string device_key = 3;
+  // WEB, ANDROID or IOS.
+  string platform = 4;
+  // FCM registration token (4096 characters at most); sensitive, never logged.
+  string fcm_token = 5;
+  // Client idempotency key (UUID).
+  string command_id = 6;
+}
+
+message RegisterDeviceResponse {
+  // REGISTERED (created, rotated or reactivated) or UNCHANGED (same device and token already active).
+  string status = 1;
+}
+
+message RevokeDeviceRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  string device_key = 3;
+}
+
+message RevokeDeviceResponse {
+  // REVOKED, or NOT_REGISTERED when there was no active device.
+  string status = 1;
 }

@@ -126,14 +126,39 @@ Google service account: it signs the OAuth JWT (RS256) with the JDK, caches the 
 maps `404`/`UNREGISTERED` to `INVALID_TOKEN` (device to disable), `429`/`401` to retryable and
 network errors to `UNKNOWN` (never resent). No vendor SDK is used. FCM templates exist for the nine
 codes. The gateway bean exists only when `NOTIFICATION_FCM_CREDENTIAL_FILE` is set (a mounted file,
-never committed). Part B (SCRUM follow-up): event fan-out to FCM deliveries, the
-`RegisterDevice`/`RevokeDevice` gRPC operations and revoke-on-logout.
+never committed).
+
+### FCM fan-out, device gRPC and logout revocation (SCRUM-249, part B)
+
+- **Fan-out:** for every supported event, `ProcessDomainEventService` inserts one `PENDING` FCM
+  delivery per active device of the recipient, in the same transaction as the inbox row (migration
+  V6 adds `notification_delivery.destination_ref`; FCM rows are unique per `(event, device)`,
+  Telegram rows per `(event, recipient)`). `FcmDeliveryService` sends after the commit on its own
+  executor with the Telegram state machine (`PENDING` -> claimed `UNKNOWN`/`IN_FLIGHT` -> `SENT`,
+  `FAILED`, `UNKNOWN`; at most 3 attempts on a retryable answer, an `UNKNOWN` delivery is never
+  resent) and a sweeper (`sumak.notification.fcm.sweep-interval`, default `PT30S`). A token FCM
+  rejects (`INVALID_TOKEN`) disables the device. A device revoked after queueing is never sent to
+  (`FAILED`/`NO_DESTINATION`). Without `NOTIFICATION_FCM_CREDENTIAL_FILE` no FCM row is created.
+- **gRPC (internal only):** `RegisterDevice` (`REGISTERED`/`UNCHANGED`, idempotent by `command_id`
+  and `(recipient_ref, device_key)`, a new token rotates) and `RevokeDevice`
+  (`REVOKED`/`NOT_REGISTERED`). These are the NOTIF side of `registerMyDevice`/`revokeMyDevice`;
+  the GraphQL exposure belongs to the BFF.
+- **Logout:** a `KeycloakLogout` event revokes every FCM device of the user in the event
+  transaction, before the fan-out, so neither the logout notice nor later events are pushed to a
+  revoked device. The user registers the device again at the next login.
+- **Tokens** are never logged, returned, put in broker messages or span attributes; the delivery
+  row only references the device id.
+- **Transport note:** the delivery runs on the in-process executor and sweeper like Telegram; the
+  RabbitMQ `notification.deliver` task named in the data model is still not implemented (no
+  topology change in this ticket).
+- **Not covered:** revocation on consent withdrawal (no `citizen-profile-svc` event carries it
+  yet) and real FCM delivery (`NOT_RUN` until a non-production credential is approved).
 
 ### Not delivered
 
 `chat_id` is stored in plain text locally (encryption at rest with KMS is a follow-up before any shared
 environment); outbox (`NotificationCreated`/`NotificationRead`), `notification_preference`/consent
-checks before sending, RabbitMQ `notification.deliver` tasks, FCM fan-out and gRPC (part B), GraphQL exposure (BFF), template
+checks before sending, RabbitMQ `notification.deliver` tasks, GraphQL exposure (BFF), template
 administration, ResolveByPhone, a Kafka Testcontainers IT of the consumer loop (the loop is covered
 with `MockConsumer`), and the DLQ reprocessing tool. Telegram is sent without checking the user's
 consent: the consent/notification components of `docs/07_Integraciones/02` are outside this slice.

@@ -108,6 +108,37 @@ final class PostgresDeviceStore implements DeviceStore {
     }
   }
 
+  @Override
+  public List<UUID> activeDeviceIds(UUID recipientRef) {
+    try {
+      return jdbc.queryForList(
+          "SELECT id FROM notification_destination"
+              + " WHERE recipient_ref = ? AND channel = ? AND active ORDER BY created_at, id",
+          UUID.class,
+          recipientRef,
+          CHANNEL);
+    } catch (DataAccessException failure) {
+      throw storeFailure("device ids read", failure);
+    }
+  }
+
+  @Override
+  public java.util.Optional<String> activeToken(UUID deviceId) {
+    try {
+      return jdbc
+          .queryForList(
+              "SELECT chat_id FROM notification_destination"
+                  + " WHERE id = ? AND channel = ? AND active",
+              String.class,
+              deviceId,
+              CHANNEL)
+          .stream()
+          .findFirst();
+    } catch (DataAccessException failure) {
+      throw storeFailure("device token read", failure);
+    }
+  }
+
   private static NotificationStoreException storeFailure(String what, DataAccessException failure) {
     LOG.atError()
         .addKeyValue("operation", "postgres_device_store")

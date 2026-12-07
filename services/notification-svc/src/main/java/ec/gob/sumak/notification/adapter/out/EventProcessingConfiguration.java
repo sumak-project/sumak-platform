@@ -3,12 +3,14 @@ package ec.gob.sumak.notification.adapter.out;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
 import ec.gob.sumak.notification.application.DeviceDestinationService;
 import ec.gob.sumak.notification.application.EventNotificationMapper;
+import ec.gob.sumak.notification.application.FcmDeliveryService;
 import ec.gob.sumak.notification.application.ProcessDomainEventService;
 import ec.gob.sumak.notification.application.RequestNotificationService;
 import ec.gob.sumak.notification.application.TelegramDeliveryService;
 import ec.gob.sumak.notification.application.TelegramDestinationService;
 import ec.gob.sumak.notification.application.TelegramLinkService;
 import ec.gob.sumak.notification.application.port.IdempotencyStore;
+import ec.gob.sumak.notification.application.port.InboxStore;
 import ec.gob.sumak.notification.application.port.NotificationStoreException;
 import ec.gob.sumak.notification.application.port.StaleNotificationException;
 import ec.gob.sumak.notification.application.port.TelegramDispatcher;
@@ -101,6 +103,65 @@ class EventProcessingConfiguration {
       NotificationTelemetry telemetry,
       @Value("${sumak.notification.fcm.credential-file:}") String credentialFile) {
     return FcmHttpV1Gateway.fromCredentialFile(credentialFile, telemetry);
+  }
+
+  @Bean
+  PostgresFcmDeliveryStore postgresFcmDeliveryStore(JdbcTemplate jdbc) {
+    return new PostgresFcmDeliveryStore(jdbc);
+  }
+
+  /** Exists only with an FCM credential; without it no FCM delivery row is created. */
+  @Bean
+  @ConditionalOnExpression("!'${sumak.notification.fcm.credential-file:}'.isBlank()")
+  FcmDeliveryService fcmDeliveryService(
+      PostgresFcmDeliveryStore deliveries,
+      PostgresDeviceStore devices,
+      InboxStore templates,
+      FcmHttpV1Gateway gateway) {
+    return new FcmDeliveryService(deliveries, devices, templates, gateway, Clock.systemUTC());
+  }
+
+  @Bean(destroyMethod = "shutdown")
+  ThreadPoolExecutor fcmSenderExecutor() {
+    return new ThreadPoolExecutor(
+        1,
+        2,
+        30L,
+        TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(1000),
+        Thread.ofPlatform().name("fcm-sender").daemon().factory(),
+        (task, pool) ->
+            // The row stays PENDING; the sweeper sends it later.
+            LOG.atWarn()
+                .addKeyValue("operation", "fcm_dispatch")
+                .addKeyValue("error_code", "QUEUE_FULL")
+                .log("FCM sender queue is full; the sweeper will pick the delivery up"));
+  }
+
+  @Bean(destroyMethod = "shutdownNow")
+  ScheduledExecutorService fcmSweeper(
+      java.util.Optional<FcmDeliveryService> delivery,
+      @Value("${sumak.notification.fcm.sweep-interval:PT30S}") Duration interval) {
+    var scheduler =
+        new ScheduledThreadPoolExecutor(
+            1, Thread.ofPlatform().name("fcm-sweeper").daemon().factory());
+    delivery.ifPresent(
+        service ->
+            scheduler.scheduleWithFixedDelay(
+                () -> {
+                  try {
+                    service.sweepPending(interval, 50);
+                  } catch (RuntimeException failure) {
+                    LOG.atError()
+                        .addKeyValue("operation", "fcm_sweep")
+                        .addKeyValue("error_code", "SWEEP_FAILED")
+                        .log("FCM sweep failed: {}", failure.getClass().getSimpleName());
+                  }
+                },
+                interval.toMillis(),
+                interval.toMillis(),
+                TimeUnit.MILLISECONDS));
+    return scheduler;
   }
 
   @Bean
@@ -243,6 +304,10 @@ class EventProcessingConfiguration {
       TelegramDeliveryService delivery,
       java.util.Optional<SignedTelegramWebhookGateway> gateway,
       ThreadPoolExecutor telegramSenderExecutor,
+      java.util.Optional<FcmDeliveryService> fcmDelivery,
+      PostgresDeviceStore devices,
+      PostgresFcmDeliveryStore fcmDeliveries,
+      ThreadPoolExecutor fcmSenderExecutor,
       SumakObservability observability,
       @Value("${sumak.notification.events.apply-timeout:PT30S}") Duration timeout,
       @Value("${sumak.notification.events.apply-retry-attempts:3}") int attempts,
@@ -266,7 +331,13 @@ class EventProcessingConfiguration {
             failureThreshold,
             openDuration),
         executor,
-        gateway.isPresent());
+        gateway.isPresent(),
+        fcmDelivery
+            .map(
+                service ->
+                    new ProcessDomainEventService.FcmChannel(
+                        devices, fcmDeliveries, service, fcmSenderExecutor))
+            .orElse(null));
   }
 
   /** Retry (outermost, with jitter), circuit breaker, then a timeout per attempt. */

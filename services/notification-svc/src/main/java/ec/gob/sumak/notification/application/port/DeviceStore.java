@@ -25,4 +25,10 @@ public interface DeviceStore {
   void disable(UUID deviceId);
 
   List<Device> activeDevices(UUID recipientRef);
+
+  /** Ids of the active devices of the recipient, oldest first (no token is read). */
+  List<UUID> activeDeviceIds(UUID recipientRef);
+
+  /** The token of an active device; empty when the device was revoked or disabled. */
+  java.util.Optional<String> activeToken(UUID deviceId);
 }

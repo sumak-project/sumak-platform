@@ -11,9 +11,12 @@ import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadRequest;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
 import ec.gob.sumak.contracts.notification.v1.NotificationItem;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceRequest;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationRequest;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceRequest;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
 import ec.gob.sumak.notification.adapter.TestTelemetry;
+import ec.gob.sumak.notification.application.InMemoryFcm;
 import ec.gob.sumak.notification.application.InMemoryStores;
 import ec.gob.sumak.notification.application.InboxQueryService;
 import ec.gob.sumak.notification.application.MarkReadService;
@@ -49,6 +52,7 @@ class NotificationGrpcServiceTest {
   private Server server;
   private ManagedChannel channel;
   private TestTelemetry otel;
+  private final InMemoryFcm fakeDevices = new InMemoryFcm();
 
   @BeforeEach
   void start() throws Exception {
@@ -83,6 +87,8 @@ class NotificationGrpcServiceTest {
                 direct,
                 clock,
                 "SumakLocalBot"),
+            new ec.gob.sumak.notification.application.DeviceDestinationService(
+                stores, fakeDevices, stores, direct),
             otel.telemetry);
     String name = "notification-" + UUID.randomUUID();
     server =
@@ -254,6 +260,64 @@ class NotificationGrpcServiceTest {
                     CountUnreadRequest.newBuilder().setRecipientRef(recipient.toString()).build()),
         Status.Code.UNAVAILABLE,
         "STORE_UNAVAILABLE");
+  }
+
+  private static final String FCM_TOKEN = "synthetic-fcm-token-AAAA1111:BBBB2222";
+
+  private RegisterDeviceRequest.Builder device(String key, String platform, String token) {
+    return RegisterDeviceRequest.newBuilder()
+        .setRecipientRef(recipient.toString())
+        .setDeviceKey(key)
+        .setPlatform(platform)
+        .setFcmToken(token)
+        .setCommandId(UUID.randomUUID().toString());
+  }
+
+  @Test
+  void registerAndRevokeDeviceWorkAndNeverEchoTheToken() {
+    var registered = stub(TOKEN).registerDevice(device("device-key-1", "WEB", FCM_TOKEN).build());
+    assertThat(registered.getStatus()).isEqualTo("REGISTERED");
+    assertThat(registered.toString()).doesNotContain(FCM_TOKEN);
+    assertThat(fakeDevices.activeDeviceIds(recipient)).hasSize(1);
+
+    var revoke =
+        RevokeDeviceRequest.newBuilder()
+            .setRecipientRef(recipient.toString())
+            .setDeviceKey("device-key-1")
+            .build();
+    assertThat(stub(TOKEN).revokeDevice(revoke).getStatus()).isEqualTo("REVOKED");
+    assertThat(stub(TOKEN).revokeDevice(revoke).getStatus()).isEqualTo("NOT_REGISTERED");
+    assertThat(fakeDevices.activeDeviceIds(recipient)).isEmpty();
+  }
+
+  @Test
+  void invalidDevicesAreRejectedWithoutEchoingTheToken() {
+    try (var logs = new LogCapture()) {
+      assertFailure(
+          () -> stub(TOKEN).registerDevice(device("bad key!", "WEB", FCM_TOKEN).build()),
+          Status.Code.INVALID_ARGUMENT,
+          "INVALID_REQUEST");
+      assertFailure(
+          () -> stub(TOKEN).registerDevice(device("device-key-1", "PALM", FCM_TOKEN).build()),
+          Status.Code.INVALID_ARGUMENT,
+          "INVALID_REQUEST");
+      assertFailure(
+          () -> stub(TOKEN).registerDevice(device("device-key-1", "WEB", "short").build()),
+          Status.Code.INVALID_ARGUMENT,
+          "INVALID_REQUEST");
+      assertFailure(
+          () ->
+              stub(TOKEN)
+                  .revokeDevice(
+                      RevokeDeviceRequest.newBuilder()
+                          .setRecipientRef("bad")
+                          .setDeviceKey("device-key-1")
+                          .build()),
+          Status.Code.INVALID_ARGUMENT,
+          "INVALID_REQUEST");
+      assertThat(logs.output()).doesNotContain(FCM_TOKEN).doesNotContain("bad key!");
+    }
+    assertThat(fakeDevices.activeDeviceIds(recipient)).isEmpty();
   }
 
   @Test
