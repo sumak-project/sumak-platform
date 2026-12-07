@@ -63,6 +63,19 @@ class TracingTest extends ComponentTest {
     request.bodyValue(Map.of("query", Operations.ME)).exchange().expectStatus().isOk();
   }
 
+  /** The server span ends after the response is written, so wait for it instead of racing it. */
+  private static void awaitSpans(int expected) {
+    var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+    while (SPANS.getFinishedSpanItems().size() < expected && System.nanoTime() < deadline) {
+      try {
+        Thread.sleep(10);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
+      }
+    }
+  }
+
   private SpanData span(SpanKind kind) {
     return SPANS.getFinishedSpanItems().stream()
         .filter(span -> span.getKind() == kind)
@@ -75,6 +88,7 @@ class TracingTest extends ComponentTest {
     IDENTITY.respond(Operations.me(1));
 
     post(ISSUER.accessToken(), "00-" + TRACE + "-" + PARENT_SPAN + "-01");
+    awaitSpans(2);
 
     var server = span(SpanKind.SERVER);
     var clientSpan = span(SpanKind.CLIENT);
@@ -96,6 +110,7 @@ class TracingTest extends ComponentTest {
     IDENTITY.respond(Operations.me(1));
 
     post(ISSUER.accessToken(), "not-a-traceparent");
+    awaitSpans(2);
 
     var server = span(SpanKind.SERVER);
     assertThat(server.getParentSpanContext().isValid()).isFalse();
@@ -108,6 +123,7 @@ class TracingTest extends ComponentTest {
     IDENTITY.fail(Status.INTERNAL);
 
     post(ISSUER.accessToken(), null);
+    awaitSpans(2);
 
     var clientSpan = span(SpanKind.CLIENT);
     assertThat(clientSpan.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
@@ -119,6 +135,7 @@ class TracingTest extends ComponentTest {
   @Test
   void aRejectedRequestStillProducesOnlyAServerSpan() {
     post(null, null);
+    awaitSpans(1);
 
     assertThat(SPANS.getFinishedSpanItems()).hasSize(1);
     assertThat(span(SpanKind.SERVER).getAttributes().asMap().values()).contains("UNAUTHENTICATED");
@@ -130,6 +147,7 @@ class TracingTest extends ComponentTest {
     IDENTITY.respond(Operations.me(1));
     try (var capture = new JsonLogCapture()) {
       post(ISSUER.accessToken(), "00-" + TRACE + "-" + PARENT_SPAN + "-01");
+      awaitSpans(2);
 
       var server = span(SpanKind.SERVER);
       var clientSpan = span(SpanKind.CLIENT);
