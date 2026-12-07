@@ -240,8 +240,11 @@ against the local OpenLDAP stand-in.
   environment, never committed), `user-base-dn`, `group-base-dn`.
 - Local run: `infra/local/compose.yaml` profile `identity` starts OpenLDAP
   (`seed.ldif`: two approved users, one disabled, one without group) and Keycloak
-  with LDAP federation imported as code. The seed has no passwords; set one for a
-  login check with `ldappasswd` using a local-only value.
+  with LDAP federation imported as code. `seed.ldif` has no passwords. The one-shot
+  `ldap-staff-seed` adds 30 synthetic staff (uid = national id `99xxxxxxxx`) with
+  the local-only `STAFF_INITIAL_PASSWORD` and `pwdReset`; Keycloak (federation
+  `WRITABLE`) forces `UPDATE_PASSWORD` at first login, then identity-svc activates
+  the `PRE_REGISTERED` account (SCRUM-245). See `infra/local/README.md`.
 
 Not done (`NOT_RUN`/`pendiente`): real AD/LDAPS/AD FS/Entra, MFA modality, and
 restricting Keycloak login to approved groups at the provider (the approved-group

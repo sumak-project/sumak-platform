@@ -73,6 +73,7 @@ if running keycloak; then
 fi
 if running openldap; then
   check "ldap synthetic staff" "${DC[@]}" exec -T openldap ldapsearch -x -H ldap://localhost -D cn=admin,dc=sumak,dc=local -w "$LDAP_ADMIN_PASSWORD" -b ou=staff,dc=sumak,dc=local uid=synthetic.admin dn
+  check "ldap 30 staff exist (first-login seed, SCRUM-246)" bash -c "[ \$(\"\$@\" exec -T openldap ldapsearch -x -H ldap://localhost -D cn=admin,dc=sumak,dc=local -w \"$LDAP_ADMIN_PASSWORD\" -b ou=staff,dc=sumak,dc=local '(uid=99*)' uid | grep -c '^uid:') -eq 30 ]" _ "${DC[@]}"
 fi
 
 if running n8n; then

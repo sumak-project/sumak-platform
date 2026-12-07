@@ -44,6 +44,7 @@ volumes:
   ldap-data:
   ldap-config:
   n8n-data:
+  staff-seed-state:
 
 services:
   # ---------------------------------------------------------------- core
@@ -222,6 +223,23 @@ services:
       retries: 30
       start_period: 10s
 
+  ldap-staff-seed:
+    <<: *restart
+    image: osixia/openldap:1.5.0
+    profiles: [identity]
+    networks: [sumak-local]
+    restart: "no"
+    # 30 synthetic staff (uid = national id) with pwdReset: first login forces a password change (SCRUM-246).
+    entrypoint: [/bin/sh, /seed/ldap-staff.sh]
+    environment:
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
+      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:-local-staff-initial}
+    volumes:
+      - ./seed/ldap-staff.sh:/seed/ldap-staff.sh:ro
+      - staff-seed-state:/state
+    depends_on:
+      openldap: {condition: service_healthy}
+
   keycloak:
     <<: *restart
     image: quay.io/keycloak/keycloak:26.8.2
@@ -398,7 +416,8 @@ services:
       SUMAK_IDENTITY_GAD_USERNAME: gad_reader
       SUMAK_IDENTITY_GAD_PASSWORD: ${GAD_READER_PASSWORD:-local-gad-reader}
       SUMAK_IDENTITY_GAD_REFERENCE_KEY: ${IDENTITY_GAD_REFERENCE_KEY:-local-gad-reference-key-0123456789}
-      SUMAK_IDENTITY_GAD_IMPORT_ON_START: "true"
+      # Hyphenated on purpose: Spring binds it to sumak.identity.gad.import-on-start (verified locally).
+      SUMAK_IDENTITY_GAD_IMPORT-ON-START: "true"
       # Tokens carry the issuer seen by the client (host port); the JWKS is fetched over the compose network. Local only: HTTP allowed.
       IDENTITY_OIDC_ISSUER: http://localhost:${KEYCLOAK_PORT:-18080}/realms/sumak-dev
       IDENTITY_OIDC_AUDIENCE: identity-svc
@@ -604,6 +623,23 @@ services:
       keycloak-events-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
     healthcheck: *app-health
+
+  ldap-staff-keycloak-seed:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [identity]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/bash, /seed/ldap-staff-keycloak.sh]
+    environment:
+      KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
+      KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+    volumes:
+      - ./seed/ldap-staff-keycloak.sh:/seed/ldap-staff-keycloak.sh:ro
+      - staff-seed-state:/state:ro
+    depends_on:
+      keycloak: {condition: service_healthy}
+      ldap-staff-seed: {condition: service_completed_successfully}
 
   local-admin-keycloak-seed:
     <<: *restart
