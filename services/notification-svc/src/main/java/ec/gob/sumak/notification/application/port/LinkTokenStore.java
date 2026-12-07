@@ -23,6 +23,9 @@ public interface LinkTokenStore {
    */
   Optional<Claim> claim(String tokenHash, String chatHash, Instant now);
 
+  /** True when the recipient has an unused link token that has not expired at {@code now}. */
+  boolean hasPending(UUID recipientRef, Instant now);
+
   /** Removes tokens expired or used before {@code cutoff}; returns the number of rows. */
   int purgeBefore(Instant cutoff);
 }

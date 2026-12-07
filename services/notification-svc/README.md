@@ -108,6 +108,10 @@ notification-svc never holds the bot token.
    case (unknown, used by another chat, expired) is one generic `404 {"error":"LINK_INVALID"}`.
    `401` bad signature, `413` oversized, `400` malformed, `503` store unavailable.
 
+`GetTelegramLinkStatus(recipient_ref)` (read-only) returns `state`: `LINKED` (active Telegram destination),
+`PENDING` (an unused, unexpired link token was issued) or `NOT_LINKED`; a malformed `recipient_ref` is
+`INVALID_ARGUMENT`. Clients use it to decide whether to offer "Connect with Telegram".
+
 A destination linked this way has no phone, so `notification_destination.phone_hash` became nullable.
 Limitation: the issued token is not recoverable, so `command_id` is validated but not replayable.
 

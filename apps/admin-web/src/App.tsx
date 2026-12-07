@@ -3,14 +3,14 @@ import sumakLogo from './assets/logoSumak.jpeg';
 import { IdentityScreen } from './IdentityScreen';
 import { translate, type Language, type TranslationKey } from './i18n';
 import { LoginScreen } from './LoginScreen';
-import type { AdminIdentity } from './session';
+import type { SignedIn } from './session';
 
 export type Translator = (key: TranslationKey) => string;
 
 export function App() {
   const [language, setLanguage] = useState<Language>('es');
-  // Memory only: reloading the page signs the user out.
-  const [session, setSession] = useState<{ username: string; identity: AdminIdentity } | null>(null);
+  // Identity and access token live in memory only: reloading or logging out clears them.
+  const [session, setSession] = useState<({ username: string } & SignedIn) | null>(null);
   const t: Translator = (key) => translate(language, key);
 
   return (
@@ -28,7 +28,7 @@ export function App() {
       {session ? (
         <IdentityScreen t={t} {...session} onLogout={() => setSession(null)} />
       ) : (
-        <LoginScreen t={t} onSignedIn={(username, identity) => setSession({ username, identity })} />
+        <LoginScreen t={t} onSignedIn={(username, signedIn) => setSession({ username, ...signedIn })} />
       )}
     </main>
   );

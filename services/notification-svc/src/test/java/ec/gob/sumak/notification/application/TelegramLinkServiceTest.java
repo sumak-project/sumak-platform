@@ -177,4 +177,24 @@ class TelegramLinkServiceTest {
           .doesNotContain(recipient.toString());
     }
   }
+
+  @Test
+  void statusIsNotLinkedPendingThenLinkedAndPendingExpires() {
+    var service = service("SumakLocalBot");
+    assertThat(service.status(recipient)).isEqualTo(TelegramLinkService.Status.NOT_LINKED);
+    var token = tokenOf(service.create(recipient, "Ana", null, UUID.randomUUID()));
+    assertThat(service.status(recipient)).isEqualTo(TelegramLinkService.Status.PENDING);
+    assertThat(service.status(UUID.randomUUID())).isEqualTo(TelegramLinkService.Status.NOT_LINKED);
+    clock = Clock.fixed(NOW.plus(Duration.ofMinutes(15)), ZoneOffset.UTC);
+    assertThat(service.status(recipient)).isEqualTo(TelegramLinkService.Status.NOT_LINKED);
+    clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    service.complete(token, CHAT);
+    assertThat(service.status(recipient)).isEqualTo(TelegramLinkService.Status.LINKED);
+  }
+
+  @Test
+  void statusRejectsAMissingRecipient() {
+    assertThatThrownBy(() -> service("SumakLocalBot").status(null))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
 }

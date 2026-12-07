@@ -53,6 +53,7 @@ public final class GrpcClient implements AutoCloseable {
   private final ManagedChannel channel;
   private final OpenTelemetry telemetry;
   private final Tracer tracer;
+  private final String serviceToken;
 
   /** {@code service} only names the backend in the log. */
   public GrpcClient(
@@ -67,6 +68,21 @@ public final class GrpcClient implements AutoCloseable {
       Duration queryDeadline,
       Duration commandDeadline,
       OpenTelemetry telemetry) {
+    this(service, target, queryDeadline, commandDeadline, telemetry, null);
+  }
+
+  /**
+   * With a {@code serviceToken} every call authenticates as this service instead of forwarding the
+   * caller token; the caller must still be authenticated. The token is never logged.
+   */
+  public GrpcClient(
+      String service,
+      String target,
+      Duration queryDeadline,
+      Duration commandDeadline,
+      OpenTelemetry telemetry,
+      String serviceToken) {
+    this.serviceToken = serviceToken;
     this.telemetry = telemetry;
     this.tracer = telemetry.getTracer("ec.gob.sumak.bff-admin");
     this.service = service;
@@ -122,7 +138,9 @@ public final class GrpcClient implements AutoCloseable {
     return Mono.create(
         sink -> {
           var headers = new Metadata();
-          headers.put(AUTHORIZATION, "Bearer " + caller.requireAccessToken());
+          String callerToken = caller.requireAccessToken();
+          headers.put(
+              AUTHORIZATION, "Bearer " + (serviceToken != null ? serviceToken : callerToken));
           headers.put(CORRELATION_ID, caller.correlationId());
           // Only fixed, non sensitive names and the backend outcome code reach the span.
           Span span;

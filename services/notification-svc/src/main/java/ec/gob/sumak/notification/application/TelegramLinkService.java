@@ -31,6 +31,7 @@ import org.slf4j.LoggerFactory;
 public final class TelegramLinkService {
   private static final Logger LOG = LoggerFactory.getLogger(TelegramLinkService.class);
   private static final String CREATE = "create_telegram_link";
+  private static final String STATUS = "get_telegram_link_status";
   private static final String COMPLETE = "complete_telegram_link";
   public static final String WELCOME_TEMPLATE = "TELEGRAM_WELCOME";
   public static final Duration TTL = Duration.ofMinutes(15);
@@ -46,6 +47,13 @@ public final class TelegramLinkService {
   private static final Duration RETENTION = Duration.ofHours(1);
 
   public record Link(String deepLink, Instant expiresAt) {}
+
+  /** What a client should offer: nothing, "waiting for the chat" or "Connect with Telegram". */
+  public enum Status {
+    LINKED,
+    PENDING,
+    NOT_LINKED
+  }
 
   public enum Result {
     LINKED,
@@ -141,6 +149,35 @@ public final class TelegramLinkService {
     }
     LOG.atInfo().addKeyValue("operation", CREATE).log("Telegram link issued");
     return new Link("https://t.me/" + botUsername + "?start=" + token, expiresAt);
+  }
+
+  /** LINKED with an active destination, PENDING with an unused unexpired link, else NOT_LINKED. */
+  public Status status(UUID recipientRef) {
+    if (recipientRef == null) {
+      LOG.atWarn()
+          .addKeyValue("operation", STATUS)
+          .addKeyValue("error_code", "INVALID_REQUEST")
+          .log("Telegram link status rejected: invalid input");
+      throw new IllegalArgumentException("link status request is invalid");
+    }
+    Instant now = clock.instant();
+    Status status;
+    try {
+      status =
+          writePolicy.execute(
+              () ->
+                  destinations.hasActive(recipientRef)
+                      ? Status.LINKED
+                      : tokens.hasPending(recipientRef, now) ? Status.PENDING : Status.NOT_LINKED);
+    } catch (ResilienceException | NotificationStoreException failed) {
+      LOG.atError()
+          .addKeyValue("operation", STATUS)
+          .addKeyValue("error_code", "STORE_UNAVAILABLE")
+          .log("Notification store unavailable: {}", failed.getClass().getSimpleName());
+      throw new NotificationUnavailableException(failed);
+    }
+    LOG.atInfo().addKeyValue("operation", STATUS).log("Telegram link status {}", status);
+    return status;
   }
 
   /** Completes the link for the chat that sent the token. Never says why a token is invalid. */

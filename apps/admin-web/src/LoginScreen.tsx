@@ -4,11 +4,11 @@ import municipalityLogo from './assets/logoPedroMoncayo.jpeg';
 import universityLogo from './assets/logo_uce.jpeg';
 import type { TranslationKey } from './i18n';
 import { resolveRealm } from './runtimeConfig';
-import { signIn, SignInFailure, type AdminIdentity } from './session';
+import { signIn, SignInFailure, type SignedIn } from './session';
 
 interface LoginScreenProps {
   t: Translator;
-  onSignedIn: (username: string, identity: AdminIdentity) => void;
+  onSignedIn: (username: string, signedIn: SignedIn) => void;
 }
 
 export function LoginScreen({ t, onSignedIn }: LoginScreenProps) {
@@ -29,8 +29,8 @@ export function LoginScreen({ t, onSignedIn }: LoginScreenProps) {
     try {
       // Same origin: the gateway itself, or the Vite proxy in development.
       const realm = await resolveRealm();
-      const identity = await signIn('', realm, username.trim(), password);
-      onSignedIn(username.trim(), identity);
+      const signedIn = await signIn('', realm, username.trim(), password);
+      onSignedIn(username.trim(), signedIn);
     } catch (failure) {
       setError(failure instanceof SignInFailure ? failure.code : 'error_unexpected');
       setIsLoading(false);

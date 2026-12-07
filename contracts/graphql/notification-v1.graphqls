@@ -1,0 +1,38 @@
+"""Sprint 1 versioned notification contract (Telegram connection). Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "State of the Telegram connection of the authenticated user."
+  myTelegramLink: TelegramLinkStatus!
+    @requiresAction(name: "notification.telegram-link.read")
+}
+
+type Mutation {
+  "Issues a single-use deep link to connect the authenticated user with Telegram."
+  createTelegramLink(commandId: ID!): TelegramLinkOffer!
+    @requiresAction(name: "notification.telegram-link.create")
+}
+
+enum TelegramLinkState {
+  LINKED
+  PENDING
+  NOT_LINKED
+}
+
+type TelegramLinkStatus {
+  state: TelegramLinkState!
+}
+
+type TelegramLinkOffer {
+  "https://t.me/<bot>?start=<token>; the token is shown only in this response."
+  deepLink: String!
+  expiresAt: DateTime!
+}

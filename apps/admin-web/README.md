@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Sign in with `demo-superadmin` or `demo-works-admin`; the guide, section 3, says where to read the password. Five wrong passwords lock the user temporarily. Each successful DEV login sends the Telegram login notice.
+Sign in with the cédula or demo user (for example `demo-superadmin`); the guide, section 3, says where to read the password. Five wrong passwords lock the user temporarily. Each successful DEV login sends the Telegram login notice.
 
 ## Proxy
 
@@ -35,7 +35,25 @@ The browser only talks to the Vite server, which forwards two exact paths to the
 
 `SUMAK_PROXY_LAN=true` also serves the app and proxy on the local network over **plain HTTP**, for a phone. Use it only on a trusted network.
 
-The access token is used for the identity query and is never stored. Reloading the page returns to the login.
+The access token is kept in memory only (React state), used for the identity and Telegram queries, cleared on logout, never written to storage or logged. Reloading the page returns to the login.
+
+## Telegram window
+
+After sign-in the app queries `myTelegramLink { state }`. While the state is `NOT_LINKED` a modal "Conecta Telegram" opens; "Conectar con Telegram" calls `createTelegramLink(commandId)` (fresh UUID per press) and opens the deep link in a new tab, and the state becomes `PENDING` (15 minutes) so the window does not return. "Ahora no" or Esc closes it and it appears again at the next login. `LINKED` and `PENDING` show only a status chip. If the query fails (no notification backend) nothing is shown. The greeting name is decoded from the token's `given_name`/`name` claim for display only.
+
+## Run against the local stack
+
+Sign in with cédula and password. In `.env.local` (values also in `.env.example`):
+
+```bash
+SUMAK_REALM=sumak-local
+SUMAK_CLIENT_ID=sumak-local-cli
+SUMAK_KEYCLOAK_TARGET=http://127.0.0.1:18080   # setting this enables local mode
+SUMAK_GATEWAY_TARGET=http://127.0.0.1:18106
+npm run dev
+```
+
+Local mode proxies the token path to Keycloak and `/graphql` to the gateway over plain HTTP (no CA, no Host header). Without `SUMAK_KEYCLOAK_TARGET` the AWS gateway mode above applies unchanged. `SUMAK_CLIENT_ID` defaults to `<realm>-cli`.
 
 ## Screenshots
 

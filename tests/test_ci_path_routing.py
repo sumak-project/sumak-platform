@@ -124,6 +124,39 @@ class PathRoutingTest(unittest.TestCase):
                     self.assertEqual(result["blocked"], "false")
                     self.assertEqual(result["blocked_reason"], "")
 
+    def test_repository_notification_contract_mappings_route_bff_admin(self):
+        repository = Path(__file__).resolve().parents[1]
+        config = json.loads(
+            (repository / "config/ci/path-routing.json").read_text(encoding="utf-8")
+        )
+        expected = {
+            "contracts/graphql/notification-v1.graphqls": [
+                ":services:notification-svc",
+                ":platform:bff-admin",
+            ],
+            "contracts/protobuf/notification/v1/notification_service.proto": [
+                ":services:notification-svc",
+                ":platform:bff-admin",
+            ],
+        }
+        self.assertEqual(
+            {path: config["contractConsumers"][path] for path in expected},
+            expected,
+        )
+
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          repository / "config/ci/path-routing.json"), \
+             patch.object(detect_changes, "REPOSITORY", repository):
+            for source, consumers in expected.items():
+                with self.subTest(source=source):
+                    result = detect_changes.route([source])
+                    tasks = " ".join(
+                        f"{consumer}:check" for consumer in sorted(consumers)
+                    )
+                    self.assertEqual(result["gradle_tasks"], tasks)
+                    self.assertEqual(result["blocked"], "false")
+                    self.assertEqual(result["blocked_reason"], "")
+
     def test_repository_openapi_webhook_mapping_routes_config_service(self):
         repository = Path(__file__).resolve().parents[1]
         config = json.loads(
