@@ -3,7 +3,7 @@ variable "cluster_role_arn" {
   type        = string
 
   validation {
-    condition     = can(regex("^arn:aws:iam::043043557437:role/(.*/)?[^/]*LabEksClusterRole[^/]*$", var.cluster_role_arn))
+    condition     = can(regex("^arn:aws:iam::183172833766:role/(.*/)?[^/]*LabEksClusterRole[^/]*$", var.cluster_role_arn))
     error_message = "cluster_role_arn must reference the pre-provisioned Learner Lab EKS cluster role in the assigned QA account."
   }
 }
@@ -24,7 +24,7 @@ variable "node_role_arn" {
   type        = string
 
   validation {
-    condition     = can(regex("^arn:aws:iam::043043557437:role/(.*/)?[^/]*LabEksNodeRole[^/]*$", var.node_role_arn))
+    condition     = can(regex("^arn:aws:iam::183172833766:role/(.*/)?[^/]*LabEksNodeRole[^/]*$", var.node_role_arn))
     error_message = "node_role_arn must reference the pre-provisioned Learner Lab EKS node role in the assigned QA account."
   }
 }

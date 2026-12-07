@@ -1,6 +1,6 @@
 # SUMAK isolated QA runtime
 
-SCRUM-157 defines a minimal, isolated QA runtime in account `043043557437`,
+SCRUM-157 defines a minimal, isolated QA runtime in account `183172833766`,
 `us-east-1`. It is derived from the reviewed DEV roots while using only QA
 resources, profile, state bucket, VPC, ECR repositories, namespace and data.
 It contains no DEV state references or cross-account dependencies.
@@ -25,7 +25,7 @@ private, encrypted PostgreSQL. No IAM role is created.
 Before every plan or apply export `AWS_CONFIG_FILE=~/.aws/config-claude` and
 `AWS_SHARED_CREDENTIALS_FILE=~/.aws/credentials-claude`, then run
 `aws sts get-caller-identity --profile sumak-qa`; it must return account
-`043043557437`. Read-only discovery on 2026-11-29 found `LabRole`, no existing
+`183172833766`. Read-only discovery on 2026-11-29 found `LabRole`, no existing
 EKS clusters, and no roles matching `LabEksClusterRole` or `LabEksNodeRole`.
 Therefore EKS cannot be applied until Learner Lab provides those pre-provisioned
 roles. Do not create substitute IAM roles.

@@ -13,7 +13,7 @@ digest="${2:?missing image digest}"
 
 [[ "$component" == bff-admin || "$component" == api-gateway ]] || { echo "unknown component" >&2; exit 1; }
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 043043557437 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
   echo "not the QA account" >&2; exit 1; }
 aws ecr describe-images --region us-east-1 --repository-name "sumak/qa/$component" \
   --image-ids "imageDigest=$digest" --query 'imageDetails[0].imageDigest' --output text >/dev/null

@@ -8,11 +8,15 @@ import re
 import unittest
 from pathlib import Path
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "infra/accounts"))
+from sync_accounts import load_accounts  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 QA = ROOT / "infra/accounts/sumak-qa/us-east-1/qa"
 CONFIG = ROOT / "config/qa"
-ACCOUNT_ID = "043043557437"
-DEV_ACCOUNT_ID = "183172833766"
+ACCOUNT_ID = load_accounts()["sumak-qa"]  # single source: infra/accounts-map.yaml
+DEV_ACCOUNT_ID = "000000000000"  # DEV is local-only; its literals must not appear in QA
 
 
 def terraform_blocks(source: str, kind: str) -> list[str]:
@@ -129,7 +133,7 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         platform = (ROOT / "scripts/qa/deploy_qa_platform.sh").read_text(encoding="utf-8")
         self.assertIn("kafka.yaml", platform)
         self.assertIn("keycloak.yaml", platform)
-        self.assertIn("registry=043043557437.dkr.ecr.us-east-1.amazonaws.com/sumak/qa", platform)
+        self.assertIn(f"registry={ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/sumak/qa", platform)
         self.assertRegex(platform, r"KAFKA_IMAGE.*kafka@\$kafka_digest")
         self.assertRegex(platform, r"KEYCLOAK_IMAGE.*keycloak@\$keycloak_digest")
         for value_name in ("base-service-values.yaml", "identity-svc-values.yaml",
