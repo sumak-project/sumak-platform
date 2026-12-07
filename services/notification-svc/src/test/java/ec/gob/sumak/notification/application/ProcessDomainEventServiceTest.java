@@ -30,10 +30,16 @@ class ProcessDomainEventServiceTest {
   private ProcessDomainEventService service;
   private TelegramDeliveryService telegram;
   private final UUID user = UUID.randomUUID();
+  private final InMemoryFcm fcm = new InMemoryFcm();
+  private final List<ec.gob.sumak.notification.application.port.FcmDispatcher.Message> pushed =
+      new ArrayList<>();
+  private static final String FCM_TOKEN = "synthetic-fcm-token-AAAA1111:BBBB2222";
 
   @BeforeEach
   void setUp() {
-    for (String code : List.of("ACCOUNT_SUSPENDED", "IDENTITY_LINKED", "CONFIG_RULE_PUBLISHED")) {
+    for (String code :
+        List.of(
+            "ACCOUNT_SUSPENDED", "IDENTITY_LINKED", "CONFIG_RULE_PUBLISHED", "LOGOUT_SUCCEEDED")) {
       stores.template(
           new MessageTemplate(
               UUID.randomUUID(),
@@ -71,7 +77,22 @@ class ProcessDomainEventServiceTest {
             telegram,
             direct,
             Runnable::run,
-            true);
+            true,
+            new ProcessDomainEventService.FcmChannel(
+                fcm,
+                fcm,
+                new FcmDeliveryService(
+                    fcm,
+                    fcm,
+                    stores,
+                    message -> {
+                      pushed.add(message);
+                      return new ec.gob.sumak.notification.application.port.FcmDispatcher.Attempt(
+                          ec.gob.sumak.notification.application.port.FcmDispatcher.Outcome.SENT,
+                          null);
+                    },
+                    Clock.systemUTC()),
+                Runnable::run));
   }
 
   private DomainEvent suspended(UUID eventId) {
@@ -214,5 +235,58 @@ class ProcessDomainEventServiceTest {
   void aMissingTemplateIsAPermanentErrorAndNothingIsRecorded() {
     var event = new DomainEvent(UUID.randomUUID(), "KeycloakLogin", Instant.now(), user, Map.of());
     assertThatThrownBy(() -> service.process(event)).isInstanceOf(TemplateNotFoundException.class);
+  }
+
+  @Test
+  void oneFcmDeliveryPerActiveDevice() {
+    fcm.addDevice(user, "device-key-1", FCM_TOKEN);
+    fcm.addDevice(user, "device-key-2", FCM_TOKEN + "2");
+    service.process(suspended(UUID.randomUUID()));
+    assertThat(fcm.deliveries).hasSize(2);
+    assertThat(fcm.deliveries.values()).extracting(d -> d.destinationRef()).doesNotHaveDuplicates();
+    assertThat(fcm.statuses.values()).containsOnly(Status.SENT);
+    assertThat(pushed).hasSize(2);
+  }
+
+  @Test
+  void noDevicesMeansNoFcmDeliveries() {
+    service.process(suspended(UUID.randomUUID()));
+    assertThat(fcm.deliveries).isEmpty();
+    assertThat(pushed).isEmpty();
+    assertThat(events.notificationsOf(user)).hasSize(1);
+  }
+
+  @Test
+  void aRedeliveredEventHasNoSecondFcmEffect() {
+    fcm.addDevice(user, "device-key-1", FCM_TOKEN);
+    var id = UUID.randomUUID();
+    service.process(suspended(id));
+    assertThat(service.process(suspended(id)))
+        .isEqualTo(ProcessDomainEventService.Outcome.DUPLICATE);
+    assertThat(fcm.deliveries).hasSize(1);
+    assertThat(pushed).hasSize(1);
+  }
+
+  @Test
+  void logoutRevokesTheDevicesAndPushesNothing() {
+    var first = fcm.addDevice(user, "device-key-1", FCM_TOKEN);
+    var second = fcm.addDevice(user, "device-key-2", FCM_TOKEN + "2");
+    var logout =
+        new DomainEvent(UUID.randomUUID(), "KeycloakLogout", Instant.now(), user, Map.of());
+    assertThat(service.process(logout)).isEqualTo(ProcessDomainEventService.Outcome.PROCESSED);
+    assertThat(fcm.isActive(first)).isFalse();
+    assertThat(fcm.isActive(second)).isFalse();
+    assertThat(fcm.deliveries).isEmpty();
+    assertThat(pushed).isEmpty();
+    assertThat(events.notificationsOf(user)).hasSize(1);
+  }
+
+  @Test
+  void theFcmTokenNeverReachesTheLogs() {
+    fcm.addDevice(user, "device-key-1", FCM_TOKEN);
+    try (var logs = new LogCapture()) {
+      service.process(suspended(UUID.randomUUID()));
+      assertThat(logs.output()).isNotBlank().doesNotContain(FCM_TOKEN).doesNotContain("AAAA1111");
+    }
   }
 }

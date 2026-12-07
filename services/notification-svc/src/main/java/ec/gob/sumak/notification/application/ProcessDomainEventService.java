@@ -2,7 +2,9 @@ package ec.gob.sumak.notification.application;
 
 import ec.gob.sumak.notification.application.port.DeliveryStore;
 import ec.gob.sumak.notification.application.port.DestinationStore;
+import ec.gob.sumak.notification.application.port.DeviceStore;
 import ec.gob.sumak.notification.application.port.EventInbox;
+import ec.gob.sumak.notification.application.port.FcmDeliveryStore;
 import ec.gob.sumak.notification.application.port.RecipientDirectory;
 import ec.gob.sumak.notification.application.port.UnitOfWork;
 import ec.gob.sumak.resilience.Policy;
@@ -15,10 +17,12 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Turns one domain event into an IN_APP notification and, for recipients with an active Telegram
- * destination, a PENDING delivery. The inbox event, the notifications and the delivery rows commit
- * in one transaction, so a redelivered event has no second effect. The Telegram send happens after
- * the commit on {@code dispatchExecutor}: its failure never touches the committed inbox nor the
- * consumer. Logs carry ids and counts only.
+ * destination, a PENDING delivery, plus one PENDING FCM delivery per active device of the
+ * recipient. A logout event first revokes every device of the user, so the logout itself and later
+ * events are not pushed. The inbox event, the notifications, the revocation and the delivery rows
+ * commit in one transaction, so a redelivered event has no second effect. The sends happen after
+ * the commit on their own executors: a failure never touches the committed inbox nor the consumer.
+ * Logs carry ids and counts only.
  */
 public final class ProcessDomainEventService {
   private static final Logger LOG = LoggerFactory.getLogger(ProcessDomainEventService.class);
@@ -46,6 +50,17 @@ public final class ProcessDomainEventService {
   private final Policy policy;
   private final Executor dispatchExecutor;
   private final boolean telegramEnabled;
+  private final FcmChannel fcm;
+
+  /** The FCM collaborators; absent when no FCM credential is configured. */
+  public record FcmChannel(
+      DeviceStore devices,
+      FcmDeliveryStore deliveries,
+      FcmDeliveryService delivery,
+      Executor executor) {}
+
+  /** Events already applied: ids to send once the transaction committed. */
+  private record Pending(List<UUID> telegram, List<UUID> fcm) {}
 
   public ProcessDomainEventService(
       UnitOfWork unitOfWork,
@@ -59,6 +74,34 @@ public final class ProcessDomainEventService {
       Policy policy,
       Executor dispatchExecutor,
       boolean telegramEnabled) {
+    this(
+        unitOfWork,
+        mapper,
+        requests,
+        eventInbox,
+        destinations,
+        deliveries,
+        directory,
+        telegram,
+        policy,
+        dispatchExecutor,
+        telegramEnabled,
+        null);
+  }
+
+  public ProcessDomainEventService(
+      UnitOfWork unitOfWork,
+      EventNotificationMapper mapper,
+      RequestNotificationService requests,
+      EventInbox eventInbox,
+      DestinationStore destinations,
+      DeliveryStore deliveries,
+      RecipientDirectory directory,
+      TelegramDeliveryService telegram,
+      Policy policy,
+      Executor dispatchExecutor,
+      boolean telegramEnabled,
+      FcmChannel fcm) {
     this.unitOfWork = unitOfWork;
     this.mapper = mapper;
     this.requests = requests;
@@ -70,6 +113,7 @@ public final class ProcessDomainEventService {
     this.policy = policy;
     this.dispatchExecutor = dispatchExecutor;
     this.telegramEnabled = telegramEnabled;
+    this.fcm = fcm;
   }
 
   public Outcome process(DomainEvent event) {
@@ -82,8 +126,7 @@ public final class ProcessDomainEventService {
           .log("No notification mapping for event_type={}; skipped", event.eventType());
       return Outcome.IGNORED;
     }
-    List<UUID> toSend =
-        policy.execute(() -> unitOfWork.inTransaction(() -> apply(event, plan.get())));
+    Pending toSend = policy.execute(() -> unitOfWork.inTransaction(() -> apply(event, plan.get())));
     if (toSend == null) {
       LOG.atInfo()
           .addKeyValue("operation", OPERATION)
@@ -91,22 +134,27 @@ public final class ProcessDomainEventService {
           .log("Event already processed event_id={}", event.eventId());
       return Outcome.DUPLICATE;
     }
-    for (UUID deliveryId : toSend) {
+    for (UUID deliveryId : toSend.telegram()) {
       dispatchExecutor.execute(() -> telegram.deliver(deliveryId));
+    }
+    for (UUID deliveryId : toSend.fcm()) {
+      fcm.executor().execute(() -> fcm.delivery().deliver(deliveryId));
     }
     LOG.atInfo()
         .addKeyValue("operation", OPERATION)
         .addKeyValue("duration_ms", millisSince(started))
         .log(
-            "Event processed event_id={} template_code={} telegram_deliveries={}",
+            "Event processed event_id={} template_code={} telegram_deliveries={}"
+                + " fcm_deliveries={}",
             event.eventId(),
             plan.get().templateCode(),
-            toSend.size());
+            toSend.telegram().size(),
+            toSend.fcm().size());
     return Outcome.PROCESSED;
   }
 
   /** Returns the deliveries to send after commit, or null when the event was a duplicate. */
-  private List<UUID> apply(DomainEvent event, NotificationPlan plan) {
+  private Pending apply(DomainEvent event, NotificationPlan plan) {
     if (!eventInbox.register(event.eventId(), event.eventType())) {
       return null;
     }
@@ -115,7 +163,14 @@ public final class ProcessDomainEventService {
             ? directory.knownRecipients(BROADCAST_LIMIT)
             : List.of(plan.recipientRef());
     var toSend = new ArrayList<UUID>();
+    var toPush = new ArrayList<UUID>();
     for (UUID recipient : recipients) {
+      if (fcm != null && EventNotificationMapper.LOGOUT.equals(event.eventType())) {
+        int revoked = fcm.devices().revokeAll(recipient);
+        LOG.atInfo()
+            .addKeyValue("operation", OPERATION)
+            .log("Logout revoked FCM devices event_id={} count={}", event.eventId(), revoked);
+      }
       requests.requestWithinTransaction(
           SCOPE,
           new RequestNotificationCommand(
@@ -139,11 +194,28 @@ public final class ProcessDomainEventService {
           toSend.add(delivery.id());
         }
       }
+      if (fcm != null) {
+        for (UUID device : fcm.devices().activeDeviceIds(recipient)) {
+          var push =
+              new FcmDeliveryStore.Delivery(
+                  NameBasedUuid.of(
+                      "fcm|" + event.eventId() + "|" + device + "|" + plan.templateCode()),
+                  event.eventId(),
+                  recipient,
+                  device,
+                  plan.templateCode(),
+                  plan.variables(),
+                  0);
+          if (fcm.deliveries().insertPending(push)) {
+            toPush.add(push.id());
+          }
+        }
+      }
     }
     LOG.atDebug()
         .addKeyValue("operation", OPERATION)
         .log("Applied event_id={} recipients={}", event.eventId(), recipients.size());
-    return toSend;
+    return new Pending(toSend, toPush);
   }
 
   private static long millisSince(long startedNanos) {

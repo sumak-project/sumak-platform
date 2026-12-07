@@ -191,5 +191,15 @@ class DeviceDestinationServiceTest {
           });
       return result;
     }
+
+    @Override
+    public List<UUID> activeDeviceIds(UUID recipientRef) {
+      return activeDevices(recipientRef).stream().map(Device::id).toList();
+    }
+
+    @Override
+    public java.util.Optional<String> activeToken(UUID deviceId) {
+      return java.util.Optional.empty();
+    }
   }
 }

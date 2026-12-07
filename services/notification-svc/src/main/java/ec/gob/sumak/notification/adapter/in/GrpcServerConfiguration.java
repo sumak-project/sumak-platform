@@ -1,6 +1,7 @@
 package ec.gob.sumak.notification.adapter.in;
 
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
+import ec.gob.sumak.notification.application.DeviceDestinationService;
 import ec.gob.sumak.notification.application.InboxQueryService;
 import ec.gob.sumak.notification.application.MarkReadService;
 import ec.gob.sumak.notification.application.RequestNotificationService;
@@ -29,8 +30,10 @@ class GrpcServerConfiguration {
       MarkReadService markRead,
       TelegramDestinationService destinations,
       TelegramLinkService links,
+      DeviceDestinationService devices,
       NotificationTelemetry telemetry) {
-    return new NotificationGrpcService(requests, queries, markRead, destinations, links, telemetry);
+    return new NotificationGrpcService(
+        requests, queries, markRead, destinations, links, devices, telemetry);
   }
 
   @Bean

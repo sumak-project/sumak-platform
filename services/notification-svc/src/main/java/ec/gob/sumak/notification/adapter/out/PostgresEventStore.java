@@ -279,7 +279,8 @@ final class PostgresEventStore
   public List<UUID> stalePending(Instant before, int limit) {
     try {
       return jdbc.queryForList(
-          "SELECT id FROM notification_delivery WHERE status = 'PENDING' AND updated_at < ?"
+          "SELECT id FROM notification_delivery WHERE channel = 'TELEGRAM' AND status = 'PENDING'"
+              + " AND updated_at < ?"
               + " ORDER BY updated_at LIMIT ?",
           UUID.class,
           Timestamp.from(before),
