@@ -109,4 +109,6 @@ enum InstitutionalUserStatus {
   INSTITUTIONAL_USER_STATUS_PENDING = 1;
   INSTITUTIONAL_USER_STATUS_ACTIVE = 2;
   INSTITUTIONAL_USER_STATUS_SUSPENDED = 3;
+  // Imported from the institutional registry; no OIDC subject until the first login (read only).
+  INSTITUTIONAL_USER_STATUS_PRE_REGISTERED = 4;
 }

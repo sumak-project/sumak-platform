@@ -84,7 +84,7 @@ class IdentityServiceWiringIT {
     try (PostgreSQLContainer<?> postgres = startPostgres();
         ConfigurableApplicationContext context = startApplication(postgres)) {
       Flyway flyway = context.getBean(Flyway.class);
-      assertThat(flyway.info().applied()).hasSize(3);
+      assertThat(flyway.info().applied()).hasSize(4);
       assertThat(flyway.info().pending()).isEmpty();
       assertThat(context.getBean(LinkInstitutionalUserService.class)).isNotNull();
       // the outbox relay is off by default, so no Kafka bean exists without a broker

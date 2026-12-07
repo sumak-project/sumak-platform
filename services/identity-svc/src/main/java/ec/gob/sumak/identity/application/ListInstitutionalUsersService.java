@@ -66,8 +66,8 @@ public final class ListInstitutionalUsersService {
             .encodeToString(raw.getBytes(StandardCharsets.UTF_8)),
         new InstitutionalUsersPage.AccountSummary(
             account.id(),
-            account.oidcIdentity().issuer(),
-            account.oidcIdentity().subject(),
+            account.hasOidcIdentity() ? account.oidcIdentity().issuer() : "",
+            account.hasOidcIdentity() ? account.oidcIdentity().subject() : "",
             account.status(),
             account.activeAssignments(now),
             account.version()));

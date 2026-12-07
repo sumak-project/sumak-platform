@@ -240,20 +240,26 @@ public final class InstitutionalFakes {
 
     private static IdentityAccount copy(IdentityAccount a) {
       return IdentityAccount.restore(
-          a.id(), a.oidcIdentity(), a.channel(), a.status(), a.version(), a.assignments());
+          a.id(),
+          a.hasOidcIdentity() ? a.oidcIdentity() : null,
+          a.channel(),
+          a.status(),
+          a.version(),
+          a.assignments());
     }
 
     @Override
     public Optional<IdentityAccount> findByOidcIdentity(OidcIdentity identity) {
       return stored.values().stream()
-          .filter(a -> a.oidcIdentity().equals(identity))
+          .filter(a -> a.hasOidcIdentity() && a.oidcIdentity().equals(identity))
           .findFirst()
           .map(Accounts::copy);
     }
 
     @Override
     public boolean existsByOidcIdentity(OidcIdentity identity) {
-      return stored.values().stream().anyMatch(a -> a.oidcIdentity().equals(identity));
+      return stored.values().stream()
+          .anyMatch(a -> a.hasOidcIdentity() && a.oidcIdentity().equals(identity));
     }
 
     public int size() {

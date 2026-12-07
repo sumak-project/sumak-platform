@@ -157,6 +157,16 @@ Choices made where the documentation is silent, pending review:
 - denied attempts are not recorded;
 - self-suspension and suspension of the last administrator are not prevented.
 
+## Staff pre-registration (SCRUM-244)
+
+`ImportPreRegisteredStaffService` reads the national identifiers from the GAD staff registry (port `StaffRegistry`, adapter `JdbcGadStaffRegistry`, read-only connection, a database identity does not own) and creates one `PRE_REGISTERED` account per new person. Rules:
+
+- The cédula is never stored or logged: the link keeps `gad:` + HMAC-SHA256(key, cédula); the key is `sumak.identity.gad.reference-key` (secret outside local).
+- Idempotent: a known reference is skipped; the account id derives from the reference. Counts only are logged.
+- `PRE_REGISTERED` accounts have no OIDC issuer/subject (migration V4 relaxes the columns only for that status), hold no roles and cannot authenticate; activation at first login is the next ticket.
+- Enabled only when `sumak.identity.gad.url` (+ `username`, `password`, `reference-key`) is set; runs at startup when `sumak.identity.gad.import-on-start=true`. A registry outage is logged and does not stop the service.
+- Contracts: `PRE_REGISTERED = 4` added to `InstitutionalUserStatus` (additive; proto and GraphQL). Names are not copied: an admin list shows the status but not the person's name yet (open point for the admin-listing ticket).
+
 ## Role assignments and institutional reads (RF-AUTH-12..16)
 
 | Use case | Contract operation | Caller |

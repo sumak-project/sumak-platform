@@ -32,7 +32,7 @@ Plain compose also works: `docker compose --env-file .env --profile core --profi
 
 ### GAD staff database stand-in (`gad_external`)
 
-The real GAD keeps its staff in a system we do not own, so locally it is a separate database, not a service and not owned by any service (decision 2026-12-07: no new microservice before the four in progress are finished). The one-shot `gad-external-seed` job (profile `core`, idempotent) creates `gad_external.gad_staff_registry` with 30 synthetic rows: `national_id`, `first_names`, `last_names`. Identification numbers use province code `99`, which does not exist, so none can be a real cédula. `identity-svc` will read it to pre-register staff accounts; nothing reads it yet.
+The real GAD keeps its staff in a system we do not own, so locally it is a separate database, not a service and not owned by any service (decision 2026-12-07: no new microservice before the four in progress are finished). The one-shot `gad-external-seed` job (profile `core`, idempotent) creates `gad_external.gad_staff_registry` with 30 synthetic rows: `national_id`, `first_names`, `last_names`. Identification numbers use province code `99`, which does not exist, so none can be a real cédula. `identity-svc` reads it through the read-only role `gad_reader` and, at startup (`SUMAK_IDENTITY_GAD_IMPORT_ON_START`, idempotent), creates one `PRE_REGISTERED` account per row (SCRUM-244). Accounts keep no cédula, only an opaque HMAC reference (`SUMAK_IDENTITY_GAD_REFERENCE_KEY`, local default only), and cannot sign in until the first-login ticket activates them.
 
 Keycloak LDAP federation and Keycloak/LDAP details belong to SCRUM-205. `api-gateway` and `bff-admin` are not implemented yet.
 

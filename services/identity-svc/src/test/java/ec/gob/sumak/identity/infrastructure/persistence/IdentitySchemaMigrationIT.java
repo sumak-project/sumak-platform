@@ -38,7 +38,7 @@ class IdentitySchemaMigrationIT {
   static void migrateEmptyDatabase() {
     var result = flyway(POSTGRES.getJdbcUrl(), null).migrate();
     assertThat(result.success).isTrue();
-    assertThat(result.migrationsExecuted).isEqualTo(3);
+    assertThat(result.migrationsExecuted).isEqualTo(4);
   }
 
   @Test
@@ -143,7 +143,7 @@ class IdentitySchemaMigrationIT {
               + UUID.randomUUID()
               + "', 'i', 's1', 'STAFF', 'NOT_VALID')",
           CHECK_VIOLATION,
-          "identity_account_status_check");
+          "ck_identity_account_status");
       assertRejected(
           s,
           "INSERT INTO identity_account (id, issuer, subject, channel, status) VALUES ('"
@@ -400,7 +400,7 @@ class IdentitySchemaMigrationIT {
       Flyway upgrade = flyway(url, null);
       var result = upgrade.migrate();
       assertThat(result.success).isTrue();
-      assertThat(result.migrationsExecuted).isEqualTo(1);
+      assertThat(result.migrationsExecuted).isEqualTo(2);
       upgrade.validate();
       assertThat(upgrade.info().pending()).isEmpty();
 

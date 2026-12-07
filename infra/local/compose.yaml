@@ -393,6 +393,12 @@ services:
       IDENTITY_DB_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?}
       IDENTITY_OUTBOX_RELAY_ENABLED: "true"
       IDENTITY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Pre-registers the synthetic GAD staff at startup (idempotent, read-only access); local keys only.
+      SUMAK_IDENTITY_GAD_URL: jdbc:postgresql://postgres:5432/gad_external
+      SUMAK_IDENTITY_GAD_USERNAME: gad_reader
+      SUMAK_IDENTITY_GAD_PASSWORD: ${GAD_READER_PASSWORD:-local-gad-reader}
+      SUMAK_IDENTITY_GAD_REFERENCE_KEY: ${IDENTITY_GAD_REFERENCE_KEY:-local-gad-reference-key-0123456789}
+      SUMAK_IDENTITY_GAD_IMPORT_ON_START: "true"
       # Tokens carry the issuer seen by the client (host port); the JWKS is fetched over the compose network. Local only: HTTP allowed.
       IDENTITY_OIDC_ISSUER: http://localhost:${KEYCLOAK_PORT:-18080}/realms/sumak-dev
       IDENTITY_OIDC_AUDIENCE: identity-svc
@@ -406,6 +412,7 @@ services:
       IDENTITY_OIDC_ADMIN_ALLOW_HTTP: "true"
     depends_on:
       identity-migration: {condition: service_completed_successfully}
+      gad-external-seed: {condition: service_completed_successfully}
       kafka-topics-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
       keycloak: {condition: service_healthy}
@@ -627,9 +634,10 @@ services:
         set -eu
         psql -h postgres -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='gad_external'" | grep -q 1 \
           || psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d postgres -c "CREATE DATABASE gad_external"
-        psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d gad_external -f /seed/gad-external.sql
+        psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d gad_external -v reader_password="$$GAD_READER_PASSWORD" -f /seed/gad-external.sql
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      GAD_READER_PASSWORD: ${GAD_READER_PASSWORD:-local-gad-reader}
     volumes:
       - ./seed/gad-external.sql:/seed/gad-external.sql:ro
     depends_on:

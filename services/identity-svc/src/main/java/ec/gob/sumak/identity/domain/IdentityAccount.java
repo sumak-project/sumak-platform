@@ -27,9 +27,13 @@ public final class IdentityAccount {
       long version,
       List<RoleAssignment> assignments) {
     this.id = Objects.requireNonNull(id, "id");
-    this.oidcIdentity = Objects.requireNonNull(oidcIdentity, "oidcIdentity");
-    this.channel = Objects.requireNonNull(channel, "channel");
     this.status = Objects.requireNonNull(status, "status");
+    if (status != AccountStatus.PRE_REGISTERED) {
+      // Only a pre-registered account may lack an OIDC identity.
+      Objects.requireNonNull(oidcIdentity, "oidcIdentity");
+    }
+    this.oidcIdentity = oidcIdentity;
+    this.channel = Objects.requireNonNull(channel, "channel");
     if (version < 0) {
       throw new IllegalArgumentException("version must not be negative");
     }
@@ -59,6 +63,12 @@ public final class IdentityAccount {
         AccountStatus.PENDING,
         INITIAL_VERSION,
         List.of(initial));
+  }
+
+  /** A staff account imported from the institutional registry; it cannot authenticate yet. */
+  public static IdentityAccount preRegister(UUID id) {
+    return new IdentityAccount(
+        id, null, IdentityChannel.STAFF, AccountStatus.PRE_REGISTERED, INITIAL_VERSION, List.of());
   }
 
   public static IdentityAccount restore(
@@ -202,8 +212,16 @@ public final class IdentityAccount {
     return id;
   }
 
+  /** The OIDC identity; a pre-registered account has none, so check {@link #hasOidcIdentity()}. */
   public OidcIdentity oidcIdentity() {
+    if (oidcIdentity == null) {
+      throw new IllegalStateException("account has no OIDC identity yet");
+    }
     return oidcIdentity;
+  }
+
+  public boolean hasOidcIdentity() {
+    return oidcIdentity != null;
   }
 
   public IdentityChannel channel() {

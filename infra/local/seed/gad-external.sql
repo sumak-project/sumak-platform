@@ -39,3 +39,12 @@ INSERT INTO gad_staff_registry (national_id, first_names, last_names) VALUES
   ('9900000029', 'Verónica', 'Prueba Jaramillo'),
   ('9900000030', 'Bruno', 'Prueba Alvarado')
 ON CONFLICT (national_id) DO NOTHING;
+
+-- Read-only account used by identity-svc; psql variable reader_password is passed by the seed job.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gad_reader') THEN CREATE ROLE gad_reader LOGIN; END IF;
+END $$;
+ALTER ROLE gad_reader PASSWORD :'reader_password';
+GRANT CONNECT ON DATABASE gad_external TO gad_reader;
+GRANT USAGE ON SCHEMA public TO gad_reader;
+GRANT SELECT ON gad_staff_registry TO gad_reader;
