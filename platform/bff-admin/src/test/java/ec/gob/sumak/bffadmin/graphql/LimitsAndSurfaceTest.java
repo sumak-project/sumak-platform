@@ -35,16 +35,19 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "institutionalUsers",
             "configuration",
             "ageThresholds",
-            "featureAvailability");
+            "featureAvailability",
+            "myTelegramLink");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
             "linkInstitutionalUser",
             "assignInstitutionalRoles",
             "setInstitutionalUserStatus",
-            "updateAgeThresholds");
+            "updateAgeThresholds",
+            "createTelegramLink");
     assertThat(schema.getSubscriptionType()).isNull();
-    for (String contract : new String[] {"identity-v1.graphqls", "config-v1.graphqls"}) {
+    for (String contract :
+        new String[] {"identity-v1.graphqls", "config-v1.graphqls", "notification-v1.graphqls"}) {
       try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
         assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
             .isEqualTo(Files.readString(Path.of("../../contracts/graphql/" + contract)));
@@ -53,6 +56,13 @@ class LimitsAndSurfaceTest extends ComponentTest {
     // The merge keeps the arguments and directives of both contracts.
     for (var root : List.of(schema.getQueryType(), schema.getMutationType())) {
       for (var field : root.getFieldDefinitions()) {
+        // Self-service Telegram operations are not scoped to institutional administration.
+        if (field.getName().endsWith("TelegramLink")) {
+          assertThat(field.getAppliedDirectives())
+              .extracting(GraphQLAppliedDirective::getName)
+              .containsExactly("requiresAction");
+          continue;
+        }
         assertThat(field.getAppliedDirectives())
             .extracting(GraphQLAppliedDirective::getName)
             .contains("requiresInstitutionalScope");

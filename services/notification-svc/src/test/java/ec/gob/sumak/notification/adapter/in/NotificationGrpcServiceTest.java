@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
+import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
+import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusRequest;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadRequest;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
 import ec.gob.sumak.contracts.notification.v1.NotificationItem;
@@ -185,6 +187,28 @@ class NotificationGrpcServiceTest {
         () -> stub(TOKEN).requestNotification(request(event, command, "B").build()),
         Status.Code.ALREADY_EXISTS,
         "IDEMPOTENCY_CONFLICT");
+  }
+
+  @Test
+  void telegramLinkStatusFollowsTheIssuedLinkAndRejectsABadRecipient() {
+    var user = UUID.randomUUID().toString();
+    var status = GetTelegramLinkStatusRequest.newBuilder().setRecipientRef(user).build();
+    assertThat(stub(TOKEN).getTelegramLinkStatus(status).getState()).isEqualTo("NOT_LINKED");
+    stub(TOKEN)
+        .createTelegramLink(
+            CreateTelegramLinkRequest.newBuilder()
+                .setRecipientRef(user)
+                .setDisplayName("Ana")
+                .setCommandId(UUID.randomUUID().toString())
+                .build());
+    assertThat(stub(TOKEN).getTelegramLinkStatus(status).getState()).isEqualTo("PENDING");
+    assertFailure(
+        () ->
+            stub(TOKEN)
+                .getTelegramLinkStatus(
+                    GetTelegramLinkStatusRequest.newBuilder().setRecipientRef("bad").build()),
+        Status.Code.INVALID_ARGUMENT,
+        "INVALID_REQUEST");
   }
 
   @Test

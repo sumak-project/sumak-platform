@@ -95,11 +95,21 @@ older `.env`). Details: `integration/n8n/README.md`.
 - Honest limits: polling steals updates from any other consumer of the same bot token (use a dedicated test bot); QA/PROD use the push variant
   described in the n8n README, which is not implemented yet.
 
+### Web administration against the local stack
+
+`bff-admin` (GraphQL, `http://127.0.0.1:18106/graphql`) runs in the `apps` profile. One-shot seeds create two synthetic administrators
+(Keycloak user id = `identity_account` id = token `sub`; role `SUPER_ADMINISTRATOR`): cedula `1710034065` (Lenin) and `1710034073` (Maria),
+password `sumak123` (`LOCAL_ADMIN_PASSWORD`; local only). Run the web with the local variables of `apps/admin-web/.env.example`
+(`npm run dev`, http://localhost:5173). After the first login a "Conecta Telegram" window appears while the account is not connected;
+pressing the button opens the bot with a deep link and the welcome greets that account by its first name. Tokens are issued for `http://localhost:18080`,
+so use `localhost` (not `127.0.0.1`) when calling the BFF with a token from Keycloak directly.
+
 ### Local URLs
 
 | What | URL |
 |---|---|
 | Keycloak | http://127.0.0.1:18080 (realm `sumak-dev`) |
+| bff-admin GraphQL / admin web (Vite) | http://127.0.0.1:18106/graphql / http://localhost:5173 |
 | n8n | http://127.0.0.1:15679 |
 | n8n TLS edge | https://localhost:18443 (pin `./.tls/n8n-edge.crt`) |
 | Telegram stub calls | http://127.0.0.1:18081/calls |

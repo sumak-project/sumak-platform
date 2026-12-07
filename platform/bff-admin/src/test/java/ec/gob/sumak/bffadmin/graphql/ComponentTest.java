@@ -2,6 +2,7 @@ package ec.gob.sumak.bffadmin.graphql;
 
 import ec.gob.sumak.bffadmin.support.FakeConfigServer;
 import ec.gob.sumak.bffadmin.support.FakeIdentityServer;
+import ec.gob.sumak.bffadmin.support.FakeNotificationServer;
 import ec.gob.sumak.bffadmin.support.LocalIssuer;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,6 +18,8 @@ import org.springframework.test.context.DynamicPropertySource;
 abstract class ComponentTest {
   static final FakeIdentityServer IDENTITY = new FakeIdentityServer();
   static final FakeConfigServer CONFIG = new FakeConfigServer();
+  static final FakeNotificationServer NOTIFICATION = new FakeNotificationServer();
+  static final String SERVICE_TOKEN = "synthetic-notification-" + "service-token";
   static final LocalIssuer ISSUER = new LocalIssuer();
 
   @LocalServerPort int port;
@@ -28,6 +31,9 @@ abstract class ComponentTest {
     properties.add("sumak.bff-admin.identity.grpc.query-deadline", () -> "PT1S");
     properties.add("sumak.bff-admin.config.grpc.target", CONFIG::target);
     properties.add("sumak.bff-admin.config.grpc.query-deadline", () -> "PT1S");
+    properties.add("sumak.bff-admin.notification.grpc.target", NOTIFICATION::target);
+    properties.add("sumak.bff-admin.notification.grpc.service-token", () -> SERVICE_TOKEN);
+    properties.add("sumak.bff-admin.notification.grpc.query-deadline", () -> "PT1S");
     properties.add("sumak.bff-admin.oidc.issuer", () -> LocalIssuer.ISSUER);
     properties.add("sumak.bff-admin.oidc.audience", () -> LocalIssuer.AUDIENCE);
     properties.add("sumak.bff-admin.oidc.jwks-uri", () -> ISSUER.jwksUri().toString());
@@ -38,6 +44,7 @@ abstract class ComponentTest {
   void connect() {
     IDENTITY.reset();
     CONFIG.reset();
+    NOTIFICATION.reset();
     client = new GraphQlTestClient(port);
   }
 }

@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.URL;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -68,13 +69,13 @@ final class JwtAccessTokenVerifier implements AccessTokenVerifier {
   }
 
   @Override
-  public void verify(String accessToken) {
+  public Map<String, Object> verify(String accessToken) {
     if (accessToken == null || accessToken.isBlank() || accessToken.length() > MAX_TOKEN_LENGTH) {
       throw new ApiError(ApiError.Code.UNAUTHENTICATED);
     }
     // Causes are dropped on purpose: library messages can quote token content.
     try {
-      decoder.decode(accessToken);
+      return decoder.decode(accessToken).getClaims();
     } catch (BadJwtException invalid) {
       throw new ApiError(ApiError.Code.UNAUTHENTICATED);
     } catch (RuntimeException unavailable) {

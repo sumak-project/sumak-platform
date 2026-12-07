@@ -174,6 +174,22 @@ final class PostgresEventStore
   }
 
   @Override
+  public boolean hasPending(UUID recipientRef, Instant now) {
+    try {
+      Integer count =
+          jdbc.queryForObject(
+              "SELECT count(*) FROM telegram_link_token"
+                  + " WHERE recipient_ref = ? AND used_at IS NULL AND expires_at > ?",
+              Integer.class,
+              recipientRef,
+              Timestamp.from(now));
+      return count != null && count > 0;
+    } catch (DataAccessException failure) {
+      throw storeFailure("link token pending lookup", failure);
+    }
+  }
+
+  @Override
   public int purgeBefore(Instant cutoff) {
     try {
       return jdbc.update(

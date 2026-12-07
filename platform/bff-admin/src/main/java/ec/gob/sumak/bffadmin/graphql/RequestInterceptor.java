@@ -151,14 +151,15 @@ class RequestInterceptor implements WebGraphQlInterceptor {
           ApiError.Code.UNAUTHENTICATED, requestId, deadline, correlationId);
     }
     String token = header.substring(SCHEME.length());
+    java.util.Map<String, Object> claims;
     try {
-      tokens.verify(token);
+      claims = tokens.verify(token);
     } catch (ApiError rejected) {
       LOG.atWarn().addKeyValue("error_code", rejected.code().name()).log("access token rejected");
       return CallContext.rejected(rejected.code(), requestId, deadline, correlationId);
     }
     LOG.atDebug().log("access token accepted");
-    return CallContext.accepted(token, requestId, deadline, correlationId);
+    return CallContext.accepted(token, claims, requestId, deadline, correlationId);
   }
 
   private static WebGraphQlResponse sanitize(WebGraphQlResponse response) {

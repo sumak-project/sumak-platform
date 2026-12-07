@@ -31,6 +31,9 @@ service NotificationService {
   // caller. Only the SHA-256 of the token is stored. Each call supersedes earlier unused links of
   // the recipient.
   rpc CreateTelegramLink(CreateTelegramLinkRequest) returns (CreateTelegramLinkResponse);
+  // GetTelegramLinkStatus tells a client whether to offer "Connect with Telegram":
+  // LINKED (active destination), PENDING (an unused, unexpired link was issued) or NOT_LINKED.
+  rpc GetTelegramLinkStatus(GetTelegramLinkStatusRequest) returns (GetTelegramLinkStatusResponse);
 }
 
 message RequestContext {
@@ -149,4 +152,15 @@ message CreateTelegramLinkResponse {
   // https://t.me/<bot_username>?start=<token>; the token is shown only here.
   string deep_link = 1;
   google.protobuf.Timestamp expires_at = 2;
+}
+
+message GetTelegramLinkStatusRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+}
+
+message GetTelegramLinkStatusResponse {
+  // LINKED, PENDING or NOT_LINKED.
+  string state = 1;
 }

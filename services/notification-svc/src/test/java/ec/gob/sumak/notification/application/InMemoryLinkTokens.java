@@ -49,6 +49,13 @@ public final class InMemoryLinkTokens implements LinkTokenStore {
   }
 
   @Override
+  public boolean hasPending(UUID recipient, Instant now) {
+    return rows.values().stream()
+        .anyMatch(
+            r -> r.recipient.equals(recipient) && r.usedAt == null && r.expiresAt.isAfter(now));
+  }
+
+  @Override
   public int purgeBefore(Instant cutoff) {
     int before = rows.size();
     rows.values()

@@ -6,6 +6,14 @@ export interface AdminIdentity {
   version: number;
 }
 
+export interface SignedIn {
+  identity: AdminIdentity;
+  /** Kept in React state only (memory); never persisted or logged. */
+  accessToken: string;
+}
+
+export type TelegramState = 'LINKED' | 'PENDING' | 'NOT_LINKED';
+
 export type SignInError =
   | 'error_credentials'
   | 'error_forbidden'
@@ -43,17 +51,17 @@ function failureFor(status: number): SignInFailure {
 
 /**
  * Keycloak password grant (demonstration flow) followed by myAdminIdentity.
- * The access token only lives inside this call: it is never stored or logged.
+ * The access token is returned to the caller to hold in memory; it is never stored or logged.
  */
 export async function signIn(
   baseUrl: string,
   realm: string,
   username: string,
   password: string,
-): Promise<AdminIdentity> {
+): Promise<SignedIn> {
   const form = Object.entries({
     grant_type: 'password',
-    client_id: `${realm}-cli`,
+    client_id: __SUMAK_CLIENT_ID__ || `${realm}-cli`,
     username,
     password,
   })
@@ -86,5 +94,54 @@ export async function signIn(
       result?.errors?.length ? 'error_forbidden' : 'error_unexpected',
     );
   }
-  return identity;
+  return { identity, accessToken: token };
+}
+
+async function graphql(accessToken: string, query: string, variables?: object) {
+  const response = await post(
+    '/graphql',
+    { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    JSON.stringify({ query, variables }),
+  );
+  if (!response.ok) throw new Error('graphql_status');
+  const result = await response.json().catch(() => null);
+  if (!result || result.errors?.length) throw new Error('graphql_errors');
+  return result.data;
+}
+
+/** Returns null when the backend has no notification service or the call fails. */
+export async function fetchTelegramState(accessToken: string): Promise<TelegramState | null> {
+  try {
+    const state = (await graphql(accessToken, '{ myTelegramLink { state } }'))?.myTelegramLink?.state;
+    return state === 'LINKED' || state === 'PENDING' || state === 'NOT_LINKED' ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Creates a one-time deep link; commandId is a fresh UUID per press. */
+export async function createTelegramLink(
+  accessToken: string,
+): Promise<{ deepLink: string; expiresAt: string }> {
+  const data = await graphql(
+    accessToken,
+    'mutation($id: ID!) { createTelegramLink(commandId: $id) { deepLink expiresAt } }',
+    { id: crypto.randomUUID() },
+  );
+  const link = data?.createTelegramLink;
+  if (typeof link?.deepLink !== 'string') throw new Error('no_link');
+  return link;
+}
+
+/** Display-only first name from the access token; the token is not verified here. */
+export function firstNameFromToken(accessToken: string): string | null {
+  try {
+    const payload = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    const name = String(claims.given_name || claims.name || '').trim().split(/\s+/)[0];
+    return name || null;
+  } catch {
+    return null;
+  }
 }

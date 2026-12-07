@@ -7,6 +7,8 @@ import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadResponse;
 import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
 import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkResponse;
+import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusRequest;
+import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusResponse;
 import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationRequest;
 import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationResponse;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadRequest;
@@ -227,6 +229,20 @@ public final class NotificationGrpcService
               .setExpiresAt(timestamp(link.expiresAt()))
               .build();
         });
+  }
+
+  @Override
+  public void getTelegramLinkStatus(
+      GetTelegramLinkStatusRequest request,
+      StreamObserver<GetTelegramLinkStatusResponse> observer) {
+    call(
+        "GetTelegramLinkStatus",
+        "get_telegram_link_status",
+        observer,
+        () ->
+            GetTelegramLinkStatusResponse.newBuilder()
+                .setState(links.status(parse(request.getRecipientRef())).name())
+                .build());
   }
 
   /** Common envelope: correlation id, server span, MDC, outcome logs and error mapping. */

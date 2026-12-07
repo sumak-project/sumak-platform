@@ -210,6 +210,18 @@ class EventProcessingIT {
   }
 
   @Test
+  void pendingLinkTokenIsUnusedAndUnexpiredOnly() {
+    var user = UUID.randomUUID();
+    var now = java.time.Instant.now();
+    assertThat(events.hasPending(user, now)).isFalse();
+    events.issue("h".repeat(64), user, "Ana", null, now.plusSeconds(900));
+    assertThat(events.hasPending(user, now)).isTrue();
+    assertThat(events.hasPending(user, now.plusSeconds(901))).isFalse();
+    assertThat(events.claim("h".repeat(64), "c".repeat(64), now)).isPresent();
+    assertThat(events.hasPending(user, now)).isFalse();
+  }
+
+  @Test
   void broadcastReachesKnownRecipientsFromInboxAndDestinationsWithACap() {
     var known = UUID.randomUUID();
     events.upsert(UUID.randomUUID(), known, "c".repeat(64), "9");

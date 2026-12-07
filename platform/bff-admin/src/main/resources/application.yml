@@ -56,6 +56,13 @@ sumak:
         target: ${BFF_ADMIN_CONFIG_GRPC_TARGET:localhost:9091}
         query-deadline: ${BFF_ADMIN_CONFIG_GRPC_QUERY_DEADLINE:PT2S}
         command-deadline: ${BFF_ADMIN_CONFIG_GRPC_COMMAND_DEADLINE:PT5S}
+    # Optional: without a service token the Telegram operations answer UNAVAILABLE.
+    notification:
+      grpc:
+        target: ${BFF_ADMIN_NOTIFICATION_GRPC_TARGET:localhost:9092}
+        service-token: ${BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN:}
+        query-deadline: ${BFF_ADMIN_NOTIFICATION_GRPC_QUERY_DEADLINE:PT2S}
+        command-deadline: ${BFF_ADMIN_NOTIFICATION_GRPC_COMMAND_DEADLINE:PT5S}
     graphql:
       max-depth: ${BFF_ADMIN_GRAPHQL_MAX_DEPTH:8}
       max-complexity: ${BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY:2000}
