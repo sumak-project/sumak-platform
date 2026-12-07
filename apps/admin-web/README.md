@@ -1,8 +1,8 @@
-# admin-web: demo login (SCRUM-177)
+# admin-web (SCRUM-177, SCRUM-247)
 
-Vite + React + TypeScript. One flow: login, signed-in identity, logout. Synthetic data only.
+Vite + React + TypeScript. Sign-in, role-based shell, identity, users list, logout. Synthetic data only.
 
-It calls the real DEV gateway (`guides/postman.md`): Keycloak password grant with the `sumak-dev-cli` client, then the GraphQL query `myAdminIdentity`. The password grant is a demonstration flow, not the production sign-in.
+It calls the real DEV gateway (`guides/postman.md`): Authorization Code + PKCE (S256) with the public Keycloak client (`<realm>-cli`), then the GraphQL query `myAdminIdentity`. The browser is redirected to Keycloak (forced password change for pre-registered staff happens there); the token exchange goes through the same-origin proxy. Set `SUMAK_AUTH_URL` (or `authUrl` in the gateway's `/app-config.json`) to the browser-facing Keycloak URL, for example `http://localhost:18080` on the local stack.
 
 ## Requirements
 
@@ -35,7 +35,7 @@ The browser only talks to the Vite server, which forwards two exact paths to the
 
 `SUMAK_PROXY_LAN=true` also serves the app and proxy on the local network over **plain HTTP**, for a phone. Use it only on a trusted network.
 
-The access token is kept in memory only (React state), used for the identity and Telegram queries, cleared on logout, never written to storage or logged. Reloading the page returns to the login.
+The access token is kept in memory only and renewed shortly before it expires. The refresh and ID tokens are kept in `sessionStorage` so a reload keeps the session; they are removed on logout (which also ends the Keycloak session) and vanish when the tab closes. Trade-off: sessionStorage is readable by script in the page, so the app serves no third-party scripts. Nothing is logged.
 
 ## Telegram window
 
@@ -72,3 +72,8 @@ The proxy exists only in the development server. In the environments the api-gat
 | Wrong user or password | Keycloak answered 400 or 401 |
 | Access rejected | 403 (for example the WAF) or the account may not read its identity |
 | Cannot connect | Proxy timeout or 5xx: DEV stopped, address not allowed, or wrong settings; see the terminal |
+
+
+## Shell
+
+After sign-in a navigation bar shows only the sections the roles allow: Home (identity, Telegram), Users (needs `identity.users.read`; status filter over `institutionalUsers`) and, per role, Works and finance, Incidents and complaints, Communication: the last three are "under construction" pages. SUPER_ADMINISTRATOR sees all. Mobile and citizen screens are out of scope.

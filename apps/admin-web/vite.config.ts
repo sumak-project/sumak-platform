@@ -79,6 +79,8 @@ export default defineConfig(({ command, mode }) => {
     define: {
       __SUMAK_REALM__: JSON.stringify(realm),
       __SUMAK_CLIENT_ID__: JSON.stringify(clientId),
+      // Browser-facing Keycloak URL for the login redirect; empty means the page origin.
+      __SUMAK_AUTH_URL__: JSON.stringify(env.SUMAK_AUTH_URL || ''),
     },
     server: {
       port: 5173,
