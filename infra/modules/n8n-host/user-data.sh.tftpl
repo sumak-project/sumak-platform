@@ -15,6 +15,22 @@ chmod 0750 /opt/sumak/n8n
 echo '${compose_b64}' | base64 -d > /opt/sumak/n8n/docker-compose.yml
 echo '${nginx_conf_b64}' | base64 -d > /opt/sumak/n8n/nginx.conf
 echo '${nginx_site_b64}' | base64 -d > /opt/sumak/n8n/default.conf.template
+echo '${nginx_site_selfsigned_b64}' | base64 -d > /opt/sumak/n8n/default.selfsigned.conf.template
+mkdir -p /opt/sumak/n8n/tls
+%{ if tls_mode == "selfsigned" ~}
+# No domain: the edge certificate names this IP/CNAME and is valid two years. Its PUBLIC part is what
+# config-svc pins (copy /opt/sumak/n8n/tls/n8n-edge.crt to the pinned-certificate parameter; never the key).
+if [ ! -s /opt/sumak/n8n/tls/n8n-edge.crt ]; then
+  case '${public_host}' in
+    *[!0-9.]*) san='DNS:${public_host}' ;;
+    *) san='IP:${public_host}' ;;
+  esac
+  openssl req -x509 -newkey rsa:2048 -nodes -days 730 -subj '/CN=sumak-n8n-edge' \
+    -addext "subjectAltName=$san" \
+    -keyout /opt/sumak/n8n/tls/n8n-edge.key -out /opt/sumak/n8n/tls/n8n-edge.crt
+  chmod 0644 /opt/sumak/n8n/tls/n8n-edge.crt /opt/sumak/n8n/tls/n8n-edge.key
+fi
+%{ endif ~}
 echo '${start_b64}' | base64 -d > /opt/sumak/n8n/start.sh
 echo '${render_b64}' | base64 -d > /opt/sumak/n8n/render-workflow.js
 echo '${workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-notify-telegram.json
@@ -31,6 +47,7 @@ cat > /opt/sumak/n8n/.env <<ENV
 SUMAK_ENVIRONMENT=${environment}
 SUMAK_IMAGE_REGISTRY=${image_registry}
 N8N_PUBLIC_HOST=${public_host}
+N8N_NGINX_SITE=%{ if tls_mode == "selfsigned" }default.selfsigned.conf.template%{ else }default.conf.template%{ endif }
 POSTGRES_PASSWORD=$(parameter "${parameter_prefix}/postgres-password")
 N8N_ENCRYPTION_KEY=$(parameter "${parameter_prefix}/encryption-key")
 SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "${parameter_prefix}/webhook-credential")

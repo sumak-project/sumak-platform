@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import javax.net.ssl.SSLContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -47,13 +48,7 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
   private final Duration responseTimeout;
   private final ConfigTelemetry telemetry;
   private final SecureRandom random = new SecureRandom();
-  // Redirects are not followed, so the credential never leaves the configured endpoint.
-  private final HttpClient client =
-      HttpClient.newBuilder()
-          .version(HttpClient.Version.HTTP_1_1)
-          .connectTimeout(CONNECT_TIMEOUT)
-          .followRedirects(HttpClient.Redirect.NEVER)
-          .build();
+  private final HttpClient client;
 
   /** Requires an HTTPS URL, a credential and a different signing key. */
   static SignedWebhookGateway secure(String url, String credential, String hmacKey) {
@@ -62,6 +57,20 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
 
   static SignedWebhookGateway secure(
       String url, String credential, String hmacKey, ConfigTelemetry telemetry) {
+    return secure(url, credential, hmacKey, null, telemetry);
+  }
+
+  /**
+   * Same as above. A non-blank {@code trustedCertificateFile} (PEM, one or more certificates) pins
+   * the endpoint: only those certificates are trusted, so an IP or CNAME without a public CA works.
+   * Blank means the default public authorities, which is what a real domain needs.
+   */
+  static SignedWebhookGateway secure(
+      String url,
+      String credential,
+      String hmacKey,
+      String trustedCertificateFile,
+      ConfigTelemetry telemetry) {
     if (isBlank(url) || isBlank(credential) || isBlank(hmacKey)) {
       throw new IllegalArgumentException(
           "the notification webhook requires a URL, a credential and an HMAC key");
@@ -79,7 +88,25 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
     if (!"https".equalsIgnoreCase(target.getScheme()) || target.getHost() == null) {
       throw new IllegalArgumentException("the notification webhook URL must use HTTPS");
     }
-    return new SignedWebhookGateway(target, credential, hmacKey, RESPONSE_TIMEOUT, telemetry);
+    var gateway =
+        new SignedWebhookGateway(
+            target,
+            credential,
+            hmacKey,
+            RESPONSE_TIMEOUT,
+            telemetry,
+            isBlank(trustedCertificateFile) ? null : pinnedContext(trustedCertificateFile));
+    LOG.atInfo()
+        .addKeyValue("operation", "webhook_configure")
+        .log(
+            "notification webhook trust: {}",
+            isBlank(trustedCertificateFile) ? "default authorities" : "pinned certificate");
+    return gateway;
+  }
+
+  /** Trust store holding only the certificates of the file; see {@link PinnedTrust}. */
+  static SSLContext pinnedContext(String file) {
+    return PinnedTrust.contextFor(file);
   }
 
   /** Accepts any scheme; production code goes through {@link #secure}. */
@@ -93,6 +120,26 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
       String hmacKey,
       Duration responseTimeout,
       ConfigTelemetry telemetry) {
+    this(url, credential, hmacKey, responseTimeout, telemetry, null);
+  }
+
+  SignedWebhookGateway(
+      URI url,
+      String credential,
+      String hmacKey,
+      Duration responseTimeout,
+      ConfigTelemetry telemetry,
+      SSLContext trust) {
+    // Redirects are not followed, so the credential never leaves the configured endpoint.
+    var builder =
+        HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(CONNECT_TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER);
+    if (trust != null) {
+      builder.sslContext(trust);
+    }
+    this.client = builder.build();
     this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
     this.url = Objects.requireNonNull(url, "url");
     this.credential = Objects.requireNonNull(credential, "credential");

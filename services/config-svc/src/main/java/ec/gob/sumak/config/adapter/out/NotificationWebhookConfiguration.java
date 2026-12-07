@@ -28,8 +28,9 @@ class NotificationWebhookConfiguration {
       @Value("${sumak.config.notify.webhook.url:}") String url,
       @Value("${sumak.config.notify.webhook.credential:}") String credential,
       @Value("${sumak.config.notify.webhook.hmac-key:}") String hmacKey,
+      @Value("${sumak.config.notify.webhook.trusted-certificate-file:}") String trustedCertificate,
       ConfigTelemetry telemetry) {
-    return SignedWebhookGateway.secure(url, credential, hmacKey, telemetry);
+    return SignedWebhookGateway.secure(url, credential, hmacKey, trustedCertificate, telemetry);
   }
 
   @Bean

@@ -58,3 +58,14 @@ variable "activate_service" {
   type        = bool
   default     = true
 }
+
+variable "tls_mode" {
+  description = "acme: Let's Encrypt for <ip>.sslip.io (needs outbound ACME and that name). selfsigned: the Elastic IP itself with a self-signed certificate that config-svc pins; works with no domain and moves to acme by changing this value."
+  type        = string
+  default     = "acme"
+
+  validation {
+    condition     = contains(["acme", "selfsigned"], var.tls_mode)
+    error_message = "tls_mode must be acme or selfsigned."
+  }
+}

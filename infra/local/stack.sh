@@ -25,9 +25,22 @@ ensure_env() {
   fi
 }
 
+# Self-signed certificate of the local n8n TLS edge (no domain needed). config-svc pins it; it is git-ignored.
+ensure_tls() {
+  if [ ! -s .tls/n8n-edge.crt ] || [ ! -s .tls/n8n-edge.key ]; then
+    mkdir -p .tls
+    openssl req -x509 -newkey rsa:2048 -nodes -days 730 -subj "/CN=sumak-local-n8n-edge" \
+      -addext "subjectAltName=DNS:n8n-edge,DNS:localhost,IP:127.0.0.1" \
+      -keyout .tls/n8n-edge.key -out .tls/n8n-edge.crt 2>/dev/null
+    chmod 644 .tls/n8n-edge.crt .tls/n8n-edge.key
+    log_warn "created self-signed certificate for the local n8n edge in .tls/ (throwaway; keep it out of git)"
+  fi
+}
+
 case "$cmd" in
   up)
     ensure_env
+    ensure_tls
     log_info "starting profiles: ${profiles[*]}"
     compose up -d --build --wait --wait-timeout 300 || { log_error "stack did not become healthy" STACK_UNHEALTHY; compose ps >&2; exit 1; }
     log_info "stack healthy; run ./stack.sh smoke to verify"
@@ -45,6 +58,7 @@ case "$cmd" in
     ;;
   config)
     ensure_env
+    ensure_tls
     compose config --quiet && log_info "compose config valid"
     ;;
   smoke)
