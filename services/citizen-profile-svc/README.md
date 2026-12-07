@@ -19,6 +19,42 @@ cedula and no contact data. Authoritative sources: `docs/03_Microservicios/01_Ca
 | Resilience | Read path: retry (idempotent only), circuit breaker, per-attempt timeout via `sumak-resilience` |
 | Observability | `sumak-logging` JSON logs (4 levels), `sumak-observability` OTLP spans, no vendor SDK |
 
+## UpdateMyProfile (SCRUM-221, slice 1)
+
+`sumak.citizen.v1.CitizenProfileService/UpdateMyProfile` lets the holder change `parish_ref` and `language`
+(`es`, `en`, `qu`). `UpdateMyProfileService` runs one local transaction: lock the profile row, replay or reject by
+`idempotency_record` (Flyway V3, key `scope_key + operation + command_id`), refuse a stale `expected_version`, update the
+profile, append `CitizenProfileUpdated` (field codes only) to the outbox. A write is never retried by a policy; the caller
+repeats the same `command_id` and receives the stored result. `MyProfileResponse` gained `parish_ref` (additive).
+
+| Reason (`ErrorInfo.reason`, domain `citizen.sumak`) | gRPC status |
+|---|---|
+| `VERSION_CONFLICT` | `ABORTED` |
+| `IDEMPOTENCY_CONFLICT`, `PROFILE_SUSPENDED` | `FAILED_PRECONDITION` |
+| `PROFILE_NOT_FOUND` | `NOT_FOUND` |
+| `INVALID_REQUEST` (bad UUID, unsupported language) | `INVALID_ARGUMENT` |
+
+Where each pattern is applied: logs (4 levels, no values) in `UpdateMyProfileService` and `CitizenGrpcService`;
+OpenTelemetry server span per call in `CitizenGrpcService.handle`; idempotency in `UpdateMyProfileService` +
+`PostgresCitizenStore`; optimistic concurrency in `CitizenProfile.changeDetails` + `PostgresCitizenStore.update`;
+outbox in `ProfileEventRecorder.updated`; SOLID: ports `IdempotencyStore`/`UpdateMyProfileUseCase`, adapters in `adapter.*`.
+Local to QA parity: no host name or port is hard-coded; the same environment variables apply (`SUMAK_ENV`, gRPC token,
+datasource, Kafka, OTLP endpoint). Verified locally by `infra/local/smoke.sh`.
+
+## UpdateMyConsent (SCRUM-221, slice 2)
+
+`CitizenProfileService/UpdateMyConsent` records a grant or revocation of the holder for a `purpose` and `policy_version`
+(`channel` MOBILE or WEB). Flyway V4 `citizen_consent` is append-only (FK to `citizen_profile`, index for the latest
+decision). `UpdateMyConsentService` runs one transaction: lock the profile, replay or reject by `idempotency_record`,
+compare with the latest decision (same outcome on the same policy version is a no-op: no row, no event), append the
+decision, advance the profile version and append `ConsentChanged` (references and purpose code only, never a value).
+Nothing is preselected and a revocation is accepted even for a suspended profile. Reasons reuse the table above.
+Where applied: logs/OTel in `UpdateMyConsentService` and `CitizenGrpcService.handle`; idempotency via
+`IdempotencyStore` (`Entry.resourceRef` carries the consent ref for replays); outbox in `ProfileEventRecorder.consentChanged`;
+SOLID: ports `ConsentStore`/`UpdateMyConsentUseCase`. Verified locally by `infra/local/smoke.sh`.
+
+Next slices of SCRUM-221: devices, preferences, contact cipher, `CompleteProfile`, admin reads.
+
 Not delivered (follow-up tickets): outbox publication (CitizenProfileCompleted/Updated, ConsentChanged), consent, device, preference and
 data-subject-request tables, contact and birth-date ciphers, update/admin gRPC operations, GraphQL (owned
 by the BFF), local compose entry.

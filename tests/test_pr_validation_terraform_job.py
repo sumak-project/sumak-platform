@@ -90,6 +90,15 @@ class PrValidationTerraformJobTests(unittest.TestCase):
         self.assertLess(min(guard_positions), min(plan_positions), "Guard must precede plan")
         self.assertNotRegex(joined, r"(?m)terraform\s+apply\b")
 
+    def test_plan_targets_qa_only_because_dev_is_local(self):
+        # DEV is local-only (SCRUM-231): no sumak-dev credentials or roots; the plan runs against QA.
+        self.assertNotIn("SUMAK_DEV_AWS", self.source)
+        self.assertNotIn("sumak-dev", self.source)
+        for name in ("SUMAK_QA_AWS_ACCESS_KEY_ID", "SUMAK_QA_AWS_SECRET_ACCESS_KEY",
+                     "SUMAK_QA_AWS_SESSION_TOKEN", "SUMAK_QA_AWS_ACCOUNT_ID"):
+            self.assertIn(name, self.source)
+        self.assertIn("infra/accounts/sumak-qa/us-east-1/qa/network", self.source)
+
     def test_plan_is_written_outside_repository_and_uploaded(self):
         commands = "\n".join(self.steps.values())
         self.assertRegex(commands, r'plan_dir="\$RUNNER_TEMP/terraform-plans"')

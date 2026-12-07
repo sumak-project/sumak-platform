@@ -126,6 +126,47 @@ if running identity-svc; then
     anon_denied() { local out; out=$(my_profile ""); grep -q 'Unauthenticated' <<<"$out"; }
     check "citizen-profile-svc gRPC MyProfile with service credential (NotFound for unknown account)" retry 5 authed_ok
     check "citizen-profile-svc gRPC MyProfile without credential is Unauthenticated" retry 3 anon_denied
+    # UpdateMyProfile (SCRUM-221): synthetic profile inserted with the runtime role, then change,
+    # idempotent replay and stale-version rejection. The row is removed afterwards.
+    update_flow() {
+      local acct cmd out psql_run
+      acct=$(cat /proc/sys/kernel/random/uuid); cmd=$(cat /proc/sys/kernel/random/uuid)
+      psql_run() { "${DC[@]}" exec -T -e PGPASSWORD="$CITIZEN_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U citizen_runtime -d sumak_citizen -tAc "$1"; }
+      psql_run "insert into citizen_profile (id, account_ref, status, language, identity_version) values (gen_random_uuid(), '$acct', 'ACTIVE', 'es', 1)" >/dev/null || return 1
+      call() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto citizen/v1/citizen_service.proto -H "authorization: Bearer ${CITIZEN_GRPC_SERVICE_TOKEN}" -d "$1" \
+        "127.0.0.1:${grpc[citizen]}" sumak.citizen.v1.CitizenProfileService/UpdateMyProfile 2>&1; }
+      local body="{\"accountRef\":\"$acct\",\"commandId\":\"$cmd\",\"expectedVersion\":1,\"language\":\"en\"}"
+      out=$(call "$body"); grep -q '"version": "2"' <<<"$out" && grep -q '"changed": true' <<<"$out" || { psql_run "delete from citizen_profile where account_ref='$acct'" >/dev/null; return 1; }
+      out=$(call "$body"); grep -q '"version": "2"' <<<"$out" || { psql_run "delete from citizen_profile where account_ref='$acct'" >/dev/null; return 1; }
+      out=$(call "{\"accountRef\":\"$acct\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"expectedVersion\":1,\"language\":\"es\"}")
+      local rc=0; grep -q 'VERSION_CONFLICT' <<<"$out" || rc=1
+      psql_run "delete from idempotency_record where scope_key='$acct'; delete from outbox_event where aggregate_ref='$acct'; delete from citizen_profile where account_ref='$acct'" >/dev/null
+      return $rc
+    }
+    check "citizen-profile-svc gRPC UpdateMyProfile: change, idempotent replay, stale version rejected" retry 3 update_flow
+    # UpdateMyConsent (SCRUM-221 slice 2): grant, idempotent replay, same decision is a no-op,
+    # revocation appends a new row. The synthetic rows are removed afterwards.
+    consent_flow() {
+      local acct cmd out psql_run rc=0
+      acct=$(cat /proc/sys/kernel/random/uuid); cmd=$(cat /proc/sys/kernel/random/uuid)
+      psql_run() { "${DC[@]}" exec -T -e PGPASSWORD="$CITIZEN_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U citizen_runtime -d sumak_citizen -tAc "$1"; }
+      psql_run "insert into citizen_profile (id, account_ref, status, language, identity_version) values (gen_random_uuid(), '$acct', 'ACTIVE', 'es', 1)" >/dev/null || return 1
+      call() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto citizen/v1/citizen_service.proto -H "authorization: Bearer ${CITIZEN_GRPC_SERVICE_TOKEN}" -d "$1" \
+        "127.0.0.1:${grpc[citizen]}" sumak.citizen.v1.CitizenProfileService/UpdateMyConsent 2>&1; }
+      local body="{\"accountRef\":\"$acct\",\"commandId\":\"$cmd\",\"purpose\":\"notifications\",\"granted\":true,\"policyVersion\":\"v1\",\"channel\":\"MOBILE\"}"
+      out=$(call "$body"); { grep -q '"version": "2"' <<<"$out" && grep -q '"changed": true' <<<"$out"; } || rc=1
+      out=$(call "$body"); grep -q '"version": "2"' <<<"$out" || rc=1
+      out=$(call "{\"accountRef\":\"$acct\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"purpose\":\"notifications\",\"granted\":true,\"policyVersion\":\"v1\",\"channel\":\"MOBILE\"}")
+      { grep -q '"version": "2"' <<<"$out" && ! grep -q '"changed": true' <<<"$out"; } || rc=1
+      out=$(call "{\"accountRef\":\"$acct\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"purpose\":\"notifications\",\"granted\":false,\"policyVersion\":\"v1\",\"channel\":\"MOBILE\"}")
+      grep -q '"version": "3"' <<<"$out" || rc=1
+      [ "$(psql_run "select count(*) from citizen_consent c join citizen_profile p on p.id=c.citizen_id where p.account_ref='$acct'")" = "2" ] || rc=1
+      psql_run "delete from idempotency_record where scope_key='$acct'; delete from outbox_event where aggregate_ref='$acct'; delete from citizen_consent where citizen_id in (select id from citizen_profile where account_ref='$acct'); delete from citizen_profile where account_ref='$acct'" >/dev/null
+      return $rc
+    }
+    check "citizen-profile-svc gRPC UpdateMyConsent: grant, replay, no-op, revoke appends history" retry 3 consent_flow
   else
     log_warn "docker CLI missing: gRPC functional check NOT_RUN"
   fi
