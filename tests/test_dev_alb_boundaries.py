@@ -8,13 +8,17 @@ import re
 import unittest
 from pathlib import Path
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "infra/accounts"))
+from sync_accounts import load_accounts  # noqa: E402
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODULE = REPO_ROOT / "infra/modules/alb"
 # environment -> (account directory, profile, account ID, gateway NodePort)
 ENVIRONMENTS = {
     "dev": ("sumak-dev", "sumak-dev", "183172833766", 30443),
-    "qa": ("sumak-qa", "sumak-qa", "043043557437", 30444),
+    "qa": ("sumak-qa", "sumak-qa", load_accounts()["sumak-qa"], 30444),
     "prod": ("sumak-prod-core", "sumak-prod-core", "369879349549", 30445),
 }
 # https://www.cloudflare.com/ips-v4
@@ -75,7 +79,8 @@ class EntryAlbBoundaryTests(unittest.TestCase):
                 self.assertRegex(backend, r"use_lockfile\s*=\s*true")
                 self.assertEqual(set(re.findall(r'profile\s*=\s*"([^"]+)"', source)), {profile})
                 for other, (_, _, other_account, _) in ENVIRONMENTS.items():
-                    if other != env:
+                    # DEV is local-only and may share an account with QA (SCRUM-242).
+                    if other != env and other_account != account:
                         self.assertNotIn(other_account, source)
                 self.assertTrue((root_of(env) / ".terraform.lock.hcl").is_file())
 
