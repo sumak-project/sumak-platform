@@ -6,12 +6,6 @@ export interface AdminIdentity {
   version: number;
 }
 
-export interface SignedIn {
-  identity: AdminIdentity;
-  /** Kept in React state only (memory); never persisted or logged. */
-  accessToken: string;
-}
-
 export type TelegramState = 'LINKED' | 'PENDING' | 'NOT_LINKED';
 
 export type SignInError =
@@ -49,40 +43,11 @@ function failureFor(status: number): SignInFailure {
   return new SignInFailure('error_unexpected');
 }
 
-/**
- * Keycloak password grant (demonstration flow) followed by myAdminIdentity.
- * The access token is returned to the caller to hold in memory; it is never stored or logged.
- */
-export async function signIn(
-  baseUrl: string,
-  realm: string,
-  username: string,
-  password: string,
-): Promise<SignedIn> {
-  const form = Object.entries({
-    grant_type: 'password',
-    client_id: __SUMAK_CLIENT_ID__ || `${realm}-cli`,
-    username,
-    password,
-  })
-    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-    .join('&');
-
-  const tokenResponse = await post(
-    `${baseUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/token`,
-    { 'Content-Type': 'application/x-www-form-urlencoded' },
-    form,
-  );
-  if (tokenResponse.status === 400 || tokenResponse.status === 401) {
-    throw new SignInFailure('error_credentials');
-  }
-  if (!tokenResponse.ok) throw failureFor(tokenResponse.status);
-  const token: unknown = (await tokenResponse.json().catch(() => null))?.access_token;
-  if (typeof token !== 'string') throw new SignInFailure('error_unexpected');
-
+/** Loads myAdminIdentity with the access token obtained through the PKCE flow. */
+export async function loadIdentity(accessToken: string): Promise<AdminIdentity> {
   const response = await post(
-    `${baseUrl}/graphql`,
-    { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    '/graphql',
+    { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
     JSON.stringify({ query: IDENTITY_QUERY }),
   );
   if (response.status === 401) throw new SignInFailure('error_forbidden');
@@ -90,11 +55,30 @@ export async function signIn(
   const result = await response.json().catch(() => null);
   const identity: AdminIdentity | undefined = result?.data?.myAdminIdentity;
   if (!identity) {
-    throw new SignInFailure(
-      result?.errors?.length ? 'error_forbidden' : 'error_unexpected',
-    );
+    throw new SignInFailure(result?.errors?.length ? 'error_forbidden' : 'error_unexpected');
   }
-  return { identity, accessToken: token };
+  return identity;
+}
+
+export interface UserSummary {
+  accountRef: string;
+  status: string;
+  roles: { role: string; scope: string }[];
+  version: number;
+}
+
+/** First page of institutional accounts, optionally filtered by status. Throws on failure. */
+export async function fetchUsers(accessToken: string, status: string | null): Promise<UserSummary[]> {
+  const data = await graphql(
+    accessToken,
+    `query($status: InstitutionalUserStatus) {
+      institutionalUsers(status: $status, first: 50) {
+        edges { node { accountRef status roles { role scope } version } }
+      }
+    }`,
+    { status },
+  );
+  return (data?.institutionalUsers?.edges ?? []).map((edge: { node: UserSummary }) => edge.node);
 }
 
 async function graphql(accessToken: string, query: string, variables?: object) {
@@ -133,12 +117,25 @@ export async function createTelegramLink(
   return link;
 }
 
-/** Display-only first name from the access token; the token is not verified here. */
-export function firstNameFromToken(accessToken: string): string | null {
+function claimsOf(accessToken: string): Record<string, unknown> {
   try {
     const payload = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
-    const claims = JSON.parse(new TextDecoder().decode(bytes));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return {};
+  }
+}
+
+/** Display-only user name from the access token; the token is not verified here. */
+export function usernameFromToken(accessToken: string): string {
+  return String(claimsOf(accessToken).preferred_username ?? '');
+}
+
+/** Display-only first name from the access token; the token is not verified here. */
+export function firstNameFromToken(accessToken: string): string | null {
+  try {
+    const claims = claimsOf(accessToken);
     const name = String(claims.given_name || claims.name || '').trim().split(/\s+/)[0];
     return name || null;
   } catch {
