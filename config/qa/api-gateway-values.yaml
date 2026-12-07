@@ -3,7 +3,7 @@
 fullnameOverride: api-gateway
 
 image:
-  repository: 043043557437.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/api-gateway
+  repository: 183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/api-gateway
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   pullPolicy: IfNotPresent
 

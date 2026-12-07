@@ -1,6 +1,6 @@
 # QA n8n connectivity
 
-Private path from the QA application subnets (account `043043557437`) to the
+Private path from the QA application subnets (account `183172833766`) to the
 shared non-production n8n instance (account `772355916718`), which serves
 `/hooks/v1/qa/notify-telegram`. Same resources as the
 [DEV connectivity root](../../../../../sumak-dev/us-east-1/dev/n8n-connectivity/README.md):

@@ -28,7 +28,7 @@ accounts:
     group: QA
     region: us-east-1
     role: LabRole
-    accountId: "043043557437"
+    accountId: "183172833766"
   - name: sumak-staging-perf
     profile: sumak-staging-perf
     group: QA

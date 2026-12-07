@@ -2,10 +2,14 @@
 import re
 import unittest
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "infra/accounts"))
+from sync_accounts import load_accounts  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ACCOUNTS = {"dev": "183172833766", "qa": "043043557437"}
+ACCOUNTS = {"dev": "183172833766", "qa": load_accounts()["sumak-qa"]}
 SHARED_N8N_PROFILE = "sumak-dev-integration"
 GATEWAY_NODE_PORTS = {"dev": "30443", "qa": "30444"}
 
@@ -45,7 +49,8 @@ class EdgeDeployBoundariesTest(unittest.TestCase):
                     script = script.replace(SHARED_N8N_PROFILE, "")
                 self.assertIn(f"== {account} ]]", script)
                 for other, other_account in ACCOUNTS.items():
-                    if other != env:
+                    # DEV is local-only and may share an account with QA (SCRUM-242).
+                    if other != env and other_account != account:
                         self.assertNotIn(other_account, script)
                         self.assertNotIn(f"sumak-{other}", script)
                 self.assertIn("GATEWAY_OIDC_AUDIENCE=identity-svc", script)
