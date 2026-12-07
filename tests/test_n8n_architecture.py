@@ -238,7 +238,11 @@ def compose_violations(text, deployed):
                 found.append(f"secret must come from the environment: {name}")
         for volume in service.get("volumes", []):
             source = volume.removeprefix("- ").split(":")[0]
-            own = re.fullmatch(r"[a-z0-9-]+|\./[A-Za-z0-9./_-]+|\.\./workflows", source)
+            own = re.fullmatch(
+                r"[a-z0-9-]+|\./[A-Za-z0-9./_-]+|\.\./workflows"
+                r"|\./\$\{N8N_NGINX_SITE",  # the mode switch; the part after ":" is the default
+                source,
+            )
             if not own or "docker.sock" in volume:
                 found.append(f"volume not allowed: {source}")
     ports = ports_of(services["n8n"])

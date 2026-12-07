@@ -1,0 +1,48 @@
+# Self-signed mode (N8N_TLS_MODE=selfsigned): the public address is an IP or a CNAME and no domain exists yet.
+# The certificate is created on the host (/opt/sumak/n8n/tls) with that address in its SAN; config-svc pins it
+# (SUMAK_NOTIFY_WEBHOOK_TRUSTED_CERT_FILE). When a real domain arrives, switch N8N_TLS_MODE to acme: the same
+# routes are served with a Let's Encrypt certificate and the pin is dropped. No code change.
+# Docker's embedded DNS; needed because proxy_pass uses a variable.
+resolver 127.0.0.11 ipv6=off;
+
+map "$request_method:$uri" $notify_route {
+	default 0;
+	"POST:/hooks/v1/notify-telegram" 1;
+	"POST:/hooks/v1/qa/notify-telegram" 1;
+}
+
+# Plain HTTP answers nothing useful: there is no ACME challenge in this mode.
+server {
+	listen 8080 default_server;
+	server_name _;
+	location / {
+		return 404;
+	}
+}
+
+server {
+	listen 8443 ssl default_server;
+	server_name _;
+
+	ssl_certificate /etc/sumak/tls/n8n-edge.crt;
+	ssl_certificate_key /etc/sumak/tls/n8n-edge.key;
+	ssl_protocols TLSv1.2 TLSv1.3;
+
+	add_header Strict-Transport-Security "max-age=31536000" always;
+	add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+	add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
+
+	location / {
+		if ($notify_route = 0) {
+			return 404;
+		}
+		# A variable makes nginx follow the container if its address changes.
+		set $n8n http://n8n:5678;
+		proxy_pass $n8n;
+		proxy_http_version 1.1;
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-For $remote_addr;
+		proxy_set_header X-Forwarded-Host $host;
+		proxy_set_header X-Forwarded-Proto https;
+	}
+}

@@ -27,7 +27,7 @@ Plain compose also works: `docker compose --env-file .env --profile core --profi
 | messaging | Kafka 4.1 KRaft single broker (auto topic creation off), RabbitMQ 4.1 with vhost `dev` | Kafka 19094, AMQP 15672, management 25672 |
 | telemetry | OTel Collector, Loki, Tempo, Grafana | OTLP gRPC 14317, OTLP HTTP 14318, collector health 13133, Loki 13100, Tempo 13200, Grafana 13000 |
 | identity | Keycloak 26.8.2 (realm `sumak-dev`, public client `sumak-local-cli`, no secrets), OpenLDAP with 2 synthetic staff entries (no passwords) | Keycloak 18080 (mgmt 19000), LDAP 10389 |
-| automation | n8n (image built from `infra/images/n8n`, workflow `sumak-notify-telegram`) and the Telegram stub (`integration/n8n/tests/telegram_stub.js`) | n8n 15679, stub 18081 |
+| automation | n8n (image built from `infra/images/n8n`, workflow `sumak-notify-telegram`), the TLS edge `n8n-edge` (self-signed, pinned by config-svc; SCRUM-230) and the Telegram stub (`integration/n8n/tests/telegram_stub.js`) | n8n 15679, edge 18443, stub 18081 |
 | apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104 |
 
 Keycloak LDAP federation and Keycloak/LDAP details belong to SCRUM-205. `api-gateway` and `bff-admin` are not implemented yet.
@@ -43,7 +43,7 @@ it with all profiles (the default) rather than alone. All credentials come from 
 | Service | Wiring |
 |---|---|
 | identity-svc | Flyway migration as `identity_migration` (`SET ROLE identity_owner`); outbox relay on, Kafka `kafka:9092`; OIDC issuer `http://localhost:18080/realms/sumak-dev`, audience `identity-svc`, JWKS over `keycloak:8080` (HTTP allowed locally only). Admin client `identity-svc-admin` (service account, synthetic secret `IDENTITY_ADMIN_CLIENT_SECRET`, role `manage-users`) is imported with the realm and wired through `IDENTITY_OIDC_ADMIN_*` for session termination; `sumak-local-cli` tokens carry `aud=identity-svc` through an `oidc-audience-mapper`. Logs of all four services leave as OTLP to the Collector (OpenTelemetry logback appender, no Loki SDK) and reach Loki as `service_name` |
-| config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed n8n webhook stays disabled locally: the sender requires HTTPS and local n8n is HTTP |
+| config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed webhook to n8n is on: it goes to `https://n8n-edge:8443` and pins the certificate `./.tls/n8n-edge.crt` that `stack.sh` generates (SCRUM-230; no domain needed) |
 | citizen-profile-svc | `migration` profile; IdentityLinked consumer and outbox relay on; gRPC token from `.env` |
 | notification-svc | `migration` profile; gRPC token from `.env`; no Kafka consumers/outbox exist yet |
 
