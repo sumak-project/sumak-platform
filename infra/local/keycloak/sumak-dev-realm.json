@@ -29,7 +29,42 @@
       ],
       "webOrigins": [
         "+"
+      ],
+      "protocolMappers": [
+        {
+          "name": "identity-svc-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "identity-svc",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
       ]
+    },
+    {
+      "clientId": "identity-svc-admin",
+      "name": "identity-svc session-termination client (synthetic local secret)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${IDENTITY_ADMIN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-identity-svc-admin",
+      "enabled": true,
+      "serviceAccountClientId": "identity-svc-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
     }
   ],
   "components": {

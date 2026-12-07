@@ -42,8 +42,8 @@ it with all profiles (the default) rather than alone. All credentials come from 
 
 | Service | Wiring |
 |---|---|
-| identity-svc | Flyway migration as `identity_migration` (`SET ROLE identity_owner`); outbox relay on, Kafka `kafka:9092`; OIDC issuer `http://localhost:18080/realms/sumak-dev`, audience `identity-svc`, JWKS over `keycloak:8080` (HTTP allowed locally only). The realm has no `identity-svc-admin` client, so session termination (admin client) is not configured locally |
-| config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed n8n webhook stays off: the sender requires HTTPS and local n8n is HTTP |
+| identity-svc | Flyway migration as `identity_migration` (`SET ROLE identity_owner`); outbox relay on, Kafka `kafka:9092`; OIDC issuer `http://localhost:18080/realms/sumak-dev`, audience `identity-svc`, JWKS over `keycloak:8080` (HTTP allowed locally only). Admin client `identity-svc-admin` (service account, synthetic secret `IDENTITY_ADMIN_CLIENT_SECRET`, role `manage-users`) is imported with the realm and wired through `IDENTITY_OIDC_ADMIN_*` for session termination; `sumak-local-cli` tokens carry `aud=identity-svc` through an `oidc-audience-mapper`. Logs of all four services leave as OTLP to the Collector (OpenTelemetry logback appender, no Loki SDK) and reach Loki as `service_name` |
+| config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed n8n webhook stays disabled locally: the sender requires HTTPS and local n8n is HTTP |
 | citizen-profile-svc | `migration` profile; IdentityLinked consumer and outbox relay on; gRPC token from `.env` |
 | notification-svc | `migration` profile; gRPC token from `.env`; no Kafka consumers/outbox exist yet |
 

@@ -6,9 +6,15 @@ import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.propagation.ContextPropagators;
+import io.opentelemetry.exporter.otlp.http.logs.OtlpHttpLogRecordExporter;
 import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
+import io.opentelemetry.exporter.otlp.logs.OtlpGrpcLogRecordExporter;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
+import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.logs.SdkLoggerProvider;
+import io.opentelemetry.sdk.logs.export.BatchLogRecordProcessor;
+import io.opentelemetry.sdk.logs.export.LogRecordExporter;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.SdkTracerProviderBuilder;
@@ -57,6 +63,13 @@ public final class SumakObservability implements AutoCloseable {
 
   /** {@code exporterOverride} is for tests (in-memory exporter); null builds the OTLP exporter. */
   static SumakObservability create(ObservabilityConfig config, SpanExporter exporterOverride) {
+    return create(config, exporterOverride, null);
+  }
+
+  static SumakObservability create(
+      ObservabilityConfig config,
+      SpanExporter exporterOverride,
+      LogRecordExporter logExporterOverride) {
     if (config.isUrna()) {
       LOG.atInfo()
           .addKeyValue("operation", "observability_init")
@@ -78,17 +91,34 @@ public final class SumakObservability implements AutoCloseable {
               .setExporterTimeout(EXPORT_TIMEOUT)
               .build());
     }
-    OpenTelemetrySdk sdk =
+    var sdkBuilder =
         OpenTelemetrySdk.builder()
             .setTracerProvider(provider.build())
-            .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
-            .build();
+            .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()));
+    LogRecordExporter logExporter =
+        logExporterOverride != null ? logExporterOverride : buildOtlpLogs(config);
+    if (logExporter != null) {
+      sdkBuilder.setLoggerProvider(
+          SdkLoggerProvider.builder()
+              .setResource(resource(config))
+              .addLogRecordProcessor(
+                  BatchLogRecordProcessor.builder(new SanitizingLogRecordExporter(logExporter))
+                      .setExporterTimeout(EXPORT_TIMEOUT)
+                      .build())
+              .build());
+    }
+    OpenTelemetrySdk sdk = sdkBuilder.build();
+    if (logExporter != null) {
+      // Connects the logback OpenTelemetryAppender declared in logback.xml to this SDK.
+      OpenTelemetryAppender.install(sdk);
+    }
     LOG.atInfo()
         .addKeyValue("operation", "observability_init")
         .log(
-            "OpenTelemetry started: samplingRatio={} exporter={}",
+            "OpenTelemetry started: samplingRatio={} exporter={} logExporter={}",
             config.samplingRatio(),
-            exporter != null);
+            exporter != null,
+            logExporter != null);
     return new SumakObservability(config, sdk, sdk, exporter != null);
   }
 
@@ -112,6 +142,24 @@ public final class SumakObservability implements AutoCloseable {
       return OtlpHttpSpanExporter.builder().setEndpoint(url).setTimeout(EXPORT_TIMEOUT).build();
     }
     return OtlpGrpcSpanExporter.builder().setEndpoint(endpoint).setTimeout(EXPORT_TIMEOUT).build();
+  }
+
+  private static LogRecordExporter buildOtlpLogs(ObservabilityConfig config) {
+    String endpoint = config.otlpEndpoint();
+    if (endpoint == null) {
+      return null;
+    }
+    if (config.otlpProtocol().equals("http/protobuf")) {
+      String url = endpoint.endsWith("/v1/logs") ? endpoint : stripSlash(endpoint) + "/v1/logs";
+      return OtlpHttpLogRecordExporter.builder()
+          .setEndpoint(url)
+          .setTimeout(EXPORT_TIMEOUT)
+          .build();
+    }
+    return OtlpGrpcLogRecordExporter.builder()
+        .setEndpoint(endpoint)
+        .setTimeout(EXPORT_TIMEOUT)
+        .build();
   }
 
   private static String stripSlash(String s) {
@@ -147,6 +195,9 @@ public final class SumakObservability implements AutoCloseable {
   public void flush() {
     if (sdk != null) {
       sdk.getSdkTracerProvider()
+          .forceFlush()
+          .join(EXPORT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+      sdk.getSdkLoggerProvider()
           .forceFlush()
           .join(EXPORT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
     }
