@@ -69,6 +69,18 @@ class NotificationGrpcServiceTest {
             new MarkReadService(stores, stores, direct, clock),
             new ec.gob.sumak.notification.application.TelegramDestinationService(
                 stores, new InMemoryDestinations(), stores, direct),
+            new ec.gob.sumak.notification.application.TelegramLinkService(
+                stores,
+                new ec.gob.sumak.notification.application.InMemoryLinkTokens(),
+                new InMemoryDestinations(),
+                message ->
+                    new ec.gob.sumak.notification.application.port.TelegramDispatcher.Attempt(
+                        ec.gob.sumak.notification.application.port.TelegramDispatcher.Outcome.SENT,
+                        null),
+                Runnable::run,
+                direct,
+                clock,
+                "SumakLocalBot"),
             otel.telemetry);
     String name = "notification-" + UUID.randomUUID();
     server =

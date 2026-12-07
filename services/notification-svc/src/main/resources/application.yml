@@ -55,6 +55,14 @@ sumak:
         credential: ${NOTIFICATION_N8N_WEBHOOK_CREDENTIAL:}
         hmac-key: ${NOTIFICATION_N8N_WEBHOOK_HMAC_KEY:}
         trusted-certificate-file: ${NOTIFICATION_N8N_PINNED_CERT_PATH:}
+      # "Connect with Telegram": bot username of the deep link (https://t.me/<bot>?start=<token>).
+      # Empty: CreateTelegramLink answers UNAVAILABLE.
+      bot-username: ${NOTIFICATION_TELEGRAM_BOT_USERNAME:}
+      # Signed completion endpoint called only by n8n. Both values empty: the listener is not opened.
+      inbound:
+        port: ${NOTIFICATION_TELEGRAM_INBOUND_PORT:8081}
+        credential: ${NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL:}
+        hmac-key: ${NOTIFICATION_TELEGRAM_INBOUND_SECRET:}
     keycloak:
       # Login/logout poller. Empty base URL: disabled.
       base-url: ${NOTIFICATION_KEYCLOAK_BASE_URL:}

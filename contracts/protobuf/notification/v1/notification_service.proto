@@ -25,6 +25,12 @@ service NotificationService {
   rpc LinkTelegramDestination(LinkTelegramDestinationRequest) returns (LinkTelegramDestinationResponse);
   // UnlinkTelegramDestination: deactivates the destination; idempotent by nature.
   rpc UnlinkTelegramDestination(UnlinkTelegramDestinationRequest) returns (UnlinkTelegramDestinationResponse);
+  // CreateTelegramLink ("Connect with Telegram"): returns a single-use deep link
+  // https://t.me/<bot>?start=<token> valid for 15 minutes. The recipient opens it in Telegram, n8n
+  // receives /start <token> and completes the link, so the chat id is never typed or known by the
+  // caller. Only the SHA-256 of the token is stored. Each call supersedes earlier unused links of
+  // the recipient.
+  rpc CreateTelegramLink(CreateTelegramLinkRequest) returns (CreateTelegramLinkResponse);
 }
 
 message RequestContext {
@@ -125,4 +131,22 @@ message UnlinkTelegramDestinationRequest {
 message UnlinkTelegramDestinationResponse {
   // UNLINKED, or NOT_LINKED when there was no active destination.
   string status = 1;
+}
+
+message CreateTelegramLinkRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // Name used in the welcome message, 1..64 letters, digits, spaces and . , ' -
+  string display_name = 3;
+  // Optional E.164 phone, for example +593999999999. Only its SHA-256 is kept.
+  string phone_e164 = 4;
+  // Client idempotency key (UUID); required, a repeated call issues a new link.
+  string command_id = 5;
+}
+
+message CreateTelegramLinkResponse {
+  // https://t.me/<bot_username>?start=<token>; the token is shown only here.
+  string deep_link = 1;
+  google.protobuf.Timestamp expires_at = 2;
 }

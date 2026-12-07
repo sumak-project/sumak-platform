@@ -75,7 +75,25 @@ Validation: `python3 -m unittest tests.test_local_compose_stack` (static checks 
 - Two synthetic citizens, `demo-ciudadano-1` and `demo-ciudadano-2`, with the throwaway local password `DEMO_USER_PASSWORD` (default `local-demo-password`; never reuse it elsewhere). Log in with the public client `sumak-local-cli`:
   `curl -s -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-1 --data-urlencode password=local-demo-password http://127.0.0.1:18080/realms/sumak-dev/protocol/openid-connect/token`.
 - Link a phone and chat to a recipient (gRPC, token `NOTIFICATION_GRPC_SERVICE_TOKEN`): `grpcurl -plaintext -import-path contracts/protobuf -proto notification/v1/notification_service.proto -H "authorization: Bearer $NOTIFICATION_GRPC_SERVICE_TOKEN" -d '{"recipientRef":"<uuid>","phoneE164":"+593999000001","chatId":"123456789","commandId":"<uuid>"}' 127.0.0.1:19104 sumak.notification.v1.NotificationService/LinkTelegramDestination`. With the local stub any digits work as a chat id; a real bot needs the user to have started the chat.
-- See the Telegram messages: the stub records every call, including its `chat_id`: `curl -s http://127.0.0.1:18081/calls`. Per-user routing is checked by `smoke.sh` (skipped with a WARN while `LinkTelegramDestination` is not implemented).
+- See the Telegram messages: the stub records every call, including its `chat_id`: `curl -s http://127.0.0.1:18081/calls`. Per-user routing is checked by `smoke.sh` (skipped with a WARN while `LinkTelegramDestination` is not implemented, and in real mode).
+
+### Connect with Telegram, stub and real bot
+
+Flow: `CreateTelegramLink` (gRPC) returns `https://t.me/<bot>?start=<token>`; the user presses Start; n8n relays it, signed, to
+notification-svc (`:8081/internal/telegram/link`, published on `127.0.0.1:18105` for smoke only), which links the chat and sends the
+welcome through n8n. Secrets `SUMAK_TELEGRAM_LINK_CREDENTIAL`/`_HMAC_KEY` are throwaway values in `.env` (`stack.sh` appends them to an
+older `.env`). Details: `integration/n8n/README.md`.
+
+- Default (`./stack.sh up`, `TELEGRAM_MODE=stub`): the stub cannot push inbound updates, so `smoke.sh` calls `CreateTelegramLink`, replays the
+  signed completion with curl (also checks a bad signature `401`, an idempotent retry `200` and another chat `404`), asserts the stub received
+  the welcome for that chat id and that a Kafka domain event then reaches the same chat. The bot username is `SumakLocalBot`.
+- Real bot (`TELEGRAM_MODE=real ./stack.sh up`): reads `token` and `chat` from `~/.sumak/telegram.json`, writes them to the git-ignored
+  `.env` (never printed), sets `TELEGRAM_API_BASE_URL=https://api.telegram.org`, `NOTIFICATION_TELEGRAM_BOT_USERNAME=sumak_platform_bot` and
+  `SUMAK_TELEGRAM_POLLING=true`, and calls `deleteWebhook` (a registered webhook makes `getUpdates` fail with 409). n8n then polls
+  `getUpdates` every 5 seconds, so no public URL is needed. A plain `./stack.sh up` switches back to the stub. The stub-based smoke checks
+  are skipped in real mode (the stub receives nothing). Real messages go to the chat of that file; to link another chat use the deep link.
+- Honest limits: polling steals updates from any other consumer of the same bot token (use a dedicated test bot); QA/PROD use the push variant
+  described in the n8n README, which is not implemented yet.
 
 ### Local URLs
 
@@ -85,6 +103,7 @@ Validation: `python3 -m unittest tests.test_local_compose_stack` (static checks 
 | n8n | http://127.0.0.1:15679 |
 | n8n TLS edge | https://localhost:18443 (pin `./.tls/n8n-edge.crt`) |
 | Telegram stub calls | http://127.0.0.1:18081/calls |
+| notification-svc Telegram link completion (signed, smoke only) | http://127.0.0.1:18105/internal/telegram/link |
 | identity / config / citizen-profile / notification HTTP | http://127.0.0.1:18101 / 18102 / 18103 / 18104 (`/health/ready`) |
 | gRPC (same order) | 127.0.0.1:19101 / 19102 / 19103 / 19104 |
 | Grafana / Loki / Tempo | http://127.0.0.1:13000 / 13100 / 13200 |

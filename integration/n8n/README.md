@@ -233,6 +233,39 @@ request that includes a SHA-256 of the chat id, so the same `deliveryId` with
 another chat is `409`. Locally the stub Telegram API exposes the chat id of every
 call on `GET /calls`.
 
+## Connect with Telegram (contract 1.3.0, notification-svc)
+
+A user links their own chat from the platform: notification-svc issues `https://t.me/<bot>?start=<token>`
+(gRPC `CreateTelegramLink`), the user opens it and presses Start, and the second export
+[sumak-telegram-link](workflows/sumak-telegram-link.json) relays `/start <token>` to notification-svc.
+notification-svc then sends the welcome through the first workflow with the new template
+`TELEGRAM_WELCOME` (variable `name`, 1 to 64 letters, digits, spaces and `.,'-`; the only text without the
+`[SUMAK <environment>]` prefix): "Hola {name}, te saluda Sumak desde la plataforma. A partir de ahora te
+informare aqui de todo lo que ocurra con tu cuenta."
+
+The link workflow has no credentials and no webhook:
+
+- `Every 5 seconds` -> `Next offset` -> `Get updates` (Telegram `getUpdates`, `timeout` 0, only `message`)
+  -> `Plan updates` -> `Link?`. The offset lives in workflow static data. `Plan updates` keeps only private
+  chats and `/start`, with or without a payload matching `^[A-Za-z0-9_-]{16,64}$`; it signs
+  `{token, chatId}` with `SUMAK_TELEGRAM_LINK_HMAC_KEY`; with a missing or reused secret it signs nothing.
+- `Complete link` POSTs the exact signed bytes (raw JSON) to `SUMAK_TELEGRAM_LINK_URL` with
+  `X-Sumak-Credential` (`SUMAK_TELEGRAM_LINK_CREDENTIAL`) and `X-Sumak-Signature`. Any answer other than
+  `200` replies "El enlace no es valido o expiro" (with accents in the workflow); a plain `/start` replies
+  how to connect from the platform. Chat ids and tokens are not stored or logged (executions are not saved).
+- It is published only when `SUMAK_TELEGRAM_POLLING=true` (`start.sh`), because the local Telegram stub has
+  no `getUpdates`. `getUpdates` fails with `409` while a webhook is registered: `infra/local/stack.sh` calls
+  `deleteWebhook` in real mode. Polling needs no public URL, so it works on a laptop.
+- QA and PROD have a public HTTPS n8n, so they can use the push variant instead: replace `Every 5 seconds`,
+  `Next offset` and `Get updates` with a Telegram Trigger (or a Webhook node that checks the
+  `X-Telegram-Bot-Api-Secret-Token` header registered with `setWebhook`), feed the update to the same
+  `Plan updates` logic and keep the rest. Not implemented in this slice; `deploy/start.sh` and
+  `render-workflow.js` do not import or derive the link workflow yet.
+
+Names (all secrets only from the environment): `SUMAK_TELEGRAM_LINK_URL` (notification-svc internal
+endpoint, port 8081), `SUMAK_TELEGRAM_LINK_CREDENTIAL`, `SUMAK_TELEGRAM_LINK_HMAC_KEY` (must differ; notification-svc
+calls them `NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL` and `_SECRET`), `SUMAK_TELEGRAM_POLLING`.
+
 ## Per-environment configuration
 
 DEV, QA and PROD each use different values. Only names are tracked.

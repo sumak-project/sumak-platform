@@ -211,7 +211,7 @@ if running identity-svc; then
     grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$probe\"}" >/dev/null
     ! grep -Eq 'Unimplemented|Method not found|unknown method' <<<"$out"
   }
-  if running keycloak && running telegram-stub && command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
+  if running keycloak && running telegram-stub && [ -z "${TELEGRAM_API_BASE_URL:-}" ] && command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
     before=$(stub_calls)
     kc_login() {
       curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
@@ -234,6 +234,36 @@ if running identity-svc; then
         return $ok_chat
       }
       check "kafka event -> inbox + Telegram to the linked chat" telegram_routing
+      # (1b) "Connect with Telegram": CreateTelegramLink -> the user's /start <token> (simulated: the stub cannot push
+      # inbound updates, so the signed call n8n makes is replayed with curl) -> welcome -> domain event reaches that chat.
+      link_url="http://127.0.0.1:${NOTIFICATION_LINK_PORT:-18105}/internal/telegram/link"
+      link_post() { # $1 = body, $2 = signing key (default: the configured one)
+        local sig; sig="v1=$(printf '%s' "$1" | openssl dgst -sha256 -hmac "${2:-$SUMAK_TELEGRAM_LINK_HMAC_KEY}" -hex | sed 's/^.* //')"
+        curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
+          -H "X-Sumak-Credential: ${SUMAK_TELEGRAM_LINK_CREDENTIAL}" -H "X-Sumak-Signature: $sig" -d "$1" "$link_url"
+      }
+      connect_flow() {
+        local rid chat out token body ev
+        rid=$(cat /proc/sys/kernel/random/uuid); chat="7373$(date +%s)"
+        out=$(grpc_notification CreateTelegramLink "{\"recipientRef\":\"$rid\",\"displayName\":\"Ana Smoke\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}")
+        grep -Eq '"deepLink": "https://t.me/[A-Za-z0-9_]+\?start=[A-Za-z0-9_-]{32,64}"' <<<"$out" || return 1
+        token=$(grep -o 'start=[A-Za-z0-9_-]*' <<<"$out" | head -1 | cut -d= -f2)
+        body="{\"token\":\"$token\",\"chatId\":\"$chat\"}"
+        [ "$(link_post "$body" wrong-key)" = 401 ] || return 1
+        [ "$(link_post "$body")" = 200 ] || return 1
+        [ "$(link_post "$body")" = 200 ] || return 1            # same chat retrying is idempotent
+        [ "$(link_post "{\"token\":\"$token\",\"chatId\":\"$((chat + 1))\"}")" = 404 ] || return 1   # another chat: generic 404
+        local welcomed=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\",\"text\":\"Hola Ana Smoke, te saluda Sumak" && { welcomed=0; break; }; sleep 2; done
+        [ "$welcomed" = 0 ] || return 1
+        ev="{\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"eventType\":\"AccountSuspended\",\"schemaVersion\":1,\"producer\":\"identity-svc\",\"aggregateType\":\"identity\",\"aggregateRef\":\"$rid\",\"aggregateVersion\":\"1\",\"occurredAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"environment\":\"dev\",\"audience\":\"restricted\",\"payload\":{\"accountRef\":\"$rid\",\"channel\":\"STAFF\",\"status\":\"SUSPENDED\",\"version\":\"1\"}}"
+        echo "$ev" | "${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic dev.sumak.identity.restricted.v1 >/dev/null 2>&1
+        local delivered=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\",\"text\":\"[^\"]*Tu cuenta SUMAK fue suspendida" && { delivered=0; break; }; sleep 2; done
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$rid\"}" >/dev/null
+        return $delivered
+      }
+      check "connect with Telegram: link, signed completion, welcome, then domain event to the same chat" connect_flow
       # (2) Keycloak login of a demo user whose Keycloak id is linked to a chat -> poller -> Telegram.
       login_notifies() {
         local tok sub chat; chat="9191$(date +%s)"
