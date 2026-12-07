@@ -118,7 +118,12 @@ def security_cases() -> None:
         ("stale sentAt", post(request(sentAt=shifted(-330))), 401, "STALE_OR_REPLAYED"),
         ("future sentAt", post(request(sentAt=shifted(330))), 401, "STALE_OR_REPLAYED"),
         ("oversized body", post(request(padding="x" * 5000)), 413, "PAYLOAD_TOO_LARGE"),
-        ("extra field", post(request(chatId="1")), 400, "MALFORMED_REQUEST"),
+        ("extra field", post(request(note="x")), 400, "MALFORMED_REQUEST"),
+        ("short chat id", post(request(chatId="1")), 400, "MALFORMED_REQUEST"),
+        ("non-digit chat id", post(request(chatId="12345a")), 400, "MALFORMED_REQUEST"),
+        ("numeric chat id", post(request(chatId=123456)), 400, "MALFORMED_REQUEST"),
+        ("chat id on the test destination",
+         post(request(chatId="123456789")), 422, "NOT_ALLOWED"),
         ("bad nonce", post(request(nonce="abc")), 400, "MALFORMED_REQUEST"),
         ("bad delivery id", post(request("not-a-uuid")), 400, "MALFORMED_REQUEST"),
         ("unknown template", post(request(templateCode="FREE_TEXT")), 422, "NOT_ALLOWED"),
@@ -233,6 +238,67 @@ def delivery_cases(env: str) -> str:
     return delivery
 
 
+def recipient_cases(env: str) -> None:
+    """Per-recipient routing (contract 1.2.0) and the new Spanish templates."""
+    recipient = "987654321"
+    delivery, before = str(uuid.uuid4()), len(calls())
+    login = {"occurredAt": "2026-11-30T05:00:00Z"}
+    body = request(delivery, templateCode="LOGIN_SUCCEEDED", destinationRef="RECIPIENT_CHAT",
+                   chatId=recipient, variables_replace=login)
+    response = post(body)
+    sent = calls()[before:]
+    check("RECIPIENT_CHAT with chatId routes to that chat",
+          response == (200, result(delivery, "SENT", False)) and len(sent) == 1
+          and sent[0]["chat_id"] == recipient, (response, sent))
+    before = len(calls())
+    fallback = post(request(templateCode="LOGIN_SUCCEEDED", destinationRef="RECIPIENT_CHAT",
+                            variables_replace=login))
+    check("RECIPIENT_CHAT without chatId falls back to the test chat",
+          fallback[0] == 200 and calls()[before:][0]["chat_id"] == CHAT_ID, fallback)
+    other = str(uuid.uuid4())
+    changed = post(request(other, templateCode="LOGIN_SUCCEEDED", destinationRef="RECIPIENT_CHAT",
+                           chatId=recipient, variables_replace=login))
+    changed_chat = post(request(other, templateCode="LOGIN_SUCCEEDED",
+                                destinationRef="RECIPIENT_CHAT", chatId="555555555",
+                                variables_replace=login))
+    check("same id with another chat is a conflict",
+          changed[0] == 200 and changed_chat == (409, {"errorCode": "IDEMPOTENCY_CONFLICT"}),
+          (changed, changed_chat))
+    expected = {
+        "IDENTITY_LINKED": "Tu identidad fue vinculada a tu cuenta SUMAK.",
+        "ROLE_ASSIGNMENT_CHANGED": "Cambi\u00f3 la asignaci\u00f3n de roles de tu cuenta.",
+        "ACCOUNT_SUSPENDED": "Tu cuenta SUMAK fue suspendida.",
+        "PROFILE_COMPLETED": "Tu perfil fue completado.",
+        "PROFILE_UPDATED": "Tu perfil fue actualizado.",
+        "CONSENT_CHANGED": "Cambi\u00f3 tu consentimiento de datos.",
+        "LOGOUT_SUCCEEDED": "Cerraste sesi\u00f3n en SUMAK.",
+    }
+    for code, text in expected.items():
+        before = len(calls())
+        variables = dict(login, **({"status": "ACCEPTED"} if code == "CONSENT_CHANGED" else {}))
+        response = post(request(templateCode=code, destinationRef="RECIPIENT_CHAT",
+                                chatId=recipient, variables_replace=variables))
+        sent = calls()[before:]
+        check(f"template {code} is sent in Spanish",
+              response[0] == 200 and len(sent) == 1 and sent[0]["chat_id"] == recipient
+              and sent[0]["text"].startswith(f"[SUMAK LOCAL] {text}"), (response, sent))
+    before = len(calls())
+    bad = [
+        post(request(templateCode="PROFILE_UPDATED", destinationRef="RECIPIENT_CHAT",
+                     variables_replace=dict(login, status="<b>x</b>"))),
+        post(request(templateCode="PROFILE_UPDATED", destinationRef="RECIPIENT_CHAT",
+                     variables_replace=dict(login, note="free"))),
+    ]
+    check("new templates reject markup and extra variables",
+          bad == [(422, {"errorCode": "NOT_ALLOWED"})] * 2 and len(calls()) == before, bad)
+    record = (
+        "const fs=require('fs');const d='/home/node/.n8n/sumak-notify/deliveries/';"
+        "console.log(fs.readdirSync(d).map(f=>fs.readFileSync(d+f,'utf8')).join('\\n'))"
+    )
+    stored = compose(env, "exec", "-T", "n8n", "node", "-e", record)
+    check("state files never hold a chat id", recipient not in stored and "555555555" not in stored)
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as directory:
         env_file = pathlib.Path(directory) / "e2e.env"
@@ -248,6 +314,7 @@ def main() -> int:
             wait_ready()
             security_cases()
             delivery = delivery_cases(env)
+            recipient_cases(env)
 
             compose(env, "restart", "n8n")
             wait_ready()
@@ -271,7 +338,7 @@ def main() -> int:
 
             logs = compose(env, "logs", "--no-color", "n8n")
             check("logs hold no secret or chat id",
-                  not any(v in logs for v in (TOKEN, CREDENTIAL, KEY, CHAT_ID)))
+                  not any(v in logs for v in (TOKEN, CREDENTIAL, KEY, CHAT_ID, "987654321")))
             query = (
                 "const{DatabaseSync}=require('node:sqlite');"
                 "const d=new DatabaseSync('/home/node/.n8n/database.sqlite',{readOnly:true});"

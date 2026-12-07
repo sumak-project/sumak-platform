@@ -44,6 +44,13 @@ delete that Secret and deploy again. Results are in the gateway log
 (`kubectl logs deploy/api-gateway`, filter `login notification`): `status=200` means
 n8n answered, not that Telegram delivered.
 
+## Per-user Telegram messages
+
+notification-svc sends `destinationRef` `RECIPIENT_CHAT` with the linked `chatId`
+(contract 1.2.0). Re-import the workflow after upgrading (see below) so the new
+templates and `chatId` are accepted; a chat id never appears in n8n logs or state
+files. A `422 NOT_ALLOWED` on a new template means the old workflow is still active.
+
 ## Workflow import and export
 
 The container imports [the versioned export](workflows/sumak-notify-telegram.json)

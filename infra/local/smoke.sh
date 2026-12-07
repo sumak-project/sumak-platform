@@ -105,7 +105,7 @@ if running identity-svc; then
   check "identity-svc /version" curl -fsS "http://127.0.0.1:${http[identity]}/version"
   if running kafka; then
     topics=$("${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null)
-    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 sumak.config.configuration-rule-published.v1; do
+    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 sumak.config.configuration-rule-published.v1; do
       if grep -qx "$t" <<<"$topics"; then ok "kafka topic $t"; else bad "kafka topic $t missing"; fi
     done
   fi
@@ -176,6 +176,87 @@ if running identity-svc; then
     check "loki has logs of $svc" retry 30 loki_has
   done
   # Traces must reach Tempo through the Collector (services never talk to a backend).
+  if command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
+    notif_flow() {
+      local rid ev cmd out ncall
+      rid=$(cat /proc/sys/kernel/random/uuid); ev=$(cat /proc/sys/kernel/random/uuid); cmd=$(cat /proc/sys/kernel/random/uuid)
+      ncall() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
+        "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1; }
+      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"incident_code\":\"INC-1\",\"status\":\"RESUELTO\"}}"
+      out=$(ncall RequestNotification "$body"); grep -q '"status": "CREATED"' <<<"$out" || return 1
+      out=$(ncall RequestNotification "$body"); grep -q 'DUPLICATE' <<<"$out" || return 1
+      out=$(ncall MyNotifications "{\"recipientRef\":\"$rid\",\"unreadOnly\":true}")
+      grep -q 'INC-1' <<<"$out" || return 1
+      local nid; nid=$(grep -o '"notificationId": "[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
+      ncall MarkNotificationRead "{\"recipientRef\":\"$rid\",\"notificationId\":\"$nid\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -q readAt || return 1
+      ncall CountUnread "{\"recipientRef\":\"$rid\"}" | grep -q '"count"' && return 1
+      return 0
+    }
+    check "notification-svc gRPC inbox: request, dedupe, list, mark read, unread count 0" retry 3 notif_flow
+  fi
+  # Keycloak login -> notification-svc poller -> n8n -> Telegram stub (SCRUM-204). Needs the realm demo users
+  # (demo-ciudadano-1/2) and, to count as delivered, a LinkTelegramDestination capability on notification-svc.
+  stub="http://127.0.0.1:${TELEGRAM_STUB_PORT:-18081}"
+  stub_calls() { curl -fsS "$stub/calls" 2>/dev/null | grep -o '"chat_id"' | wc -l; }
+  grpc_notification() { # $1 = method, $2 = JSON body
+    docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+      -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
+      "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1
+  }
+  # Capability probe: the RPC exists in the contract, the running image may not implement it yet.
+  has_link_rpc() {
+    local out probe; probe=$(cat /proc/sys/kernel/random/uuid)
+    out=$(grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$probe\",\"phoneE164\":\"+593999000000\",\"chatId\":\"100000001\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}")
+    grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$probe\"}" >/dev/null
+    ! grep -Eq 'Unimplemented|Method not found|unknown method' <<<"$out"
+  }
+  if running keycloak && running telegram-stub && command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
+    before=$(stub_calls)
+    kc_login() {
+      curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+        -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-1 \
+        --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}" | grep -q '"access_token"'
+    }
+    check "keycloak demo user demo-ciudadano-1 can log in (token endpoint)" retry 5 kc_login
+    if has_link_rpc; then
+      # (1) Kafka domain event -> IN_APP + Telegram to the linked chat of that recipient only.
+      telegram_routing() {
+        local rid chat ev out; rid=$(cat /proc/sys/kernel/random/uuid); chat="4242$(date +%s)"
+        out=$(grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$rid\",\"phoneE164\":\"+593999000001\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}")
+        grep -Eq 'LINKED|UNCHANGED' <<<"$out" || return 1
+        ev="{\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"eventType\":\"AccountSuspended\",\"schemaVersion\":1,\"producer\":\"identity-svc\",\"aggregateType\":\"identity\",\"aggregateRef\":\"$rid\",\"aggregateVersion\":\"1\",\"occurredAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"environment\":\"dev\",\"audience\":\"restricted\",\"payload\":{\"accountRef\":\"$rid\",\"channel\":\"STAFF\",\"status\":\"SUSPENDED\",\"version\":\"1\"}}"
+        echo "$ev" | "${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic dev.sumak.identity.restricted.v1 >/dev/null 2>&1
+        local ok_chat=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\"" && { ok_chat=0; break; }; sleep 2; done
+        grpc_notification MyNotifications "{\"recipientRef\":\"$rid\",\"first\":5}" | grep -q 'ACCOUNT_SUSPENDED' || ok_chat=1
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$rid\"}" >/dev/null
+        return $ok_chat
+      }
+      check "kafka event -> inbox + Telegram to the linked chat" telegram_routing
+      # (2) Keycloak login of a demo user whose Keycloak id is linked to a chat -> poller -> Telegram.
+      login_notifies() {
+        local tok sub chat; chat="9191$(date +%s)"
+        tok=$(curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+          -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-2 \
+          --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}") || return 1
+        sub=$(grep -o '"access_token":"[^"]*"' <<<"$tok" | cut -d'"' -f4 | cut -d. -f2 | tr '_-' '/+' | { read -r p; printf '%s%s' "$p" "=="; } | base64 -d 2>/dev/null | grep -o '"sub":"[^"]*"' | cut -d'"' -f4)
+        [ -n "$sub" ] || return 1
+        grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$sub\",\"phoneE164\":\"+593999000002\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -Eq 'LINKED|UNCHANGED' || return 1
+        # The token above predates the link; log in again so the event is newer than the destination.
+        curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+          -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-2 \
+          --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}" >/dev/null || return 1
+        local ok_chat=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\"" && { ok_chat=0; break; }; sleep 2; done
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$sub\"}" >/dev/null
+        return $ok_chat
+      }
+      check "keycloak login -> poller -> Telegram to the user's linked chat" login_notifies
+    else
+      log_warn "SKIP login->Telegram delivery and routing checks: notification-svc has no LinkTelegramDestination yet"
+    fi
+  fi
   # notification-svc has no background work (no consumer/relay), so it emits spans only on gRPC calls: not required here.
   for svc in identity-svc config-svc citizen-profile-svc; do
     tempo_has() { curl -fsS -G "http://127.0.0.1:${TEMPO_PORT:-13200}/api/search" --data-urlencode "tags=service.name=$svc" --data-urlencode limit=1 | grep -q '"traceID"'; }

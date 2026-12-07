@@ -53,6 +53,16 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "notification-svc-events",
+      "name": "notification-svc login/logout events poller (synthetic local secret)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${NOTIFICATION_KEYCLOAK_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
@@ -65,6 +75,47 @@
           "manage-users"
         ]
       }
+    },
+    {
+      "username": "service-account-notification-svc-events",
+      "enabled": true,
+      "serviceAccountClientId": "notification-svc-events",
+      "clientRoles": {
+        "realm-management": [
+          "view-events",
+          "view-users"
+        ]
+      }
+    },
+    {
+      "username": "demo-ciudadano-1",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Ciudadano 1",
+      "email": "demo-ciudadano-1@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "demo-ciudadano-2",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Ciudadano 2",
+      "email": "demo-ciudadano-2@example.invalid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
     }
   ],
   "components": {
@@ -131,5 +182,16 @@
         }
       }
     ]
-  }
+  },
+  "eventsEnabled": true,
+  "eventsExpiration": 86400,
+  "enabledEventTypes": [
+    "LOGIN",
+    "LOGOUT",
+    "LOGIN_ERROR"
+  ],
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "adminEventsEnabled": false
 }
