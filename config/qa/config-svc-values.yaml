@@ -3,7 +3,7 @@
 fullnameOverride: config-svc
 
 image:
-  repository: 043043557437.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/config-svc
+  repository: 183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/config-svc
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   pullPolicy: IfNotPresent
 

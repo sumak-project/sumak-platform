@@ -1,7 +1,7 @@
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-qa"
-  allowed_account_ids = ["043043557437"]
+  allowed_account_ids = ["183172833766"]
 
   default_tags {
     tags = {
@@ -16,7 +16,7 @@ provider "aws" {
 data "terraform_remote_state" "network_boundaries" {
   backend = "s3"
   config = {
-    bucket       = "sumak-qa-tfstate-043043557437-us-east-1"
+    bucket       = "sumak-qa-tfstate-183172833766-us-east-1"
     key          = "us-east-1/qa/network-boundaries/terraform.tfstate"
     region       = "us-east-1"
     profile      = "sumak-qa"
