@@ -10,7 +10,7 @@ import java.util.UUID;
 public interface IdempotencyStore {
 
   /** A previously completed command: its request digest and the result it produced. */
-  record Entry(String requestDigest, long resultVersion, boolean changed) {}
+  record Entry(String requestDigest, UUID resourceRef, long resultVersion, boolean changed) {}
 
   Optional<Entry> find(UUID commandId, UUID accountRef, String operation);
 

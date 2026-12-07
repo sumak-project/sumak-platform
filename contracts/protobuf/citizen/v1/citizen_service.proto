@@ -14,6 +14,10 @@ service CitizenProfileService {
   // Holder edit of parish and language (docs/11_Contratos/02, updateMyProfile). Idempotent by
   // command_id; refused with ABORTED/VERSION_CONFLICT when expected_version is stale.
   rpc UpdateMyProfile(UpdateMyProfileRequest) returns (UpdateMyProfileResponse);
+
+  // Holder consent decision, grant or revocation (docs/11_Contratos/02, updateMyConsent).
+  // Append-only history; idempotent by command_id; a repeat of the latest decision is a no-op.
+  rpc UpdateMyConsent(UpdateMyConsentRequest) returns (UpdateMyConsentResponse);
 }
 
 message RequestContext {
@@ -56,4 +60,29 @@ message UpdateMyProfileResponse {
   int64 version = 1;
   // False when nothing differed (no new version, no event).
   bool changed = 2;
+}
+
+message UpdateMyConsentRequest {
+  RequestContext context = 1;
+  // Opaque account reference (UUID) of the holder, taken from the verified token by the BFF.
+  string account_ref = 2;
+  // UUID chosen by the caller; a retry with the same content replays the stored result.
+  string command_id = 3;
+  // Short purpose code, for example marketing or notifications (max 48 characters).
+  string purpose = 4;
+  // True grants, false revokes. Nothing is preselected.
+  bool granted = 5;
+  // Version code of the policy text the holder saw (max 32 characters).
+  string policy_version = 6;
+  // MOBILE or WEB.
+  string channel = 7;
+}
+
+message UpdateMyConsentResponse {
+  // UUID of the consent decision in force after the command.
+  string consent_ref = 1;
+  // Profile version after the command.
+  int64 version = 2;
+  // False when the same decision was already the latest (no new row, no event).
+  bool changed = 3;
 }

@@ -8,11 +8,14 @@ import ec.gob.sumak.citizen.application.ProfileNotFoundException;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
 import ec.gob.sumak.citizen.application.ProfileSuspendedException;
 import ec.gob.sumak.citizen.application.ProfileUnavailableException;
+import ec.gob.sumak.citizen.application.UpdateMyConsentUseCase;
 import ec.gob.sumak.citizen.application.UpdateMyProfileUseCase;
 import ec.gob.sumak.citizen.application.port.StaleProfileException;
 import ec.gob.sumak.contracts.citizen.v1.CitizenProfileServiceGrpc;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileRequest;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileResponse;
+import ec.gob.sumak.contracts.citizen.v1.UpdateMyConsentRequest;
+import ec.gob.sumak.contracts.citizen.v1.UpdateMyConsentResponse;
 import ec.gob.sumak.contracts.citizen.v1.UpdateMyProfileRequest;
 import ec.gob.sumak.contracts.citizen.v1.UpdateMyProfileResponse;
 import ec.gob.sumak.logging.CorrelationId;
@@ -38,12 +41,17 @@ public final class CitizenGrpcService
 
   private final ProfileQueryService profiles;
   private final UpdateMyProfileUseCase updates;
+  private final UpdateMyConsentUseCase consents;
   private final CitizenTelemetry telemetry;
 
   public CitizenGrpcService(
-      ProfileQueryService profiles, UpdateMyProfileUseCase updates, CitizenTelemetry telemetry) {
+      ProfileQueryService profiles,
+      UpdateMyProfileUseCase updates,
+      UpdateMyConsentUseCase consents,
+      CitizenTelemetry telemetry) {
     this.profiles = profiles;
     this.updates = updates;
+    this.consents = consents;
     this.telemetry = telemetry;
   }
 
@@ -83,6 +91,31 @@ public final class CitizenGrpcService
                       request.getParishRef().isEmpty() ? null : parse(request.getParishRef()),
                       request.getLanguage().isEmpty() ? null : request.getLanguage()));
           return UpdateMyProfileResponse.newBuilder()
+              .setVersion(result.version())
+              .setChanged(result.changed())
+              .build();
+        });
+  }
+
+  @Override
+  public void updateMyConsent(
+      UpdateMyConsentRequest request, StreamObserver<UpdateMyConsentResponse> observer) {
+    handle(
+        "UpdateMyConsent",
+        "update_my_consent",
+        observer,
+        () -> {
+          var result =
+              consents.update(
+                  new UpdateMyConsentUseCase.Command(
+                      parse(request.getAccountRef()),
+                      parse(request.getCommandId()),
+                      request.getPurpose(),
+                      request.getGranted(),
+                      request.getPolicyVersion(),
+                      request.getChannel()));
+          return UpdateMyConsentResponse.newBuilder()
+              .setConsentRef(result.consentRef().toString())
               .setVersion(result.version())
               .setChanged(result.changed())
               .build();

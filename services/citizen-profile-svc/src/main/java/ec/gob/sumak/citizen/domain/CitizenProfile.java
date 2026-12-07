@@ -83,6 +83,20 @@ public record CitizenProfile(
         id, accountRef, next, language, parishRef, version, createdAt, now, rowVersion + 1);
   }
 
+  /** Same profile with a new row version: a change of its dependent history (consent). */
+  public CitizenProfile advanced(Instant now) {
+    return new CitizenProfile(
+        id,
+        accountRef,
+        status,
+        language,
+        parishRef,
+        identityVersion,
+        createdAt,
+        now,
+        rowVersion + 1);
+  }
+
   /** Result of {@link #changeDetails}: the next state and the codes of the fields that changed. */
   public record DetailsChange(CitizenProfile profile, List<String> changedFieldCodes) {
     public boolean changed() {
