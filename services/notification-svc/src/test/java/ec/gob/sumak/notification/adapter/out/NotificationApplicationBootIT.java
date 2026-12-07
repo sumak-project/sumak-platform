@@ -3,6 +3,7 @@ package ec.gob.sumak.notification.adapter.out;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
+import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
 import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationRequest;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
@@ -51,6 +52,10 @@ class NotificationApplicationBootIT {
             "--server.port=0",
             "--sumak.notification.grpc.port=0",
             "--sumak.notification.grpc.service-token=synthetic-boot-token",
+            "--sumak.notification.telegram.bot-username=SumakBootBot",
+            "--sumak.notification.telegram.inbound.port=0",
+            "--sumak.notification.telegram.inbound.credential=synthetic-inbound-credential",
+            "--sumak.notification.telegram.inbound.hmac-key=synthetic-inbound-signing-key",
             "--NOTIFICATION_DB_URL="
                 + NotificationDatabase.url(postgres, NotificationDatabase.DATABASE),
             "--NOTIFICATION_DB_USERNAME=" + NotificationDatabase.RUNTIME_USER,
@@ -143,6 +148,75 @@ class NotificationApplicationBootIT {
     var unlink = UnlinkTelegramDestinationRequest.newBuilder().setRecipientRef(recipient).build();
     assertThat(stub.unlinkTelegramDestination(unlink).getStatus()).isEqualTo("UNLINKED");
     assertThat(stub.unlinkTelegramDestination(unlink).getStatus()).isEqualTo("NOT_LINKED");
+  }
+
+  @Test
+  void connectWithTelegramLinksTheChatThroughTheSignedEndpointOnRealPostgres() throws Exception {
+    var recipient = UUID.randomUUID().toString();
+    var stub =
+        NotificationServiceGrpc.newBlockingStub(channel)
+            .withCallCredentials(bearer("synthetic-boot-token"));
+    var link =
+        stub.createTelegramLink(
+            CreateTelegramLinkRequest.newBuilder()
+                .setRecipientRef(recipient)
+                .setDisplayName("Ana Boot")
+                .setCommandId(UUID.randomUUID().toString())
+                .build());
+    assertThat(link.getDeepLink()).startsWith("https://t.me/SumakBootBot?start=");
+    var token = link.getDeepLink().substring(link.getDeepLink().indexOf("start=") + 6);
+    var body = "{\"token\":\"" + token + "\",\"chatId\":\"515151515\"}";
+    var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+    mac.init(
+        new javax.crypto.spec.SecretKeySpec(
+            "synthetic-inbound-signing-key".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+            "HmacSHA256"));
+    var signature =
+        "v1="
+            + java.util.HexFormat.of()
+                .formatHex(mac.doFinal(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    var uri =
+        java.net.URI.create(
+            "http://127.0.0.1:"
+                + context
+                    .getBean(ec.gob.sumak.notification.adapter.in.http.TelegramLinkHttpServer.class)
+                    .port()
+                + "/internal/telegram/link");
+    var request =
+        java.net.http.HttpRequest.newBuilder(uri)
+            .header("X-Sumak-Credential", "synthetic-inbound-credential")
+            .header("X-Sumak-Signature", signature)
+            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    var client = java.net.http.HttpClient.newHttpClient();
+    assertThat(
+            client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode())
+        .isEqualTo(200);
+    assertThat(
+            client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode())
+        .isEqualTo(200);
+    try (var connection = NotificationDatabase.admin(postgres, NotificationDatabase.DATABASE);
+        var statement = connection.createStatement()) {
+      try (var rows =
+          statement.executeQuery(
+              "SELECT chat_id, phone_hash, active FROM notification_destination"
+                  + " WHERE recipient_ref = '"
+                  + recipient
+                  + "'")) {
+        assertThat(rows.next()).isTrue();
+        assertThat(rows.getString("chat_id")).isEqualTo("515151515");
+        assertThat(rows.getString("phone_hash")).isNull();
+        assertThat(rows.getBoolean("active")).isTrue();
+      }
+      try (var rows =
+          statement.executeQuery(
+              "SELECT token_hash, display_name FROM telegram_link_token WHERE recipient_ref = '"
+                  + recipient
+                  + "'")) {
+        assertThat(rows.next()).isTrue();
+        assertThat(rows.getString("token_hash")).hasSize(64).isNotEqualTo(token);
+      }
+    }
   }
 
   @Test

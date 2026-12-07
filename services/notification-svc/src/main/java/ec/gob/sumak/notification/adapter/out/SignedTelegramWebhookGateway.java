@@ -31,7 +31,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Sends one attempt of the signed n8n webhook, body v1.2: {@code deliveryId}, {@code
+ * Sends one attempt of the signed n8n webhook, body v1.3: {@code deliveryId}, {@code
  * destinationRef} ({@code RECIPIENT_CHAT}), {@code chatId}, {@code templateCode}, {@code
  * variables}, {@code sentAt}, {@code nonce}. Headers {@code X-Sumak-Credential} and {@code
  * X-Sumak-Signature: v1=hex(HMAC-SHA256(body))}. Nothing here logs or returns the URL, a secret,
@@ -53,7 +53,8 @@ public final class SignedTelegramWebhookGateway implements TelegramDispatcher, A
           "status", "status",
           "rule_code", "ruleCode",
           "rule_version", "ruleVersion",
-          "effective_from", "effectiveFrom");
+          "effective_from", "effectiveFrom",
+          "name", "name");
 
   private final URI url;
   private final String credential;

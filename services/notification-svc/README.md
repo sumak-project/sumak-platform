@@ -87,6 +87,30 @@ Variables are limited to the n8n allowlist subset `occurredAt`, `status`, `ruleC
 (`LINKED`/`UNCHANGED`); only the SHA-256 of the phone is stored. `UnlinkTelegramDestination` returns
 `UNLINKED`/`NOT_LINKED`. Same service-token interceptor.
 
+### Connect with Telegram (SCRUM-204, additive)
+
+The user links their own chat without anyone typing or knowing the chat id. Only n8n talks to Telegram;
+notification-svc never holds the bot token.
+
+1. `CreateTelegramLink(recipient_ref, display_name, phone_e164?, command_id)` returns
+   `https://t.me/<bot>?start=<token>` and `expires_at` (15 minutes). The token is 43 random URL-safe
+   characters; only its SHA-256 is stored (`telegram_link_token`, migration `V4`), with the recipient, the
+   display name (welcome only) and an optional phone hash. Each call supersedes the earlier unused link of
+   that recipient, so a repeated `command_id` simply issues a new link (the token cannot be replayed from a
+   hash). Expired or used rows are purged on the next create.
+2. The user opens the link; n8n receives `/start <token>` and calls the internal endpoint
+   `POST :8081/internal/telegram/link` with body `{token, chatId}` (at most 4096 bytes), signed like the
+   outbound webhook: `X-Sumak-Credential` and `X-Sumak-Signature: v1=hex(HMAC-SHA256(body))`, constant-time
+   comparison, fail closed without both secrets.
+3. A valid, unused, unexpired token links the destination (`LinkTelegramDestination` rules), is marked used
+   by the SHA-256 of that chat and sends the `TELEGRAM_WELCOME` message through the existing signed webhook
+   (stable `deliveryId`, so a retry never duplicates it). The same chat retrying gets `200` again; any other
+   case (unknown, used by another chat, expired) is one generic `404 {"error":"LINK_INVALID"}`.
+   `401` bad signature, `413` oversized, `400` malformed, `503` store unavailable.
+
+A destination linked this way has no phone, so `notification_destination.phone_hash` became nullable.
+Limitation: the issued token is not recoverable, so `command_id` is validated but not replayable.
+
 ### Not delivered
 
 `chat_id` is stored in plain text locally (encryption at rest with KMS is a follow-up before any shared
@@ -143,6 +167,8 @@ ADR-0008. No business REST: the only HTTP surface is `/health/*` (actuator).
 | `NOTIFICATION_KAFKA_ENABLED`, `_GROUP_ID`, `_TOPICS`, `_DLQ_TOPIC`, `_PAUSE_DURATION` | Consumer: switch, group, comma-separated topics, dead-letter topic, pause of a blocked partition | true, `notification-svc`, the 3 topics above, `dev.sumak.notification.dlq.v1`, PT30S |
 | `NOTIFICATION_EVENT_APPLY_TIMEOUT`, `_APPLY_RETRY_ATTEMPTS`, `_BREAKER_FAILURES`, `_BREAKER_OPEN` | Resilience of one event transaction | PT30S, 3, 5, PT30S |
 | `NOTIFICATION_N8N_WEBHOOK_URL`, `_CREDENTIAL`, `_HMAC_KEY`, `NOTIFICATION_N8N_PINNED_CERT_PATH` | Signed webhook; empty URL disables Telegram. HTTPS only, credential must differ from the key, PEM pins a self-signed certificate | empty |
+| `NOTIFICATION_TELEGRAM_BOT_USERNAME` | Bot of the "Connect with Telegram" deep link (`https://t.me/<bot>?start=<token>`); empty: `CreateTelegramLink` answers `UNAVAILABLE` | empty (local compose: `SumakLocalBot`) |
+| `NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL`, `NOTIFICATION_TELEGRAM_INBOUND_SECRET`, `NOTIFICATION_TELEGRAM_INBOUND_PORT` | Credential and HMAC key (must differ) of the signed completion endpoint n8n calls, and its port. Both secrets empty: the listener is not opened | empty, `8081` |
 | `NOTIFICATION_TELEGRAM_SWEEP_INTERVAL` | Retry of stale `PENDING` deliveries | PT30S |
 | `NOTIFICATION_KEYCLOAK_BASE_URL`, `_REALM`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_POLL_INTERVAL`, `_LOOKBACK`, `_ALLOW_HTTP` | Login/logout poller (client credentials); empty base URL disables it; HTTP only with `_ALLOW_HTTP=true` (local) | disabled, PT5S, PT5M, false |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG`, `SUMAK_ENV`, `APP_VERSION`, `SUMAK_LOG_LEVEL` | Observability and logging | see ADR-0008 |

@@ -3,6 +3,7 @@ package ec.gob.sumak.notification.adapter.out;
 import ec.gob.sumak.notification.application.port.DeliveryStore;
 import ec.gob.sumak.notification.application.port.DestinationStore;
 import ec.gob.sumak.notification.application.port.EventInbox;
+import ec.gob.sumak.notification.application.port.LinkTokenStore;
 import ec.gob.sumak.notification.application.port.NotificationStoreException;
 import ec.gob.sumak.notification.application.port.RecipientDirectory;
 import java.sql.Timestamp;
@@ -25,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * NotificationStoreException} without SQL text or values.
  */
 final class PostgresEventStore
-    implements EventInbox, DestinationStore, DeliveryStore, RecipientDirectory {
+    implements EventInbox, DestinationStore, DeliveryStore, RecipientDirectory, LinkTokenStore {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresEventStore.class);
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
@@ -94,7 +95,7 @@ final class PostgresEventStore
                   + " ON CONFLICT (recipient_ref, channel) DO UPDATE SET"
                   + " phone_hash = EXCLUDED.phone_hash, chat_id = EXCLUDED.chat_id, active = TRUE,"
                   + " updated_at = now(), row_version = notification_destination.row_version + 1"
-                  + " WHERE notification_destination.phone_hash <> EXCLUDED.phone_hash"
+                  + " WHERE notification_destination.phone_hash IS DISTINCT FROM EXCLUDED.phone_hash"
                   + " OR notification_destination.chat_id <> EXCLUDED.chat_id"
                   + " OR NOT notification_destination.active",
               id,
@@ -105,6 +106,82 @@ final class PostgresEventStore
       return rows == 1 ? UpsertResult.LINKED : UpsertResult.UNCHANGED;
     } catch (DataAccessException failure) {
       throw storeFailure("destination upsert", failure);
+    }
+  }
+
+  @Override
+  public void issue(
+      String tokenHash,
+      UUID recipientRef,
+      String displayName,
+      String phoneHash,
+      Instant expiresAt) {
+    try {
+      jdbc.update(
+          "DELETE FROM telegram_link_token WHERE recipient_ref = ? AND used_at IS NULL",
+          recipientRef);
+      jdbc.update(
+          "INSERT INTO telegram_link_token (token_hash, recipient_ref, display_name, phone_hash,"
+              + " expires_at) VALUES (?, ?, ?, ?, ?)",
+          tokenHash,
+          recipientRef,
+          displayName,
+          phoneHash,
+          Timestamp.from(expiresAt));
+    } catch (DataAccessException failure) {
+      throw storeFailure("link token insert", failure);
+    }
+  }
+
+  @Override
+  public Optional<Claim> claim(String tokenHash, String chatHash, Instant now) {
+    try {
+      var claimed =
+          jdbc.query(
+              "UPDATE telegram_link_token SET used_at = ?, chat_hash = ?"
+                  + " WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?"
+                  + " RETURNING recipient_ref, display_name, phone_hash",
+              (rows, index) ->
+                  new Claim(
+                      rows.getObject("recipient_ref", UUID.class),
+                      rows.getString("display_name"),
+                      rows.getString("phone_hash"),
+                      false),
+              Timestamp.from(now),
+              chatHash,
+              tokenHash,
+              Timestamp.from(now));
+      if (!claimed.isEmpty()) {
+        return Optional.of(claimed.get(0));
+      }
+      return jdbc
+          .query(
+              "SELECT recipient_ref, display_name, phone_hash FROM telegram_link_token"
+                  + " WHERE token_hash = ? AND chat_hash = ?",
+              (rows, index) ->
+                  new Claim(
+                      rows.getObject("recipient_ref", UUID.class),
+                      rows.getString("display_name"),
+                      rows.getString("phone_hash"),
+                      true),
+              tokenHash,
+              chatHash)
+          .stream()
+          .findFirst();
+    } catch (DataAccessException failure) {
+      throw storeFailure("link token claim", failure);
+    }
+  }
+
+  @Override
+  public int purgeBefore(Instant cutoff) {
+    try {
+      return jdbc.update(
+          "DELETE FROM telegram_link_token WHERE expires_at < ? OR used_at < ?",
+          Timestamp.from(cutoff),
+          Timestamp.from(cutoff));
+    } catch (DataAccessException failure) {
+      throw storeFailure("link token purge", failure);
     }
   }
 

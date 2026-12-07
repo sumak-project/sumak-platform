@@ -5,6 +5,8 @@ import com.google.protobuf.Timestamp;
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadResponse;
+import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
+import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkResponse;
 import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationRequest;
 import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationResponse;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadRequest;
@@ -27,6 +29,7 @@ import ec.gob.sumak.notification.application.NotificationUnavailableException;
 import ec.gob.sumak.notification.application.RequestNotificationCommand;
 import ec.gob.sumak.notification.application.RequestNotificationService;
 import ec.gob.sumak.notification.application.TelegramDestinationService;
+import ec.gob.sumak.notification.application.TelegramLinkService;
 import ec.gob.sumak.notification.application.TemplateNotFoundException;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -56,6 +59,7 @@ public final class NotificationGrpcService
   private final InboxQueryService queries;
   private final MarkReadService markRead;
   private final TelegramDestinationService destinations;
+  private final TelegramLinkService links;
   private final NotificationTelemetry telemetry;
 
   public NotificationGrpcService(
@@ -63,11 +67,13 @@ public final class NotificationGrpcService
       InboxQueryService queries,
       MarkReadService markRead,
       TelegramDestinationService destinations,
+      TelegramLinkService links,
       NotificationTelemetry telemetry) {
     this.requests = requests;
     this.queries = queries;
     this.markRead = markRead;
     this.destinations = destinations;
+    this.links = links;
     this.telemetry = telemetry;
   }
 
@@ -200,6 +206,27 @@ public final class NotificationGrpcService
             UnlinkTelegramDestinationResponse.newBuilder()
                 .setStatus(destinations.unlink(parse(request.getRecipientRef())))
                 .build());
+  }
+
+  @Override
+  public void createTelegramLink(
+      CreateTelegramLinkRequest request, StreamObserver<CreateTelegramLinkResponse> observer) {
+    call(
+        "CreateTelegramLink",
+        "create_telegram_link",
+        observer,
+        () -> {
+          var link =
+              links.create(
+                  parse(request.getRecipientRef()),
+                  request.getDisplayName(),
+                  request.getPhoneE164(),
+                  parse(request.getCommandId()));
+          return CreateTelegramLinkResponse.newBuilder()
+              .setDeepLink(link.deepLink())
+              .setExpiresAt(timestamp(link.expiresAt()))
+              .build();
+        });
   }
 
   /** Common envelope: correlation id, server span, MDC, outcome logs and error mapping. */

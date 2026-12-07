@@ -6,6 +6,7 @@ import ec.gob.sumak.notification.application.ProcessDomainEventService;
 import ec.gob.sumak.notification.application.RequestNotificationService;
 import ec.gob.sumak.notification.application.TelegramDeliveryService;
 import ec.gob.sumak.notification.application.TelegramDestinationService;
+import ec.gob.sumak.notification.application.TelegramLinkService;
 import ec.gob.sumak.notification.application.port.IdempotencyStore;
 import ec.gob.sumak.notification.application.port.NotificationStoreException;
 import ec.gob.sumak.notification.application.port.StaleNotificationException;
@@ -98,6 +99,40 @@ class EventProcessingConfiguration {
           String trustedCertificate) {
     return SignedTelegramWebhookGateway.secure(
         url, credential, hmacKey, trustedCertificate, telemetry);
+  }
+
+  /** The welcome goes through the same signed webhook; without it a link still completes. */
+  @Bean
+  TelegramLinkService telegramLinkService(
+      UnitOfWork unitOfWork,
+      PostgresEventStore events,
+      java.util.Optional<SignedTelegramWebhookGateway> gateway,
+      ThreadPoolExecutor telegramSenderExecutor,
+      SumakObservability observability,
+      @Value("${sumak.notification.telegram.bot-username:}") String botUsername,
+      @Value("${sumak.notification.write.timeout:PT3S}") Duration timeout,
+      @Value("${sumak.notification.write.retry-attempts:3}") int attempts,
+      @Value("${sumak.notification.write.breaker-failure-threshold:5}") int failureThreshold,
+      @Value("${sumak.notification.write.breaker-open-duration:PT30S}") Duration openDuration) {
+    TelegramDispatcher dispatcher =
+        gateway
+            .map(TelegramDispatcher.class::cast)
+            .orElseGet(EventProcessingConfiguration::disabled);
+    return new TelegramLinkService(
+        unitOfWork,
+        events,
+        events,
+        dispatcher,
+        telegramSenderExecutor,
+        pipeline(
+            "notification-telegram-link",
+            observability,
+            timeout,
+            attempts,
+            failureThreshold,
+            openDuration),
+        Clock.systemUTC(),
+        botUsername);
   }
 
   @Bean

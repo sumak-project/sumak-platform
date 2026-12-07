@@ -94,6 +94,8 @@ WEBHOOK_OWNERS = (
     GATEWAY + "resources/application.yaml",
     # notification-svc (SCRUM-204): its outbound adapter and settings are the only places that know the webhook.
     "services/notification-svc/src/main/java/ec/gob/sumak/notification/adapter/out/",
+    # "Connect with Telegram": the signed inbound completion called by n8n (same scheme, other direction).
+    "services/notification-svc/src/main/java/ec/gob/sumak/notification/adapter/in/http/",
     "services/notification-svc/src/main/resources/application.yml",
 )
 
@@ -160,7 +162,8 @@ def start_script_violations(script):
         if credential != "telegramApi":
             found.append(f"credential type not allowed: {credential}")
     allowed = {'"$source_export"', "/tmp/sumak-notify-telegram-qa.json",
-               "/opt/sumak/workflows/sumak-notify-telegram.json"}
+               "/opt/sumak/workflows/sumak-notify-telegram.json",
+               "/opt/sumak/workflows/sumak-telegram-link.json"}
     for source in re.findall(r"import:workflow\s+--input=(\S+)", script):
         if source not in allowed:
             found.append(f"unlisted workflow import: {source}")
@@ -435,7 +438,11 @@ class RepositoryTest(unittest.TestCase):
     """The repository passes the gate."""
 
     def test_export_only_sends_notifications_with_one_bounded_attempt(self):
-        self.assertEqual(list(N8N.glob("workflows/**/*.json")), [EXPORT])
+        # The second export is the "Connect with Telegram" poller, gated by tests/test_n8n_telegram_link.py.
+        self.assertEqual(
+            sorted(N8N.glob("workflows/**/*.json")),
+            sorted([EXPORT, N8N / "workflows/sumak-telegram-link.json"]),
+        )
         self.assertEqual(workflow_violations(json.loads(EXPORT.read_text(encoding="utf-8"))), [])
 
     def test_start_scripts_import_only_the_export_and_a_telegram_credential(self):

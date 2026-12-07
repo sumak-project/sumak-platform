@@ -1,12 +1,15 @@
 openapi: 3.1.0
 info:
   title: SUMAK notify-telegram webhook
-  version: 1.2.0
+  version: 1.3.0
   description: >-
     Signed machine-to-machine webhook from config-svc and api-gateway to n8n.
     Sprint 1 reduced flow with synthetic data only; not a business REST API.
     1.2.0 (additive): optional chatId with destinationRef RECIPIENT_CHAT and
     per-user templates sent by notification-svc.
+    1.3.0 (additive): template TELEGRAM_WELCOME with variable name, sent by
+    notification-svc after "Connect with Telegram"; its text carries no
+    environment label.
     Signing, replay, idempotency and retry rules are in integration/n8n/README.md.
 servers:
   - url: https://n8n.invalid
@@ -232,6 +235,7 @@ components:
             - LOGIN_SUCCEEDED
             - LOGOUT_SUCCEEDED
             - CONFIG_RULE_PUBLISHED
+            - TELEGRAM_WELCOME
         variables:
           $ref: '#/components/schemas/RecipientVariables'
         sentAt:
@@ -263,6 +267,11 @@ components:
         effectiveFrom:
           type: string
           format: date-time
+        name:
+          type: string
+          maxLength: 64
+          pattern: "^[\\p{L}\\p{N} .,'\u2019-]{1,64}$"
+          description: Only for TELEGRAM_WELCOME; escaped before it reaches the chat.
     DeliveryResult:
       type: object
       additionalProperties: false

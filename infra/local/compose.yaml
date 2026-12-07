@@ -289,7 +289,13 @@ services:
       SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?}
       SUMAK_TELEGRAM_TEST_CHAT_ID: ${SUMAK_TELEGRAM_TEST_CHAT_ID:?}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
-      TELEGRAM_API_BASE_URL: http://telegram-stub:8081
+      # Stub by default; TELEGRAM_MODE=real (stack.sh) points it at https://api.telegram.org.
+      TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-http://telegram-stub:8081}
+      # "Connect with Telegram": polling of getUpdates (real bot only) and the signed call to notification-svc.
+      SUMAK_TELEGRAM_POLLING: ${SUMAK_TELEGRAM_POLLING:-false}
+      SUMAK_TELEGRAM_LINK_URL: http://notification-svc:8081/internal/telegram/link
+      SUMAK_TELEGRAM_LINK_CREDENTIAL: ${SUMAK_TELEGRAM_LINK_CREDENTIAL:?}
+      SUMAK_TELEGRAM_LINK_HMAC_KEY: ${SUMAK_TELEGRAM_LINK_HMAC_KEY:?}
       N8N_ENDPOINT_WEBHOOK: hooks
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: crypto,fs
@@ -551,6 +557,8 @@ services:
     ports:
       - "127.0.0.1:${NOTIFICATION_HTTP_PORT:-18104}:8080"
       - "127.0.0.1:${NOTIFICATION_GRPC_HOST_PORT:-19104}:9090"
+      # Signed "Connect with Telegram" completion endpoint (n8n reaches it on the network; published for smoke only).
+      - "127.0.0.1:${NOTIFICATION_LINK_PORT:-18105}:8081"
     environment:
       <<: *app-env
       OTEL_SERVICE_NAME: notification-svc
@@ -563,6 +571,10 @@ services:
       NOTIFICATION_N8N_WEBHOOK_CREDENTIAL: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:?}
       NOTIFICATION_N8N_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?}
       NOTIFICATION_N8N_PINNED_CERT_PATH: /etc/sumak/tls/n8n-edge.crt
+      # "Connect with Telegram": bot username of the deep link and the signed completion endpoint n8n calls (port 8081, internal only).
+      NOTIFICATION_TELEGRAM_BOT_USERNAME: ${NOTIFICATION_TELEGRAM_BOT_USERNAME:-SumakLocalBot}
+      NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL: ${SUMAK_TELEGRAM_LINK_CREDENTIAL:?}
+      NOTIFICATION_TELEGRAM_INBOUND_SECRET: ${SUMAK_TELEGRAM_LINK_HMAC_KEY:?}
       # Domain events consumed from Kafka (restricted topics + config rule published) with a dead-letter topic.
       NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       NOTIFICATION_KAFKA_TOPICS: dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1
