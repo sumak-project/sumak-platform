@@ -176,6 +176,25 @@ if running identity-svc; then
     check "loki has logs of $svc" retry 30 loki_has
   done
   # Traces must reach Tempo through the Collector (services never talk to a backend).
+  if command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
+    notif_flow() {
+      local rid ev cmd out ncall
+      rid=$(cat /proc/sys/kernel/random/uuid); ev=$(cat /proc/sys/kernel/random/uuid); cmd=$(cat /proc/sys/kernel/random/uuid)
+      ncall() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
+        "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1; }
+      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"incident_code\":\"INC-1\",\"status\":\"RESUELTO\"}}"
+      out=$(ncall RequestNotification "$body"); grep -q '"status": "CREATED"' <<<"$out" || return 1
+      out=$(ncall RequestNotification "$body"); grep -q 'DUPLICATE' <<<"$out" || return 1
+      out=$(ncall MyNotifications "{\"recipientRef\":\"$rid\",\"unreadOnly\":true}")
+      grep -q 'INC-1' <<<"$out" || return 1
+      local nid; nid=$(grep -o '"notificationId": "[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
+      ncall MarkNotificationRead "{\"recipientRef\":\"$rid\",\"notificationId\":\"$nid\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -q readAt || return 1
+      ncall CountUnread "{\"recipientRef\":\"$rid\"}" | grep -q '"count"' && return 1
+      return 0
+    }
+    check "notification-svc gRPC inbox: request, dedupe, list, mark read, unread count 0" retry 3 notif_flow
+  fi
   # notification-svc has no background work (no consumer/relay), so it emits spans only on gRPC calls: not required here.
   for svc in identity-svc config-svc citizen-profile-svc; do
     tempo_has() { curl -fsS -G "http://127.0.0.1:${TEMPO_PORT:-13200}/api/search" --data-urlencode "tags=service.name=$svc" --data-urlencode limit=1 | grep -q '"traceID"'; }
