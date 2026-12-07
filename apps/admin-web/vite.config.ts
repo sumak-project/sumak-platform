@@ -9,7 +9,17 @@ function localProxy(env: Record<string, string>, realm: string): Record<string, 
   const keycloak = env.SUMAK_KEYCLOAK_TARGET;
   const gateway = env.SUMAK_GATEWAY_TARGET;
   if (!gateway) throw new Error('Missing SUMAK_GATEWAY_TARGET (local mode, see README.md)');
-  const base = { changeOrigin: false, timeout: 15000, proxyTimeout: 15000 };
+  const base: ProxyOptions = {
+    changeOrigin: false,
+    timeout: 15000,
+    proxyTimeout: 15000,
+    // Same as the gateway mode: the BFF keeps CORS closed, so browser context is not forwarded.
+    configure: (proxy) => {
+      proxy.on('proxyReq', (request) => {
+        for (const header of ['origin', 'referer', 'cookie']) request.removeHeader(header);
+      });
+    },
+  };
   return {
     // Keycloak derives the token issuer from Host: send the one the services validate (http://localhost:18080).
     [`^/realms/${realm}/protocol/openid-connect/token$`]: {
