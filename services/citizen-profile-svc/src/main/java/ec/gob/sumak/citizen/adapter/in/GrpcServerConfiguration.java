@@ -2,6 +2,7 @@ package ec.gob.sumak.citizen.adapter.in;
 
 import ec.gob.sumak.citizen.adapter.CitizenTelemetry;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
+import ec.gob.sumak.citizen.application.UpdateMyConsentUseCase;
 import ec.gob.sumak.citizen.application.UpdateMyProfileUseCase;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
@@ -21,8 +22,11 @@ class GrpcServerConfiguration {
 
   @Bean
   CitizenGrpcService citizenGrpcService(
-      ProfileQueryService profiles, UpdateMyProfileUseCase updates, CitizenTelemetry telemetry) {
-    return new CitizenGrpcService(profiles, updates, telemetry);
+      ProfileQueryService profiles,
+      UpdateMyProfileUseCase updates,
+      UpdateMyConsentUseCase consents,
+      CitizenTelemetry telemetry) {
+    return new CitizenGrpcService(profiles, updates, consents, telemetry);
   }
 
   @Bean

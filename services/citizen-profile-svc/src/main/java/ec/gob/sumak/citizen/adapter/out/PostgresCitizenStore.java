@@ -1,11 +1,13 @@
 package ec.gob.sumak.citizen.adapter.out;
 
 import ec.gob.sumak.citizen.application.port.CitizenProfileStore;
+import ec.gob.sumak.citizen.application.port.ConsentStore;
 import ec.gob.sumak.citizen.application.port.IdempotencyStore;
 import ec.gob.sumak.citizen.application.port.ProcessedEventStore;
 import ec.gob.sumak.citizen.application.port.ProfileStoreException;
 import ec.gob.sumak.citizen.application.port.StaleProfileException;
 import ec.gob.sumak.citizen.domain.CitizenProfile;
+import ec.gob.sumak.citizen.domain.ConsentDecision;
 import ec.gob.sumak.citizen.domain.ProfileStatus;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -22,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * surface as {@link ProfileStoreException} without SQL text or values.
  */
 final class PostgresCitizenStore
-    implements CitizenProfileStore, ProcessedEventStore, IdempotencyStore {
+    implements CitizenProfileStore, ProcessedEventStore, IdempotencyStore, ConsentStore {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresCitizenStore.class);
   private static final String COLUMNS =
       "id, account_ref, status, language, parish_ref, identity_version, created_at, updated_at,"
@@ -167,9 +169,14 @@ final class PostgresCitizenStore
     try {
       return jdbc
           .query(
-              "SELECT request_digest, result_version, changed FROM idempotency_record"
+              "SELECT request_digest, resource_ref, result_version, changed FROM idempotency_record"
                   + " WHERE scope_key = ? AND operation = ? AND command_id = ?",
-              (rs, row) -> new Entry(rs.getString(1), rs.getLong(2), rs.getBoolean(3)),
+              (rs, row) ->
+                  new Entry(
+                      rs.getString(1),
+                      rs.getObject(2, UUID.class),
+                      rs.getLong(3),
+                      rs.getBoolean(4)),
               accountRef.toString(),
               operation,
               commandId)
@@ -204,6 +211,50 @@ final class PostgresCitizenStore
           Timestamp.from(Instant.now()));
     } catch (DataAccessException failure) {
       throw storeFailure("idempotency insert", failure);
+    }
+  }
+
+  @Override
+  public Optional<ConsentDecision> latest(UUID citizenId, String purpose) {
+    try {
+      return jdbc
+          .query(
+              "SELECT id, citizen_id, purpose, policy_version, granted, decided_at, channel"
+                  + " FROM citizen_consent WHERE citizen_id = ? AND purpose = ?"
+                  + " ORDER BY decided_at DESC, id DESC LIMIT 1",
+              (rs, row) ->
+                  new ConsentDecision(
+                      rs.getObject("id", UUID.class),
+                      rs.getObject("citizen_id", UUID.class),
+                      rs.getString("purpose"),
+                      rs.getString("policy_version"),
+                      rs.getBoolean("granted"),
+                      rs.getTimestamp("decided_at").toInstant(),
+                      rs.getString("channel")),
+              citizenId,
+              purpose)
+          .stream()
+          .findFirst();
+    } catch (DataAccessException failure) {
+      throw storeFailure("consent read", failure);
+    }
+  }
+
+  @Override
+  public void append(ConsentDecision decision) {
+    try {
+      jdbc.update(
+          "INSERT INTO citizen_consent (id, citizen_id, purpose, policy_version, granted,"
+              + " decided_at, channel) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          decision.id(),
+          decision.citizenId(),
+          decision.purpose(),
+          decision.policyVersion(),
+          decision.granted(),
+          Timestamp.from(decision.decidedAt()),
+          decision.channel());
+    } catch (DataAccessException failure) {
+      throw storeFailure("consent insert", failure);
     }
   }
 

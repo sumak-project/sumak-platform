@@ -41,7 +41,19 @@ outbox in `ProfileEventRecorder.updated`; SOLID: ports `IdempotencyStore`/`Updat
 Local to QA parity: no host name or port is hard-coded; the same environment variables apply (`SUMAK_ENV`, gRPC token,
 datasource, Kafka, OTLP endpoint). Verified locally by `infra/local/smoke.sh`.
 
-Next slices of SCRUM-221: consent (`UpdateMyConsent`), devices, preferences, contact cipher, `CompleteProfile`, admin reads.
+## UpdateMyConsent (SCRUM-221, slice 2)
+
+`CitizenProfileService/UpdateMyConsent` records a grant or revocation of the holder for a `purpose` and `policy_version`
+(`channel` MOBILE or WEB). Flyway V4 `citizen_consent` is append-only (FK to `citizen_profile`, index for the latest
+decision). `UpdateMyConsentService` runs one transaction: lock the profile, replay or reject by `idempotency_record`,
+compare with the latest decision (same outcome on the same policy version is a no-op: no row, no event), append the
+decision, advance the profile version and append `ConsentChanged` (references and purpose code only, never a value).
+Nothing is preselected and a revocation is accepted even for a suspended profile. Reasons reuse the table above.
+Where applied: logs/OTel in `UpdateMyConsentService` and `CitizenGrpcService.handle`; idempotency via
+`IdempotencyStore` (`Entry.resourceRef` carries the consent ref for replays); outbox in `ProfileEventRecorder.consentChanged`;
+SOLID: ports `ConsentStore`/`UpdateMyConsentUseCase`. Verified locally by `infra/local/smoke.sh`.
+
+Next slices of SCRUM-221: devices, preferences, contact cipher, `CompleteProfile`, admin reads.
 
 Not delivered (follow-up tickets): outbox publication (CitizenProfileCompleted/Updated, ConsentChanged), consent, device, preference and
 data-subject-request tables, contact and birth-date ciphers, update/admin gRPC operations, GraphQL (owned

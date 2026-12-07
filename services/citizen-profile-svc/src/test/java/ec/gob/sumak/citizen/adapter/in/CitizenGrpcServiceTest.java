@@ -9,6 +9,7 @@ import ec.gob.sumak.citizen.adapter.TestTelemetry;
 import ec.gob.sumak.citizen.application.IdempotencyConflictException;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
 import ec.gob.sumak.citizen.application.ProfileSuspendedException;
+import ec.gob.sumak.citizen.application.UpdateMyConsentUseCase;
 import ec.gob.sumak.citizen.application.UpdateMyProfileUseCase;
 import ec.gob.sumak.citizen.application.port.CitizenProfileStore;
 import ec.gob.sumak.citizen.application.port.ProfileStoreException;
@@ -19,6 +20,7 @@ import ec.gob.sumak.citizen.logging.LogCapture;
 import ec.gob.sumak.contracts.citizen.v1.CitizenProfileServiceGrpc;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileRequest;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileResponse;
+import ec.gob.sumak.contracts.citizen.v1.UpdateMyConsentRequest;
 import ec.gob.sumak.contracts.citizen.v1.UpdateMyProfileRequest;
 import io.grpc.CallCredentials;
 import io.grpc.ManagedChannel;
@@ -53,6 +55,9 @@ class CitizenGrpcServiceTest {
   private boolean storeDown;
   private RuntimeException updateFailure;
   private UpdateMyProfileUseCase.Command lastCommand;
+  private RuntimeException consentFailure;
+  private UpdateMyConsentUseCase.Command lastConsent;
+  private final UUID consentRef = UUID.randomUUID();
   private Server server;
   private ManagedChannel channel;
   private TestTelemetry otel;
@@ -102,7 +107,18 @@ class CitizenGrpcServiceTest {
           }
           return new UpdateMyProfileUseCase.Result(2, true);
         };
-    var service = new CitizenGrpcService(queries, updates, otel.telemetry);
+    var service =
+        new CitizenGrpcService(
+            queries,
+            updates,
+            consent -> {
+              lastConsent = consent;
+              if (consentFailure != null) {
+                throw consentFailure;
+              }
+              return new UpdateMyConsentUseCase.Result(consentRef, 3, true);
+            },
+            otel.telemetry);
     String name = "citizen-" + UUID.randomUUID();
     server =
         InProcessServerBuilder.forName(name)
@@ -228,7 +244,7 @@ class CitizenGrpcServiceTest {
             .addService(
                 ServerInterceptors.intercept(
                     new CitizenGrpcService(
-                        new ProfileQueryService(null, null), null, CitizenTelemetry.noop()),
+                        new ProfileQueryService(null, null), null, null, CitizenTelemetry.noop()),
                     new ServiceCredentialInterceptor("")))
             .build()
             .start();
@@ -373,6 +389,104 @@ class CitizenGrpcServiceTest {
           .doesNotContain(parish.toString())
           .doesNotContain(account.toString())
           .doesNotContain("qu");
+    }
+  }
+
+  private UpdateMyConsentRequest.Builder consent() {
+    return UpdateMyConsentRequest.newBuilder()
+        .setAccountRef(account.toString())
+        .setCommandId(UUID.randomUUID().toString())
+        .setPurpose("NOTIFICATIONS")
+        .setGranted(true)
+        .setPolicyVersion("v1")
+        .setChannel("MOBILE");
+  }
+
+  private void assertConsentRejected(RuntimeException failure, Status.Code code, String reason) {
+    consentFailure = failure;
+    assertThatThrownBy(() -> stub(TOKEN).updateMyConsent(consent().build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            error -> {
+              assertThat(error.getStatus().getCode()).isEqualTo(code);
+              assertThat(StatusProto.fromThrowable(error).getMessage()).isEqualTo(reason);
+            });
+  }
+
+  @Test
+  void updateMyConsentMapsTheRequestAndAnswersRefVersionAndChanged() {
+    var commandId = UUID.randomUUID();
+    var response =
+        stub(TOKEN)
+            .updateMyConsent(
+                consent().setCommandId(commandId.toString()).setGranted(false).build());
+
+    assertThat(response.getConsentRef()).isEqualTo(consentRef.toString());
+    assertThat(response.getVersion()).isEqualTo(3);
+    assertThat(response.getChanged()).isTrue();
+    assertThat(lastConsent.accountRef()).isEqualTo(account);
+    assertThat(lastConsent.commandId()).isEqualTo(commandId);
+    assertThat(lastConsent.purpose()).isEqualTo("NOTIFICATIONS");
+    assertThat(lastConsent.granted()).isFalse();
+    assertThat(lastConsent.policyVersion()).isEqualTo("v1");
+    assertThat(lastConsent.channel()).isEqualTo("MOBILE");
+  }
+
+  @Test
+  void updateMyConsentMapsDomainFailuresToFixedStatusAndReason() {
+    assertConsentRejected(
+        new IdempotencyConflictException(),
+        Status.Code.FAILED_PRECONDITION,
+        "IDEMPOTENCY_CONFLICT");
+    assertConsentRejected(
+        new ec.gob.sumak.citizen.application.ProfileNotFoundException(),
+        Status.Code.NOT_FOUND,
+        "PROFILE_NOT_FOUND");
+    assertConsentRejected(
+        new IllegalArgumentException("purpose must be a short code"),
+        Status.Code.INVALID_ARGUMENT,
+        "INVALID_REQUEST");
+    assertConsentRejected(new IllegalStateException("boom"), Status.Code.INTERNAL, "INTERNAL");
+  }
+
+  @Test
+  void updateMyConsentRejectsMalformedIdentifiers() {
+    assertThatThrownBy(() -> stub(TOKEN).updateMyConsent(consent().setCommandId("nope").build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            error ->
+                assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
+    assertThatThrownBy(() -> stub(TOKEN).updateMyConsent(consent().setAccountRef("x").build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            error ->
+                assertThat(error.getStatus().getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
+  }
+
+  @Test
+  void updateMyConsentLogsAndSpansNeverCarryPurposeOrReferences() {
+    try (var logs = new LogCapture()) {
+      stub(TOKEN).updateMyConsent(consent().build());
+      consentFailure = new IdempotencyConflictException();
+      assertThatThrownBy(() -> stub(TOKEN).updateMyConsent(consent().build()))
+          .isInstanceOf(StatusRuntimeException.class);
+
+      assertThat(logs.output())
+          .contains("update_my_consent")
+          .contains("\"level\":\"INFO\"")
+          .contains("\"level\":\"WARN\"")
+          .doesNotContain("NOTIFICATIONS")
+          .doesNotContain(account.toString())
+          .doesNotContain(consentRef.toString());
+    }
+    var spans = otel.exporter.getFinishedSpanItems();
+    assertThat(spans).hasSize(2);
+    for (var span : spans) {
+      assertThat(span.getName())
+          .isEqualTo("sumak.citizen.v1.CitizenProfileService/UpdateMyConsent");
+      assertThat(span.getAttributes().toString())
+          .doesNotContain("NOTIFICATIONS")
+          .doesNotContain(account.toString());
     }
   }
 }
