@@ -28,19 +28,21 @@ locals {
   parameter_prefix = "/sumak/${lower(var.environment)}/n8n"
   deploy_dir       = "${path.module}/../../../integration/n8n/deploy"
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    environment             = var.environment
-    additional_environments = var.additional_environments
-    activate_service        = var.activate_service
-    aws_region              = var.aws_region
-    public_host             = "${aws_eip.n8n.public_ip}.sslip.io"
-    parameter_prefix        = local.parameter_prefix
-    compose_b64             = filebase64("${local.deploy_dir}/docker-compose.yml")
-    image_registry          = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
-    nginx_conf_b64          = filebase64("${local.deploy_dir}/nginx.conf")
-    nginx_site_b64          = filebase64("${local.deploy_dir}/default.conf.template")
-    start_b64               = filebase64("${local.deploy_dir}/start.sh")
-    render_b64              = filebase64("${local.deploy_dir}/render-workflow.js")
-    workflow_gzip_b64       = base64gzip(file("${path.module}/../../../integration/n8n/workflows/sumak-notify-telegram.json"))
+    environment               = var.environment
+    additional_environments   = var.additional_environments
+    activate_service          = var.activate_service
+    aws_region                = var.aws_region
+    public_host               = var.tls_mode == "selfsigned" ? aws_eip.n8n.public_ip : "${aws_eip.n8n.public_ip}.sslip.io"
+    tls_mode                  = var.tls_mode
+    parameter_prefix          = local.parameter_prefix
+    compose_b64               = filebase64("${local.deploy_dir}/docker-compose.yml")
+    image_registry            = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
+    nginx_conf_b64            = filebase64("${local.deploy_dir}/nginx.conf")
+    nginx_site_b64            = filebase64("${local.deploy_dir}/default.conf.template")
+    nginx_site_selfsigned_b64 = filebase64("${local.deploy_dir}/default.selfsigned.conf.template")
+    start_b64                 = filebase64("${local.deploy_dir}/start.sh")
+    render_b64                = filebase64("${local.deploy_dir}/render-workflow.js")
+    workflow_gzip_b64         = base64gzip(file("${path.module}/../../../integration/n8n/workflows/sumak-notify-telegram.json"))
   })
 }
 

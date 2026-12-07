@@ -80,6 +80,16 @@ if running n8n; then
   check "telegram stub" curl -fsS "http://127.0.0.1:${TELEGRAM_STUB_PORT:-18081}/calls"
 fi
 
+if running n8n-edge; then
+  edge="https://localhost:${N8N_EDGE_PORT:-18443}"
+  check "n8n edge TLS with the pinned certificate" curl -fsS --cacert .tls/n8n-edge.crt "$edge/healthz"
+  # Without the pin the self-signed certificate must be refused (a client trusting only public CAs).
+  if curl -fsS "$edge/healthz" >/dev/null 2>&1; then bad "n8n edge must be refused without the pinned certificate"; else ok "n8n edge refused without the pinned certificate"; fi
+  check "n8n edge hides every other path (404)" bash -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' --cacert .tls/n8n-edge.crt $edge/rest/login)\" = 404 ]"
+  # An unsigned POST reaches the workflow and is rejected there, which proves the route through the edge.
+  check "n8n edge routes the notify path to n8n (unsigned POST is a 4xx from n8n, not 404 or 5xx)" bash -c "c=\$(curl -s -o /dev/null -w '%{http_code}' --cacert .tls/n8n-edge.crt -X POST -H 'Content-Type: application/json' -d '{}' $edge/hooks/v1/notify-telegram); [ \"\$c\" -ge 400 ] && [ \"\$c\" -lt 500 ] && [ \"\$c\" != 404 ]"
+fi
+
 if running identity-svc; then
   # Application services: readiness over HTTP, gRPC port open, migrations applied, topics created, traces in Tempo.
   declare -A http=( [identity]="${IDENTITY_HTTP_PORT:-18101}" [config]="${CONFIG_HTTP_PORT:-18102}" [citizen]="${CITIZEN_HTTP_PORT:-18103}" [notification]="${NOTIFICATION_HTTP_PORT:-18104}" )

@@ -24,8 +24,30 @@ Requires Docker with Compose and Python 3. From `integration/n8n/`:
 5. `docker compose down` stops it; add `-v` to also delete the dedup records and n8n data.
 
 The webhook is `http://127.0.0.1:5679/hooks/v1/notify-telegram` (`N8N_PORT` changes the port). This
-is plain HTTP on loopback for local use. The sender accepts only HTTPS, so it cannot call this
-compose setup; a deployment needs a trusted TLS endpoint in front of n8n.
+is plain HTTP on loopback for local use. The sender accepts only HTTPS, so it never calls this
+compose setup directly; it goes through a TLS edge (below).
+
+## HTTPS without a domain (SCRUM-230)
+
+The sender always requires HTTPS, but the address may be an IP or a CNAME with no public CA:
+
+| Mode | Where | Certificate | Sender setting |
+| --- | --- | --- | --- |
+| `selfsigned` | local stack, QA/PROD before a domain exists | self-signed, SAN = the IP or CNAME, 2 years | `SUMAK_NOTIFY_WEBHOOK_TRUSTED_CERT_FILE` = PEM of that certificate (public part only) |
+| `acme` | a real domain | Let's Encrypt | leave the setting empty: public authorities are used |
+
+- Local: `infra/local/stack.sh` creates `.tls/n8n-edge.{crt,key}` (git-ignored) and the `n8n-edge` nginx serves
+  `https://n8n-edge:8443`. config-svc pins the certificate and sends to it; `stack.sh smoke` checks the route.
+- Deployed: `infra/modules/n8n-host` variable `tls_mode` (`acme` default, `selfsigned`). In `selfsigned` mode the
+  host uses the Elastic IP, creates the certificate at first boot, and `N8N_NGINX_SITE` selects
+  `deploy/default.selfsigned.conf.template`. Publish `/opt/sumak/n8n/tls/n8n-edge.crt` (never the key) as the
+  environment's pinned-certificate value and mount it in config-svc.
+- When the domain arrives: set `tls_mode = "acme"`, point the sender URL to the domain and empty the pinned
+  certificate setting. No code change and no new image. Switching `tls_mode` replaces the user data, so it
+  needs a Terraform apply with explicit approval.
+- Pinning checks the certificate and the host name in its SAN. If the Elastic IP changes the certificate must be
+  recreated, so use a stable address (Elastic IP or a load balancer name). Rotate by publishing the new
+  certificate before the old one expires.
 
 The container imports [the export](workflows/sumak-notify-telegram.json) on every start, so editor
 changes are overwritten. To import into another n8n 2.49.8, import the file, publish the workflow

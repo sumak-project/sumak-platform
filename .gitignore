@@ -45,3 +45,6 @@ Thumbs.db
 # SUMAK local operator credentials and state
 credentials.env
 .sumak/
+
+# Local throwaway TLS material of the local stack
+infra/local/.tls/
