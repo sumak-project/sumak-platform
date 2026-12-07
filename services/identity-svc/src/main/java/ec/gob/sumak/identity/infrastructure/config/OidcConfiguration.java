@@ -1,6 +1,7 @@
 package ec.gob.sumak.identity.infrastructure.config;
 
 import ec.gob.sumak.identity.application.AuthenticateCallerService;
+import ec.gob.sumak.identity.application.FirstLoginActivation;
 import ec.gob.sumak.identity.application.port.AuthenticationFailureLog;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityProvider;
@@ -15,8 +16,10 @@ import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSess
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -72,8 +75,14 @@ class OidcConfiguration {
       IdentityProvider provider,
       IdentityAccountRepository accounts,
       IdentityTransaction transactions,
-      AuthenticationFailureLog failures) {
-    return new AuthenticateCallerService(provider, accounts, transactions, failures);
+      AuthenticationFailureLog failures,
+      ObjectProvider<FirstLoginActivation> firstLogin) {
+    return new AuthenticateCallerService(
+        provider,
+        accounts,
+        transactions,
+        failures,
+        firstLogin.getIfAvailable(() -> (token, identity) -> Optional.empty()));
   }
 
   private static Set<SignatureAlgorithm> algorithms(String[] names) {

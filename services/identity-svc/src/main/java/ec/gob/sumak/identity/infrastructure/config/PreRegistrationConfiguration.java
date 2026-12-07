@@ -1,16 +1,20 @@
 package ec.gob.sumak.identity.infrastructure.config;
 
+import ec.gob.sumak.identity.application.ActivateStaffAtFirstLoginService;
 import ec.gob.sumak.identity.application.ImportPreRegisteredStaffService;
 import ec.gob.sumak.identity.application.StaffReference;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityOperationTelemetry;
 import ec.gob.sumak.identity.application.port.IdentityPersonLinkRepository;
+import ec.gob.sumak.identity.application.port.IdentityProvider;
 import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.application.port.StaffLoginClaims;
 import ec.gob.sumak.identity.application.port.StaffRegistry;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcGadStaffRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,6 +52,29 @@ class PreRegistrationConfiguration {
       IdentityOperationTelemetry telemetry) {
     return new ImportPreRegisteredStaffService(
         registry,
+        new StaffReference(referenceKey.getBytes(StandardCharsets.UTF_8)),
+        accounts,
+        personLinks,
+        securityEvents,
+        transactions,
+        clock,
+        telemetry);
+  }
+
+  @Bean
+  ActivateStaffAtFirstLoginService activateStaffAtFirstLoginService(
+      IdentityProvider provider,
+      @Value("${sumak.identity.gad.reference-key}") String referenceKey,
+      IdentityAccountRepository accounts,
+      IdentityPersonLinkRepository personLinks,
+      IdentitySecurityEventLog securityEvents,
+      IdentityTransaction transactions,
+      Clock clock,
+      IdentityOperationTelemetry telemetry) {
+    StaffLoginClaims claims =
+        provider instanceof StaffLoginClaims supported ? supported : token -> Optional.empty();
+    return new ActivateStaffAtFirstLoginService(
+        claims,
         new StaffReference(referenceKey.getBytes(StandardCharsets.UTF_8)),
         accounts,
         personLinks,

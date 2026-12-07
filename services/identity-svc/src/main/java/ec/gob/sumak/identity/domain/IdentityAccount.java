@@ -13,7 +13,7 @@ public final class IdentityAccount {
   public static final long INITIAL_VERSION = 1;
 
   private final UUID id;
-  private final OidcIdentity oidcIdentity;
+  private OidcIdentity oidcIdentity;
   private final IdentityChannel channel;
   private final List<RoleAssignment> assignments;
   private AccountStatus status;
@@ -83,6 +83,19 @@ public final class IdentityAccount {
 
   public void activate() {
     ensureStatus(AccountStatus.PENDING, "only a pending account can be activated");
+    status = AccountStatus.ACTIVE;
+    version++;
+  }
+
+  /**
+   * The first successful login of a pre-registered account binds its OIDC subject and activates it.
+   * Roles are granted afterwards by an administrator.
+   */
+  public void activateAtFirstLogin(OidcIdentity identity) {
+    Objects.requireNonNull(identity, "identity");
+    ensureStatus(
+        AccountStatus.PRE_REGISTERED, "only a pre-registered account can activate at first login");
+    oidcIdentity = identity;
     status = AccountStatus.ACTIVE;
     version++;
   }

@@ -5,12 +5,17 @@ import ec.gob.sumak.identity.domain.StaffSubjectProof;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 public final class JdbcIdentityPersonLinkRepository implements IdentityPersonLinkRepository {
   private static final String EXISTS =
       """
             SELECT 1 FROM identity_person_link WHERE staff_directory_ref = ?
+            """;
+  private static final String FIND_ACCOUNT =
+      """
+            SELECT account_id FROM identity_person_link WHERE staff_directory_ref = ?
             """;
   private static final String INSERT =
       """
@@ -34,6 +39,20 @@ public final class JdbcIdentityPersonLinkRepository implements IdentityPersonLin
       }
     } catch (SQLException failure) {
       throw new IllegalStateException("failed to check staff link", failure);
+    }
+  }
+
+  @Override
+  public Optional<UUID> findAccountIdByStaffDirectoryRef(String staffDirectoryRef) {
+    try (var statement = transactions.connection().prepareStatement(FIND_ACCOUNT)) {
+      statement.setString(1, Objects.requireNonNull(staffDirectoryRef, "staffDirectoryRef"));
+      try (var result = statement.executeQuery()) {
+        return result.next()
+            ? Optional.of(result.getObject("account_id", UUID.class))
+            : Optional.empty();
+      }
+    } catch (SQLException failure) {
+      throw new IllegalStateException("failed to find staff link", failure);
     }
   }
 

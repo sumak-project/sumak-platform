@@ -78,4 +78,24 @@ class IdentityAccountPreRegistrationTest {
                     java.util.List.of()))
         .isInstanceOf(NullPointerException.class);
   }
+
+  @Test
+  void firstLoginBindsTheSubjectAndActivates() {
+    var identity = new OidcIdentity("https://issuer.example/oidc", "subject");
+
+    account.activateAtFirstLogin(identity);
+
+    assertThat(account.status()).isEqualTo(AccountStatus.ACTIVE);
+    assertThat(account.oidcIdentity()).isEqualTo(identity);
+    assertThat(account.version()).isEqualTo(IdentityAccount.INITIAL_VERSION + 1);
+  }
+
+  @Test
+  void onlyAPreRegisteredAccountCanActivateAtFirstLogin() {
+    var identity = new OidcIdentity("https://issuer.example/oidc", "subject");
+    account.activateAtFirstLogin(identity);
+
+    assertThatThrownBy(() -> account.activateAtFirstLogin(identity))
+        .isInstanceOf(IllegalStateException.class);
+  }
 }
