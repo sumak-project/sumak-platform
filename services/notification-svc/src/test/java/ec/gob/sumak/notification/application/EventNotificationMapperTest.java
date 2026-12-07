@@ -116,6 +116,6 @@ class EventNotificationMapperTest {
     assertThat(NameBasedUuid.of("a"))
         .isEqualTo(NameBasedUuid.of("a"))
         .isNotEqualTo(NameBasedUuid.of("b"));
-    assertThat(NameBasedUuid.of("a").version()).isEqualTo(5);
+    assertThat(NameBasedUuid.of("a").version()).isEqualTo(8);
   }
 }
