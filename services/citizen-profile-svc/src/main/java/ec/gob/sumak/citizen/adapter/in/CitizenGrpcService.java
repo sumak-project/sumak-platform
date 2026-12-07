@@ -3,12 +3,18 @@ package ec.gob.sumak.citizen.adapter.in;
 import com.google.protobuf.Any;
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.citizen.adapter.CitizenTelemetry;
+import ec.gob.sumak.citizen.application.IdempotencyConflictException;
 import ec.gob.sumak.citizen.application.ProfileNotFoundException;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
+import ec.gob.sumak.citizen.application.ProfileSuspendedException;
 import ec.gob.sumak.citizen.application.ProfileUnavailableException;
+import ec.gob.sumak.citizen.application.UpdateMyProfileUseCase;
+import ec.gob.sumak.citizen.application.port.StaleProfileException;
 import ec.gob.sumak.contracts.citizen.v1.CitizenProfileServiceGrpc;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileRequest;
 import ec.gob.sumak.contracts.citizen.v1.MyProfileResponse;
+import ec.gob.sumak.contracts.citizen.v1.UpdateMyProfileRequest;
+import ec.gob.sumak.contracts.citizen.v1.UpdateMyProfileResponse;
 import ec.gob.sumak.logging.CorrelationId;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -16,6 +22,7 @@ import io.grpc.protobuf.StatusProto;
 import io.grpc.stub.StreamObserver;
 import io.opentelemetry.api.trace.SpanKind;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,42 +37,81 @@ public final class CitizenGrpcService
   static final String DOMAIN = "citizen.sumak";
 
   private final ProfileQueryService profiles;
+  private final UpdateMyProfileUseCase updates;
   private final CitizenTelemetry telemetry;
 
-  public CitizenGrpcService(ProfileQueryService profiles, CitizenTelemetry telemetry) {
+  public CitizenGrpcService(
+      ProfileQueryService profiles, UpdateMyProfileUseCase updates, CitizenTelemetry telemetry) {
     this.profiles = profiles;
+    this.updates = updates;
     this.telemetry = telemetry;
   }
 
   @Override
   public void myProfile(MyProfileRequest request, StreamObserver<MyProfileResponse> observer) {
-    String operation = "my_profile";
+    handle(
+        "MyProfile",
+        "my_profile",
+        observer,
+        () -> {
+          var profile = profiles.myProfile(parse(request.getAccountRef()));
+          return MyProfileResponse.newBuilder()
+              .setProfileRef(profile.id().toString())
+              .setAccountRef(profile.accountRef().toString())
+              .setStatus(profile.status().name())
+              .setLanguage(profile.language())
+              .setVersion(profile.rowVersion())
+              .setParishRef(profile.parishRef() == null ? "" : profile.parishRef().toString())
+              .build();
+        });
+  }
+
+  @Override
+  public void updateMyProfile(
+      UpdateMyProfileRequest request, StreamObserver<UpdateMyProfileResponse> observer) {
+    handle(
+        "UpdateMyProfile",
+        "update_my_profile",
+        observer,
+        () -> {
+          var result =
+              updates.update(
+                  new UpdateMyProfileUseCase.Command(
+                      parse(request.getAccountRef()),
+                      parse(request.getCommandId()),
+                      request.getExpectedVersion(),
+                      request.getParishRef().isEmpty() ? null : parse(request.getParishRef()),
+                      request.getLanguage().isEmpty() ? null : request.getLanguage()));
+          return UpdateMyProfileResponse.newBuilder()
+              .setVersion(result.version())
+              .setChanged(result.changed())
+              .build();
+        });
+  }
+
+  /**
+   * Common call frame: correlation, server span, logs, fixed reason codes, reply after span end.
+   */
+  private <T> void handle(
+      String method, String operation, StreamObserver<T> observer, Supplier<T> call) {
     long started = System.nanoTime();
     try (var correlation =
         CorrelationId.open(ServiceCredentialInterceptor.INBOUND_CORRELATION_ID.get())) {
       var span =
           telemetry.start(
-              SERVICE + "/MyProfile",
+              SERVICE + "/" + method,
               SpanKind.SERVER,
               ServiceCredentialInterceptor.TRACE_HEADERS.get());
       span.setAttribute("rpc.system", "grpc");
       span.setAttribute("rpc.service", SERVICE);
-      span.setAttribute("rpc.method", "MyProfile");
+      span.setAttribute("rpc.method", method);
       StatusRuntimeException failure = null;
-      MyProfileResponse response = null;
+      T response = null;
       try (var current = span.makeCurrent();
           var mdc = telemetry.mdc(span)) {
         LOG.atDebug().addKeyValue("operation", operation).log("gRPC call started");
         try {
-          var profile = profiles.myProfile(parse(request.getAccountRef()));
-          response =
-              MyProfileResponse.newBuilder()
-                  .setProfileRef(profile.id().toString())
-                  .setAccountRef(profile.accountRef().toString())
-                  .setStatus(profile.status().name())
-                  .setLanguage(profile.language())
-                  .setVersion(profile.rowVersion())
-                  .build();
+          response = call.get();
           LOG.atInfo()
               .addKeyValue("operation", operation)
               .addKeyValue("duration_ms", millisSince(started))
@@ -115,6 +161,11 @@ public final class CitizenGrpcService
       case ProfileNotFoundException missing -> status(Status.Code.NOT_FOUND, "PROFILE_NOT_FOUND");
       case ProfileUnavailableException unavailable ->
           status(Status.Code.UNAVAILABLE, "STORE_UNAVAILABLE");
+      case StaleProfileException stale -> status(Status.Code.ABORTED, "VERSION_CONFLICT");
+      case IdempotencyConflictException reused ->
+          status(Status.Code.FAILED_PRECONDITION, "IDEMPOTENCY_CONFLICT");
+      case ProfileSuspendedException suspended ->
+          status(Status.Code.FAILED_PRECONDITION, "PROFILE_SUSPENDED");
       case IllegalArgumentException invalid ->
           status(Status.Code.INVALID_ARGUMENT, "INVALID_REQUEST");
       default -> status(Status.Code.INTERNAL, "INTERNAL");
