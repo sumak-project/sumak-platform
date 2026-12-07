@@ -136,8 +136,8 @@ public final class JdbcIdentityAccountRepository implements IdentityAccountRepos
     }
     try (var statement = transactions.connection().prepareStatement(INSERT)) {
       statement.setObject(1, account.id());
-      statement.setString(2, account.oidcIdentity().issuer());
-      statement.setString(3, account.oidcIdentity().subject());
+      statement.setString(2, issuerOf(account));
+      statement.setString(3, subjectOf(account));
       statement.setString(4, account.channel().name());
       statement.setString(5, account.status().name());
       statement.setLong(6, account.version());
@@ -150,8 +150,8 @@ public final class JdbcIdentityAccountRepository implements IdentityAccountRepos
 
   private void update(IdentityAccount account, long expectedVersion) {
     try (var statement = transactions.connection().prepareStatement(UPDATE)) {
-      statement.setString(1, account.oidcIdentity().issuer());
-      statement.setString(2, account.oidcIdentity().subject());
+      statement.setString(1, issuerOf(account));
+      statement.setString(2, subjectOf(account));
       statement.setString(3, account.channel().name());
       statement.setString(4, account.status().name());
       statement.setLong(5, account.version());
@@ -166,11 +166,21 @@ public final class JdbcIdentityAccountRepository implements IdentityAccountRepos
     }
   }
 
+  private static String issuerOf(IdentityAccount account) {
+    return account.hasOidcIdentity() ? account.oidcIdentity().issuer() : null;
+  }
+
+  private static String subjectOf(IdentityAccount account) {
+    return account.hasOidcIdentity() ? account.oidcIdentity().subject() : null;
+  }
+
   private IdentityAccount toAccount(ResultSet result) throws SQLException {
     UUID accountId = result.getObject("id", UUID.class);
     return IdentityAccount.restore(
         accountId,
-        new OidcIdentity(result.getString("issuer"), result.getString("subject")),
+        result.getString("subject") == null
+            ? null
+            : new OidcIdentity(result.getString("issuer"), result.getString("subject")),
         IdentityChannel.valueOf(result.getString("channel")),
         AccountStatus.valueOf(result.getString("status")),
         result.getLong("row_version"),

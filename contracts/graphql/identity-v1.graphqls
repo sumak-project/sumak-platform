@@ -120,6 +120,7 @@ enum InstitutionalRole {
 }
 
 enum InstitutionalUserStatus {
+  PRE_REGISTERED
   PENDING
   ACTIVE
   SUSPENDED

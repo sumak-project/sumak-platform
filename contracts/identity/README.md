@@ -27,7 +27,7 @@ identifiers, authentication credentials, or other unnecessary personal data.
   `SUPER_ADMINISTRATOR`, `WORKS_AND_FINANCE_ADMINISTRATOR`,
   `INCIDENTS_AND_COMPLAINTS_OPERATOR`, and
   `SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION`.
-- Account status is `PENDING`, `ACTIVE`, or `SUSPENDED`.
+- Account status is `PRE_REGISTERED` (imported from the staff registry, no OIDC subject, read only), `PENDING`, `ACTIVE`, or `SUSPENDED`. Events keep `PENDING`, `ACTIVE`, `SUSPENDED` (no event is emitted for pre-registration).
 - `issuer` and the opaque IdP `staffSubject` link an already provisioned
   account; SUMAK does not create directory users.
 - Kafka facts carry the envelope fields plus only the documented data:
