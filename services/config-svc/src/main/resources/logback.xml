@@ -10,10 +10,18 @@
     </encoder>
   </appender>
 
+  <!-- Logs leave only as OTLP to the Collector (ADR-0008); the appender is a no-op until
+       SumakObservability installs the SDK, and stays inert without OTEL_EXPORTER_OTLP_ENDPOINT. -->
+  <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+    <captureKeyValuePairAttributes>true</captureKeyValuePairAttributes>
+    <captureMdcAttributes>correlation_id</captureMdcAttributes>
+  </appender>
+
   <!-- DEBUG is for DEV diagnostics only; override with SUMAK_LOG_LEVEL. -->
   <logger name="ec.gob.sumak" level="${SUMAK_LOG_LEVEL:-INFO}"/>
 
   <root level="INFO">
     <appender-ref ref="JSON"/>
+    <appender-ref ref="OTEL"/>
   </root>
 </configuration>

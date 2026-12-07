@@ -233,6 +233,8 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       # Substituted into the realm import (LDAP federation bind credential); never committed.
       LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
+      # Synthetic local-only secret of the identity-svc-admin service account (realm import substitution).
+      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:-local-identity-admin-secret}
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_PORT: "8080"
     ports:
@@ -369,6 +371,12 @@ services:
       IDENTITY_OIDC_AUDIENCE: identity-svc
       IDENTITY_OIDC_JWKS_URI: http://keycloak:8080/realms/sumak-dev/protocol/openid-connect/certs
       IDENTITY_OIDC_ALLOW_HTTP_JWKS: "true"
+      # Admin client that ends provider sessions (service account of identity-svc-admin); HTTP allowed locally only.
+      IDENTITY_OIDC_ADMIN_REALM_URL: http://keycloak:8080/admin/realms/sumak-dev
+      IDENTITY_OIDC_ADMIN_TOKEN_URI: http://keycloak:8080/realms/sumak-dev/protocol/openid-connect/token
+      IDENTITY_OIDC_ADMIN_CLIENT_ID: identity-svc-admin
+      IDENTITY_OIDC_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:-local-identity-admin-secret}
+      IDENTITY_OIDC_ADMIN_ALLOW_HTTP: "true"
     depends_on:
       identity-migration: {condition: service_completed_successfully}
       kafka-topics-init: {condition: service_completed_successfully}
