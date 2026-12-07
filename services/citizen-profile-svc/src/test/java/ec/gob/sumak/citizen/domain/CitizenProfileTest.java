@@ -66,4 +66,60 @@ class CitizenProfileTest {
     assertThatThrownBy(() -> ProfileStatus.fromContract(null))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  @Test
+  void changeDetailsWithNothingNewKeepsTheVersion() {
+    var parish = UUID.randomUUID();
+    var profile = pending().changeDetails(parish, "en", T1).profile();
+
+    var same = profile.changeDetails(parish, "en", T1.plusSeconds(1));
+    var untouched = profile.changeDetails(null, null, T1.plusSeconds(1));
+
+    assertThat(same.changed()).isFalse();
+    assertThat(same.profile()).isSameAs(profile);
+    assertThat(untouched.changed()).isFalse();
+    assertThat(untouched.changedFieldCodes()).isEmpty();
+    assertThat(untouched.profile().rowVersion()).isEqualTo(profile.rowVersion());
+  }
+
+  @Test
+  void changeDetailsBumpsTheVersionAndListsOnlyTheChangedCodes() {
+    var profile = pending();
+    var parish = UUID.randomUUID();
+
+    var parishOnly = profile.changeDetails(parish, null, T1);
+    assertThat(parishOnly.changedFieldCodes()).containsExactly("parishRef");
+    assertThat(parishOnly.profile().parishRef()).isEqualTo(parish);
+    assertThat(parishOnly.profile().language()).isEqualTo("es");
+    assertThat(parishOnly.profile().rowVersion()).isEqualTo(2);
+    assertThat(parishOnly.profile().updatedAt()).isEqualTo(T1);
+
+    var both = profile.changeDetails(parish, "qu", T1);
+    assertThat(both.changedFieldCodes()).containsExactly("parishRef", "language");
+    assertThat(both.profile().language()).isEqualTo("qu");
+    assertThat(both.profile().rowVersion()).isEqualTo(2);
+    assertThat(both.profile().identityVersion()).isEqualTo(1);
+
+    var languageOnly = profile.changeDetails(null, "en", T1);
+    assertThat(languageOnly.changedFieldCodes()).containsExactly("language");
+  }
+
+  @Test
+  void changeDetailsRefusesAnUnsupportedLanguage() {
+    var profile = pending();
+    assertThatThrownBy(() -> profile.changeDetails(null, "fr", T1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> profile.changeDetails(null, "", T1))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void changeDetailsRefusesASuspendedProfile() {
+    var suspended =
+        pending()
+            .applyIdentityVersion(ProfileStatus.ACTIVE, 2, T1)
+            .applyIdentityVersion(ProfileStatus.SUSPENDED, 3, T1);
+    assertThatThrownBy(() -> suspended.changeDetails(UUID.randomUUID(), "en", T1))
+        .isInstanceOf(IllegalStateException.class);
+  }
 }

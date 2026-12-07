@@ -3,6 +3,7 @@ package ec.gob.sumak.citizen.adapter.out;
 import ec.gob.sumak.citizen.application.ApplyIdentityLinkedService;
 import ec.gob.sumak.citizen.application.ProfileEventRecorder;
 import ec.gob.sumak.citizen.application.ProfileQueryService;
+import ec.gob.sumak.citizen.application.UpdateMyProfileService;
 import ec.gob.sumak.citizen.application.port.ProfileStoreException;
 import ec.gob.sumak.citizen.application.port.UnitOfWork;
 import ec.gob.sumak.observability.SumakObservability;
@@ -65,6 +66,12 @@ class CitizenPersistenceConfiguration {
   ApplyIdentityLinkedService applyIdentityLinkedService(
       UnitOfWork unitOfWork, PostgresCitizenStore store, ProfileEventRecorder events) {
     return new ApplyIdentityLinkedService(unitOfWork, store, store, Clock.systemUTC(), events);
+  }
+
+  @Bean
+  UpdateMyProfileService updateMyProfileService(
+      UnitOfWork unitOfWork, PostgresCitizenStore store, ProfileEventRecorder events) {
+    return new UpdateMyProfileService(unitOfWork, store, store, events, Clock.systemUTC());
   }
 
   /**
