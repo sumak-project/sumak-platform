@@ -17,6 +17,11 @@ module.exports = ({ config }) => {
     selfSignedCa = { path, variable: selected.selfSignedCaVariable, host: new URL(selected.apiBaseUrl).hostname };
   }
 
+  // Firebase (push) is part of the build only when the file exists and contains this build's package.
+  // The file is a secret-class artifact: never committed, injected by path (see README).
+  const googleServicesFile = process.env.SUMAK_GOOGLE_SERVICES_FILE;
+  const firebase = Boolean(googleServicesFile);
+
   return {
     ...config,
     name: selected.name,
@@ -26,14 +31,21 @@ module.exports = ({ config }) => {
     android: {
       ...config.android,
       package: selected.androidPackage,
+      ...(firebase ? { googleServicesFile } : {}),
       // Added by the template; the app only needs the network.
       blockedPermissions: [
         'android.permission.READ_EXTERNAL_STORAGE',
         'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.SYSTEM_ALERT_WINDOW',
       ],
+      // Android 13+ runtime notification permission (requested after sign-in).
+      permissions: ['android.permission.POST_NOTIFICATIONS'],
       adaptiveIcon: { foregroundImage: './assets/icon.png', backgroundColor: '#FFFFFF' },
     },
-    plugins: [...(config.plugins ?? []), ['./plugins/withNetworkSecurity', { selfSignedCa }]],
+    plugins: [
+      ...(config.plugins ?? []),
+      ...(firebase ? ['@react-native-firebase/app'] : []),
+      ['./plugins/withNetworkSecurity', { selfSignedCa }],
+    ],
   };
 };

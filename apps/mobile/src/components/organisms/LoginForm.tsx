@@ -6,11 +6,11 @@ import { Typography } from '../atoms/Typography';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { TranslationKey } from '../../i18n/translations';
 import { API_BASE_URL, REALM } from '../../api/config';
-import { AdminIdentity, SignInFailure, signIn } from '../../api/session';
+import { SignInFailure, SignInResult, signIn } from '../../api/session';
 import { colors } from '../../theme/colors';
 
 interface LoginFormProps {
-  onSignedIn: (username: string, identity: AdminIdentity) => void;
+  onSignedIn: (username: string, result: SignInResult) => void;
 }
 
 export const LoginForm = ({ onSignedIn }: LoginFormProps) => {
@@ -34,8 +34,8 @@ export const LoginForm = ({ onSignedIn }: LoginFormProps) => {
     setError(null);
     setIsLoading(true);
     try {
-      const identity = await signIn(API_BASE_URL, REALM, username.trim(), password);
-      onSignedIn(username.trim(), identity);
+      const result = await signIn(API_BASE_URL, REALM, username.trim(), password);
+      onSignedIn(username.trim(), result);
     } catch (failure) {
       setError(failure instanceof SignInFailure ? failure.code : 'error_unexpected');
       setIsLoading(false);
