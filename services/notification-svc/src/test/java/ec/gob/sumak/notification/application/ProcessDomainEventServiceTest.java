@@ -39,7 +39,11 @@ class ProcessDomainEventServiceTest {
   void setUp() {
     for (String code :
         List.of(
-            "ACCOUNT_SUSPENDED", "IDENTITY_LINKED", "CONFIG_RULE_PUBLISHED", "LOGOUT_SUCCEEDED")) {
+            "ACCOUNT_SUSPENDED",
+            "IDENTITY_LINKED",
+            "CONFIG_RULE_PUBLISHED",
+            "LOGOUT_SUCCEEDED",
+            "SESSION_REPLACED")) {
       stores.template(
           new MessageTemplate(
               UUID.randomUUID(),
@@ -278,6 +282,18 @@ class ProcessDomainEventServiceTest {
     assertThat(fcm.isActive(second)).isFalse();
     assertThat(fcm.deliveries).isEmpty();
     assertThat(pushed).isEmpty();
+    assertThat(events.notificationsOf(user)).hasSize(1);
+  }
+
+  @Test
+  void aReplacedSessionNotifiesWithoutRevokingTheDevices() {
+    var device = fcm.addDevice(user, "device-key-1", FCM_TOKEN);
+    var replaced =
+        new DomainEvent(
+            UUID.randomUUID(), "KeycloakSessionReplaced", Instant.now(), user, Map.of());
+    assertThat(service.process(replaced)).isEqualTo(ProcessDomainEventService.Outcome.PROCESSED);
+    assertThat(fcm.isActive(device)).isTrue();
+    assertThat(pushed).hasSize(1);
     assertThat(events.notificationsOf(user)).hasSize(1);
   }
 

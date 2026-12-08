@@ -56,7 +56,8 @@ class N8nWorkflowTest(unittest.TestCase):
         code = self.nodes["Verify and claim"]["parameters"]["jsCode"]
         for template in ("IDENTITY_LINKED", "ROLE_ASSIGNMENT_CHANGED", "ACCOUNT_SUSPENDED",
                          "PROFILE_COMPLETED", "PROFILE_UPDATED", "CONSENT_CHANGED",
-                         "LOGIN_SUCCEEDED", "LOGOUT_SUCCEEDED", "CONFIG_RULE_PUBLISHED"):
+                         "LOGIN_SUCCEEDED", "LOGOUT_SUCCEEDED", "SESSION_REPLACED",
+                         "CONFIG_RULE_PUBLISHED"):
             self.assertIn(template, code)
         self.assertIn("RECIPIENT_CHAT", code)
         self.assertIn("^-?[0-9]{5,20}$", code)

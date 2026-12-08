@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SUMAK notify-telegram webhook
-  version: 1.3.0
+  version: 1.4.0
   description: >-
     Signed machine-to-machine webhook from config-svc and api-gateway to n8n.
     Sprint 1 reduced flow with synthetic data only; not a business REST API.
@@ -10,6 +10,8 @@ info:
     1.3.0 (additive): template TELEGRAM_WELCOME with variable name, sent by
     notification-svc after "Connect with Telegram"; its text carries no
     environment label.
+    1.4.0 (additive): template SESSION_REPLACED (variable occurredAt), sent when a
+    session ends because the user signed in elsewhere.
     Signing, replay, idempotency and retry rules are in integration/n8n/README.md.
 servers:
   - url: https://n8n.invalid
@@ -234,6 +236,7 @@ components:
             - CONSENT_CHANGED
             - LOGIN_SUCCEEDED
             - LOGOUT_SUCCEEDED
+            - SESSION_REPLACED
             - CONFIG_RULE_PUBLISHED
             - TELEGRAM_WELCOME
         variables:

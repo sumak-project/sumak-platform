@@ -126,7 +126,10 @@ final class KeycloakEventsClient implements KeycloakEventSource {
         String userId = node.path("userId").asString("");
         long time = node.path("time").asLong(0);
         if (!userId.isEmpty() && time > 0 && ("LOGIN".equals(type) || "LOGOUT".equals(type))) {
-          events.add(new KeycloakEvent(type, time, userId));
+          boolean replaced =
+              "LOGOUT".equals(type)
+                  && "session_replaced".equals(node.path("details").path("reason").asString(""));
+          events.add(new KeycloakEvent(type, time, userId, replaced));
         }
       }
       return events;

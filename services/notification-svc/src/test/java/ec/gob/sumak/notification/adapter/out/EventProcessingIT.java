@@ -100,7 +100,8 @@ class EventProcessingIT {
             "CONSENT_CHANGED",
             "CONFIG_RULE_PUBLISHED",
             "LOGIN_SUCCEEDED",
-            "LOGOUT_SUCCEEDED");
+            "LOGOUT_SUCCEEDED",
+            "SESSION_REPLACED");
     for (String channel : List.of("IN_APP", "TELEGRAM")) {
       for (String code : codes) {
         var templates =
@@ -123,7 +124,7 @@ class EventProcessingIT {
       }
     }
     assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_template", Integer.class))
-        .isEqualTo(29);
+        .isEqualTo(32);
   }
 
   @Test
