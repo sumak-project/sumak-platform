@@ -16,7 +16,7 @@ cat > /tmp/admins.json <<JSON
 JSON
 # A previous run may have created these usernames with random ids: remove them (synthetic data only).
 for cedula in 1710034065 1710034073; do
-  id=$($K get users -r sumak-dev -q "username=$cedula" --fields id,username --format csv --noquotes | grep ",$cedula$" | cut -d, -f1)
+  id=$($K get users -r sumak-dev -q "username=$cedula" --fields id,username --format csv --noquotes | { grep ",$cedula$" || true; } | cut -d, -f1)
   case "$id" in ""|00000000-0000-4000-8000-0000000000c[12]) ;; *) $K delete "users/$id" -r sumak-dev; log "removed user with a random id" ;; esac
 done
 $K create partialImport -r sumak-dev -f /tmp/admins.json -o >/dev/null

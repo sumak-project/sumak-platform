@@ -71,9 +71,11 @@ fi
 if running keycloak; then
   check "keycloak realm sumak-dev" curl -fsS "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/.well-known/openid-configuration"
 fi
-if running openldap; then
-  check "ldap synthetic staff" "${DC[@]}" exec -T openldap ldapsearch -x -H ldap://localhost -D cn=admin,dc=sumak,dc=local -w "$LDAP_ADMIN_PASSWORD" -b ou=staff,dc=sumak,dc=local uid=synthetic.admin dn
-  check "ldap 30 staff exist (first-login seed, SCRUM-246)" bash -c "[ \$(\"\$@\" exec -T openldap ldapsearch -x -H ldap://localhost -D cn=admin,dc=sumak,dc=local -w \"$LDAP_ADMIN_PASSWORD\" -b ou=staff,dc=sumak,dc=local '(uid=99*)' uid | grep -c '^uid:') -eq 30 ]" _ "${DC[@]}"
+if running ad; then
+  adq() { "${DC[@]}" exec -T -e LDAPTLS_CACERT=/etc/sumak-ad/trust/ad-ca.crt ad ldapsearch -x -H "ldaps://${AD_HOSTNAME:-ad}:636" -D "$AD_BIND_DN" -w "$AD_BIND_PASSWORD" -b "$AD_USERS_DN" "$@"; }
+  check "ad ldaps bind (TLS verified by the DC certificate)" adq -s base dn
+  ad_staff_count() { [ "$(adq "(employeeID=99*)" dn | grep -c '^dn:')" -eq 30 ]; }
+  check "ad 30 staff exist (first-login seed, SCRUM-246)" ad_staff_count
 fi
 
 if running n8n; then

@@ -18,7 +18,7 @@ import org.testcontainers.utility.MountableFile;
 /** JNDI lookup against a throwaway OpenLDAP loaded with the synthetic local seed. */
 @EnabledIf("dockerAvailable")
 class JndiLdapLookupIT {
-  private static final Path SEED = Path.of("../../infra/local/ldap/seed.ldif");
+  private static final Path SEED = Path.of("src/test/resources/ldap/seed.ldif");
   private static final String ADMIN_PASSWORD = "synthetic-throwaway-admin";
 
   private static GenericContainer<?> ldap;
