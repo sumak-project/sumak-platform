@@ -4,6 +4,7 @@ import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.port.EventPublicationException;
 import ec.gob.sumak.config.application.port.EventPublisher;
 import ec.gob.sumak.config.application.port.OutboxMessage;
+import ec.gob.sumak.logging.CorrelationId;
 import io.opentelemetry.api.trace.SpanKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -79,6 +80,10 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
       var record = new ProducerRecord<>(TOPIC, message.key().toString(), message.payload());
       telemetry.inject(
           (name, value) -> record.headers().add(name, value.getBytes(StandardCharsets.UTF_8)));
+      String correlationId = CorrelationId.current();
+      if (correlationId != null) {
+        record.headers().add(CorrelationId.HEADER, correlationId.getBytes(StandardCharsets.UTF_8));
+      }
       producer.send(record).get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
       LOG.atDebug()
           .addKeyValue("operation", "kafka_publish")

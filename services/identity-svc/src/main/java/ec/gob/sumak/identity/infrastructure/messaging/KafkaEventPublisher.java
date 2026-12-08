@@ -5,6 +5,7 @@ import ec.gob.sumak.identity.application.port.EventPublisher;
 import ec.gob.sumak.identity.application.port.OutboxMessage;
 import ec.gob.sumak.identity.infrastructure.telemetry.OutboxDeliveryLog;
 import ec.gob.sumak.identity.infrastructure.telemetry.Spans;
+import ec.gob.sumak.logging.CorrelationId;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.SpanKind;
@@ -133,6 +134,10 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
             Context.current(),
             record.headers(),
             (headers, key, value) -> headers.add(key, value.getBytes(StandardCharsets.UTF_8)));
+    String correlationId = CorrelationId.current();
+    if (correlationId != null) {
+      record.headers().add(CorrelationId.HEADER, correlationId.getBytes(StandardCharsets.UTF_8));
+    }
     try {
       producer.send(record).get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
       return null;

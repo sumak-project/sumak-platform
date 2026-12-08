@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.adapter.in;
 
+import ec.gob.sumak.logging.web.CorrelationWebFilter;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -12,6 +13,11 @@ import reactor.netty.http.server.HttpServer;
 
 @Configuration(proxyBeanMethods = false)
 class ConfigHttpConfiguration {
+
+  @Bean
+  CorrelationWebFilter correlationWebFilter() {
+    return new CorrelationWebFilter();
+  }
 
   @Bean
   WebServerFactoryCustomizer<NettyReactiveWebServerFactory> noStoreResponses() {

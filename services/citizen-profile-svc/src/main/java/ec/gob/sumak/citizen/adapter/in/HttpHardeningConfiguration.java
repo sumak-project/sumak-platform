@@ -1,5 +1,6 @@
 package ec.gob.sumak.citizen.adapter.in;
 
+import ec.gob.sumak.logging.web.CorrelationWebFilter;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -13,6 +14,11 @@ import reactor.netty.http.server.HttpServer;
 /** The only HTTP surface is technical health; responses are never cached. */
 @Configuration(proxyBeanMethods = false)
 class HttpHardeningConfiguration {
+
+  @Bean
+  CorrelationWebFilter correlationWebFilter() {
+    return new CorrelationWebFilter();
+  }
 
   @Bean
   WebServerFactoryCustomizer<NettyReactiveWebServerFactory> noStoreResponses() {
