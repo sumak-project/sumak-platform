@@ -55,7 +55,7 @@ Theme (system, light, dark), language (Spanish, Kichwa) and text size (4 steps) 
 ## Checks
 
 ```bash
-cd apps/admin-web && npm ci && npm run build   # tsc --noEmit + vite build
+cd apps/admin-web && npm ci && npm test && npm run build   # vitest (jsdom) + tsc --noEmit + vite build
 ```
 
-No automated UI tests exist yet (`NOT_RUN`); the layout was checked by hand in light, dark, Kichwa and a 390 px viewport with mocked data. A grep gate for raw colors outside `src/design/` is a suggested follow-up.
+`npm test` runs 54 tests (SCRUM-264): i18n (fallback, placeholders, every `ki` key exists in `es`), the **raw-values guard** (`src/design/tokens.guard.test.ts` fails on hex/rgb colors, px font sizes or font names outside `src/design/`), preferences and theme, settings menu, role-based navigation, drawer, dialogs and the users page, all with mocked `fetch`. Limits: no end-to-end test against Keycloak, no visual regression, no WCAG audit (`NOT_RUN`). The fallback test uses a real key missing from `ki.ts`; adapt it when the Kichwa dictionary is complete.
