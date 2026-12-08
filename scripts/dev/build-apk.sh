@@ -2,6 +2,8 @@
 # Usage: scripts/dev/build-apk.sh [dev|qa|prod|all]   (default: all)
 # Builds apps/mobile/dist-apk/sumak-<env>.apk inside Docker. See apps/mobile/README.md.
 #   SUMAK_DEV_CA        public DEV certificate (default ~/.sumak/tls/dev/selfsigned.crt)
+#   SUMAK_GOOGLE_SERVICES  google-services.json of the Firebase project (default docs/google-services.json);
+#                       used for an environment only if it lists that build's package; never committed
 #   SUMAK_PROD_API_URL  https URL of PROD; empty builds an APK that reports it as unavailable
 set -euo pipefail
 target=${1:-all}
@@ -17,6 +19,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 mobile=$root/apps/mobile
 cache=$root/build/mobile-apk   # ignored by Git: staging copy, Gradle and npm caches
 dev_ca=${SUMAK_DEV_CA:-$HOME/.sumak/tls/dev/selfsigned.crt}
+firebase_file=${SUMAK_GOOGLE_SERVICES:-$root/docs/google-services.json}
 
 mkdir -p "$cache/work" "$cache/home" "$mobile/dist-apk"
 
@@ -27,6 +30,14 @@ for env in "${environments[@]}"; do
     [[ -f $dev_ca ]] || { echo "DEV certificate not found: $dev_ca (set SUMAK_DEV_CA)" >&2; exit 1; }
     # Only the certificate file is mounted, never its directory.
     extra=(-v "$(realpath "$dev_ca"):/certs/dev.crt:ro" -e SUMAK_DEV_CA=/certs/dev.crt)
+  fi
+  # Push needs the Firebase file; an environment whose package is not in it is built without push.
+  package=$(node -p "require('$mobile/environments').environment('$env').androidPackage")
+  if [[ -f $firebase_file ]] && grep -q "\"package_name\": *\"$package\"" "$firebase_file"; then
+    extra+=(-v "$(realpath "$firebase_file"):/secrets/google-services.json:ro" -e SUMAK_GOOGLE_SERVICES_FILE=/secrets/google-services.json)
+    echo "   Firebase: enabled for $package"
+  else
+    echo "   Firebase: $package not in the file, building without push"
   fi
   rm -f "$mobile/dist-apk/sumak-$env.apk"
   # The build runs on a copy: expo prebuild rewrites package.json and generates android/.
