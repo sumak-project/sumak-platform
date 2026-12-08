@@ -45,11 +45,14 @@ class TelegramDestinationServiceTest {
   @Test
   void invalidInputIsRejectedWithoutEchoingIt() {
     try (var logs = new LogCapture()) {
-      assertThatThrownBy(() -> service.link("s", recipient, "0999", CHAT, UUID.randomUUID()))
+      // Fixed command ids: a random UUID is hex and could contain the probe strings by chance.
+      var first = UUID.fromString("11111111-1111-4111-8111-111111111111");
+      var second = UUID.fromString("22222222-2222-4222-8222-222222222222");
+      assertThatThrownBy(() -> service.link("s", recipient, "0999", CHAT, first))
           .isInstanceOf(IllegalArgumentException.class);
-      assertThatThrownBy(() -> service.link("s", recipient, PHONE, "abc", UUID.randomUUID()))
+      assertThatThrownBy(() -> service.link("s", recipient, PHONE, "qzx", second))
           .isInstanceOf(IllegalArgumentException.class);
-      assertThat(logs.output()).doesNotContain("0999").doesNotContain("abc");
+      assertThat(logs.output()).doesNotContain("0999").doesNotContain("qzx");
     }
   }
 
