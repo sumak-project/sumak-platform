@@ -89,6 +89,15 @@ class EventNotificationMapperTest {
   }
 
   @Test
+  void aReplacedSessionMapsToItsOwnTemplateForTheUser() {
+    var plan = mapper.map(event("KeycloakSessionReplaced", account, Map.of())).orElseThrow();
+    assertThat(plan.templateCode()).isEqualTo("SESSION_REPLACED");
+    assertThat(plan.recipientRef()).isEqualTo(account);
+    assertThat(plan.variables()).containsOnlyKeys("occurred_at");
+    assertThat(EventNotificationMapper.SUPPORTED).contains("KeycloakSessionReplaced");
+  }
+
+  @Test
   void unknownTypeHasNoPlanAndBadDataIsRejected() {
     assertThat(mapper.map(event("SomethingElse", account, Map.of()))).isEmpty();
     assertThatThrownBy(() -> mapper.map(event("ConfigurationRulePublished", account, Map.of())))

@@ -42,6 +42,7 @@ gRPC `LinkTelegramDestination`/`UnlinkTelegramDestination` and the Keycloak logi
 | `ConsentChanged` | same | `CONSENT_CHANGED` | same | `occurred_at` |
 | `ConfigurationRulePublished` (config-svc, flat payload, no `eventType`) | `sumak.config.configuration-rule-published.v1` | `CONFIG_RULE_PUBLISHED` | broadcast | `rule_code`, `rule_version`, `effective_from` |
 | Keycloak `LOGIN` / `LOGOUT` (poller) | Keycloak admin events API | `LOGIN_SUCCEEDED` / `LOGOUT_SUCCEEDED` | Keycloak `userId` (UUID) | `occurred_at` |
+| Keycloak `LOGOUT` with detail `reason=session_replaced` (poller, SCRUM-261) | Keycloak admin events API | `SESSION_REPLACED` ("Tu sesión se cerró porque iniciaste sesión en otro dispositivo"; migration V8, n8n contract 1.4.0) | Keycloak `userId` (UUID) | `occurred_at` |
 
 Processing: `inbox_event` insert + IN_APP request (`RequestNotificationService`, deterministic
 command id = UUID v5 of event, recipient and template) + `notification_delivery` row commit in one
@@ -143,6 +144,7 @@ never committed).
   and `(recipient_ref, device_key)`, a new token rotates) and `RevokeDevice`
   (`REVOKED`/`NOT_REGISTERED`). These are the NOTIF side of `registerMyDevice`/`revokeMyDevice`;
   the GraphQL exposure belongs to the BFF.
+- **Replaced session:** `KeycloakSessionReplaced` (a session ended by a newer sign-in) notifies like any event and does NOT revoke devices (the new browser keeps its push registration).
 - **Logout:** a `KeycloakLogout` event revokes every FCM device of the user in the event
   transaction, before the fan-out, so neither the logout notice nor later events are pushed to a
   revoked device. The user registers the device again at the next login.

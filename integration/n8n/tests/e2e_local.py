@@ -272,6 +272,7 @@ def recipient_cases(env: str) -> None:
         "PROFILE_UPDATED": "Tu perfil fue actualizado.",
         "CONSENT_CHANGED": "Cambi\u00f3 tu consentimiento de datos.",
         "LOGOUT_SUCCEEDED": "Cerraste sesi\u00f3n en SUMAK.",
+        "SESSION_REPLACED": "Tu sesi\u00f3n se cerr\u00f3 porque iniciaste sesi\u00f3n en otro dispositivo.",
     }
     for code, text in expected.items():
         before = len(calls())

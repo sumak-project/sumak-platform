@@ -316,6 +316,28 @@ if running identity-svc; then
         return $ok_chat
       }
       check "keycloak login -> poller -> Telegram to the user's linked chat" login_notifies
+      # (3) SCRUM-261: the demo administrator's session replaced by a newer sign-in -> notice on the linked chat.
+      session_replaced_notifies() {
+        local chat sub rc=1; chat="8181$(date +%s)"
+        # shellcheck source=lib/pkce_session.sh
+        source lib/pkce_session.sh
+        sub="$SESSION_ADMIN_USER_ID"
+        local d; d=$(mktemp -d) || return 1
+        admin_clear_sessions || return 1
+        grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$sub\",\"phoneE164\":\"+593999000003\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -Eq 'LINKED|UNCHANGED' || return 1
+        if pkce_login "$d/a" && [ "$PKCE_STATE" = code ] && pkce_login "$d/b" && [ "$PKCE_STATE" = confirm ] \
+           && pkce_answer "$d/b" continue && [ "$PKCE_STATE" = code ]; then
+          for _ in $(seq 20); do
+            curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\",\"text\":\"[^\"]*Tu sesi.n se cerr. porque iniciaste sesi.n en otro dispositivo" && { rc=0; break; }
+            sleep 2
+          done
+        fi
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$sub\"}" >/dev/null
+        admin_clear_sessions || true
+        find "$d" -type f -delete; rmdir "$d"
+        return $rc
+      }
+      check "keycloak replaced admin session -> poller -> Telegram notice (SCRUM-261)" session_replaced_notifies
     else
       log_warn "SKIP login->Telegram delivery and routing checks: notification-svc has no LinkTelegramDestination yet"
     fi

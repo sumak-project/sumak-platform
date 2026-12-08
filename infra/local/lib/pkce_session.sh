@@ -57,7 +57,7 @@ _admin_token() {
 # admin_sessions : number of sessions of the demo administrator in the protected client.
 admin_sessions() {
   local t; t=$(_admin_token) || return 1
-  curl -fsS -H "Authorization: Bearer $t" "$KC_BASE/admin/realms/$KC_REALM/users/$SESSION_ADMIN_USER_ID/sessions" | grep -o "\"$KC_CLIENT\"" | wc -l
+  curl -fsS -H "Authorization: Bearer $t" "$KC_BASE/admin/realms/$KC_REALM/users/$SESSION_ADMIN_USER_ID/sessions" | { grep -o "\"$KC_CLIENT\"" || true; } | wc -l
 }
 admin_clear_sessions() {
   local t; t=$(_admin_token) || return 1

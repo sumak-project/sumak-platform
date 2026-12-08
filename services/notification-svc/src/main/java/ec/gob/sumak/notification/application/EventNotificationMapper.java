@@ -13,7 +13,7 @@ import java.util.UUID;
  *   <li>citizen-profile events: {@code payload.accountRef} when the producer sends it, else {@code
  *       payload.citizenRef}, else the aggregate reference (today the profile id, see README);
  *   <li>{@code ConfigurationRulePublished}: broadcast;
- *   <li>Keycloak login/logout: the aggregate reference is the Keycloak user id.
+ *   <li>Keycloak login/logout/replaced session: the aggregate reference is the Keycloak user id.
  * </ul>
  */
 public final class EventNotificationMapper {
@@ -27,6 +27,9 @@ public final class EventNotificationMapper {
   public static final String LOGIN = "KeycloakLogin";
   public static final String LOGOUT = "KeycloakLogout";
 
+  /** A LOGOUT ended by the single-session authenticator because of a newer sign-in (SCRUM-261). */
+  public static final String SESSION_REPLACED = "KeycloakSessionReplaced";
+
   /** Event types this service turns into notifications. */
   public static final java.util.Set<String> SUPPORTED =
       java.util.Set.of(
@@ -38,7 +41,8 @@ public final class EventNotificationMapper {
           CONSENT_CHANGED,
           CONFIG_RULE_PUBLISHED,
           LOGIN,
-          LOGOUT);
+          LOGOUT,
+          SESSION_REPLACED);
 
   public Optional<NotificationPlan> map(DomainEvent event) {
     var occurred = Map.of("occurred_at", event.occurredAt().toString());
@@ -53,6 +57,7 @@ public final class EventNotificationMapper {
       case CONSENT_CHANGED -> person("CONSENT_CHANGED", event, occurred);
       case LOGIN -> person("LOGIN_SUCCEEDED", event, occurred);
       case LOGOUT -> person("LOGOUT_SUCCEEDED", event, occurred);
+      case SESSION_REPLACED -> person("SESSION_REPLACED", event, occurred);
       case CONFIG_RULE_PUBLISHED -> {
         var variables = new LinkedHashMap<String, String>();
         variables.put("rule_code", required(event, "ruleCode"));

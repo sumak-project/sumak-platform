@@ -22,11 +22,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 /**
- * Polls the Keycloak events and feeds LOGIN and LOGOUT to the event processor. The event id is a
- * name-based UUID of time, user and type, so the processor's inbox makes every poll idempotent; an
- * in-memory set only spares repeated database round trips. Only events from {@code startup -
- * lookback} on are considered, so a first start does not announce the whole day. A failure of one
- * poll is logged and the next poll tries again. Never logs user ids, tokens or addresses.
+ * Polls the Keycloak events and feeds LOGIN, LOGOUT and replaced sessions to the event processor.
+ * The event id is a name-based UUID of time, user and type, so the processor's inbox makes every
+ * poll idempotent; an in-memory set only spares repeated database round trips. Only events from
+ * {@code startup - lookback} on are considered, so a first start does not announce the whole day. A
+ * failure of one poll is logged and the next poll tries again. Never logs user ids, tokens or
+ * addresses.
  */
 final class KeycloakEventPoller implements SmartLifecycle {
   private static final Logger LOG = LoggerFactory.getLogger(KeycloakEventPoller.class);
@@ -81,10 +82,7 @@ final class KeycloakEventPoller implements SmartLifecycle {
               .log("Keycloak event skipped: user id is not a UUID");
           continue;
         }
-        String type =
-            "LOGIN".equals(event.type())
-                ? EventNotificationMapper.LOGIN
-                : EventNotificationMapper.LOGOUT;
+        String type = typeOf(event);
         UUID eventId = NameBasedUuid.of("keycloak|" + event.timeMillis() + "|" + user + "|" + type);
         if (seen.contains(eventId)) {
           continue;
@@ -121,6 +119,16 @@ final class KeycloakEventPoller implements SmartLifecycle {
       Thread.currentThread().interrupt();
       return 0;
     }
+  }
+
+  /** A session ended by a newer sign-in is not a logout: it must not revoke push devices. */
+  private static String typeOf(KeycloakEvent event) {
+    if ("LOGIN".equals(event.type())) {
+      return EventNotificationMapper.LOGIN;
+    }
+    return event.sessionReplaced()
+        ? EventNotificationMapper.SESSION_REPLACED
+        : EventNotificationMapper.LOGOUT;
   }
 
   private void remember(UUID eventId) {

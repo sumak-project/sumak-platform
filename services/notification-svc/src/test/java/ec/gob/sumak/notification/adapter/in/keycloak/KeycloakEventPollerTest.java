@@ -124,6 +124,37 @@ class KeycloakEventPollerTest {
   }
 
   @Test
+  void aLogoutWithTheSessionReplacedReasonIsNotALogout() {
+    eventsJson.set(
+        "["
+            + "{\"time\":"
+            + now.minusSeconds(5).toEpochMilli()
+            + ",\"type\":\"LOGOUT\",\"userId\":\""
+            + user
+            + "\",\"details\":{\"reason\":\"session_replaced\"}},"
+            + event("LOGOUT", now.minusSeconds(30), user.toString())
+            + "]");
+    var sink = new ArrayList<DomainEvent>();
+    assertThat(poller(sink).pollOnce()).isEqualTo(2);
+    assertThat(sink)
+        .extracting(DomainEvent::eventType)
+        .containsExactly("KeycloakLogout", "KeycloakSessionReplaced");
+  }
+
+  @Test
+  void aReasonOnALoginIsIgnored() {
+    eventsJson.set(
+        "[{\"time\":"
+            + now.minusSeconds(5).toEpochMilli()
+            + ",\"type\":\"LOGIN\",\"userId\":\""
+            + user
+            + "\",\"details\":{\"reason\":\"session_replaced\"}}]");
+    var sink = new ArrayList<DomainEvent>();
+    poller(sink).pollOnce();
+    assertThat(sink).extracting(DomainEvent::eventType).containsExactly("KeycloakLogin");
+  }
+
+  @Test
   void requestsTheRightEndpointWithAServiceTokenAndReusesIt() {
     var sink = new ArrayList<DomainEvent>();
     var poller = poller(sink);
