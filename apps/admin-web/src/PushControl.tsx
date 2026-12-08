@@ -14,8 +14,10 @@ export function PushControl({ t, firebase, accessToken }: PushControlProps) {
   const [state, setState] = useState<PushState>(() => pushState(firebase));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [reason, setReason] = useState('');
   const [toast, setToast] = useState<PushMessage | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const resumed = useRef(false);
 
   useEffect(
     () =>
@@ -27,13 +29,26 @@ export function PushControl({ t, firebase, accessToken }: PushControlProps) {
     [],
   );
 
+  // Logout revokes this browser's device; once the permission was granted, sign-in registers it again
+  // without a prompt (no click needed). Failures stay silent: the button remains available.
+  useEffect(() => {
+    if (!firebase || resumed.current || state !== 'available' || Notification.permission !== 'granted') return;
+    resumed.current = true;
+    enablePush(firebase, accessToken)
+      .then(setState)
+      .catch(() => undefined);
+  }, [firebase, state, accessToken]);
+
   const enable = async () => {
     if (!firebase) return;
     setBusy(true);
     setFailed(false);
     try {
       setState(await enablePush(firebase, accessToken));
-    } catch {
+    } catch (failure) {
+      // Only the error code/name (never the token or the message body) to make failures diagnosable.
+      const code = (failure as { code?: string; name?: string })?.code ?? (failure as Error)?.name ?? 'unknown';
+      setReason(String(code).slice(0, 80));
       setFailed(true);
     } finally {
       setBusy(false);
@@ -56,6 +71,7 @@ export function PushControl({ t, firebase, accessToken }: PushControlProps) {
       {failed && (
         <p className="error" role="alert">
           {t('push_error')}
+          {reason && <small> ({reason})</small>}
         </p>
       )}
       {toast && (
