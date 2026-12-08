@@ -75,6 +75,31 @@ if running keycloak; then
     curl -fsS "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/auth?client_id=sumak-local-cli&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A9%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256" | grep -q '/login/sumak/'
   }
   check "keycloak login page serves the sumak theme" retry 5 kc_login_theme
+
+  # SCRUM-261: one admin-web session per administrator. Two browsers (cookie jars) of the demo admin: the second one gets
+  # the confirmation page; Cancelar keeps the first session, Continuar ends it. Needs the apps profile (admin seed + flow job).
+  # shellcheck source=lib/pkce_session.sh
+  source lib/pkce_session.sh
+  if admin_sessions >/dev/null 2>&1; then
+    single_admin_session() {
+      local d; d=$(mktemp -d) || return 1
+      local ok=1 rt1 rt2
+      admin_clear_sessions || return 1
+      pkce_login "$d/a" && [ "$PKCE_STATE" = code ] || ok=0
+      rt1=$(pkce_refresh_token)
+      [ "$ok" = 1 ] && { pkce_login "$d/b"; [ "$PKCE_STATE" = confirm ] || ok=0; }
+      [ "$ok" = 1 ] && { pkce_answer "$d/b" cancel; [ "$PKCE_STATE" = denied ] && refresh_works "$rt1" && [ "$(admin_sessions)" = 1 ] || ok=0; }
+      [ "$ok" = 1 ] && { pkce_login "$d/b"; [ "$PKCE_STATE" = confirm ] || ok=0; }
+      [ "$ok" = 1 ] && { pkce_answer "$d/b" continue; [ "$PKCE_STATE" = code ] || ok=0; rt2=$(pkce_refresh_token); }
+      [ "$ok" = 1 ] && { ! refresh_works "$rt1" && refresh_works "$rt2" && [ "$(admin_sessions)" = 1 ] || ok=0; }
+      admin_clear_sessions || true
+      find "$d" -type f -delete; rmdir "$d"
+      [ "$ok" = 1 ]
+    }
+    check "keycloak single admin session: confirmation page, Cancelar keeps, Continuar replaces (SCRUM-261)" retry 2 single_admin_session
+  else
+    log_warn "single admin session check skipped (demo administrator not seeded: apps profile not run)"
+  fi
 fi
 if running ad; then
   adq() { "${DC[@]}" exec -T -e LDAPTLS_CACERT=/etc/sumak-ad/trust/ad-ca.crt ad ldapsearch -x -H "ldaps://${AD_HOSTNAME:-ad}:636" -D "$AD_BIND_DN" -w "$AD_BIND_PASSWORD" -b "$AD_USERS_DN" "$@"; }
