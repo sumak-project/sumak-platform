@@ -99,6 +99,18 @@ ensure_tls() {
   fi
 }
 
+# One-shot jobs that must run again on every `up` (images are rebuilt under the same tag, so compose would otherwise keep the
+# old exited container): all *-migration jobs run before their service, keycloak-events-init after keycloak is (re)created.
+rerun_one_shots() {
+  local jobs; jobs=$(compose config --services | grep -E -- '-migration$|^keycloak-events-init$' || true)
+  [ -z "$jobs" ] && return 0
+  log_info "removing finished one-shot jobs so up runs them again: $(echo "$jobs" | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  compose rm -f -s $jobs >/dev/null 2>&1 || true
+}
+
+# FCM push: the Firebase service-account JSON must be readable by uid 10001 inside the container.
+# Keep mode 600 with: setfacl -m u:10001:r <file>
 case "$cmd" in
   up)
     ensure_env
@@ -106,6 +118,7 @@ case "$cmd" in
     apply_telegram_mode
     ensure_tls
     log_info "starting profiles: ${profiles[*]}"
+    rerun_one_shots
     compose up -d --build --wait --wait-timeout 300 || { log_error "stack did not become healthy" STACK_UNHEALTHY; compose ps >&2; exit 1; }
     log_info "stack healthy; run ./stack.sh smoke to verify"
     ;;

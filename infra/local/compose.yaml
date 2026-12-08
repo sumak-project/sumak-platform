@@ -264,7 +264,8 @@ services:
       - keycloak-data:/opt/keycloak/data
       - ad-trust:/opt/keycloak/ad-trust:ro
       - ./keycloak/sumak-dev-realm.json:/opt/keycloak/data/import/sumak-dev-realm.json:ro
-      - ../keycloak/themes/sumak:/opt/keycloak/themes/sumak:ro
+      # Parent directory, not themes/sumak: a bind mount of the child goes stale (empty) when git replaces that directory.
+      - ../keycloak/themes:/opt/keycloak/themes:ro
     depends_on:
       ad: {condition: service_healthy}
     healthcheck:
