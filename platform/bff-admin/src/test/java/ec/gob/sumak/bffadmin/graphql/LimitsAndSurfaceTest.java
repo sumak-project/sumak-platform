@@ -44,7 +44,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "assignInstitutionalRoles",
             "setInstitutionalUserStatus",
             "updateAgeThresholds",
-            "createTelegramLink");
+            "createTelegramLink",
+            "registerMyDevice",
+            "revokeMyDevice");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
         new String[] {"identity-v1.graphqls", "config-v1.graphqls", "notification-v1.graphqls"}) {
@@ -57,7 +59,7 @@ class LimitsAndSurfaceTest extends ComponentTest {
     for (var root : List.of(schema.getQueryType(), schema.getMutationType())) {
       for (var field : root.getFieldDefinitions()) {
         // Self-service Telegram operations are not scoped to institutional administration.
-        if (field.getName().endsWith("TelegramLink")) {
+        if (field.getName().endsWith("TelegramLink") || field.getName().endsWith("MyDevice")) {
           assertThat(field.getAppliedDirectives())
               .extracting(GraphQLAppliedDirective::getName)
               .containsExactly("requiresAction");

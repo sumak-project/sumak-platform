@@ -9,6 +9,10 @@ import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
 import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkResponse;
 import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusRequest;
 import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusResponse;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceResponse;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceResponse;
 import io.grpc.Status;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -169,6 +173,83 @@ class NotificationOperationsTest extends ComponentTest {
           .doesNotContain(SERVICE_TOKEN)
           .doesNotContain(userToken)
           .doesNotContain(USER_A);
+    }
+  }
+
+  private static final String REGISTER =
+      "mutation($id: ID!, $key: String!, $token: String!) { registerMyDevice(commandId: $id,"
+          + " deviceKey: $key, platform: WEB, fcmToken: $token) { status } }";
+  private static final String REVOKE =
+      "mutation($key: String!) { revokeMyDevice(deviceKey: $key) { status } }";
+  private static final String FCM_TOKEN = "synthetic-fcm-token-never-log-0123456789";
+
+  @ParameterizedTest
+  @ValueSource(strings = {"REGISTERED", "UNCHANGED"})
+  void registerForwardsTheSubjectAndTheDeviceWithTheServiceToken(String status) {
+    NOTIFICATION.respond(RegisterDeviceResponse.newBuilder().setStatus(status).build());
+    String userToken = token(user(USER_A));
+
+    var response =
+        client.post(
+            userToken,
+            REGISTER,
+            Map.of("id", Operations.COMMAND, "key", "web-abcdef12", "token", FCM_TOKEN));
+
+    assertThat(response.errors()).isEmpty();
+    assertThat(response.data()).isEqualTo(Map.of("registerMyDevice", Map.of("status", status)));
+    var call = NOTIFICATION.calls().get(0);
+    assertThat(call.authorization()).isEqualTo("Bearer " + SERVICE_TOKEN);
+    var request = (RegisterDeviceRequest) call.request();
+    assertThat(request.getRecipientRef()).isEqualTo(USER_A);
+    assertThat(request.getDeviceKey()).isEqualTo("web-abcdef12");
+    assertThat(request.getPlatform()).isEqualTo("WEB");
+    assertThat(request.getFcmToken()).isEqualTo(FCM_TOKEN);
+    assertThat(request.getCommandId()).isEqualTo(Operations.COMMAND);
+  }
+
+  @Test
+  void revokeForwardsTheSubjectAndTheDevice() {
+    NOTIFICATION.respond(RevokeDeviceResponse.newBuilder().setStatus("REVOKED").build());
+
+    var response = client.post(token(user(USER_B)), REVOKE, Map.of("key", "web-abcdef12"));
+
+    assertThat(response.errors()).isEmpty();
+    assertThat(response.data()).isEqualTo(Map.of("revokeMyDevice", Map.of("status", "REVOKED")));
+    var request = (RevokeDeviceRequest) NOTIFICATION.calls().get(0).request();
+    assertThat(request.getRecipientRef()).isEqualTo(USER_B);
+    assertThat(request.getDeviceKey()).isEqualTo("web-abcdef12");
+  }
+
+  @Test
+  void deviceOperationsRejectUnauthenticatedAndBadCommandsWithoutACall() {
+    NOTIFICATION.respond(RegisterDeviceResponse.getDefaultInstance());
+    var args =
+        Map.<String, Object>of("id", Operations.COMMAND, "key", "web-abcdef12", "token", FCM_TOKEN);
+
+    client.post(null, REGISTER, args).assertRejected("UNAUTHENTICATED");
+    client.post(null, REVOKE, Map.of("key", "web-abcdef12")).assertRejected("UNAUTHENTICATED");
+    client
+        .post(
+            token(user(USER_A)),
+            REGISTER,
+            Map.of("id", "not-a-uuid", "key", "web-abcdef12", "token", FCM_TOKEN))
+        .assertRejected("VALIDATION_FAILED");
+
+    assertThat(NOTIFICATION.calls()).isEmpty();
+  }
+
+  @Test
+  void theFcmTokenIsNeverLogged() {
+    NOTIFICATION.respond(RegisterDeviceResponse.newBuilder().setStatus("REGISTERED").build());
+    try (var capture = new JsonLogCapture()) {
+      client
+          .post(
+              token(user(USER_A)),
+              REGISTER,
+              Map.of("id", Operations.COMMAND, "key", "web-abcdef12", "token", FCM_TOKEN))
+          .data();
+
+      assertThat(capture.output()).contains("REGISTER_DEVICE").doesNotContain(FCM_TOKEN);
     }
   }
 }

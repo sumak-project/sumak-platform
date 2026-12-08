@@ -3,6 +3,8 @@ package ec.gob.sumak.bffadmin.graphql;
 import ec.gob.sumak.bffadmin.backend.CallContext;
 import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
 import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusRequest;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceRequest;
 import java.util.regex.Pattern;
 
 /**
@@ -27,6 +29,23 @@ final class NotificationRequests {
         .setRecipientRef(recipient(caller))
         .setDisplayName(displayName(caller))
         .setCommandId(Wire.uuid(commandId));
+  }
+
+  /** The fcm token is sensitive: it is passed through and never logged by this class. */
+  static RegisterDeviceRequest.Builder register(
+      CallContext caller, String commandId, String deviceKey, String platform, String fcmToken) {
+    return RegisterDeviceRequest.newBuilder()
+        .setRecipientRef(recipient(caller))
+        .setCommandId(Wire.uuid(commandId))
+        .setDeviceKey(deviceKey)
+        .setPlatform(platform)
+        .setFcmToken(fcmToken);
+  }
+
+  static RevokeDeviceRequest.Builder revoke(CallContext caller, String deviceKey) {
+    return RevokeDeviceRequest.newBuilder()
+        .setRecipientRef(recipient(caller))
+        .setDeviceKey(deviceKey);
   }
 
   /** A subject that is not a UUID cannot be a notification recipient. */

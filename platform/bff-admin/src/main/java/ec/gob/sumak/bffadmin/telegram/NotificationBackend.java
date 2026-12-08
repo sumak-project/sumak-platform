@@ -10,7 +10,11 @@ import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusRequest;
 import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusResponse;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc.NotificationServiceFutureStub;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceResponse;
 import ec.gob.sumak.contracts.notification.v1.RequestContext;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceResponse;
 import io.opentelemetry.api.OpenTelemetry;
 import java.time.Duration;
 import java.util.function.BiFunction;
@@ -68,6 +72,24 @@ public final class NotificationBackend implements AutoCloseable {
         "CREATE_TELEGRAM_LINK",
         caller,
         (stub, context) -> stub.createTelegramLink(request.setContext(context).build()));
+  }
+
+  public Mono<RegisterDeviceResponse> registerDevice(
+      CallContext caller, RegisterDeviceRequest.Builder request) {
+    return call(
+        true,
+        "REGISTER_DEVICE",
+        caller,
+        (stub, context) -> stub.registerDevice(request.setContext(context).build()));
+  }
+
+  public Mono<RevokeDeviceResponse> revokeDevice(
+      CallContext caller, RevokeDeviceRequest.Builder request) {
+    return call(
+        true,
+        "REVOKE_DEVICE",
+        caller,
+        (stub, context) -> stub.revokeDevice(request.setContext(context).build()));
   }
 
   private <T> Mono<T> call(
