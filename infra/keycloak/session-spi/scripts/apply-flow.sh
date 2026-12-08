@@ -1,6 +1,6 @@
 #!/bin/bash
 # SCRUM-261: wires the "sumak-single-session" authenticator into a realm with kcadm. Idempotent and non-destructive:
-# it creates the browser flow `sumak-admin-browser` once (cookie OR username/password + single-session step), keeps
+# it creates the browser flow `sumak-admin-browser` once (username/password + single-session step, no SSO-cookie shortcut), keeps
 # its client id in the authenticator config and binds the flow to ONE client only (browser flow override), so no
 # other client changes. It never touches users or sessions. Works on a new or an existing realm (the realm import
 # only runs when the realm does not exist).
@@ -34,8 +34,6 @@ flow_id=$($K get authentication/flows -r "$R" --fields id,alias --format csv --n
 if [ -z "$flow_id" ]; then
   flow_id=$($K create authentication/flows -r "$R" -s alias="$FLOW" -s providerId=basic-flow -s topLevel=true -s builtIn=false \
     -s description="SUMAK admin browser flow: one session per administrator (SCRUM-261)" -i)
-  $K create "authentication/flows/$FLOW/executions/execution" -r "$R" -s provider=auth-cookie >/dev/null
-  set_requirement "$FLOW" "$(execution_id "$FLOW" auth-cookie)" ALTERNATIVE
   $K create "authentication/flows/$FLOW/executions/flow" -r "$R" -s alias="$FORMS" -s type=basic-flow -s provider=registration-page-form >/dev/null
   set_requirement "$FLOW" "$(execution_id "$FLOW" "$FORMS")" ALTERNATIVE
   $K create "authentication/flows/$FORMS/executions/execution" -r "$R" -s provider=auth-username-password-form >/dev/null
@@ -45,6 +43,14 @@ if [ -z "$flow_id" ]; then
   log "flow $FLOW created"
 else
   log "flow $FLOW already exists"
+fi
+
+# The SSO cookie must not skip the single-session step: a reload in a replaced browser would sign in silently and
+# leave two live sessions. Flows created before this fix still hold the cookie execution, so it is disabled here.
+cookie_exec=$(execution_id "$FLOW" auth-cookie)
+if [ -n "$cookie_exec" ]; then
+  set_requirement "$FLOW" "$cookie_exec" DISABLED
+  log "cookie shortcut disabled in $FLOW"
 fi
 
 step=$(execution_id "$FORMS" sumak-single-session)

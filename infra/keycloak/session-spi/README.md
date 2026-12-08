@@ -25,7 +25,7 @@ the admin-web client. This module is the Keycloak 26.8.2 authenticator that enfo
 
 The flow is applied with kcadm by `scripts/apply-flow.sh`, not by the realm import: the import only runs for a realm that does not
 exist yet, and importing custom flows drops the built-in ones. The script is idempotent, creates `sumak-admin-browser`
-(cookie OR username/password + this step), stores the client id in the authenticator config and binds the flow to that one client
+(username/password + this step; the SSO-cookie shortcut is disabled so a reload cannot bypass the check), stores the client id in the authenticator config and binds the flow to that one client
 (`authenticationFlowBindingOverrides.browser`). It never touches users or sessions.
 
 Variables: `KC_ADMIN_USER`, `KC_ADMIN_PASSWORD`, `SESSION_PROTECTED_CLIENT_ID` (required), `SESSION_REALM` (default `sumak-dev`),

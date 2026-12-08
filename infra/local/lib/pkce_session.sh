@@ -33,6 +33,14 @@ _pkce_classify() {
     if [ -n "$PKCE_CODE" ]; then PKCE_STATE=code; elif printf '%s' "$loc" | grep -q 'error='; then PKCE_STATE=denied; fi
   fi
 }
+# pkce_silent <jar> : succeeds when an authorization request with this browser's cookies signs in WITHOUT credentials
+# (the SSO-cookie shortcut). The single-admin-session flow must never allow it.
+pkce_silent() {
+  local jar="$1" challenge loc
+  challenge=$(printf '%s' "$(openssl rand -hex 32)" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+  loc=$(curl -sS -i -b "$jar" "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/auth?client_id=$KC_CLIENT&response_type=code&scope=openid&redirect_uri=$KC_REDIRECT&code_challenge=$challenge&code_challenge_method=S256" | tr -d '\r' | grep -i '^location:' | head -1)
+  printf '%s' "$loc" | grep -q '[?&]code='
+}
 # pkce_answer <jar> continue|cancel : answers the confirmation page.
 pkce_answer() {
   local jar="$1" choice="$2" page

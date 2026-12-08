@@ -92,6 +92,8 @@ if running keycloak; then
       [ "$ok" = 1 ] && { pkce_login "$d/b"; [ "$PKCE_STATE" = confirm ] || ok=0; }
       [ "$ok" = 1 ] && { pkce_answer "$d/b" continue; [ "$PKCE_STATE" = code ] || ok=0; rt2=$(pkce_refresh_token); }
       [ "$ok" = 1 ] && { ! refresh_works "$rt1" && refresh_works "$rt2" && [ "$(admin_sessions)" = 1 ] || ok=0; }
+      # A reload in the replaced browser must ask for credentials again (no silent sign-in through the SSO cookie).
+      [ "$ok" = 1 ] && { ! pkce_silent "$d/a" && [ "$(admin_sessions)" = 1 ] || ok=0; }
       admin_clear_sessions || true
       find "$d" -type f -delete; rmdir "$d"
       [ "$ok" = 1 ]
