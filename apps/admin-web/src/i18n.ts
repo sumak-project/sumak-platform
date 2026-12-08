@@ -1,7 +1,6 @@
 // Strings without a reviewed Kichwa source stay in Spanish through the fallback.
 const es = {
   login_retry: 'Ingresar',
-  logged_out: 'La sesión se cerró correctamente.',
   error_credentials: 'La sesión expiró o las credenciales no son válidas. Ingrese nuevamente.',
   error_forbidden: 'El acceso fue rechazado para esta cuenta.',
   error_network: 'No se pudo conectar con el servidor de la demostración.',
