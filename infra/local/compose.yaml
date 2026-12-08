@@ -236,7 +236,9 @@ services:
 
   keycloak:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    # Official image + the SUMAK providers (SCRUM-261); build context = repository root, own Dockerfile.dockerignore.
+    build: {context: ../.., dockerfile: infra/local/keycloak/Dockerfile}
+    image: sumak-keycloak:local
     profiles: [identity]
     networks: [sumak-local]
     command: [start-dev, --import-realm]
@@ -561,6 +563,26 @@ services:
         $$K create users -r master -s username=notification-events -s enabled=true 2>/dev/null || true
         $$K set-password -r master --username notification-events --new-password "$$EVENTS_PASSWORD"
         $$K add-roles -r master --uusername notification-events --cclientid sumak-dev-realm --rolename view-events --rolename view-users
+    depends_on:
+      keycloak: {condition: service_healthy}
+
+  # SCRUM-261: one admin-web session per administrator. Idempotent; applies to a new or an existing realm
+  # (the import only runs on an empty volume) and never touches users or sessions.
+  keycloak-session-flow-init:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [apps]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/bash, /opt/sumak/apply-flow.sh]
+    environment:
+      KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
+      KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      SESSION_REALM: sumak-dev
+      # The OAuth client admin-web signs in with (SUMAK_CLIENT_ID of apps/admin-web).
+      SESSION_PROTECTED_CLIENT_ID: ${ADMIN_WEB_CLIENT_ID:-sumak-local-cli}
+    volumes:
+      - ../keycloak/session-spi/scripts/apply-flow.sh:/opt/sumak/apply-flow.sh:ro
     depends_on:
       keycloak: {condition: service_healthy}
 

@@ -23,3 +23,9 @@
 
 - Check: `curl -s "http://localhost:18080/realms/sumak-dev/protocol/openid-connect/auth?client_id=...&response_type=code&redirect_uri=http://localhost:5173/&scope=openid"`
   must reference `/resources/<version>/login/sumak/css/sumak.css`.
+
+## Session confirmation page (SCRUM-261)
+
+`login/sumak-session-confirm.ftl` (messages `sessionConfirm*` in `messages_es.properties`) is rendered by the `sumak-single-session`
+authenticator (`infra/keycloak/session-spi/`) when an administrator already has a session for admin-web: Continuar / Cancelar.
+It needs the provider jar in the Keycloak image; without it the template is simply never used.

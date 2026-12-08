@@ -47,4 +47,7 @@ include(
     ":platform:bff-admin",
     ":platform:realtime-gateway",
     ":functions:media-processor-fn",
+    ":infra:keycloak-session-spi",
 )
+
+project(":infra:keycloak-session-spi").projectDir = file("infra/keycloak/session-spi")

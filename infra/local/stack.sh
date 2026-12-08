@@ -100,9 +100,9 @@ ensure_tls() {
 }
 
 # One-shot jobs that must run again on every `up` (images are rebuilt under the same tag, so compose would otherwise keep the
-# old exited container): all *-migration jobs run before their service, keycloak-events-init after keycloak is (re)created.
+# old exited container): all *-migration jobs run before their service, keycloak-events-init and keycloak-session-flow-init after keycloak is (re)created.
 rerun_one_shots() {
-  local jobs; jobs=$(compose config --services | grep -E -- '-migration$|^keycloak-events-init$' || true)
+  local jobs; jobs=$(compose config --services | grep -E -- '-migration$|^keycloak-events-init$|^keycloak-session-flow-init$' || true)
   [ -z "$jobs" ] && return 0
   log_info "removing finished one-shot jobs so up runs them again: $(echo "$jobs" | tr '\n' ' ')"
   # shellcheck disable=SC2086
