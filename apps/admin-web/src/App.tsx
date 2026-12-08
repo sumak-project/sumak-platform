@@ -16,6 +16,7 @@ import {
 import { translate, type Language, type TranslationKey } from './i18n';
 import { resolveConfig, type RuntimeConfig } from './runtimeConfig';
 import { loadIdentity, SignInFailure, usernameFromToken, type AdminIdentity } from './session';
+import { revokePush } from './push';
 import { Shell } from './Shell';
 
 export type Translator = (key: TranslationKey) => string;
@@ -147,7 +148,8 @@ export function App() {
           username={usernameFromToken(session.tokens.accessToken)}
           identity={session.identity}
           accessToken={session.tokens.accessToken}
-          onLogout={() => logout(cfg)}
+          firebase={cfg.firebase}
+          onLogout={() => void revokePush(session.tokens.accessToken).finally(() => logout(cfg))}
         />
       ) : (
         <section className="card" role="alert">

@@ -142,3 +142,30 @@ export function firstNameFromToken(accessToken: string): string | null {
     return null;
   }
 }
+
+export type DeviceRegistrationStatus = 'REGISTERED' | 'UNCHANGED';
+
+/** Registers this browser as a push destination; the FCM token is sent once and never logged. */
+export async function registerMyDevice(
+  accessToken: string,
+  deviceKey: string,
+  fcmToken: string,
+): Promise<DeviceRegistrationStatus> {
+  const data = await graphql(
+    accessToken,
+    `mutation($id: ID!, $key: String!, $token: String!) {
+      registerMyDevice(commandId: $id, deviceKey: $key, platform: WEB, fcmToken: $token) { status }
+    }`,
+    { id: crypto.randomUUID(), key: deviceKey, token: fcmToken },
+  );
+  const status = data?.registerMyDevice?.status;
+  if (status !== 'REGISTERED' && status !== 'UNCHANGED') throw new Error('no_status');
+  return status;
+}
+
+/** Deactivates this browser as a push destination; idempotent. */
+export async function revokeMyDevice(accessToken: string, deviceKey: string): Promise<void> {
+  await graphql(accessToken, 'mutation($key: String!) { revokeMyDevice(deviceKey: $key) { status } }', {
+    key: deviceKey,
+  });
+}
