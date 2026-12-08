@@ -44,7 +44,10 @@ function boot(): Promise<Boot> {
         clearRedirectAttempt();
         return { cfg, tokens: await completeLogin(cfg, callback.code, callback.state), error: null };
       }
-      if (callback) return { cfg, tokens: null, error: 'error_unexpected' as const };
+      if (callback) {
+        const error = callback.cancelled ? ('error_session_cancelled' as const) : ('error_unexpected' as const);
+        return { cfg, tokens: null, error };
+      }
       const tokens = hasStoredSession() ? await refreshTokens(cfg) : null;
       if (tokens) clearRedirectAttempt();
       return { cfg, tokens, error: null };

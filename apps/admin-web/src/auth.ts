@@ -90,7 +90,10 @@ export async function beginLogin(cfg: RuntimeConfig): Promise<void> {
   window.location.assign(`${cfg.authUrl}${realmPath(cfg)}/auth?${query}`);
 }
 
-export type CallbackResult = { code: string; state: string } | { error: true } | null;
+export type CallbackResult =
+  | { code: string; state: string }
+  | { error: true; cancelled: boolean }
+  | null;
 
 /** Reads the redirect parameters and removes them from the address bar. */
 export function takeCallback(): CallbackResult {
@@ -100,7 +103,8 @@ export function takeCallback(): CallbackResult {
   const failed = params.has('error');
   if (!code && !failed) return null;
   window.history.replaceState(null, '', window.location.pathname);
-  return code && state ? { code, state } : { error: true };
+  // access_denied: the user answered Cancelar on the single-session confirmation page (SCRUM-261).
+  return code && state ? { code, state } : { error: true, cancelled: params.get('error') === 'access_denied' };
 }
 
 async function tokenRequest(cfg: RuntimeConfig, body: Record<string, string>): Promise<Tokens> {

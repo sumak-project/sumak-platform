@@ -47,6 +47,13 @@ Opt-in button on the signed-in screen ("Activar avisos en este navegador"): it r
 
 Configuration (public identifiers, no secrets; push is disabled while any is empty): `SUMAK_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_VAPID_KEY` in `.env.local`, or a `firebase` object with `apiKey, authDomain, projectId, messagingSenderId, appId, vapidKey` in the gateway's `/app-config.json`. Limit: the api-gateway serves only `index.html`, `/assets/*` and `/app-config.json`; to use push from the gateway-served bundle it must also serve `/firebase-messaging-sw.js` at the root and emit the `firebase` object (follow-up, not part of this ticket).
 
+## One session per administrator (SCRUM-261)
+
+Keycloak allows one session per administrator for this client. A second sign-in shows the Keycloak confirmation page; Continuar ends
+the other session, Cancelar returns here with `error=access_denied`, shown as "Ingreso cancelado..." with the retry link (no automatic
+redirect, so no loop). The replaced tab notices on its next token refresh (`invalid_grant`): `refreshTokens` clears the stored session
+and the app redirects to Keycloak once (guarded by the redirect-attempt marker). See `infra/keycloak/session-spi/README.md`.
+
 ## Run against the local stack
 
 Sign in with cédula and password. In `.env.local` (values also in `.env.example`):

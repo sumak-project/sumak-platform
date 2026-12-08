@@ -5,6 +5,7 @@ const es = {
   error_forbidden: 'El acceso fue rechazado para esta cuenta.',
   error_network: 'No se pudo conectar con el servidor de la demostración.',
   error_unexpected: 'El servidor respondió con un error. Intente nuevamente.',
+  error_session_cancelled: 'Ingreso cancelado: la sesión abierta en otro navegador o dispositivo sigue activa.',
   identity_title: 'Sesión iniciada',
   identity_account: 'Cuenta',
   identity_roles: 'Roles',
