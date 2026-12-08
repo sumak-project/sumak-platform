@@ -30,7 +30,7 @@ exporters:
     tls:
       insecure: true
 
-  # Metrics: exposed for the local Prometheus to scrape (QA/PROD swap this exporter for CloudWatch EMF).
+  # Metrics: exposed for the local Prometheus to scrape (QA/PROD use their own Collector exporters).
   prometheus:
     endpoint: 0.0.0.0:8889
     resource_to_telemetry_conversion:
