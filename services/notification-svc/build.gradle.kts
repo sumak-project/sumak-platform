@@ -22,6 +22,8 @@ dependencies {
     implementation("io.grpc:grpc-services")
     implementation("com.google.protobuf:protobuf-java")
     implementation("org.apache.kafka:kafka-clients")
+    // RabbitMQ work queue for deliveries (SCRUM-224): plain AMQP client, no Spring AMQP.
+    implementation("com.rabbitmq:amqp-client")
     // Structured JSON logging standard (SCRUM-184).
     implementation(project(":libs:sumak-logging"))
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
@@ -50,6 +52,7 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
     testImplementation("org.testcontainers:kafka:1.21.4")
+    testImplementation("org.testcontainers:rabbitmq:1.21.4")
 }
 
 // Stubs are generated from the versioned contract at build time and never committed.
