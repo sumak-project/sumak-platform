@@ -22,6 +22,11 @@ x-app-common: &app-common
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     OTEL_EXPORTER_OTLP_PROTOCOL: grpc
     OTEL_TRACES_SAMPLER_ARG: "1.0"
+    # Micrometer's OTLP registry speaks HTTP only; the generic OTEL_EXPORTER_OTLP_ENDPOINT above is gRPC (traces/logs).
+    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://otel-collector:4318/v1/metrics
+    OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: http/protobuf
+    MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://otel-collector:4318/v1/metrics
+    MANAGEMENT_OTLP_METRICS_EXPORT_STEP: 15s
 
 x-app-migration: &app-migration
   <<: *restart
@@ -38,6 +43,7 @@ volumes:
   kafka-data:
   rabbitmq-data:
   loki-data:
+  prometheus-data:
   tempo-data:
   grafana-data:
   keycloak-data:
@@ -157,6 +163,23 @@ services:
       - tempo-data:/var/tempo
     # The Tempo image has no shell or wget; readiness is checked from the host by smoke.sh.
 
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v3.5.0
+    profiles: [telemetry]
+    networks: [sumak-local]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=3d]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"]
+    volumes:
+      - ./otel/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O - http://127.0.0.1:9090/-/ready | grep -qi ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
   otel-collector:
     <<: *restart
     image: otel/opentelemetry-collector-contrib:0.140.0
@@ -192,6 +215,7 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       loki: {condition: service_healthy}
+      prometheus: {condition: service_healthy}
       tempo: {condition: service_started}
     healthcheck:
       test: [CMD-SHELL, "wget -q -O - http://127.0.0.1:3000/api/health | grep -q ok"]

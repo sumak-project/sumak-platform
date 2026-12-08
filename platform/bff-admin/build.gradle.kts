@@ -15,6 +15,9 @@ dependencies {
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
     implementation(project(":libs:sumak-observability"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // Metrics: Micrometer exported over OTLP to the Collector only (ADR-0008); no Prometheus or vendor registry.
+    runtimeOnly("io.micrometer:micrometer-registry-otlp")
+    runtimeOnly("org.springframework.boot:spring-boot-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-graphql")
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     // gRPC and Protobuf versions come from the Spring Boot dependency management.
