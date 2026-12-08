@@ -289,4 +289,136 @@ class ProcessDomainEventServiceTest {
       assertThat(logs.output()).isNotBlank().doesNotContain(FCM_TOKEN).doesNotContain("AAAA1111");
     }
   }
+
+  @Test
+  void theSameEventIdWithTheSameContentIsANoOp() {
+    var id = UUID.fromString("00000000-0000-4000-8000-0000000000e1");
+    service.process(suspended(id));
+    assertThat(service.process(suspended(id)))
+        .isEqualTo(ProcessDomainEventService.Outcome.DUPLICATE);
+    assertThat(events.digests.get(id)).isEqualTo(suspended(id).digest()).hasSize(64);
+  }
+
+  @Test
+  void theSameEventIdWithOtherContentIsRejectedWithoutEffectAndWithoutLoggingContent() {
+    var id = UUID.fromString("00000000-0000-4000-8000-0000000000e2");
+    events.chats.put(user, CHAT);
+    service.process(suspended(id));
+    int notifications = events.notificationsOf(user).size();
+    int deliveries = events.deliveries.size();
+    var tampered =
+        new DomainEvent(
+            id,
+            "AccountSuspended",
+            Instant.parse("2026-12-07T10:00:00Z"),
+            user,
+            Map.of("accountRef", user.toString(), "status", "TAMPERED-STATUS"));
+
+    try (var logs = new LogCapture()) {
+      assertThatThrownBy(() -> service.process(tampered))
+          .isInstanceOf(EventDigestMismatchException.class);
+      assertThat(logs.output())
+          .contains("EVENT_DIGEST_MISMATCH")
+          .contains("\"level\":\"WARN\"")
+          .contains(id.toString())
+          .doesNotContain("TAMPERED-STATUS");
+    }
+
+    assertThat(events.notificationsOf(user)).hasSize(notifications);
+    assertThat(events.deliveries).hasSize(deliveries);
+    assertThat(events.digests.get(id)).isEqualTo(suspended(id).digest());
+  }
+
+  @Test
+  void aRowRecordedBeforeDigestsExistedIsOnlyADuplicate() {
+    var id = UUID.fromString("00000000-0000-4000-8000-0000000000e3");
+    events.events.add(id);
+    assertThat(service.process(suspended(id)))
+        .isEqualTo(ProcessDomainEventService.Outcome.DUPLICATE);
+  }
+
+  @Test
+  void aSuspensionCancelsUnsentExternalDeliveriesAndKeepsTheInAppRows() {
+    var service = withCanceller();
+    var earlier = UUID.fromString("00000000-0000-4000-8000-0000000000f1");
+    var inFlight = UUID.fromString("00000000-0000-4000-8000-0000000000f2");
+    var sentAlready = UUID.fromString("00000000-0000-4000-8000-0000000000f3");
+    var otherUser = UUID.fromString("00000000-0000-4000-8000-0000000000f4");
+    for (var id : List.of(earlier, inFlight, sentAlready)) {
+      events.insertPending(
+          new ec.gob.sumak.notification.application.port.DeliveryStore.Delivery(
+              id, UUID.randomUUID(), user, "IDENTITY_LINKED", Map.of(), 0));
+    }
+    events.insertPending(
+        new ec.gob.sumak.notification.application.port.DeliveryStore.Delivery(
+            otherUser, UUID.randomUUID(), UUID.randomUUID(), "IDENTITY_LINKED", Map.of(), 0));
+    events.claim(inFlight);
+    events.finish(sentAlready, Status.SENT, null);
+    // An in-app notification of an earlier event stays.
+    stores.inbox.put(
+        UUID.randomUUID(),
+        ec.gob.sumak.notification.domain.InboxNotification.create(
+            UUID.randomUUID(),
+            user,
+            UUID.randomUUID(),
+            new MessageTemplate(UUID.randomUUID(), "IDENTITY_LINKED", "es", 1, "T", "B"),
+            Map.of(),
+            Instant.parse("2026-12-07T09:00:00Z")));
+
+    var id = UUID.fromString("00000000-0000-4000-8000-0000000000f5");
+    assertThat(service.process(suspended(id)))
+        .isEqualTo(ProcessDomainEventService.Outcome.PROCESSED);
+    assertThat(service.process(suspended(id)))
+        .isEqualTo(ProcessDomainEventService.Outcome.DUPLICATE);
+
+    assertThat(events.statuses.get(earlier)).isEqualTo(Status.CANCELLED);
+    assertThat(events.reasons.get(earlier)).isEqualTo("ACCOUNT_SUSPENDED");
+    assertThat(events.statuses.get(inFlight)).isEqualTo(Status.UNKNOWN);
+    assertThat(events.statuses.get(sentAlready)).isEqualTo(Status.SENT);
+    assertThat(events.statuses.get(otherUser)).isEqualTo(Status.PENDING);
+    assertThat(events.notificationsOf(user)).hasSize(2);
+  }
+
+  @Test
+  void otherEventTypesCancelNothing() {
+    var service = withCanceller();
+    var pending = UUID.fromString("00000000-0000-4000-8000-0000000000f6");
+    events.insertPending(
+        new ec.gob.sumak.notification.application.port.DeliveryStore.Delivery(
+            pending, UUID.randomUUID(), user, "IDENTITY_LINKED", Map.of(), 0));
+    var linked =
+        new DomainEvent(
+            UUID.randomUUID(),
+            "IdentityLinked",
+            Instant.now(),
+            user,
+            Map.of("accountRef", user.toString()));
+    service.process(linked);
+    assertThat(events.statuses.get(pending)).isEqualTo(Status.PENDING);
+  }
+
+  private ProcessDomainEventService withCanceller() {
+    Policy direct =
+        new Policy() {
+          @Override
+          public <T> T execute(Supplier<T> operation) {
+            return operation.get();
+          }
+        };
+    return new ProcessDomainEventService(
+        stores,
+        new EventNotificationMapper(),
+        new RequestNotificationService(stores, stores, stores, direct, Clock.systemUTC()),
+        events,
+        events,
+        events,
+        events,
+        telegram,
+        direct,
+        Runnable::run,
+        false,
+        null,
+        null,
+        events);
+  }
 }

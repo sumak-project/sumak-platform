@@ -39,6 +39,7 @@ public final class RequestNotificationService {
   private final IdempotencyStore idempotency;
   private final Policy writePolicy;
   private final Clock clock;
+  private final NotificationEventRecorder events;
 
   public RequestNotificationService(
       UnitOfWork unitOfWork,
@@ -46,11 +47,23 @@ public final class RequestNotificationService {
       IdempotencyStore idempotency,
       Policy writePolicy,
       Clock clock) {
+    this(unitOfWork, inbox, idempotency, writePolicy, clock, null);
+  }
+
+  /** With a recorder, every newly stored notification also appends NotificationCreated. */
+  public RequestNotificationService(
+      UnitOfWork unitOfWork,
+      InboxStore inbox,
+      IdempotencyStore idempotency,
+      Policy writePolicy,
+      Clock clock,
+      NotificationEventRecorder events) {
     this.unitOfWork = unitOfWork;
     this.inbox = inbox;
     this.idempotency = idempotency;
     this.writePolicy = writePolicy;
     this.clock = clock;
+    this.events = events;
   }
 
   /**
@@ -149,6 +162,13 @@ public final class RequestNotificationService {
               command.variables(),
               clock.instant());
       inbox.insert(notification);
+      if (events != null) {
+        events.created(
+            notification.id(),
+            notification.recipientRef(),
+            notification.messageType(),
+            notification.rowVersion());
+      }
       outcome = new RequestOutcome(notification.id(), true);
     }
     if (!idempotency.register(

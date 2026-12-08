@@ -1,5 +1,6 @@
 package ec.gob.sumak.notification.adapter.out;
 
+import ec.gob.sumak.notification.application.port.DeliveryCanceller;
 import ec.gob.sumak.notification.application.port.DeliveryStore;
 import ec.gob.sumak.notification.application.port.DestinationStore;
 import ec.gob.sumak.notification.application.port.EventInbox;
@@ -26,7 +27,12 @@ import tools.jackson.databind.json.JsonMapper;
  * NotificationStoreException} without SQL text or values.
  */
 final class PostgresEventStore
-    implements EventInbox, DestinationStore, DeliveryStore, RecipientDirectory, LinkTokenStore {
+    implements EventInbox,
+        DestinationStore,
+        DeliveryStore,
+        DeliveryCanceller,
+        RecipientDirectory,
+        LinkTokenStore {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresEventStore.class);
   private static final JsonMapper JSON = JsonMapper.builder().build();
   private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
@@ -39,16 +45,42 @@ final class PostgresEventStore
   }
 
   @Override
-  public boolean register(UUID eventId, String eventType) {
+  public Registration register(UUID eventId, String eventType, String payloadDigest) {
     try {
-      return jdbc.update(
-              "INSERT INTO inbox_event (event_id, event_type, received_at) VALUES (?, ?, now())"
-                  + " ON CONFLICT (event_id) DO NOTHING",
+      int inserted =
+          jdbc.update(
+              "INSERT INTO inbox_event (event_id, event_type, received_at, payload_digest)"
+                  + " VALUES (?, ?, now(), ?) ON CONFLICT (event_id) DO NOTHING",
               eventId,
-              eventType)
-          == 1;
+              eventType,
+              payloadDigest);
+      if (inserted == 1) {
+        return Registration.RECORDED;
+      }
+      var stored =
+          jdbc.queryForList(
+              "SELECT payload_digest FROM inbox_event WHERE event_id = ?", String.class, eventId);
+      // A row recorded before digests existed has none: it can only be a duplicate.
+      String recorded = stored.isEmpty() ? null : stored.get(0);
+      return recorded == null || recorded.equals(payloadDigest)
+          ? Registration.DUPLICATE
+          : Registration.DIGEST_MISMATCH;
     } catch (DataAccessException failure) {
       throw storeFailure("inbox event insert", failure);
+    }
+  }
+
+  @Override
+  public int cancelPending(UUID recipientRef) {
+    try {
+      return jdbc.update(
+          "UPDATE notification_delivery SET status = 'CANCELLED',"
+              + " terminal_reason_code = 'ACCOUNT_SUSPENDED', updated_at = now()"
+              + " WHERE recipient_ref = ? AND channel IN ('TELEGRAM', 'FCM')"
+              + " AND status = 'PENDING'",
+          recipientRef);
+    } catch (DataAccessException failure) {
+      throw storeFailure("delivery cancel", failure);
     }
   }
 

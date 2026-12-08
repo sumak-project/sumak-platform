@@ -7,16 +7,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Delivery state machine (table {@code notification_delivery}): PENDING, then SENT, FAILED or
- * UNKNOWN. A claim moves the row out of PENDING before the send, so a crash during the send leaves
- * UNKNOWN and nothing is ever resent blindly.
+ * Delivery state machine (table {@code notification_delivery}): PENDING, then SENT, FAILED, UNKNOWN
+ * or CANCELLED (never sent: the account was suspended). A claim moves the row out of PENDING before
+ * the send, so a crash during the send leaves UNKNOWN and nothing is ever resent blindly.
  */
 public interface DeliveryStore {
   enum Status {
     PENDING,
     SENT,
     FAILED,
-    UNKNOWN
+    UNKNOWN,
+    CANCELLED
   }
 
   /** {@code variables} are the allowed template variables (snake_case, no personal data). */

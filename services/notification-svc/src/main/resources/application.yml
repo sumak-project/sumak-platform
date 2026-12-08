@@ -47,6 +47,16 @@ sumak:
       topics: ${NOTIFICATION_KAFKA_TOPICS:}
       dlq-topic: ${NOTIFICATION_KAFKA_DLQ_TOPIC:}
       pause-duration: ${NOTIFICATION_KAFKA_PAUSE_DURATION:PT30S}
+    outbox:
+      # Outbox relay of NotificationCreated / NotificationRead (SCRUM-223). Rows are always written
+      # in the business transaction; they stay PENDING until the relay is enabled. Enabled needs a
+      # broker and a topic from the environment (no default: the name is deployment configuration).
+      relay:
+        enabled: ${NOTIFICATION_OUTBOX_RELAY_ENABLED:false}
+        delay: ${NOTIFICATION_OUTBOX_RELAY_DELAY:PT1S}
+      topic: ${NOTIFICATION_OUTBOX_TOPIC:}
+      kafka:
+        bootstrap-servers: ${NOTIFICATION_OUTBOX_KAFKA_BOOTSTRAP_SERVERS:${NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS:}}
     rabbit:
       # Delivery work queue (SCRUM-224). Empty host: deliveries use the in-process executors.
       host: ${NOTIFICATION_RABBIT_HOST:}
