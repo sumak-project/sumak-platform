@@ -55,3 +55,14 @@ body,
 .pf-v5-c-form-control {
   border-radius: 8px;
 }
+
+/* Session confirmation page (SCRUM-261). */
+.pf-v5-c-button.pf-m-secondary {
+  border-radius: 8px;
+  border-color: var(--sumak-secondary);
+  color: var(--sumak-secondary);
+  font-weight: bold;
+}
+#kc-session-confirm-form p {
+  margin-bottom: 1rem;
+}
