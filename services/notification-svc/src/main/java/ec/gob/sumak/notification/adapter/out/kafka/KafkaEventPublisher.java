@@ -1,5 +1,6 @@
 package ec.gob.sumak.notification.adapter.out.kafka;
 
+import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
 import ec.gob.sumak.notification.application.NotificationEventRecorder;
 import ec.gob.sumak.notification.application.port.EventPublicationException;
@@ -97,6 +98,10 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
       var record = new ProducerRecord<>(topic, message.key().toString(), message.payload());
       telemetry.inject(
           (name, value) -> record.headers().add(name, value.getBytes(StandardCharsets.UTF_8)));
+      String correlationId = CorrelationId.current();
+      if (correlationId != null) {
+        record.headers().add(CorrelationId.HEADER, correlationId.getBytes(StandardCharsets.UTF_8));
+      }
       producer.send(record).get(DELIVERY_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
       LOG.atDebug()
           .addKeyValue("operation", "kafka_publish")

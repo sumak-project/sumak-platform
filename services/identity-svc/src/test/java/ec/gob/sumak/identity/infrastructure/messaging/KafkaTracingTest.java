@@ -50,6 +50,26 @@ class KafkaTracingTest {
   }
 
   @Test
+  void publishCarriesTheCurrentCorrelationIdAsAHeaderAndLeavesThePayloadUntouched() {
+    var producer =
+        new MockProducer<String, String>(
+            true, null, new StringSerializer(), new StringSerializer());
+    var publisher = new KafkaEventPublisher(producer, OpenTelemetry.noop(), "dev");
+    var message =
+        new OutboxMessage(UUID.randomUUID(), UUID.randomUUID(), "IdentityLinked", "{}", 0, NOW);
+
+    try (var scope = ec.gob.sumak.logging.CorrelationId.open("corr-test-12345678")) {
+      publisher.publish(message);
+    }
+
+    var sent = producer.history().getFirst();
+    var header = sent.headers().lastHeader("x-correlation-id");
+    assertThat(header).isNotNull();
+    assertThat(new String(header.value(), StandardCharsets.UTF_8)).isEqualTo("corr-test-12345678");
+    assertThat(sent.value()).isEqualTo("{}");
+  }
+
+  @Test
   void brokerFailureStillSurfacesAsAnEventPublicationException() {
     var producer =
         new MockProducer<String, String>(
