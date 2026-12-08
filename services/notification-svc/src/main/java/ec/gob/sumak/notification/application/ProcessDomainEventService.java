@@ -1,5 +1,6 @@
 package ec.gob.sumak.notification.application;
 
+import ec.gob.sumak.notification.application.port.DeliveryCanceller;
 import ec.gob.sumak.notification.application.port.DeliveryDispatcher;
 import ec.gob.sumak.notification.application.port.DeliveryStore;
 import ec.gob.sumak.notification.application.port.DestinationStore;
@@ -20,10 +21,12 @@ import org.slf4j.LoggerFactory;
  * Turns one domain event into an IN_APP notification and, for recipients with an active Telegram
  * destination, a PENDING delivery, plus one PENDING FCM delivery per active device of the
  * recipient. A logout event first revokes every device of the user, so the logout itself and later
- * events are not pushed. The inbox event, the notifications, the revocation and the delivery rows
- * commit in one transaction, so a redelivered event has no second effect. The sends happen after
- * the commit on their own executors: a failure never touches the committed inbox nor the consumer.
- * Logs carry ids and counts only.
+ * events are not pushed. An account suspension first cancels the recipient's unsent (PENDING)
+ * external deliveries and keeps the in-app rows. An event id seen again with another payload digest
+ * is rejected without effect ({@link EventDigestMismatchException}). The inbox event, the
+ * notifications, the revocation and the delivery rows commit in one transaction, so a redelivered
+ * event has no second effect. The sends happen after the commit on their own executors: a failure
+ * never touches the committed inbox nor the consumer. Logs carry ids and counts only.
  */
 public final class ProcessDomainEventService {
   private static final Logger LOG = LoggerFactory.getLogger(ProcessDomainEventService.class);
@@ -53,6 +56,7 @@ public final class ProcessDomainEventService {
   private final boolean telegramEnabled;
   private final FcmChannel fcm;
   private final DeliveryDispatcher dispatcher;
+  private final DeliveryCanceller canceller;
 
   /** The FCM collaborators; absent when no FCM credential is configured. */
   public record FcmChannel(
@@ -135,6 +139,40 @@ public final class ProcessDomainEventService {
       boolean telegramEnabled,
       FcmChannel fcm,
       DeliveryDispatcher dispatcher) {
+    this(
+        unitOfWork,
+        mapper,
+        requests,
+        eventInbox,
+        destinations,
+        deliveries,
+        directory,
+        telegram,
+        policy,
+        dispatchExecutor,
+        telegramEnabled,
+        fcm,
+        dispatcher,
+        null);
+  }
+
+  /** With a canceller, AccountSuspended also cancels the unsent external deliveries. */
+  public ProcessDomainEventService(
+      UnitOfWork unitOfWork,
+      EventNotificationMapper mapper,
+      RequestNotificationService requests,
+      EventInbox eventInbox,
+      DestinationStore destinations,
+      DeliveryStore deliveries,
+      RecipientDirectory directory,
+      TelegramDeliveryService telegram,
+      Policy policy,
+      Executor dispatchExecutor,
+      boolean telegramEnabled,
+      FcmChannel fcm,
+      DeliveryDispatcher dispatcher,
+      DeliveryCanceller canceller) {
+    this.canceller = canceller;
     this.dispatcher = dispatcher;
     this.unitOfWork = unitOfWork;
     this.mapper = mapper;
@@ -216,8 +254,20 @@ public final class ProcessDomainEventService {
 
   /** Returns the deliveries to send after commit, or null when the event was a duplicate. */
   private Pending apply(DomainEvent event, NotificationPlan plan) {
-    if (!eventInbox.register(event.eventId(), event.eventType())) {
-      return null;
+    switch (eventInbox.register(event.eventId(), event.eventType(), event.digest())) {
+      case DUPLICATE -> {
+        return null;
+      }
+      case DIGEST_MISMATCH -> {
+        LOG.atWarn()
+            .addKeyValue("operation", OPERATION)
+            .addKeyValue("error_code", "EVENT_DIGEST_MISMATCH")
+            .log(
+                "Event id reused with a different payload digest event_id={}; no effect applied",
+                event.eventId());
+        throw new EventDigestMismatchException();
+      }
+      case RECORDED -> {}
     }
     List<UUID> recipients =
         plan.isBroadcast()
@@ -226,6 +276,17 @@ public final class ProcessDomainEventService {
     var toSend = new ArrayList<UUID>();
     var toPush = new ArrayList<UUID>();
     for (UUID recipient : recipients) {
+      if (canceller != null
+          && EventNotificationMapper.ACCOUNT_SUSPENDED.equals(event.eventType())) {
+        // Before this event's own deliveries are created: only earlier, unsent ones are cancelled.
+        int cancelled = canceller.cancelPending(recipient);
+        LOG.atInfo()
+            .addKeyValue("operation", OPERATION)
+            .log(
+                "Suspension cancelled pending external deliveries event_id={} count={}",
+                event.eventId(),
+                cancelled);
+      }
       if (fcm != null && EventNotificationMapper.LOGOUT.equals(event.eventType())) {
         int revoked = fcm.devices().revokeAll(recipient);
         LOG.atInfo()

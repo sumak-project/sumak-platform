@@ -178,4 +178,30 @@ class DomainEventRecordProcessorTest {
         .isEqualTo(Decision.PAUSE_PARTITION);
     assertThat(letters).isEmpty();
   }
+
+  @Test
+  void aReusedEventIdWithOtherContentGoesToTheDeadLetterTopicAndCommits() {
+    var id = UUID.fromString("00000000-0000-4000-8000-0000000000e4");
+    assertThat(processor.process(record("t", identityLinked(id)))).isEqualTo(Decision.COMMIT);
+    var tampered = identityLinked(id).replace("\"status\":\"ACTIVE\"", "\"status\":\"BLOCKED\"");
+
+    try (var logs = new ec.gob.sumak.notification.logging.LogCapture()) {
+      assertThat(processor.process(record("t", tampered))).isEqualTo(Decision.COMMIT);
+      assertThat(logs.output()).contains("EVENT_DIGEST_MISMATCH").doesNotContain("BLOCKED");
+    }
+
+    assertThat(letters).hasSize(1);
+    assertThat(letters.getFirst().errorCode()).isEqualTo("EVENT_DIGEST_MISMATCH");
+    assertThat(letters.getFirst().eventId()).isEqualTo(id.toString());
+    assertThat(events.notificationsOf(account)).hasSize(1);
+  }
+
+  @Test
+  void aMismatchWhoseDeadLetterIsNotConfirmedKeepsTheOffset() {
+    var id = UUID.fromString("00000000-0000-4000-8000-0000000000e5");
+    processor.process(record("t", identityLinked(id)));
+    dlqDown = true;
+    var tampered = identityLinked(id).replace("\"status\":\"ACTIVE\"", "\"status\":\"BLOCKED\"");
+    assertThat(processor.process(record("t", tampered))).isEqualTo(Decision.PAUSE_PARTITION);
+  }
 }

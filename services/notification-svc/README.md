@@ -159,10 +159,40 @@ never committed).
 - **Not covered:** revocation on consent withdrawal (no `citizen-profile-svc` event carries it
   yet) and real FCM delivery (`NOT_RUN` until a non-production credential is approved).
 
+### Outbox, inbox digest and suspension (SCRUM-223)
+
+- **Outbox (migration V7, `outbox_event`, same shape as citizen-profile-svc):** a new in-app
+  notification appends `NotificationCreated` (`notificationRef`, `recipientRef`, `type` = template
+  code, `version`) and the first read appends `NotificationRead` (`notificationRef`, `recipientRef`,
+  `readAt`, `version`), in the same transaction as the inbox change (a rolled-back change leaves no
+  row; a duplicate request or a second read appends nothing). `version` is the notification row
+  version (1 on creation, 2 on read). Envelope is the ADR-0011 one used by identity-svc
+  (`aggregateType=notification`, `audience=restricted`, `producer=notification-svc`, `correlationId`
+  when the MDC holds a UUID). Payloads carry no variable values, text or contact data. The Kafka key
+  is `recipientRef`; per-notification order is by version. Rows are always written and stay `PENDING`
+  until the relay is enabled.
+- **Relay:** `OutboxRelayService` leases due rows with `SKIP LOCKED`, publishes synchronously
+  (`acks=all`, idempotent producer, `traceparent` as a header only), marks `PUBLISHED` only after the
+  broker acknowledged, otherwise reschedules with capped exponential backoff (1 s to 60 s). Logs carry
+  event ids only. With the relay enabled and no broker or topic the application fails at startup.
+- **Inbox digest (V7, `inbox_event.payload_digest`, nullable):** the consumer stores the SHA-256 hex of
+  the canonical event (`DomainEvent.digest()`: type, `occurredAt`, aggregate and sorted scalar payload
+  fields). Same `event_id` + same digest (or a row from before V7, which has none) = no-op. Same
+  `event_id` + another digest = no effect, WARN with `error_code=EVENT_DIGEST_MISMATCH` (event id only,
+  never the payload), the record goes to the existing dead-letter topic with that error code and the
+  offset is committed after the DLQ publish (if the DLQ is unavailable the partition pauses, as for any
+  rejection).
+- **`AccountSuspended`:** besides the in-app notification, every `PENDING` FCM and Telegram delivery of
+  the account (queued or in retry) becomes `CANCELLED` (V7 adds the status; reason code
+  `ACCOUNT_SUSPENDED`), so no claim, sweep or RabbitMQ task sends it. In-app rows, `SENT`/`FAILED`
+  deliveries and a delivery already claimed in flight (`UNKNOWN`) are untouched; it runs once per event
+  (idempotent by the inbox). Cancellation happens before this event's own deliveries are created, so
+  the suspension notice itself is still delivered to the account's channels.
+
 ### Not delivered
 
 `chat_id` is stored in plain text locally (encryption at rest with KMS is a follow-up before any shared
-environment); outbox (`NotificationCreated`/`NotificationRead`), `notification_preference`/consent
+environment); `DeliveryRequested` outbox event, `notification_preference`/consent
 checks before sending, a DLQ redrive tool, GraphQL exposure (BFF), template
 administration, ResolveByPhone, a Kafka Testcontainers IT of the consumer loop (the loop is covered
 with `MockConsumer`), and the DLQ reprocessing tool. Telegram is sent without checking the user's
@@ -218,6 +248,10 @@ ADR-0008. No business REST: the only HTTP surface is `/health/*` (actuator).
 | `NOTIFICATION_TELEGRAM_BOT_USERNAME` | Bot of the "Connect with Telegram" deep link (`https://t.me/<bot>?start=<token>`); empty: `CreateTelegramLink` answers `UNAVAILABLE` | empty (local compose: `SumakLocalBot`) |
 | `NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL`, `NOTIFICATION_TELEGRAM_INBOUND_SECRET`, `NOTIFICATION_TELEGRAM_INBOUND_PORT` | Credential and HMAC key (must differ) of the signed completion endpoint n8n calls, and its port. Both secrets empty: the listener is not opened | empty, `8081` |
 | `NOTIFICATION_FCM_CREDENTIAL_FILE` | Path of the Google service account JSON mounted in the container; empty: no push is sent | empty |
+| `NOTIFICATION_OUTBOX_RELAY_ENABLED` | Starts the outbox relay (events stay `PENDING` while off). Needs the topic and a broker | false |
+| `NOTIFICATION_OUTBOX_TOPIC` | Kafka topic of `NotificationCreated`/`NotificationRead`. Deployment configuration with no default: enabled without it, startup fails (local compose sets the `dev.` name, QA/PROD their own) | empty |
+| `NOTIFICATION_OUTBOX_KAFKA_BOOTSTRAP_SERVERS` | Broker of the relay; falls back to `NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS` | empty |
+| `NOTIFICATION_OUTBOX_RELAY_DELAY` | Pause between relay passes | PT1S |
 | `NOTIFICATION_TELEGRAM_SWEEP_INTERVAL` | Retry of stale `PENDING` deliveries | PT30S |
 | `NOTIFICATION_KEYCLOAK_BASE_URL`, `_REALM`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_POLL_INTERVAL`, `_LOOKBACK`, `_ALLOW_HTTP` | Login/logout poller (client credentials); empty base URL disables it; HTTP only with `_ALLOW_HTTP=true` (local) | disabled, PT5S, PT5M, false |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG`, `SUMAK_ENV`, `APP_VERSION`, `SUMAK_LOG_LEVEL` | Observability and logging | see ADR-0008 |
@@ -255,6 +289,9 @@ only; never real recipients, phone numbers, chat ids or tokens.
   `authorization: Bearer` value (WARN `SERVICE_TOKEN_MISSING` at startup).
 - `UNAVAILABLE / STORE_UNAVAILABLE`: PostgreSQL did not answer within the timeout and retries, or the
   circuit is open (`error_code=CIRCUIT_OPEN`); it closes by itself after the open duration.
+- Outbox rows stay `PENDING`: `NOTIFICATION_OUTBOX_RELAY_ENABLED` is off, or the broker is unreachable
+  (WARN `EVENT_NOT_ACKNOWLEDGED`, retried with backoff).
+- `EVENT_DIGEST_MISMATCH` in the DLQ: a producer reused an `eventId` with different content; investigate the producer.
 - `NOT_FOUND / TEMPLATE_NOT_FOUND`: no active `IN_APP`/`es` template for the code; insert it with the
   migration role.
 - `ALREADY_EXISTS / IDEMPOTENCY_CONFLICT`: the command id was reused with different content.

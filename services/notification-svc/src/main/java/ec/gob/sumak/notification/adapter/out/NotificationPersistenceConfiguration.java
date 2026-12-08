@@ -2,6 +2,7 @@ package ec.gob.sumak.notification.adapter.out;
 
 import ec.gob.sumak.notification.application.InboxQueryService;
 import ec.gob.sumak.notification.application.MarkReadService;
+import ec.gob.sumak.notification.application.NotificationEventRecorder;
 import ec.gob.sumak.notification.application.RequestNotificationService;
 import ec.gob.sumak.notification.application.port.NotificationStoreException;
 import ec.gob.sumak.notification.application.port.UnitOfWork;
@@ -51,6 +52,18 @@ class NotificationPersistenceConfiguration {
   }
 
   @Bean
+  PostgresOutboxStore postgresOutboxStore(JdbcTemplate jdbc) {
+    return new PostgresOutboxStore(jdbc);
+  }
+
+  /** Rows are always written; they stay PENDING until the relay is enabled. */
+  @Bean
+  NotificationEventRecorder notificationEventRecorder(
+      PostgresOutboxStore outbox, @Value("${SUMAK_ENV:dev}") String environment) {
+    return new NotificationEventRecorder(outbox, Clock.systemUTC(), environment);
+  }
+
+  @Bean
   UnitOfWork unitOfWork(DataSource dataSource) {
     var template = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     return new TransactionalUnitOfWork(template);
@@ -74,6 +87,7 @@ class NotificationPersistenceConfiguration {
   RequestNotificationService requestNotificationService(
       UnitOfWork unitOfWork,
       PostgresNotificationStore store,
+      NotificationEventRecorder recorder,
       SumakObservability observability,
       @Value("${sumak.notification.write.timeout:PT3S}") Duration timeout,
       @Value("${sumak.notification.write.retry-attempts:3}") int attempts,
@@ -87,13 +101,15 @@ class NotificationPersistenceConfiguration {
             attempts,
             failureThreshold,
             openDuration);
-    return new RequestNotificationService(unitOfWork, store, store, pipeline, Clock.systemUTC());
+    return new RequestNotificationService(
+        unitOfWork, store, store, pipeline, Clock.systemUTC(), recorder);
   }
 
   @Bean
   MarkReadService markReadService(
       UnitOfWork unitOfWork,
       PostgresNotificationStore store,
+      NotificationEventRecorder recorder,
       SumakObservability observability,
       @Value("${sumak.notification.write.timeout:PT3S}") Duration timeout,
       @Value("${sumak.notification.write.retry-attempts:3}") int attempts,
@@ -107,7 +123,7 @@ class NotificationPersistenceConfiguration {
             attempts,
             failureThreshold,
             openDuration);
-    return new MarkReadService(unitOfWork, store, pipeline, Clock.systemUTC());
+    return new MarkReadService(unitOfWork, store, pipeline, Clock.systemUTC(), recorder);
   }
 
   /** Retry (outermost, with jitter), circuit breaker, then a timeout per attempt. */

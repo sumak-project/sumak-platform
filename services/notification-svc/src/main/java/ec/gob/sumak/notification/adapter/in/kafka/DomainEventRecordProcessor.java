@@ -3,6 +3,7 @@ package ec.gob.sumak.notification.adapter.in.kafka;
 import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
 import ec.gob.sumak.notification.application.DomainEvent;
+import ec.gob.sumak.notification.application.EventDigestMismatchException;
 import ec.gob.sumak.notification.application.ProcessDomainEventService;
 import ec.gob.sumak.notification.application.TemplateNotFoundException;
 import ec.gob.sumak.resilience.CircuitOpenException;
@@ -118,6 +119,9 @@ final class DomainEventRecordProcessor {
           .addKeyValue("error_code", "RETRIES_EXHAUSTED")
           .log("Retries exhausted for event_id={}: partition paused", event.eventId());
       return Decision.PAUSE_PARTITION;
+    } catch (EventDigestMismatchException mismatch) {
+      // The service already logged the WARN; the content of the record is never logged.
+      return deadLetter(record, event.eventId().toString(), "EVENT_DIGEST_MISMATCH", started);
     } catch (RuntimeException failure) {
       if (!isPermanent(failure)) {
         // Unexpected non-retried failure: keep the record, do not lose it.

@@ -1,5 +1,6 @@
 package ec.gob.sumak.notification.application;
 
+import ec.gob.sumak.notification.application.port.DeliveryCanceller;
 import ec.gob.sumak.notification.application.port.DeliveryStore;
 import ec.gob.sumak.notification.application.port.DestinationStore;
 import ec.gob.sumak.notification.application.port.EventInbox;
@@ -17,8 +18,9 @@ import java.util.UUID;
 
 /** In-memory event ports for unit tests: no database, synthetic data only. */
 public final class InMemoryEventStore
-    implements EventInbox, DestinationStore, DeliveryStore, RecipientDirectory {
+    implements EventInbox, DestinationStore, DeliveryStore, DeliveryCanceller, RecipientDirectory {
   public final Set<UUID> events = new HashSet<>();
+  public final Map<UUID, String> digests = new LinkedHashMap<>();
   public final Map<UUID, String> chats = new LinkedHashMap<>();
   public final Map<UUID, Delivery> deliveries = new LinkedHashMap<>();
   public final Map<UUID, Status> statuses = new LinkedHashMap<>();
@@ -31,8 +33,29 @@ public final class InMemoryEventStore
   }
 
   @Override
-  public boolean register(UUID eventId, String eventType) {
-    return events.add(eventId);
+  public Registration register(UUID eventId, String eventType, String payloadDigest) {
+    if (events.add(eventId)) {
+      digests.put(eventId, payloadDigest);
+      return Registration.RECORDED;
+    }
+    String recorded = digests.get(eventId);
+    return recorded == null || recorded.equals(payloadDigest)
+        ? Registration.DUPLICATE
+        : Registration.DIGEST_MISMATCH;
+  }
+
+  @Override
+  public int cancelPending(UUID recipientRef) {
+    int cancelled = 0;
+    for (var entry : deliveries.entrySet()) {
+      if (entry.getValue().recipientRef().equals(recipientRef)
+          && statuses.get(entry.getKey()) == Status.PENDING) {
+        statuses.put(entry.getKey(), Status.CANCELLED);
+        reasons.put(entry.getKey(), "ACCOUNT_SUSPENDED");
+        cancelled++;
+      }
+    }
+    return cancelled;
   }
 
   @Override

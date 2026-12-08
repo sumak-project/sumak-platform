@@ -339,7 +339,8 @@ class EventProcessingConfiguration {
                     new ProcessDomainEventService.FcmChannel(
                         devices, fcmDeliveries, service, fcmSenderExecutor))
             .orElse(null),
-        dispatcher.orElse(null));
+        dispatcher.orElse(null),
+        events);
   }
 
   /** Retry (outermost, with jitter), circuit breaker, then a timeout per attempt. */
