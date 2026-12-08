@@ -14,7 +14,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 umask 077
 work="$(mktemp -d /dev/shm/sumak-db.XXXXXX)"
 trap 'rm -rf "$work"' EXIT
-roles=(identity-migration identity-runtime config-migration config-runtime)
+roles=(identity-migration identity-runtime config-migration config-runtime
+  citizen-migration citizen-runtime notification-migration notification-runtime)
 
 {
   echo '\set ON_ERROR_STOP on'

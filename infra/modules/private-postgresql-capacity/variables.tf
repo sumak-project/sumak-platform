@@ -20,10 +20,18 @@ variable "private_subnet_ids" {
 
 variable "owner_security_group_ids" {
   description = "Service security groups allowed to reach PostgreSQL."
-  type = object({
-    identity = string
-    config   = string
-  })
+  type        = map(string)
+
+  validation {
+    condition     = alltrue([for owner in ["identity", "config"] : contains(keys(var.owner_security_group_ids), owner)])
+    error_message = "owner_security_group_ids must at least contain identity and config."
+  }
+}
+
+variable "secret_owners" {
+  description = "Service owners whose runtime and migration credential secrets are created."
+  type        = set(string)
+  default     = ["identity", "config"]
 }
 
 variable "instance_class" {

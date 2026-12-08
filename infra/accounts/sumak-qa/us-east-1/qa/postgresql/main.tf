@@ -22,11 +22,15 @@ module "private_postgresql" {
   owner_security_group_ids = {
     identity = var.identity_service_security_group_id
     config   = var.config_service_security_group_id
+    # citizen-profile-svc and notification-svc pods use the same cluster security group.
+    citizen      = var.identity_service_security_group_id
+    notification = var.identity_service_security_group_id
   }
+  secret_owners = ["identity", "config", "citizen", "notification"]
 
   tags = {
     Environment = "qa"
     Project     = "SUMAK"
-    Scope       = "identity-config"
+    Scope       = "identity-config-citizen-notification"
   }
 }
