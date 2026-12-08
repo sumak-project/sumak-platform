@@ -80,6 +80,16 @@ traces in Tempo for identity, config and citizen-profile (notification-svc emits
 - Resilience (`sumak-resilience`, SCRUM-214): lives in each service; the stack only supplies the dependencies to exercise it (Kafka DLQ topics, RabbitMQ vhost `dev` for delivery tasks, isolated DBs for the outbox/inbox).
 - Data isolation: `postgres/init-owners.sh` (one DB and role set per owner, `PUBLIC` connect revoked); smoke verifies cross-owner denial.
 
+## Fresh machine checklist (what git does not carry)
+
+After `git clone` only Docker (compose v2), Python 3, Node 20+ and `setfacl` are needed. These local, git-ignored items must be recreated:
+
+1. `~/.sumak/telegram.json` with `token` and `chat` (the real bot is the default; `TELEGRAM_MODE=stub ./stack.sh up` works offline).
+2. `apps/admin-web/.env.local` with the `SUMAK_FIREBASE_*` values (template in `apps/admin-web/.env.example`).
+3. The Firebase service-account JSON for FCM, readable by uid 10001 (`setfacl -m u:10001:r <file>`).
+4. `./stack.sh up` creates `infra/local/.env` and the throwaway TLS certificate itself.
+5. `admin-web` is not part of the compose stack: `cd apps/admin-web && npm install && npm run dev` (http://localhost:5173).
+
 ## Reset, secrets and limits
 
 `./stack.sh reset` removes every named volume. `.env` is git-ignored; its values are throwaway local placeholders. Never copy values or data
@@ -102,13 +112,13 @@ notification-svc (`:8081/internal/telegram/link`, published on `127.0.0.1:18105`
 welcome through n8n. Secrets `SUMAK_TELEGRAM_LINK_CREDENTIAL`/`_HMAC_KEY` are throwaway values in `.env` (`stack.sh` appends them to an
 older `.env`). Details: `integration/n8n/README.md`.
 
-- Default (`./stack.sh up`, `TELEGRAM_MODE=stub`): the stub cannot push inbound updates, so `smoke.sh` calls `CreateTelegramLink`, replays the
+- Offline stub (`TELEGRAM_MODE=stub ./stack.sh up`, only for the full `smoke.sh` Telegram checks): the stub cannot push inbound updates, so `smoke.sh` calls `CreateTelegramLink`, replays the
   signed completion with curl (also checks a bad signature `401`, an idempotent retry `200` and another chat `404`), asserts the stub received
   the welcome for that chat id and that a Kafka domain event then reaches the same chat. The bot username is `SumakLocalBot`.
-- Real bot (`TELEGRAM_MODE=real ./stack.sh up`): reads `token` and `chat` from `~/.sumak/telegram.json`, writes them to the git-ignored
+- Real bot (default, plain `./stack.sh up`): reads `token` and `chat` from `~/.sumak/telegram.json`, writes them to the git-ignored
   `.env` (never printed), sets `TELEGRAM_API_BASE_URL=https://api.telegram.org`, `NOTIFICATION_TELEGRAM_BOT_USERNAME=sumak_platform_bot` and
   `SUMAK_TELEGRAM_POLLING=true`, and calls `deleteWebhook` (a registered webhook makes `getUpdates` fail with 409). n8n then polls
-  `getUpdates` every 5 seconds, so no public URL is needed. A plain `./stack.sh up` switches back to the stub. The stub-based smoke checks
+  `getUpdates` every 5 seconds, so no public URL is needed. Only `TELEGRAM_MODE=stub` switches to the stub. The stub-based smoke checks
   are skipped in real mode (the stub receives nothing). Real messages go to the chat of that file; to link another chat use the deep link.
 - Honest limits: polling steals updates from any other consumer of the same bot token (use a dedicated test bot); QA/PROD use the push variant
   described in the n8n README, which is not implemented yet.
