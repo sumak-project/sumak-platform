@@ -70,6 +70,11 @@ fi
 
 if running keycloak; then
   check "keycloak realm sumak-dev" curl -fsS "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/.well-known/openid-configuration"
+  # A stale theme mount makes Keycloak fall back to the default theme: the login page must reference /resources/.../login/sumak/.
+  kc_login_theme() {
+    curl -fsS "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/auth?client_id=sumak-local-cli&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A9%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256" | grep -q '/login/sumak/'
+  }
+  check "keycloak login page serves the sumak theme" retry 5 kc_login_theme
 fi
 if running ad; then
   adq() { "${DC[@]}" exec -T -e LDAPTLS_CACERT=/etc/sumak-ad/trust/ad-ca.crt ad ldapsearch -x -H "ldaps://${AD_HOSTNAME:-ad}:636" -D "$AD_BIND_DN" -w "$AD_BIND_PASSWORD" -b "$AD_USERS_DN" "$@"; }
@@ -295,6 +300,12 @@ if running identity-svc; then
     tempo_has() { curl -fsS -G "http://127.0.0.1:${TEMPO_PORT:-13200}/api/search" --data-urlencode "tags=service.name=$svc" --data-urlencode limit=1 | grep -q '"traceID"'; }
     check "tempo has traces of $svc" retry 30 tempo_has
   done
+fi
+
+if running notification-svc; then
+  # Persistent = still present in the last minute (the poller runs every few seconds); old lines from before a fix do not count.
+  poller_unavailable() { "${DC[@]}" logs --since 60s notification-svc 2>&1 | grep -q 'KEYCLOAK_UNAVAILABLE'; }
+  if poller_unavailable; then bad "notification poller logs KEYCLOAK_UNAVAILABLE (run keycloak-events-init, recreate notification-svc)"; else ok "notification poller has no KEYCLOAK_UNAVAILABLE"; fi
 fi
 
 if [ "$fail" -ne 0 ]; then log_error "smoke finished with failures" SMOKE_FAILED; exit 1; fi
