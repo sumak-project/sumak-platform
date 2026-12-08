@@ -47,11 +47,11 @@ sync_new_env_keys() {
   return 0
 }
 
-# TELEGRAM_MODE=stub (default): the local Bot API stub, nothing leaves the machine.
-# TELEGRAM_MODE=real: the real bot, token and chat id read from ~/.sumak/telegram.json (keys token, chat) into
+# TELEGRAM_MODE=real (default): the real bot, token and chat id read from ~/.sumak/telegram.json (keys token, chat) into
 # the git-ignored .env; n8n polls getUpdates (no public URL needed) and any registered webhook is deleted first.
+# TELEGRAM_MODE=stub (opt-in, used by smoke.sh): the local Bot API stub, nothing leaves the machine.
 apply_telegram_mode() {
-  case "${TELEGRAM_MODE:-stub}" in
+  case "${TELEGRAM_MODE:-real}" in
     stub)
       set_env TELEGRAM_BOT_TOKEN "$(grep -E '^TELEGRAM_BOT_TOKEN=' .env.example | cut -d= -f2-)"
       set_env SUMAK_TELEGRAM_TEST_CHAT_ID "$(grep -E '^SUMAK_TELEGRAM_TEST_CHAT_ID=' .env.example | cut -d= -f2-)"
@@ -62,7 +62,7 @@ apply_telegram_mode() {
       ;;
     real)
       local file="${SUMAK_TELEGRAM_FILE:-$HOME/.sumak/telegram.json}"
-      [ -r "$file" ] || { log_error "TELEGRAM_MODE=real needs $file (keys token, chat)" TELEGRAM_CONFIG_MISSING; exit 1; }
+      [ -r "$file" ] || { log_error "TELEGRAM_MODE=real needs $file (keys token, chat); use TELEGRAM_MODE=stub only for the offline smoke test" TELEGRAM_CONFIG_MISSING; exit 1; }
       python3 - "$file" <<'PY' || { log_error "cannot read token/chat from the Telegram file" TELEGRAM_CONFIG_INVALID; exit 1; }
 import json, pathlib, sys
 data = json.load(open(sys.argv[1]))
@@ -109,6 +109,21 @@ rerun_one_shots() {
   compose rm -f -s $jobs >/dev/null 2>&1 || true
 }
 
+# Waits until every running container with a healthcheck is healthy and every one-shot job has exited with 0.
+wait_healthy() {
+  local deadline=$((SECONDS + $1)) bad
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    bad=$(compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.Status}}' | awk -F'|' '
+      $2=="running" && $3!="" && $3!="healthy" {print $1" "$3}
+      $2=="exited" && $4 !~ /Exited \(0\)/ {print $1" "$4}
+      $2=="restarting" || $2=="dead" {print $1" "$2}')
+    [ -z "$bad" ] && return 0
+    sleep 3
+  done
+  log_error "not ready: $(echo "$bad" | tr '\n' ';')" STACK_NOT_READY
+  return 1
+}
+
 # FCM push: the Firebase service-account JSON must be readable by uid 10001 inside the container.
 # Keep mode 600 with: setfacl -m u:10001:r <file>
 case "$cmd" in
@@ -119,7 +134,9 @@ case "$cmd" in
     ensure_tls
     log_info "starting profiles: ${profiles[*]}"
     rerun_one_shots
-    compose up -d --build --wait --wait-timeout 300 || { log_error "stack did not become healthy" STACK_UNHEALTHY; compose ps >&2; exit 1; }
+    # No --wait: compose treats any finished one-shot job nobody depends on as a failure even with exit 0.
+    compose up -d --build || { log_error "compose up failed" STACK_UP_FAILED; compose ps >&2; exit 1; }
+    wait_healthy 300 || { log_error "stack did not become healthy" STACK_UNHEALTHY; compose ps >&2; exit 1; }
     log_info "stack healthy; run ./stack.sh smoke to verify"
     ;;
   down)

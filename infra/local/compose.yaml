@@ -759,5 +759,6 @@ services:
       notification-svc: {condition: service_healthy}
       local-admin-keycloak-seed: {condition: service_completed_successfully}
       local-admin-identity-seed: {condition: service_completed_successfully}
+      keycloak-session-flow-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
     healthcheck: *app-health
