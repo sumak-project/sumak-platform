@@ -5,7 +5,6 @@ import {
   clearStored,
   completeLogin,
   hasStoredSession,
-  consumeLoggedOut,
   logout,
   markRedirectAttempt,
   recentRedirectAttempt,
@@ -31,8 +30,6 @@ interface Boot {
   cfg: RuntimeConfig;
   tokens: Tokens | null;
   error: TranslationKey | null;
-  /** True when the user just logged out: the app waits for an explicit sign-in. */
-  loggedOut: boolean;
 }
 
 let bootstrap: Promise<Boot> | null = null;
@@ -40,23 +37,21 @@ let bootstrap: Promise<Boot> | null = null;
 function boot(): Promise<Boot> {
   bootstrap ??= (async () => {
     const cfg = await resolveConfig();
-    const loggedOut = consumeLoggedOut();
     const callback = takeCallback();
     try {
       if (callback && 'code' in callback) {
         clearRedirectAttempt();
-        return { cfg, tokens: await completeLogin(cfg, callback.code, callback.state), error: null, loggedOut };
+        return { cfg, tokens: await completeLogin(cfg, callback.code, callback.state), error: null };
       }
-      if (callback) return { cfg, tokens: null, error: 'error_unexpected' as const, loggedOut };
+      if (callback) return { cfg, tokens: null, error: 'error_unexpected' as const };
       const tokens = hasStoredSession() ? await refreshTokens(cfg) : null;
       if (tokens) clearRedirectAttempt();
-      return { cfg, tokens, error: null, loggedOut };
+      return { cfg, tokens, error: null };
     } catch (failure) {
       return {
         cfg,
         tokens: null,
         error: failure instanceof AuthFailure ? failure.code : 'error_unexpected',
-        loggedOut,
       };
     }
   })();
@@ -68,7 +63,6 @@ export function App() {
   const [cfg, setCfg] = useState<RuntimeConfig | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [booting, setBooting] = useState(true);
-  const [loggedOut, setLoggedOut] = useState(false);
   // Read once at mount: marking a new attempt must not flip the decision on re-render.
   const [recentAttempt] = useState(recentRedirectAttempt);
   const [error, setError] = useState<TranslationKey | null>(null);
@@ -91,7 +85,6 @@ export function App() {
       if (!active) return;
       setCfg(result.cfg);
       setError(result.error);
-      setLoggedOut(result.loggedOut);
       if (result.tokens) await startSession(result.tokens);
       if (active) setBooting(false);
     });
@@ -117,10 +110,11 @@ export function App() {
     return () => clearTimeout(timer);
   }, [expiresAt]);
 
-  // No session: go straight to Keycloak. Never after an error, a logout or a redirect that just
-  // happened (those show a message with a retry link), so there is no redirect loop.
+  // No session: go straight to Keycloak, also after a logout (Keycloak shows its own login page).
+  // Never after an error or a redirect that just happened (those show a message with a retry link),
+  // so there is no redirect loop.
   const needsLogin = !booting && cfg !== null && session === null;
-  const mayRedirect = needsLogin && !error && !loggedOut && !recentAttempt;
+  const mayRedirect = needsLogin && !error && !recentAttempt;
   useEffect(() => {
     if (!mayRedirect || !cfg) return;
     markRedirectAttempt();
@@ -128,7 +122,7 @@ export function App() {
   }, [mayRedirect, cfg]);
 
   const signedIn = session !== null;
-  const message: TranslationKey | null = error ?? (loggedOut ? 'logged_out' : needsLogin && !mayRedirect ? 'error_unexpected' : null);
+  const message: TranslationKey | null = error ?? (needsLogin && !mayRedirect ? 'error_unexpected' : null);
   const retry = () => {
     clearRedirectAttempt();
     if (cfg) void beginLogin(cfg).catch(() => setError('error_unexpected'));
@@ -157,7 +151,7 @@ export function App() {
         />
       ) : (
         <section className="card" role="alert">
-          <p className={error || !loggedOut ? 'error' : 'notice'}>{message ? t(message) : ''}</p>
+          <p className="error">{message ? t(message) : ''}</p>
           <button type="button" className="primary" onClick={retry}>
             {t('login_retry')}
           </button>

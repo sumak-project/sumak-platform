@@ -7,7 +7,6 @@ import type { RuntimeConfig } from './runtimeConfig';
  */
 const STORE = 'sumak.auth';
 const FLOW = 'sumak.pkce';
-const LOGGED_OUT = 'sumak.loggedOut';
 const ATTEMPT = 'sumak.redirectAt';
 const ATTEMPT_WINDOW_MS = 15000;
 const TIMEOUT_MS = 15000;
@@ -72,13 +71,6 @@ export const clearRedirectAttempt = () => sessionStorage.removeItem(ATTEMPT);
 export function recentRedirectAttempt(): boolean {
   const at = Number(sessionStorage.getItem(ATTEMPT));
   return at > 0 && Date.now() - at < ATTEMPT_WINDOW_MS;
-}
-
-/** Returns true once after a logout so the app does not redirect again by itself. */
-export function consumeLoggedOut(): boolean {
-  const flag = sessionStorage.getItem(LOGGED_OUT) !== null;
-  sessionStorage.removeItem(LOGGED_OUT);
-  return flag;
 }
 
 /** Redirects the browser to the Keycloak login page. */
@@ -179,7 +171,6 @@ export function logout(cfg: RuntimeConfig): void {
   const idToken = readStored()?.idToken;
   clearStored();
   clearRedirectAttempt();
-  sessionStorage.setItem(LOGGED_OUT, '1');
   const query = new URLSearchParams({ client_id: clientId(cfg), post_logout_redirect_uri: redirectUri() });
   if (idToken) query.set('id_token_hint', idToken);
   window.location.assign(`${cfg.authUrl}${realmPath(cfg)}/logout?${query}`);

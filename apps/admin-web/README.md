@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-There is no login window: with no session the app redirects straight to Keycloak (themed login `sumak`, see `infra/keycloak/themes/README.md`). After a logout, a failed login or a redirect that returns nothing, it shows a short message with an "Ingresar" button instead of redirecting again (no redirect loop). Sign in with the cédula or demo user (for example `demo-superadmin`); the guide, section 3, says where to read the password. Five wrong passwords lock the user temporarily. Each successful DEV login sends the Telegram login notice.
+There is no login window: with no session the app redirects straight to Keycloak (themed login `sumak`, see `infra/keycloak/themes/README.md`). After a logout the app goes straight to the Keycloak login page. A failed login, a redirect that returns nothing, or a redirect attempted in the last 15 seconds shows a short message with an "Ingresar" button instead of redirecting again (no redirect loop). Sign in with the cédula or demo user (for example `demo-superadmin`); the guide, section 3, says where to read the password. Five wrong passwords lock the user temporarily. Each successful DEV login sends the Telegram login notice.
 
 ## Proxy
 
