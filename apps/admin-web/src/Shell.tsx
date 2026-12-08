@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import type { Translator } from './App';
-import { IdentityScreen } from './IdentityScreen';
-import type { TranslationKey } from './i18n';
+import { HomePage } from './features/home/HomePage';
+import { PushControl } from './features/push/PushControl';
+import { SectionPlaceholder } from './features/sections/SectionPlaceholder';
+import { visibleSections } from './features/sections/sections';
+import { UsersPage } from './features/users/UsersPage';
+import { useT } from './i18n/I18nContext';
 import type { AdminIdentity } from './session';
-import { PushControl } from './PushControl';
 import type { FirebaseWebConfig } from './runtimeConfig';
-import { UsersScreen } from './UsersScreen';
+import { Sidebar } from './ui/organisms/Sidebar';
+import { Topbar } from './ui/organisms/Topbar';
+import { AppLayout } from './ui/templates/AppLayout';
 
 interface ShellProps {
-  t: Translator;
   username: string;
   identity: AdminIdentity;
   accessToken: string;
@@ -16,69 +19,33 @@ interface ShellProps {
   onLogout: () => void;
 }
 
-interface Section {
-  id: string;
-  label: TranslationKey;
-  /** Roles that see the section; SUPER_ADMINISTRATOR sees every section. */
-  roles?: string[];
-  action?: string;
-  built: boolean;
-}
-
-const SECTIONS: Section[] = [
-  { id: 'home', label: 'nav_home', built: true },
-  { id: 'users', label: 'nav_users', action: 'identity.users.read', built: true },
-  { id: 'works', label: 'nav_works', roles: ['WORKS_AND_FINANCE_ADMINISTRATOR'], built: false },
-  { id: 'incidents', label: 'nav_incidents', roles: ['INCIDENTS_AND_COMPLAINTS_OPERATOR'], built: false },
-  {
-    id: 'communication',
-    label: 'nav_communication',
-    roles: ['SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION'],
-    built: false,
-  },
-];
-
-export function visibleSections(identity: AdminIdentity): Section[] {
-  const roles = identity.roles.map((r) => r.role);
-  const superAdmin = roles.includes('SUPER_ADMINISTRATOR');
-  return SECTIONS.filter((section) => {
-    if (section.action) return identity.effectiveActions.includes(section.action);
-    if (section.roles) return superAdmin || section.roles.some((role) => roles.includes(role));
-    return true;
-  });
-}
-
-export function Shell({ t, username, identity, accessToken, firebase, onLogout }: ShellProps) {
+/** Signed-in composition: which sections exist and which page renders. Visuals live in ui/. */
+export function Shell({ username, identity, accessToken, firebase, onLogout }: ShellProps) {
+  const t = useT();
   const sections = visibleSections(identity);
   const [current, setCurrent] = useState('home');
+  const [navOpen, setNavOpen] = useState(false);
   const active = sections.find((s) => s.id === current) ?? sections[0];
 
   return (
-    <>
-      <nav className="nav" aria-label={t('nav_label')}>
-        {sections.map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            className={section.id === active.id ? 'nav-item nav-active' : 'nav-item'}
-            aria-current={section.id === active.id ? 'page' : undefined}
-            onClick={() => setCurrent(section.id)}
-          >
-            {t(section.label)}
-          </button>
-        ))}
-      </nav>
-      <PushControl t={t} firebase={firebase} accessToken={accessToken} />
+    <AppLayout
+      pageKey={active.id}
+      sidebar={
+        <Sidebar
+          items={sections.map(({ id, label, icon }) => ({ id, icon, label: t(label) }))}
+          activeId={active.id}
+          onSelect={setCurrent}
+          open={navOpen}
+          onClose={() => setNavOpen(false)}
+        />
+      }
+      topbar={<Topbar title={t(active.label)} username={username} onToggleNav={() => setNavOpen(!navOpen)} onLogout={onLogout} />}
+    >
       {active.id === 'home' && (
-        <IdentityScreen t={t} username={username} identity={identity} accessToken={accessToken} onLogout={onLogout} />
+        <HomePage username={username} identity={identity} accessToken={accessToken} pushSlot={<PushControl firebase={firebase} accessToken={accessToken} />} />
       )}
-      {active.id === 'users' && <UsersScreen t={t} accessToken={accessToken} />}
-      {!active.built && (
-        <section className="card" role="status">
-          <h1>{t(active.label)}</h1>
-          <p className="subtitle">{t('under_construction')}</p>
-        </section>
-      )}
-    </>
+      {active.id === 'users' && <UsersPage accessToken={accessToken} />}
+      {!active.built && <SectionPlaceholder icon={active.icon} title={t(active.label)} />}
+    </AppLayout>
   );
 }

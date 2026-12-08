@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Translator } from './App';
-import { enablePush, listenForeground, pushState, type PushMessage, type PushState } from './push';
-import type { FirebaseWebConfig } from './runtimeConfig';
+import { useT } from '../../i18n/I18nContext';
+import type { FirebaseWebConfig } from '../../runtimeConfig';
+import { Button } from '../../ui/atoms/Button';
+import { Chip } from '../../ui/atoms/Chip';
+import { Notice } from '../../ui/molecules/Notice';
+import { Toast } from '../../ui/molecules/Toast';
+import { enablePush, listenForeground, pushState, type PushMessage, type PushState } from '../../push';
 
 interface PushControlProps {
-  t: Translator;
   firebase: FirebaseWebConfig | null;
   accessToken: string;
 }
 
 /** Explicit opt-in for browser push plus the in-app toast for messages received in the foreground. */
-export function PushControl({ t, firebase, accessToken }: PushControlProps) {
+export function PushControl({ firebase, accessToken }: PushControlProps) {
+  const t = useT();
   const [state, setState] = useState<PushState>(() => pushState(firebase));
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -58,28 +62,19 @@ export function PushControl({ t, firebase, accessToken }: PushControlProps) {
   return (
     <>
       {state === 'available' && (
-        <button type="button" className="secondary push-enable" disabled={busy} onClick={enable}>
+        <Button variant="secondary" icon="bell" disabled={busy} onClick={enable}>
           {t('push_enable')}
-        </button>
+        </Button>
       )}
-      {state === 'enabled' && (
-        <p className="chip chip-linked" role="status">
-          {t('push_enabled')}
-        </p>
-      )}
-      {state === 'blocked' && <p className="notice">{t('push_blocked')}</p>}
+      {state === 'enabled' && <Chip tone="success">{t('push_enabled')}</Chip>}
+      {state === 'blocked' && <Notice>{t('push_blocked')}</Notice>}
       {failed && (
-        <p className="error" role="alert">
+        <Notice tone="danger" alert>
           {t('push_error')}
           {reason && <small> ({reason})</small>}
-        </p>
+        </Notice>
       )}
-      {toast && (
-        <div className="toast" role="status" onClick={() => setToast(null)}>
-          <strong>{toast.title}</strong>
-          {toast.body && <span>{toast.body}</span>}
-        </div>
-      )}
+      {toast && <Toast title={toast.title} body={toast.body} onDismiss={() => setToast(null)} />}
     </>
   );
 }

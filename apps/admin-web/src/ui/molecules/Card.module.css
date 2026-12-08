@@ -1,0 +1,5 @@
+.card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  padding: var(--space-5); box-shadow: var(--shadow-sm);
+  transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out); }
+.header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.title { font-size: var(--text-lg); font-weight: var(--weight-semibold); }

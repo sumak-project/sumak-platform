@@ -13,13 +13,16 @@ import {
   takeCallback,
   type Tokens,
 } from './auth';
-import { translate, type Language, type TranslationKey } from './i18n';
+import type { TranslationKey } from './i18n';
+import { useT } from './i18n/I18nContext';
 import { resolveConfig, type RuntimeConfig } from './runtimeConfig';
 import { loadIdentity, SignInFailure, usernameFromToken, type AdminIdentity } from './session';
 import { revokePush } from './push';
 import { Shell } from './Shell';
-
-export type Translator = (key: TranslationKey) => string;
+import { Button } from './ui/atoms/Button';
+import { Spinner } from './ui/atoms/Spinner';
+import { Notice } from './ui/molecules/Notice';
+import { CenteredLayout } from './ui/templates/CenteredLayout';
 
 interface Session {
   tokens: Tokens;
@@ -63,7 +66,6 @@ function boot(): Promise<Boot> {
 }
 
 export function App() {
-  const [language, setLanguage] = useState<Language>('es');
   const [cfg, setCfg] = useState<RuntimeConfig | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [booting, setBooting] = useState(true);
@@ -71,7 +73,7 @@ export function App() {
   const [recentAttempt] = useState(recentRedirectAttempt);
   const [error, setError] = useState<TranslationKey | null>(null);
   const cfgRef = useRef<RuntimeConfig | null>(null);
-  const t: Translator = (key) => translate(language, key);
+  const t = useT();
 
   const startSession = useCallback(async (tokens: Tokens) => {
     try {
@@ -125,43 +127,32 @@ export function App() {
     void beginLogin(cfg).catch(() => setError('error_unexpected'));
   }, [mayRedirect, cfg]);
 
-  const signedIn = session !== null;
   const message: TranslationKey | null = error ?? (needsLogin && !mayRedirect ? 'error_unexpected' : null);
   const retry = () => {
     clearRedirectAttempt();
     if (cfg) void beginLogin(cfg).catch(() => setError('error_unexpected'));
   };
+  if (session && cfg) {
+    return (
+      <Shell
+        username={usernameFromToken(session.tokens.accessToken)}
+        identity={session.identity}
+        accessToken={session.tokens.accessToken}
+        firebase={cfg.firebase}
+        onLogout={() => void revokePush(session.tokens.accessToken).finally(() => logout(cfg))}
+      />
+    );
+  }
   return (
-    <main className="screen">
-      {signedIn && (
-        <button
-          type="button"
-          className="language"
-          onClick={() => setLanguage(language === 'es' ? 'ki' : 'es')}
-        >
-          {language === 'es' ? 'ES / Kichwa' : 'Kichwa / ES'}
-        </button>
-      )}
-      <img className={signedIn ? 'logo logo-small' : 'logo'} src="/brand/logo_SUMAK.jpeg" alt="SUMAK" />
+    <CenteredLayout>
       {booting || (needsLogin && mayRedirect && !message) ? (
-        <span className="spinner" role="status" aria-label={t('loading')} />
-      ) : session && cfg ? (
-        <Shell
-          t={t}
-          username={usernameFromToken(session.tokens.accessToken)}
-          identity={session.identity}
-          accessToken={session.tokens.accessToken}
-          firebase={cfg.firebase}
-          onLogout={() => void revokePush(session.tokens.accessToken).finally(() => logout(cfg))}
-        />
+        <Spinner />
       ) : (
-        <section className="card" role="alert">
-          <p className="error">{message ? t(message) : ''}</p>
-          <button type="button" className="primary" onClick={retry}>
-            {t('login_retry')}
-          </button>
-        </section>
+        <>
+          <Notice tone="danger" alert>{message ? t(message) : ''}</Notice>
+          <Button onClick={retry}>{t('login_retry')}</Button>
+        </>
       )}
-    </main>
+    </CenteredLayout>
   );
 }
