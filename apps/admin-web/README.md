@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Sign in with the cédula or demo user (for example `demo-superadmin`); the guide, section 3, says where to read the password. Five wrong passwords lock the user temporarily. Each successful DEV login sends the Telegram login notice.
+There is no login window: with no session the app redirects straight to Keycloak (themed login `sumak`, see `infra/keycloak/themes/README.md`). After a logout, a failed login or a redirect that returns nothing, it shows a short message with an "Ingresar" button instead of redirecting again (no redirect loop). Sign in with the cédula or demo user (for example `demo-superadmin`); the guide, section 3, says where to read the password. Five wrong passwords lock the user temporarily. Each successful DEV login sends the Telegram login notice.
 
 ## Proxy
 

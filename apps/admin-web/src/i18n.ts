@@ -1,8 +1,7 @@
 // Strings without a reviewed Kichwa source stay in Spanish through the fallback.
 const es = {
-  login_title: 'Propuesta Participativa',
-  login_subtitle: 'Municipio de Pedro Moncayo',
-  login_button: 'Ingresar',
+  login_retry: 'Ingresar',
+  logged_out: 'La sesión se cerró correctamente.',
   error_credentials: 'La sesión expiró o las credenciales no son válidas. Ingrese nuevamente.',
   error_forbidden: 'El acceso fue rechazado para esta cuenta.',
   error_network: 'No se pudo conectar con el servidor de la demostración.',
@@ -38,18 +37,14 @@ const es = {
   users_empty: 'No hay usuarios con ese estado.',
   users_error: 'No se pudo cargar la lista de usuarios.',
   logout: 'Cerrar Sesión',
-  footer_initiative: 'INICIATIVA CONJUNTA',
 };
 
 export type TranslationKey = keyof typeof es;
 export type Language = 'es' | 'ki';
 
 const ki: Partial<Record<TranslationKey, string>> = {
-  login_title: 'Tantanakuy Yuyaykuna',
-  login_subtitle: 'Pedro Moncayo Kitilli',
-  login_button: 'Yaykuna',
+  login_retry: 'Yaykuna',
   logout: 'Llukshina',
-  footer_initiative: 'TANTANAKUSHPA RURAY',
 };
 
 export const translate = (language: Language, key: TranslationKey): string =>
