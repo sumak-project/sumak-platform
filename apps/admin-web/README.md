@@ -41,6 +41,12 @@ The access token is kept in memory only and renewed shortly before it expires. T
 
 After sign-in the app queries `myTelegramLink { state }`. While the state is `NOT_LINKED` a modal "Conecta Telegram" opens; "Conectar con Telegram" calls `createTelegramLink(commandId)` (fresh UUID per press) and opens the deep link in a new tab, and the state becomes `PENDING` (15 minutes) so the window does not return. "Ahora no" or Esc closes it and it appears again at the next login. `LINKED` and `PENDING` show only a status chip. If the query fails (no notification backend) nothing is shown. The greeting name is decoded from the token's `given_name`/`name` claim for display only.
 
+## Browser push (FCM, SCRUM-258)
+
+Opt-in button on the signed-in screen ("Activar avisos en este navegador"): it requests the notification permission (only on click), obtains the FCM token with the Firebase JS SDK (modular, messaging only) and registers it through `registerMyDevice` with a stable `device_key` kept in `localStorage` (`sumak.push.device-key`). Logout calls `revokeMyDevice` first (best effort, 3 s cap). `public/firebase-messaging-sw.js` is a plain Web Push service worker with no configuration: it shows background notifications and forwards foreground ones to the page, which shows a toast. The token is never logged or stored.
+
+Configuration (public identifiers, no secrets; push is disabled while any is empty): `SUMAK_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_VAPID_KEY` in `.env.local`, or a `firebase` object with `apiKey, authDomain, projectId, messagingSenderId, appId, vapidKey` in the gateway's `/app-config.json`. Limit: the api-gateway serves only `index.html`, `/assets/*` and `/app-config.json`; to use push from the gateway-served bundle it must also serve `/firebase-messaging-sw.js` at the root and emit the `firebase` object (follow-up, not part of this ticket).
+
 ## Run against the local stack
 
 Sign in with cédula and password. In `.env.local` (values also in `.env.example`):

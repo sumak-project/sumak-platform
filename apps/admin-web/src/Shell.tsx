@@ -3,6 +3,8 @@ import type { Translator } from './App';
 import { IdentityScreen } from './IdentityScreen';
 import type { TranslationKey } from './i18n';
 import type { AdminIdentity } from './session';
+import { PushControl } from './PushControl';
+import type { FirebaseWebConfig } from './runtimeConfig';
 import { UsersScreen } from './UsersScreen';
 
 interface ShellProps {
@@ -10,6 +12,7 @@ interface ShellProps {
   username: string;
   identity: AdminIdentity;
   accessToken: string;
+  firebase: FirebaseWebConfig | null;
   onLogout: () => void;
 }
 
@@ -45,7 +48,7 @@ export function visibleSections(identity: AdminIdentity): Section[] {
   });
 }
 
-export function Shell({ t, username, identity, accessToken, onLogout }: ShellProps) {
+export function Shell({ t, username, identity, accessToken, firebase, onLogout }: ShellProps) {
   const sections = visibleSections(identity);
   const [current, setCurrent] = useState('home');
   const active = sections.find((s) => s.id === current) ?? sections[0];
@@ -65,6 +68,7 @@ export function Shell({ t, username, identity, accessToken, onLogout }: ShellPro
           </button>
         ))}
       </nav>
+      <PushControl t={t} firebase={firebase} accessToken={accessToken} />
       {active.id === 'home' && (
         <IdentityScreen t={t} username={username} identity={identity} accessToken={accessToken} onLogout={onLogout} />
       )}

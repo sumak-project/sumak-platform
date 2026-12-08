@@ -74,9 +74,20 @@ export default defineConfig(({ command, mode }) => {
   if (!/^[A-Za-z0-9._-]+$/.test(clientId)) throw new Error('Invalid SUMAK_CLIENT_ID');
   const local = Boolean(env.SUMAK_KEYCLOAK_TARGET);
 
+  // Public Firebase web identifiers (not secrets); push stays disabled while any is missing.
+  const firebase = {
+    apiKey: env.SUMAK_FIREBASE_API_KEY || '',
+    authDomain: env.SUMAK_FIREBASE_AUTH_DOMAIN || '',
+    projectId: env.SUMAK_FIREBASE_PROJECT_ID || '',
+    messagingSenderId: env.SUMAK_FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: env.SUMAK_FIREBASE_APP_ID || '',
+    vapidKey: env.SUMAK_FIREBASE_VAPID_KEY || '',
+  };
+
   return {
     plugins: [react()],
     define: {
+      __SUMAK_FIREBASE__: JSON.stringify(firebase),
       __SUMAK_REALM__: JSON.stringify(realm),
       __SUMAK_CLIENT_ID__: JSON.stringify(clientId),
       // Browser-facing Keycloak URL for the login redirect; empty means the page origin.

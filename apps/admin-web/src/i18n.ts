@@ -12,6 +12,10 @@ const es = {
   identity_actions: 'Acciones permitidas',
   identity_version: 'Versión',
   identity_none: 'Ninguno',
+  push_enable: 'Activar avisos en este navegador',
+  push_enabled: 'Avisos del navegador activados',
+  push_blocked: 'Los avisos están bloqueados en este navegador. Habilítelos en la configuración del sitio.',
+  push_error: 'No se pudieron activar los avisos. Intente nuevamente.',
   telegram_title: 'Conecta Telegram',
   telegram_greeting_named: 'Hola, {name}.',
   telegram_greeting: 'Hola.',
@@ -44,6 +48,7 @@ export type Language = 'es' | 'ki';
 const ki: Partial<Record<TranslationKey, string>> = {
   login_retry: 'Yaykuna',
   logout: 'Llukshina',
+  push_enable: 'Kay wasipi willachikunata kichay',
 };
 
 export const translate = (language: Language, key: TranslationKey): string =>
