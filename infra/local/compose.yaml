@@ -41,10 +41,11 @@ volumes:
   tempo-data:
   grafana-data:
   keycloak-data:
-  ldap-data:
-  ldap-config:
+  ad-data:
+  ad-config:
+  ad-tls:
+  ad-trust:
   n8n-data:
-  staff-seed-state:
 
 services:
   # ---------------------------------------------------------------- core
@@ -200,45 +201,38 @@ services:
       start_period: 10s
 
   # ------------------------------------------------------------ identity
-  openldap:
+  # Local Microsoft-compatible Active Directory (Samba AD DC); real AD in AWS = only the AD_* variables (README).
+  ad:
     <<: *restart
-    image: osixia/openldap:1.5.0
+    build: ./ad
+    image: sumak-ad:local
     profiles: [identity]
     networks: [sumak-local]
-    command: [--copy-service]
+    hostname: ${AD_HOSTNAME:-ad}
+    mem_limit: 512m
     environment:
-      LDAP_ORGANISATION: SUMAK Local
-      LDAP_DOMAIN: sumak.local
-      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
-      LDAP_TLS: "false"
-    ports: ["127.0.0.1:${LDAP_PORT:-10389}:389"]
+      AD_REALM: ${AD_REALM:?}
+      AD_DOMAIN: ${AD_DOMAIN:?}
+      AD_ADMIN_PASSWORD: ${AD_ADMIN_PASSWORD:?}
+      AD_HOSTNAME: ${AD_HOSTNAME:-ad}
+      AD_BIND_DN: ${AD_BIND_DN:?}
+      AD_USERS_DN: ${AD_USERS_DN:?}
+      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:?}
+      STAFF_REGISTRY_SQL: /seed/gad-external.sql
+    ports: ["127.0.0.1:${AD_LDAPS_PORT:-10636}:636"]
     volumes:
-      - ldap-data:/var/lib/ldap
-      - ldap-config:/etc/ldap/slapd.d
-      - ./ldap/seed.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-seed.ldif:ro
+      - ad-data:/var/lib/samba
+      - ad-config:/etc/samba
+      - ad-tls:/etc/sumak-ad/tls
+      - ad-trust:/etc/sumak-ad/trust
+      - ./seed/gad-external.sql:/seed/gad-external.sql:ro
     healthcheck:
-      test: [CMD-SHELL, "ldapsearch -x -H ldap://localhost -b dc=sumak,dc=local -D cn=admin,dc=sumak,dc=local -w \"$$LDAP_ADMIN_PASSWORD\" -s base dn >/dev/null"]
+      # TLS-verified bind over LDAPS; healthy only once the 30 seeded staff are visible.
+      test: [CMD-SHELL, "LDAPTLS_CACERT=/etc/sumak-ad/trust/ad-ca.crt ldapsearch -x -H ldaps://${AD_HOSTNAME:-ad}:636 -D \"$$AD_BIND_DN\" -w \"$$AD_ADMIN_PASSWORD\" -b \"$$AD_USERS_DN\" '(employeeID=99*)' dn | grep -c '^dn:' | grep -qx 30"]
       interval: 5s
       timeout: 5s
-      retries: 30
-      start_period: 10s
-
-  ldap-staff-seed:
-    <<: *restart
-    image: osixia/openldap:1.5.0
-    profiles: [identity]
-    networks: [sumak-local]
-    restart: "no"
-    # 30 synthetic staff (uid = national id) with pwdReset: first login forces a password change (SCRUM-246).
-    entrypoint: [/bin/sh, /seed/ldap-staff.sh]
-    environment:
-      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
-      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:?}
-    volumes:
-      - ./seed/ldap-staff.sh:/seed/ldap-staff.sh:ro
-      - staff-seed-state:/state
-    depends_on:
-      openldap: {condition: service_healthy}
+      retries: 40
+      start_period: 40s
 
   keycloak:
     <<: *restart
@@ -249,8 +243,13 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
-      # Substituted into the realm import (LDAP federation bind credential); never committed.
-      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
+      # Substituted into the realm import (AD federation); real AD = change only these variables. Never committed.
+      AD_LDAP_URL: ${AD_LDAP_URL:?}
+      AD_BIND_DN: ${AD_BIND_DN:?}
+      AD_BIND_PASSWORD: ${AD_BIND_PASSWORD:?}
+      AD_USERS_DN: ${AD_USERS_DN:?}
+      # LDAPS trust: PEM file(s) or directory (local: the DC self-signed certificate; real AD: its CA).
+      KC_TRUSTSTORE_PATHS: ${AD_TRUSTSTORE_PATHS:?}
       # Synthetic local-only secret of the identity-svc-admin service account (realm import substitution).
       IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
       # Same for the notification-svc events poller and the two synthetic demo citizens.
@@ -263,7 +262,11 @@ services:
       - "127.0.0.1:${KEYCLOAK_MANAGEMENT_PORT:-19000}:9000"
     volumes:
       - keycloak-data:/opt/keycloak/data
+      - ad-trust:/opt/keycloak/ad-trust:ro
       - ./keycloak/sumak-dev-realm.json:/opt/keycloak/data/import/sumak-dev-realm.json:ro
+      - ../keycloak/themes/sumak:/opt/keycloak/themes/sumak:ro
+    depends_on:
+      ad: {condition: service_healthy}
     healthcheck:
       # The image has no curl; use bash /dev/tcp against the management port.
       test:
@@ -637,22 +640,21 @@ services:
       otel-collector: {condition: service_started}
     healthcheck: *app-health
 
-  ldap-staff-keycloak-seed:
+  ad-staff-keycloak-seed:
     <<: *restart
     image: quay.io/keycloak/keycloak:26.8.2
     profiles: [identity]
     networks: [sumak-local]
     restart: "no"
-    entrypoint: [/bin/bash, /seed/ldap-staff-keycloak.sh]
+    # Imports the AD staff into the realm (full sync); first-login enforcement comes from the AD pwdLastSet=0 flag.
+    entrypoint: [/bin/bash, /seed/ad-staff-keycloak.sh]
     environment:
       KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
       KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
     volumes:
-      - ./seed/ldap-staff-keycloak.sh:/seed/ldap-staff-keycloak.sh:ro
-      - staff-seed-state:/state:ro
+      - ./seed/ad-staff-keycloak.sh:/seed/ad-staff-keycloak.sh:ro
     depends_on:
       keycloak: {condition: service_healthy}
-      ldap-staff-seed: {condition: service_completed_successfully}
 
   local-admin-keycloak-seed:
     <<: *restart

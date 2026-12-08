@@ -217,7 +217,7 @@ The subject is proven through the `StaffDirectory` port, which supplies
 `LdapStaffDirectory` (SCRUM-205), enabled only when
 `sumak.identity.directory.ldap.url` is set. No real AD, LDAPS chain or service
 account is approved yet (`pendiente`, GAD); the LDAP adapter is verified only
-against the local OpenLDAP stand-in.
+against an OpenLDAP Testcontainers stand-in and the local Samba AD.
 
 ### LDAP staff directory (SCRUM-205)
 
@@ -238,13 +238,13 @@ against the local OpenLDAP stand-in.
   GAD supplies the real ones.
 - Settings: `url`, `allow-plain`, `bind-dn`, `bind-password` (from the
   environment, never committed), `user-base-dn`, `group-base-dn`.
-- Local run: `infra/local/compose.yaml` profile `identity` starts OpenLDAP
-  (`seed.ldif`: two approved users, one disabled, one without group) and Keycloak
-  with LDAP federation imported as code. `seed.ldif` has no passwords. The one-shot
-  `ldap-staff-seed` adds 30 synthetic staff (uid = national id `99xxxxxxxx`) with
-  the local-only `STAFF_INITIAL_PASSWORD` and `pwdReset`; Keycloak (federation
-  `WRITABLE`) forces `UPDATE_PASSWORD` at first login, then identity-svc activates
-  the `PRE_REGISTERED` account (SCRUM-245). See `infra/local/README.md`.
+- Local run: `infra/local/compose.yaml` profile `identity` starts a Samba AD DC
+  (service `ad`, LDAPS with a self-signed certificate) and Keycloak with an
+  LDAP federation of vendor `ad` imported as code. The `ad` seed adds 30
+  synthetic staff (`sAMAccountName`/`employeeID` = national id `99xxxxxxxx`) with
+  the local-only `STAFF_INITIAL_PASSWORD` and `pwdLastSet=0`; Keycloak
+  (federation `WRITABLE`) forces `UPDATE_PASSWORD` at first login, then identity-svc
+  activates the `PRE_REGISTERED` account (SCRUM-245). See `infra/local/README.md`.
 
 Not done (`NOT_RUN`/`pendiente`): real AD/LDAPS/AD FS/Entra, MFA modality, and
 restricting Keycloak login to approved groups at the provider (the approved-group
