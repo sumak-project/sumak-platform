@@ -228,8 +228,11 @@ class FcmHttpV1GatewayTest {
   @Test
   void timeoutIsUnknown() {
     gateway.close();
-    gateway = gateway(Duration.ofMillis(400));
-    sendDelayMillis = 1500;
+    gateway = gateway(Duration.ofMillis(1000));
+    // Warm the access-token cache first: the cold token fetch (RSA signing, new HTTP client)
+    // shares the same short timeout and made this test flaky under load (TOKEN_UNAVAILABLE).
+    assertThat(gateway.send(message()).outcome()).isEqualTo(Outcome.SENT);
+    sendDelayMillis = 3000;
     var attempt = gateway.send(message());
     assertThat(attempt.outcome()).isEqualTo(Outcome.UNKNOWN);
     assertThat(attempt.reasonCode()).isEqualTo("TIMEOUT");
