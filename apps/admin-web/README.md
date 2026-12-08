@@ -4,6 +4,10 @@ Vite + React + TypeScript. Sign-in, role-based shell, identity, users list, logo
 
 It calls the real DEV gateway (`guides/postman.md`): Authorization Code + PKCE (S256) with the public Keycloak client (`<realm>-cli`), then the GraphQL query `myAdminIdentity`. The browser is redirected to Keycloak (forced password change for pre-registered staff happens there); the token exchange goes through the same-origin proxy. Set `SUMAK_AUTH_URL` (or `authUrl` in the gateway's `/app-config.json`) to the browser-facing Keycloak URL, for example `http://localhost:18080` on the local stack.
 
+## Interface
+
+Sidebar, top bar, light/dark/system theme, Spanish/Kichwa, four text sizes, faint logo watermark and restrained animations. Built as a token-driven design system with atomic layers: see `UI-GUIDE.md` (where to change a color, font, size, text or screen) and ADR-0018. Source layout: `src/design` (tokens and themes), `src/ui` (atoms to templates), `src/features` (screens), `src/i18n`, `src/preferences`.
+
 ## Requirements
 
 - Node 22 and npm.
