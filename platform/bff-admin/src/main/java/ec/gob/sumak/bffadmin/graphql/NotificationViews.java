@@ -2,6 +2,8 @@ package ec.gob.sumak.bffadmin.graphql;
 
 import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkResponse;
 import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusResponse;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceResponse;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceResponse;
 import java.time.Instant;
 
 /**
@@ -14,7 +16,20 @@ final class NotificationViews {
 
   record TelegramLinkOffer(String deepLink, Instant expiresAt) {}
 
+  record DeviceRegistration(String status) {}
+
+  record DeviceRevocation(String status) {}
+
   private NotificationViews() {}
+
+  /** An unknown status keeps a name that the GraphQL enum rejects. */
+  static DeviceRegistration registration(RegisterDeviceResponse source) {
+    return new DeviceRegistration(source.getStatus());
+  }
+
+  static DeviceRevocation revocation(RevokeDeviceResponse source) {
+    return new DeviceRevocation(source.getStatus());
+  }
 
   /** An unknown state keeps a name that the GraphQL enum rejects. */
   static TelegramLinkStatus status(GetTelegramLinkStatusResponse source) {

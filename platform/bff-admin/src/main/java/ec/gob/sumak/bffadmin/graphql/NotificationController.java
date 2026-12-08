@@ -10,8 +10,8 @@ import org.springframework.stereotype.Controller;
 import reactor.core.publisher.Mono;
 
 /**
- * The Telegram connection operations of the authenticated user. A rejected caller fails before its
- * arguments are mapped and never reaches the backend.
+ * The Telegram connection and push device operations of the authenticated user. A rejected caller
+ * fails before its arguments are mapped and never reaches the backend.
  */
 @Controller
 class NotificationController {
@@ -35,5 +35,28 @@ class NotificationController {
     return Authenticated.request(caller, () -> NotificationRequests.create(caller, commandId))
         .flatMap(request -> backend.createTelegramLink(caller, request))
         .map(NotificationViews::offer);
+  }
+
+  /** The token is an argument only: it is forwarded to notification-svc and never logged. */
+  @MutationMapping
+  Mono<NotificationViews.DeviceRegistration> registerMyDevice(
+      @Argument String commandId,
+      @Argument String deviceKey,
+      @Argument String platform,
+      @Argument String fcmToken,
+      @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return Authenticated.request(
+            caller,
+            () -> NotificationRequests.register(caller, commandId, deviceKey, platform, fcmToken))
+        .flatMap(request -> backend.registerDevice(caller, request))
+        .map(NotificationViews::registration);
+  }
+
+  @MutationMapping
+  Mono<NotificationViews.DeviceRevocation> revokeMyDevice(
+      @Argument String deviceKey, @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return Authenticated.request(caller, () -> NotificationRequests.revoke(caller, deviceKey))
+        .flatMap(request -> backend.revokeDevice(caller, request))
+        .map(NotificationViews::revocation);
   }
 }

@@ -30,6 +30,8 @@ conflict fails startup.
 | `updateAgeThresholds` | `UpdateAgeThresholds` | 5 s |
 | `myTelegramLink` | `GetTelegramLinkStatus` (`LINKED`, `PENDING`, `NOT_LINKED`) | 2 s |
 | `createTelegramLink(commandId)` | `CreateTelegramLink` (`deepLink`, `expiresAt`) | 5 s |
+| `registerMyDevice(commandId, deviceKey, platform, fcmToken)` | `RegisterDevice` (`REGISTERED`, `UNCHANGED`) | 5 s |
+| `revokeMyDevice(deviceKey)` | `RevokeDevice` (`REVOKED`, `NOT_REGISTERED`) | 5 s |
 
 config-svc does not implement `FeatureAvailability` yet (`UNIMPLEMENTED`), so
 `featureAvailability` answers `INTERNAL`.
@@ -41,7 +43,7 @@ the user token, and is never given it. The recipient is the verified token `sub`
 `given_name`, else of `name`, else `usuario`, reduced to letters, digits, spaces and
 `. , ' -` (max 64). `preferred_username` (a national id) is never read. `commandId` is
 the gRPC `command_id`. Without a service token no channel is opened, startup works and
-both operations answer `UNAVAILABLE`. The service token is never logged.
+all notification operations answer `UNAVAILABLE`. The service token is never logged. Device operations (FCM web push) use the same recipient rule; the `fcmToken` is forwarded and never logged.
 
 The BFF verifies the token (signature, algorithm allowlist, issuer, audience,
 `exp`, `nbf`, access-token type), forwards it as `authorization` metadata and
