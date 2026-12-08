@@ -217,7 +217,7 @@ text):
 Contract 1.2.0 adds Spanish per-user templates for notification-svc:
 `IDENTITY_LINKED`, `ROLE_ASSIGNMENT_CHANGED`, `ACCOUNT_SUSPENDED`,
 `PROFILE_COMPLETED`, `PROFILE_UPDATED`, `CONSENT_CHANGED` and
-`LOGOUT_SUCCEEDED`. Each takes `occurredAt` (required) and an optional `status`
+`LOGOUT_SUCCEEDED`. Contract 1.4.0 adds `SESSION_REPLACED` (SCRUM-261: "Tu sesión se cerró porque iniciaste sesión en otro dispositivo."). Each takes `occurredAt` (required) and an optional `status`
 (`^[A-Z_]{1,32}$`); the variable allowlist of the whole workflow is `occurredAt`,
 `status`, `ruleCode`, `ruleVersion` and `effectiveFrom`. Values are HTML-escaped
 (`parse_mode` HTML).
