@@ -44,14 +44,14 @@ sumak:
       bootstrap-servers: ${NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS:}
       enabled: ${NOTIFICATION_KAFKA_ENABLED:true}
       group-id: ${NOTIFICATION_KAFKA_GROUP_ID:notification-svc}
-      topics: ${NOTIFICATION_KAFKA_TOPICS:dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1}
-      dlq-topic: ${NOTIFICATION_KAFKA_DLQ_TOPIC:dev.sumak.notification.dlq.v1}
+      topics: ${NOTIFICATION_KAFKA_TOPICS:}
+      dlq-topic: ${NOTIFICATION_KAFKA_DLQ_TOPIC:}
       pause-duration: ${NOTIFICATION_KAFKA_PAUSE_DURATION:PT30S}
     rabbit:
       # Delivery work queue (SCRUM-224). Empty host: deliveries use the in-process executors.
       host: ${NOTIFICATION_RABBIT_HOST:}
       port: ${NOTIFICATION_RABBIT_PORT:5672}
-      virtual-host: ${NOTIFICATION_RABBIT_VHOST:dev}
+      virtual-host: ${NOTIFICATION_RABBIT_VHOST:}
       username: ${NOTIFICATION_RABBIT_USER:}
       password: ${NOTIFICATION_RABBIT_PASSWORD:}
       consumer-enabled: ${NOTIFICATION_RABBIT_CONSUMER_ENABLED:true}
@@ -84,7 +84,7 @@ sumak:
       allow-http: ${NOTIFICATION_KEYCLOAK_ALLOW_HTTP:false}
       # Optional admin user instead of the service account (local stack; see KeycloakEventsClient).
       user:
-        realm: ${NOTIFICATION_KEYCLOAK_USER_REALM:master}
+        realm: ${NOTIFICATION_KEYCLOAK_USER_REALM:}
         name: ${NOTIFICATION_KEYCLOAK_USER_NAME:}
         password: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:}
       poll-interval: ${NOTIFICATION_KEYCLOAK_POLL_INTERVAL:PT5S}
