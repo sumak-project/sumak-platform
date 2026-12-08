@@ -8,6 +8,11 @@ datasources:
     jsonData:
       tracesToLogsV2:
         datasourceUid: loki
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
   - name: Loki
     uid: loki
     type: loki

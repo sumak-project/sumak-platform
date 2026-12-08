@@ -10,6 +10,9 @@ description = "Citizen profile service (CIT): account-referenced profile, Identi
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // Metrics: Micrometer exported over OTLP to the Collector only (ADR-0008); no Prometheus or vendor registry.
+    runtimeOnly("io.micrometer:micrometer-registry-otlp")
+    runtimeOnly("org.springframework.boot:spring-boot-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
