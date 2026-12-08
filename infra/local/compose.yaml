@@ -233,7 +233,7 @@ services:
     entrypoint: [/bin/sh, /seed/ldap-staff.sh]
     environment:
       LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
-      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:-local-staff-initial}
+      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:?}
     volumes:
       - ./seed/ldap-staff.sh:/seed/ldap-staff.sh:ro
       - staff-seed-state:/state
@@ -252,10 +252,10 @@ services:
       # Substituted into the realm import (LDAP federation bind credential); never committed.
       LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
       # Synthetic local-only secret of the identity-svc-admin service account (realm import substitution).
-      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:-local-identity-admin-secret}
+      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
       # Same for the notification-svc events poller and the two synthetic demo citizens.
-      NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:-local-notification-events-secret}
-      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-local-demo-password}
+      NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:?}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_PORT: "8080"
     ports:
@@ -414,8 +414,8 @@ services:
       # Pre-registers the synthetic GAD staff at startup (idempotent, read-only access); local keys only.
       SUMAK_IDENTITY_GAD_URL: jdbc:postgresql://postgres:5432/gad_external
       SUMAK_IDENTITY_GAD_USERNAME: gad_reader
-      SUMAK_IDENTITY_GAD_PASSWORD: ${GAD_READER_PASSWORD:-local-gad-reader}
-      SUMAK_IDENTITY_GAD_REFERENCE_KEY: ${IDENTITY_GAD_REFERENCE_KEY:-local-gad-reference-key-0123456789}
+      SUMAK_IDENTITY_GAD_PASSWORD: ${GAD_READER_PASSWORD:?}
+      SUMAK_IDENTITY_GAD_REFERENCE_KEY: ${IDENTITY_GAD_REFERENCE_KEY:?}
       # Hyphenated on purpose: Spring binds it to sumak.identity.gad.import-on-start (verified locally).
       SUMAK_IDENTITY_GAD_IMPORT-ON-START: "true"
       # Tokens carry the issuer seen by the client (host port); the JWKS is fetched over the compose network. Local only: HTTP allowed.
@@ -427,7 +427,7 @@ services:
       IDENTITY_OIDC_ADMIN_REALM_URL: http://keycloak:8080/admin/realms/sumak-dev
       IDENTITY_OIDC_ADMIN_TOKEN_URI: http://keycloak:8080/realms/sumak-dev/protocol/openid-connect/token
       IDENTITY_OIDC_ADMIN_CLIENT_ID: identity-svc-admin
-      IDENTITY_OIDC_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:-local-identity-admin-secret}
+      IDENTITY_OIDC_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
       IDENTITY_OIDC_ADMIN_ALLOW_HTTP: "true"
     depends_on:
       identity-migration: {condition: service_completed_successfully}
@@ -548,7 +548,7 @@ services:
     environment:
       KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
       KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
-      EVENTS_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:-local-events-reader-password}
+      EVENTS_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:?}
     command:
       - |
         set -e
@@ -614,11 +614,11 @@ services:
       NOTIFICATION_KEYCLOAK_BASE_URL: http://keycloak:8080
       NOTIFICATION_KEYCLOAK_REALM: sumak-dev
       NOTIFICATION_KEYCLOAK_CLIENT_ID: notification-svc-events
-      NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:-local-notification-events-secret}
+      NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:?}
       NOTIFICATION_KEYCLOAK_ALLOW_HTTP: "true"
       NOTIFICATION_KEYCLOAK_USER_NAME: notification-events
       NOTIFICATION_KEYCLOAK_USER_REALM: master
-      NOTIFICATION_KEYCLOAK_USER_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:-local-events-reader-password}
+      NOTIFICATION_KEYCLOAK_USER_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:?}
       # Optional real FCM push: host path of the Firebase service-account JSON (never committed). Unset: no push is sent.
       NOTIFICATION_FCM_CREDENTIAL_FILE: ${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:+/etc/sumak/fcm/credential.json}
     mem_limit: 768m
@@ -683,7 +683,7 @@ services:
         psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d gad_external -v reader_password="$$GAD_READER_PASSWORD" -f /seed/gad-external.sql
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
-      GAD_READER_PASSWORD: ${GAD_READER_PASSWORD:-local-gad-reader}
+      GAD_READER_PASSWORD: ${GAD_READER_PASSWORD:?}
     volumes:
       - ./seed/gad-external.sql:/seed/gad-external.sql:ro
     depends_on:
