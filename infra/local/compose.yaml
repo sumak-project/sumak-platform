@@ -605,6 +605,10 @@ services:
       NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       NOTIFICATION_KAFKA_TOPICS: dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1
       NOTIFICATION_KAFKA_DLQ_TOPIC: dev.sumak.notification.dlq.v1
+      # Delivery work queue (SCRUM-224): RabbitMQ with retry and dead-letter queues; unset host keeps the in-process executors.
+      NOTIFICATION_RABBIT_HOST: rabbitmq
+      NOTIFICATION_RABBIT_USER: ${RABBITMQ_USER:?}
+      NOTIFICATION_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:?}
       # Keycloak login/logout events poller (service account with view-events and view-users only). Plain HTTP is local only.
       NOTIFICATION_KEYCLOAK_BASE_URL: http://keycloak:8080
       NOTIFICATION_KEYCLOAK_REALM: sumak-dev
@@ -622,6 +626,7 @@ services:
     depends_on:
       notification-migration: {condition: service_completed_successfully}
       kafka-topics-init: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
       n8n-edge: {condition: service_healthy}
       keycloak-events-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}

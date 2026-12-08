@@ -1,5 +1,6 @@
 package ec.gob.sumak.notification.application;
 
+import ec.gob.sumak.notification.application.port.DeliveryDispatcher;
 import ec.gob.sumak.notification.application.port.DeliveryStore;
 import ec.gob.sumak.notification.application.port.DestinationStore;
 import ec.gob.sumak.notification.application.port.DeviceStore;
@@ -51,6 +52,7 @@ public final class ProcessDomainEventService {
   private final Executor dispatchExecutor;
   private final boolean telegramEnabled;
   private final FcmChannel fcm;
+  private final DeliveryDispatcher dispatcher;
 
   /** The FCM collaborators; absent when no FCM credential is configured. */
   public record FcmChannel(
@@ -102,6 +104,38 @@ public final class ProcessDomainEventService {
       Executor dispatchExecutor,
       boolean telegramEnabled,
       FcmChannel fcm) {
+    this(
+        unitOfWork,
+        mapper,
+        requests,
+        eventInbox,
+        destinations,
+        deliveries,
+        directory,
+        telegram,
+        policy,
+        dispatchExecutor,
+        telegramEnabled,
+        fcm,
+        null);
+  }
+
+  /** With a dispatcher the committed deliveries go to the work queue instead of the executors. */
+  public ProcessDomainEventService(
+      UnitOfWork unitOfWork,
+      EventNotificationMapper mapper,
+      RequestNotificationService requests,
+      EventInbox eventInbox,
+      DestinationStore destinations,
+      DeliveryStore deliveries,
+      RecipientDirectory directory,
+      TelegramDeliveryService telegram,
+      Policy policy,
+      Executor dispatchExecutor,
+      boolean telegramEnabled,
+      FcmChannel fcm,
+      DeliveryDispatcher dispatcher) {
+    this.dispatcher = dispatcher;
     this.unitOfWork = unitOfWork;
     this.mapper = mapper;
     this.requests = requests;
@@ -135,10 +169,14 @@ public final class ProcessDomainEventService {
       return Outcome.DUPLICATE;
     }
     for (UUID deliveryId : toSend.telegram()) {
-      dispatchExecutor.execute(() -> telegram.deliver(deliveryId));
+      if (!enqueue(DeliveryDispatcher.Channel.TELEGRAM, deliveryId)) {
+        dispatchExecutor.execute(() -> telegram.deliver(deliveryId));
+      }
     }
     for (UUID deliveryId : toSend.fcm()) {
-      fcm.executor().execute(() -> fcm.delivery().deliver(deliveryId));
+      if (!enqueue(DeliveryDispatcher.Channel.FCM, deliveryId)) {
+        fcm.executor().execute(() -> fcm.delivery().deliver(deliveryId));
+      }
     }
     LOG.atInfo()
         .addKeyValue("operation", OPERATION)
@@ -151,6 +189,29 @@ public final class ProcessDomainEventService {
             toSend.telegram().size(),
             toSend.fcm().size());
     return Outcome.PROCESSED;
+  }
+
+  /**
+   * Publishes the task when a work queue is configured. Returns true when the queue owns the
+   * delivery; on a broker failure the row stays PENDING for the sweeper and nothing is sent inline.
+   */
+  private boolean enqueue(DeliveryDispatcher.Channel channel, UUID deliveryId) {
+    if (dispatcher == null) {
+      return false;
+    }
+    try {
+      dispatcher.publish(channel, deliveryId);
+    } catch (RuntimeException failure) {
+      LOG.atWarn()
+          .addKeyValue("operation", OPERATION)
+          .addKeyValue("error_code", "QUEUE_PUBLISH_FAILED")
+          .log(
+              "Work queue unavailable for {} delivery_id={}; the sweeper will pick it up: {}",
+              channel,
+              deliveryId,
+              failure.getClass().getSimpleName());
+    }
+    return true;
   }
 
   /** Returns the deliveries to send after commit, or null when the event was a duplicate. */

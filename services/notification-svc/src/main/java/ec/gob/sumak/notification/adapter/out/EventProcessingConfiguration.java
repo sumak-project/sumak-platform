@@ -308,6 +308,7 @@ class EventProcessingConfiguration {
       PostgresDeviceStore devices,
       PostgresFcmDeliveryStore fcmDeliveries,
       ThreadPoolExecutor fcmSenderExecutor,
+      java.util.Optional<ec.gob.sumak.notification.application.port.DeliveryDispatcher> dispatcher,
       SumakObservability observability,
       @Value("${sumak.notification.events.apply-timeout:PT30S}") Duration timeout,
       @Value("${sumak.notification.events.apply-retry-attempts:3}") int attempts,
@@ -337,7 +338,8 @@ class EventProcessingConfiguration {
                 service ->
                     new ProcessDomainEventService.FcmChannel(
                         devices, fcmDeliveries, service, fcmSenderExecutor))
-            .orElse(null));
+            .orElse(null),
+        dispatcher.orElse(null));
   }
 
   /** Retry (outermost, with jitter), circuit breaker, then a timeout per attempt. */

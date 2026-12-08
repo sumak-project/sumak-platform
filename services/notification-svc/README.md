@@ -148,9 +148,14 @@ never committed).
   revoked device. The user registers the device again at the next login.
 - **Tokens** are never logged, returned, put in broker messages or span attributes; the delivery
   row only references the device id.
-- **Transport note:** the delivery runs on the in-process executor and sweeper like Telegram; the
-  RabbitMQ `notification.deliver` task named in the data model is still not implemented (no
-  topology change in this ticket).
+- **Transport:** with `NOTIFICATION_RABBIT_HOST` set (SCRUM-224) both channels publish
+  `taskId=deliveryId` after the commit to the durable exchange/queue `notification.deliver.v1`
+  (publisher confirms, routing key `notification.deliver`). The worker in the same JAR
+  (`NOTIFICATION_RABBIT_CONSUMER_ENABLED`) acks manually, retries through
+  `notification.deliver.retry.v1` (TTL `NOTIFICATION_RABBIT_RETRY_DELAY_MS`, 30 s) and sends the
+  task to `notification.deliver.dlq.v1` after 3 attempts or when the task is malformed. A broker
+  failure leaves the row `PENDING` and the sweeper recovers it. Without the host the in-process
+  executors are used. Messages carry only the delivery id.
 - **Not covered:** revocation on consent withdrawal (no `citizen-profile-svc` event carries it
   yet) and real FCM delivery (`NOT_RUN` until a non-production credential is approved).
 
@@ -158,7 +163,7 @@ never committed).
 
 `chat_id` is stored in plain text locally (encryption at rest with KMS is a follow-up before any shared
 environment); outbox (`NotificationCreated`/`NotificationRead`), `notification_preference`/consent
-checks before sending, RabbitMQ `notification.deliver` tasks, GraphQL exposure (BFF), template
+checks before sending, a DLQ redrive tool, GraphQL exposure (BFF), template
 administration, ResolveByPhone, a Kafka Testcontainers IT of the consumer loop (the loop is covered
 with `MockConsumer`), and the DLQ reprocessing tool. Telegram is sent without checking the user's
 consent: the consent/notification components of `docs/07_Integraciones/02` are outside this slice.
