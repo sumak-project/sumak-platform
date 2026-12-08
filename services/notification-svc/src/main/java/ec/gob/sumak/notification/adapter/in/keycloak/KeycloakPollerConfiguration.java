@@ -26,7 +26,7 @@ class KeycloakPollerConfiguration {
       @Value("${sumak.notification.keycloak.client-id:}") String clientId,
       @Value("${sumak.notification.keycloak.client-secret:}") String clientSecret,
       @Value("${sumak.notification.keycloak.allow-http:false}") boolean allowHttp,
-      @Value("${sumak.notification.keycloak.user.realm:master}") String userRealm,
+      @Value("${sumak.notification.keycloak.user.realm:}") String userRealm,
       @Value("${sumak.notification.keycloak.user.name:}") String userName,
       @Value("${sumak.notification.keycloak.user.password:}") String userPassword,
       @Value("${sumak.notification.keycloak.poll-interval:PT5S}") Duration interval,
@@ -34,6 +34,10 @@ class KeycloakPollerConfiguration {
     var clock = Clock.systemUTC();
     var client = new KeycloakEventsClient(baseUrl, realm, clientId, clientSecret, allowHttp, clock);
     if (!userName.isBlank()) {
+      if (userRealm.isBlank()) {
+        throw new IllegalStateException(
+            "NOTIFICATION_KEYCLOAK_USER_REALM is required with NOTIFICATION_KEYCLOAK_USER_NAME");
+      }
       client.passwordGrant(userRealm, userName, userPassword);
     }
     return new KeycloakEventPoller(

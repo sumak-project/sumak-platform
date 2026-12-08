@@ -36,8 +36,11 @@ class KafkaConsumerConfiguration {
   @Bean(destroyMethod = "close")
   KafkaDeadLetterPublisher kafkaDeadLetterPublisher(
       @Value("${sumak.notification.kafka.bootstrap-servers}") String bootstrapServers,
-      @Value("${sumak.notification.kafka.dlq-topic:dev.sumak.notification.dlq.v1}")
-          String dlqTopic) {
+      @Value("${sumak.notification.kafka.dlq-topic:}") String dlqTopic) {
+    if (dlqTopic.isBlank()) {
+      throw new IllegalStateException(
+          "NOTIFICATION_KAFKA_DLQ_TOPIC is required with Kafka enabled");
+    }
     return new KafkaDeadLetterPublisher(bootstrapServers, dlqTopic, Clock.systemUTC());
   }
 

@@ -30,10 +30,14 @@ class RabbitConfiguration {
   Connection notificationRabbitConnection(
       @Value("${sumak.notification.rabbit.host}") String host,
       @Value("${sumak.notification.rabbit.port:5672}") int port,
-      @Value("${sumak.notification.rabbit.virtual-host:dev}") String vhost,
+      @Value("${sumak.notification.rabbit.virtual-host:}") String vhost,
       @Value("${sumak.notification.rabbit.username:}") String username,
       @Value("${sumak.notification.rabbit.password:}") String password)
       throws IOException, TimeoutException {
+    if (vhost.isBlank()) {
+      throw new IllegalStateException(
+          "NOTIFICATION_RABBIT_VHOST is required with RabbitMQ enabled");
+    }
     var factory = new ConnectionFactory();
     factory.setHost(host);
     factory.setPort(port);

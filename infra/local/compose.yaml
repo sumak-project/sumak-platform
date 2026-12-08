@@ -607,6 +607,7 @@ services:
       NOTIFICATION_KAFKA_DLQ_TOPIC: dev.sumak.notification.dlq.v1
       # Delivery work queue (SCRUM-224): RabbitMQ with retry and dead-letter queues; unset host keeps the in-process executors.
       NOTIFICATION_RABBIT_HOST: rabbitmq
+      NOTIFICATION_RABBIT_VHOST: dev
       NOTIFICATION_RABBIT_USER: ${RABBITMQ_USER:?}
       NOTIFICATION_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:?}
       # Keycloak login/logout events poller (service account with view-events and view-users only). Plain HTTP is local only.
@@ -616,6 +617,7 @@ services:
       NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:-local-notification-events-secret}
       NOTIFICATION_KEYCLOAK_ALLOW_HTTP: "true"
       NOTIFICATION_KEYCLOAK_USER_NAME: notification-events
+      NOTIFICATION_KEYCLOAK_USER_REALM: master
       NOTIFICATION_KEYCLOAK_USER_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:-local-events-reader-password}
       # Optional real FCM push: host path of the Firebase service-account JSON (never committed). Unset: no push is sent.
       NOTIFICATION_FCM_CREDENTIAL_FILE: ${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:+/etc/sumak/fcm/credential.json}
