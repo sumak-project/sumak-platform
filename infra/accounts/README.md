@@ -1,0 +1,22 @@
+# Account map (SCRUM-242)
+
+Learner Lab accounts rotate, so account IDs live in **one file**:
+`infra/accounts-map.yaml`.
+
+To move an environment to another account:
+
+1. Edit `accountId` of the account in `infra/accounts-map.yaml`.
+2. `python3 infra/accounts/sync_accounts.py apply --env qa` rewrites
+   `allowed_account_ids`, state bucket names, role ARNs, ECR registries and the
+   account guards of the deploy scripts. Cross-account references to other mapped
+   accounts (for example the n8n account) are kept.
+3. `python3 infra/accounts/sync_accounts.py check` (also run by
+   `python3 -m unittest discover -s tests`) fails when any literal disagrees.
+4. Update the GitHub variable `SUMAK_<ENV>_AWS_ACCOUNT_ID` and the credentials
+   secrets (never in git), then run Terraform `state-backend` for the new account.
+   Terraform apply needs explicit human approval.
+
+Not covered on purpose: `operator.auto.tfvars` (untracked operator input such as
+the ACM certificate ARN, which must be re-imported in the new account) and
+historical files in `infra/evidence/`. Only QA is wired so far; add an entry to
+`ENVS` in `sync_accounts.py` for `prod`.
