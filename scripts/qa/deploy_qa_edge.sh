@@ -28,6 +28,7 @@ keycloak="http://keycloak.$domain:8080"
 realm="$keycloak/realms/sumak-qa"
 jwks="$realm/protocol/openid-connect/certs"
 
+notify_args=()
 if [[ "$component" == bff-admin ]]; then
   kubectl apply -f "$root/infra/k8s/qa/grpc-headless.yaml"
   env_args=(--from-literal="BFF_ADMIN_OIDC_ISSUER=$realm"
@@ -36,7 +37,18 @@ if [[ "$component" == bff-admin ]]; then
     --from-literal=BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS=true
     --from-literal="BFF_ADMIN_IDENTITY_GRPC_TARGET=dns:///identity-svc-headless.$domain:9090"
     --from-literal="BFF_ADMIN_CONFIG_GRPC_TARGET=dns:///config-svc-headless.$domain:9090"
+    --from-literal="BFF_ADMIN_NOTIFICATION_GRPC_TARGET=dns:///notification-svc-headless.$domain:9090"
     --from-literal=SUMAK_ENVIRONMENT=qa --from-literal=AWS_REGION=us-east-1)
+  # The notification gRPC token is copied from the in-cluster Secret created by
+  # deploy_qa_platform.sh; it never leaves the cluster nor reaches a command line.
+  if kubectl get secret grpc-service-tokens --namespace "$namespace" >/dev/null 2>&1; then
+    kubectl get secret grpc-service-tokens --namespace "$namespace" -o json |
+      jq --arg ns "$namespace" '{apiVersion:"v1",kind:"Secret",
+        metadata:{name:"bff-admin-secrets",namespace:$ns},type:"Opaque",
+        data:{BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN:.data.NOTIFICATION_GRPC_SERVICE_TOKEN}}' |
+      kubectl apply --server-side --force-conflicts -f - >/dev/null
+    notify_args=(--set-string config.existingSecret=bff-admin-secrets)
+  fi
 else
   env_args=(--from-literal="GATEWAY_BFF_ADMIN_URI=http://bff-admin.$domain:8080"
     --from-literal="GATEWAY_KEYCLOAK_URI=$keycloak"
@@ -61,7 +73,6 @@ else
     echo "secret/api-gateway-tls created"
   fi
 fi
-notify_args=()
 if [[ "$component" == api-gateway && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
   [[ "$NOTIFY_WEBHOOK_URL" == https://* ]] || { echo "webhook URL must be HTTPS" >&2; exit 1; }
   notify_profile="${NOTIFY_AWS_PROFILE:-sumak-dev-integration}"

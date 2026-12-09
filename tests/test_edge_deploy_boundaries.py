@@ -62,8 +62,10 @@ class EdgeDeployBoundariesTest(unittest.TestCase):
         for env in ACCOUNTS:
             with self.subTest(env=env):
                 manifest = read(f"infra/k8s/{env}/grpc-headless.yaml")
-                self.assertEqual(manifest.count("clusterIP: None"), 2)
-                self.assertEqual(manifest.count(f"namespace: sumak-{env}"), 2)
+                # QA also exposes notification-svc to bff-admin.
+                expected = 3 if env == "qa" else 2
+                self.assertEqual(manifest.count("clusterIP: None"), expected)
+                self.assertEqual(manifest.count(f"namespace: sumak-{env}"), expected)
 
     def test_chart_disables_service_links(self):
         # A Service named bff-admin would otherwise inject BFF_ADMIN_PORT=tcp://...

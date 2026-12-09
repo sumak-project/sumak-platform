@@ -84,12 +84,9 @@ resource "aws_db_instance" "this" {
 }
 
 resource "aws_secretsmanager_secret" "owner_credentials" {
-  for_each = toset([
-    "identity-runtime",
-    "identity-migration",
-    "config-runtime",
-    "config-migration",
-  ])
+  for_each = toset(flatten([
+    for owner in var.secret_owners : ["${owner}-runtime", "${owner}-migration"]
+  ]))
 
   name                    = "${var.name}/${each.value}"
   description             = "Credential placeholder populated through the authorized database bootstrap procedure."

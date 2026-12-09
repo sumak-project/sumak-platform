@@ -37,7 +37,21 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "defaultClientScopes": ["basic", "roles", "kc-admin-api"]
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "kc-admin-api"
+      ]
+    },
+    {
+      "clientId": "notification-svc-events",
+      "name": "notification-svc login/logout events poller",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${NOTIFICATION_KEYCLOAK_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
@@ -49,7 +63,13 @@
       "lastName": "Administrator",
       "email": "demo-superadmin@example.invalid",
       "emailVerified": true,
-      "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
     },
     {
       "id": "00000000-0000-4000-8000-000000000002",
@@ -59,13 +79,45 @@
       "lastName": "Works",
       "email": "demo-works-admin@example.invalid",
       "emailVerified": true,
-      "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
     },
     {
       "username": "service-account-identity-svc-admin",
       "enabled": true,
       "serviceAccountClientId": "identity-svc-admin",
-      "clientRoles": {"realm-management": ["manage-users"]}
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
+    },
+    {
+      "username": "service-account-notification-svc-events",
+      "enabled": true,
+      "serviceAccountClientId": "notification-svc-events",
+      "clientRoles": {
+        "realm-management": [
+          "view-events",
+          "view-users"
+        ]
+      }
     }
-  ]
+  ],
+  "eventsEnabled": true,
+  "eventsExpiration": 86400,
+  "eventsListeners": [
+    "jboss-logging"
+  ],
+  "enabledEventTypes": [
+    "LOGIN",
+    "LOGOUT",
+    "LOGIN_ERROR"
+  ],
+  "adminEventsEnabled": false
 }

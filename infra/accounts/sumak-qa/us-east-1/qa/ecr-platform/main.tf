@@ -60,3 +60,15 @@ module "bff_admin_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "rabbitmq_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/rabbitmq"
+
+  tags = {
+    Artifact    = "rabbitmq"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}

@@ -15,3 +15,11 @@ spec:
   clusterIP: None
   selector: {app.kubernetes.io/instance: config-svc}
   ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: notification-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: notification-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]

@@ -36,3 +36,27 @@ module "config_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "notification_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/notification-svc"
+
+  tags = {
+    Artifact    = "notification-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "citizen_profile_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/citizen-profile-svc"
+
+  tags = {
+    Artifact    = "citizen-profile-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
