@@ -1,0 +1,297 @@
+{
+  "id": "sumakTelegramLink001",
+  "name": "SUMAK telegram-link v1",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sumak-link-poll",
+      "name": "Every 5 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sumak-link-offset",
+      "name": "Next offset",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Offset of the next getUpdates call, kept in the workflow static data (survives restarts).\nconst data = $getWorkflowStaticData('global');\nreturn [{ json: { offset: Number.isSafeInteger(data.offset) ? data.offset : 0 } }];\n"
+      }
+    },
+    {
+      "id": "sumak-link-updates",
+      "name": "Get updates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TELEGRAM_API_BASE_URL }}/bot{{ $env.TELEGRAM_BOT_TOKEN }}/getUpdates",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ offset: $json.offset, timeout: 0, limit: 20, allowed_updates: ['message'] }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "sumak-link-plan",
+      "name": "Plan updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Turns the pending Telegram updates into at most one action per private chat message and signs\n// the completion request. Rules: integration/n8n/README.md. The token and chat id are never stored.\nconst crypto = require('crypto');\nconst data = $getWorkflowStaticData('global');\nconst answer = $input.first().json;\nconst updates = answer && answer.ok === true && Array.isArray(answer.result) ? answer.result : [];\nconst credential = $env.SUMAK_TELEGRAM_LINK_CREDENTIAL;\nconst key = $env.SUMAK_TELEGRAM_LINK_HMAC_KEY;\n// Missing or reused secrets fail closed: nothing is signed and nothing is consumed.\nif (!credential || !key || credential === key) return [];\n\nconst START = /^\\/start(?:@\\w+)?(?: ([A-Za-z0-9_-]{16,64}))?$/;\nconst HELP = 'Para conectar tu cuenta abre tu perfil en la plataforma SUMAK y pulsa \"Conectar con Telegram\".';\nconst INVALID = 'El enlace no es válido o expiró. Genera uno nuevo desde la plataforma.';\nconst items = [];\nlet next = Number.isSafeInteger(data.offset) ? data.offset : 0;\nfor (const update of updates) {\n  if (Number.isSafeInteger(update.update_id)) next = Math.max(next, update.update_id + 1);\n  const message = update.message;\n  if (!message || !message.chat || message.chat.type !== 'private' || typeof message.text !== 'string') continue;\n  const found = START.exec(message.text.trim());\n  if (!found) continue;\n  const chatId = String(message.chat.id);\n  if (!/^-?[0-9]{5,20}$/.test(chatId)) continue;\n  if (found[1] === undefined) {\n    items.push({ json: { action: 'HELP', chatId, replyText: HELP } });\n    continue;\n  }\n  const body = JSON.stringify({ token: found[1], chatId });\n  const signature = 'v1=' + crypto.createHmac('sha256', key).update(body).digest('hex');\n  items.push({ json: { action: 'LINK', chatId, replyText: INVALID, body, signature } });\n}\ndata.offset = next;\nreturn items;\n"
+      }
+    },
+    {
+      "id": "sumak-link-is-link",
+      "name": "Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "link",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "LINK",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sumak-link-complete",
+      "name": "Complete link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUMAK_TELEGRAM_LINK_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Sumak-Credential",
+              "value": "={{ $env.SUMAK_TELEGRAM_LINK_CREDENTIAL }}"
+            },
+            {
+              "name": "X-Sumak-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "sumak-link-ok",
+      "name": "Linked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "ok",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sumak-link-reply",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TELEGRAM_API_BASE_URL }}/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $('Plan updates').item.json.chatId, text: $('Plan updates').item.json.replyText }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "retryOnFail": false
+    }
+  ],
+  "connections": {
+    "Every 5 seconds": {
+      "main": [
+        [
+          {
+            "node": "Next offset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next offset": {
+      "main": [
+        [
+          {
+            "node": "Get updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get updates": {
+      "main": [
+        [
+          {
+            "node": "Plan updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan updates": {
+      "main": [
+        [
+          {
+            "node": "Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Link?": {
+      "main": [
+        [
+          {
+            "node": "Complete link",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete link": {
+      "main": [
+        [
+          {
+            "node": "Linked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linked?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}
