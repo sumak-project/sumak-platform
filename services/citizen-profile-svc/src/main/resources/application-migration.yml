@@ -1,0 +1,10 @@
+# One-off schema migration: migrates sumak_citizen and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    user: ${CITIZEN_DB_MIGRATION_USERNAME}
+    password: ${CITIZEN_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE citizen_owner
