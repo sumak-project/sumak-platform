@@ -1,0 +1,72 @@
+"""Versioned notification contract (Telegram connection and web push devices). Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "State of the Telegram connection of the authenticated user."
+  myTelegramLink: TelegramLinkStatus!
+    @requiresAction(name: "notification.telegram-link.read")
+}
+
+type Mutation {
+  "Issues a single-use deep link to connect the authenticated user with Telegram."
+  createTelegramLink(commandId: ID!): TelegramLinkOffer!
+    @requiresAction(name: "notification.telegram-link.create")
+  "Registers (or rotates the token of) the push destination of one browser of the authenticated user."
+  registerMyDevice(
+    commandId: ID!
+    deviceKey: String!
+    platform: DevicePlatform!
+    fcmToken: String!
+  ): DeviceRegistration! @requiresAction(name: "notification.device.register")
+  "Deactivates the push destination of one browser of the authenticated user; idempotent."
+  revokeMyDevice(deviceKey: String!): DeviceRevocation!
+    @requiresAction(name: "notification.device.revoke")
+}
+
+enum DevicePlatform {
+  WEB
+  ANDROID
+  IOS
+}
+
+enum DeviceRegistrationStatus {
+  REGISTERED
+  UNCHANGED
+}
+
+enum DeviceRevocationStatus {
+  REVOKED
+  NOT_REGISTERED
+}
+
+type DeviceRegistration {
+  status: DeviceRegistrationStatus!
+}
+
+type DeviceRevocation {
+  status: DeviceRevocationStatus!
+}
+
+enum TelegramLinkState {
+  LINKED
+  PENDING
+  NOT_LINKED
+}
+
+type TelegramLinkStatus {
+  state: TelegramLinkState!
+}
+
+type TelegramLinkOffer {
+  "https://t.me/<bot>?start=<token>; the token is shown only in this response."
+  deepLink: String!
+  expiresAt: DateTime!
+}
