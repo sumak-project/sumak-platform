@@ -1,0 +1,183 @@
+# Ephemeral, synthetic-data stack for the functional, E2E and load tests.
+# Start it with tests/e2e/stack.sh, which generates the passwords for each run.
+name: sumak-e2e
+
+x-identity-db: &identity-db
+  IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/sumak_identity
+  IDENTITY_DB_USERNAME: identity_runtime
+  IDENTITY_DB_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?}
+
+x-config-db: &config-db
+  CONFIG_DB_URL: jdbc:postgresql://postgres:5432/sumak_config
+  CONFIG_DB_USERNAME: config_runtime
+  CONFIG_DB_PASSWORD: ${CONFIG_RUNTIME_PASSWORD:?}
+
+x-oidc: &oidc
+  issuer: &issuer http://keycloak.sumak-dev.svc.cluster.local:8080/realms/sumak-dev
+  jwks: &jwks http://keycloak.sumak-dev.svc.cluster.local:8080/realms/sumak-dev/protocol/openid-connect/certs
+
+x-health: &health
+  test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/health/ready"]
+  interval: 3s
+  timeout: 3s
+  retries: 60
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      IDENTITY_MIGRATION_PASSWORD: ${IDENTITY_MIGRATION_PASSWORD:?}
+      IDENTITY_RUNTIME_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?}
+      CONFIG_MIGRATION_PASSWORD: ${CONFIG_MIGRATION_PASSWORD:?}
+      CONFIG_RUNTIME_PASSWORD: ${CONFIG_RUNTIME_PASSWORD:?}
+    volumes:
+      # The same owners and roles as the DEV database.
+      - ../../infra/accounts/sumak-dev/us-east-1/dev/postgresql/bootstrap.sql:/sql/bootstrap.sql:ro
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      # TCP only answers after the init scripts have finished.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, sumak_config]
+      interval: 2s
+      retries: 60
+
+  identity-migration:
+    image: sumak-e2e/identity-svc
+    build: &identity-build
+      context: ../..
+      dockerfile: services/identity-svc/Dockerfile
+    environment:
+      <<: *identity-db
+      SPRING_FLYWAY_ENABLED: "true"
+      SPRING_FLYWAY_USER: identity_migration
+      SPRING_FLYWAY_PASSWORD: ${IDENTITY_MIGRATION_PASSWORD:?}
+      SPRING_FLYWAY_INIT_SQLS: SET ROLE identity_owner
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      IDENTITY_GRPC_ENABLED: "false"
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  identity-seed:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - ../../infra/k8s/dev/seed_demo_superadmin.sql:/sql/seed.sql:ro
+    command: [psql, -h, postgres, -U, postgres, -d, sumak_identity, -v, ON_ERROR_STOP=1, -f, /sql/seed.sql]
+    depends_on:
+      identity-migration: {condition: service_completed_successfully}
+
+  config-migration:
+    image: sumak-e2e/config-svc
+    build: &config-build
+      context: ../..
+      dockerfile: services/config-svc/Dockerfile
+    environment:
+      <<: *config-db
+      SPRING_PROFILES_ACTIVE: migration
+      CONFIG_DB_MIGRATION_USERNAME: config_migration
+      CONFIG_DB_MIGRATION_PASSWORD: ${CONFIG_MIGRATION_PASSWORD:?}
+    healthcheck: {disable: true}
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  keycloak:
+    image: sumak-e2e/keycloak
+    build:
+      context: ../../infra/images/keycloak
+    command:
+      - start
+      - --optimized
+      - --http-enabled=true
+      - --hostname=http://keycloak.sumak-dev.svc.cluster.local:8080
+      - --import-realm
+    environment:
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
+      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
+    volumes:
+      - ../../infra/k8s/dev/sumak-dev-realm.json:/opt/keycloak/data/import/sumak-dev-realm.json:ro
+    networks:
+      default:
+        # The seeded accounts and the services expect the DEV issuer name.
+        aliases: [keycloak.sumak-dev.svc.cluster.local]
+    ports: ["127.0.0.1:18082:8080"]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9000/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  identity-svc:
+    image: sumak-e2e/identity-svc
+    build: *identity-build
+    environment:
+      <<: *identity-db
+      SPRING_FLYWAY_ENABLED: "false"
+      SUMAK_ENVIRONMENT: e2e
+      IDENTITY_OIDC_ISSUER: *issuer
+      IDENTITY_OIDC_AUDIENCE: identity-svc
+      IDENTITY_OIDC_JWKS_URI: *jwks
+      IDENTITY_OIDC_ALLOW_HTTP_JWKS: "true"
+      IDENTITY_OIDC_ADMIN_REALM_URL: http://keycloak.sumak-dev.svc.cluster.local:8080/admin/realms/sumak-dev
+      IDENTITY_OIDC_ADMIN_TOKEN_URI: http://keycloak.sumak-dev.svc.cluster.local:8080/realms/sumak-dev/protocol/openid-connect/token
+      IDENTITY_OIDC_ADMIN_CLIENT_ID: identity-svc-admin
+      IDENTITY_OIDC_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
+      IDENTITY_OIDC_ADMIN_ALLOW_HTTP: "true"
+    ports: ["127.0.0.1:18080:8080", "127.0.0.1:19090:9090"]
+    healthcheck: *health
+    depends_on:
+      identity-seed: {condition: service_completed_successfully}
+      keycloak: {condition: service_healthy}
+
+  config-svc:
+    image: sumak-e2e/config-svc
+    build: *config-build
+    environment:
+      <<: *config-db
+      CONFIG_IDENTITY_GRPC_TARGET: identity-svc:9090
+      CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT: "true"
+      CONFIG_AGE_DEMO_MIN: "1"
+      CONFIG_AGE_DEMO_MAX: "120"
+    ports: ["127.0.0.1:18081:8080", "127.0.0.1:19091:9090"]
+    healthcheck: *health
+    depends_on:
+      config-migration: {condition: service_completed_successfully}
+      identity-svc: {condition: service_healthy}
+
+  bff-admin:
+    image: sumak-e2e/bff-admin
+    build:
+      context: ../..
+      dockerfile: platform/bff-admin/Dockerfile
+    environment:
+      BFF_ADMIN_OIDC_ISSUER: *issuer
+      BFF_ADMIN_OIDC_AUDIENCE: identity-svc
+      BFF_ADMIN_OIDC_JWKS_URI: *jwks
+      BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS: "true"
+      BFF_ADMIN_IDENTITY_GRPC_TARGET: identity-svc:9090
+      BFF_ADMIN_CONFIG_GRPC_TARGET: config-svc:9090
+    healthcheck: *health
+    depends_on:
+      identity-svc: {condition: service_healthy}
+      config-svc: {condition: service_healthy}
+
+  api-gateway:
+    image: sumak-e2e/api-gateway
+    build:
+      context: ../..
+      dockerfile: platform/api-gateway/Dockerfile
+    environment:
+      GATEWAY_BFF_ADMIN_URI: http://bff-admin:8080
+      GATEWAY_KEYCLOAK_URI: http://keycloak.sumak-dev.svc.cluster.local:8080
+      GATEWAY_KEYCLOAK_REALM: sumak-dev
+      GATEWAY_OIDC_ISSUER: *issuer
+      GATEWAY_OIDC_AUDIENCE: identity-svc
+      GATEWAY_OIDC_JWKS_URI: *jwks
+      GATEWAY_OIDC_ALLOW_HTTP_JWKS: "true"
+    # Plain HTTP on loopback; deployed environments terminate TLS in the gateway.
+    ports: ["127.0.0.1:18443:8080"]
+    healthcheck: *health
+    depends_on:
+      bff-admin: {condition: service_healthy}
