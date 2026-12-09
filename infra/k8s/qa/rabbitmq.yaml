@@ -23,18 +23,27 @@ spec:
           env:
             - {name: RABBITMQ_DEFAULT_VHOST, value: qa}
           ports: [{name: amqp, containerPort: 5672}]
-          # The image entrypoint writes its generated configuration under /etc/rabbitmq.
+          # The image entrypoint writes its generated configuration under /etc/rabbitmq,
+          # so that directory, the logs and /tmp are writable emptyDir volumes.
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           readinessProbe: {exec: {command: [rabbitmq-diagnostics, -q, ping]}, periodSeconds: 10, timeoutSeconds: 10}
           livenessProbe: {exec: {command: [rabbitmq-diagnostics, -q, ping]}, initialDelaySeconds: 60, periodSeconds: 30, timeoutSeconds: 10}
           resources:
             requests: {cpu: 100m, memory: 384Mi}
             limits: {cpu: "1", memory: 768Mi}
-          volumeMounts: [{name: data, mountPath: /var/lib/rabbitmq}]
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+            - {name: etc, mountPath: /etc/rabbitmq}
+            - {name: logs, mountPath: /var/log/rabbitmq}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - {name: data, emptyDir: {sizeLimit: 512Mi}}
+        - {name: etc, emptyDir: {sizeLimit: 16Mi}}
+        - {name: logs, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
 ---
 apiVersion: v1
 kind: Service
