@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Ordered Terraform runner for SUMAK DEV (SCRUM-179 part B); Python>=3.9 stdlib only.
+
+`sumak plan dev`/`sumak apply dev`; caller runs `sumak check dev` first. Ordered roots under
+infra/accounts/sumak-dev/us-east-1/dev; n8n/n8n-connectivity/alb are a later slice. `terraform init
+-reconfigure -lockfile=readonly -backend-config=bucket=<derived>`; TF_DATA_DIR per account+root under
+<repo>/.sumak/tf; writable plugin cache in .sumak; TF_VAR_account_id/TF_VAR_integration_account_id;
+required no-default vars wired from earlier-root outputs or read-only AWS lookups; no local
+*.auto.tfvars; no secrets printed/passed in argv. plan: `-lock=false -detailed-exitcode`, never
+writes; missing bucket->stop; upstream-not-applied->BLOCKED. apply: state bucket for BOTH accounts
+(versioning, SSE-S3, public block, BucketOwnerEnforced, TLS-only); one `apply <account-id>`/--confirm;
+`plan -out`+summary+saved-plan; refuses destroy/replace unless --allow-destroy; stops at first
+failure; plan files only under .sumak.
+"""
+from __future__ import annotations
+import json
+import os
+import subprocess
+import sys
+from typing import Callable, Dict, List, NamedTuple, Optional, Sequence
+REGION = "us-east-1"
+PROG = "sumak"
+DEV_PROFILE = "sumak-dev"
+INTEGRATION_PROFILE = "sumak-dev-integration"
+DEV_DIR_REL = os.path.join("infra", "accounts", "sumak-dev", REGION, "dev")
+ROOTS = ("state-backend", "network", "network-boundaries", "ecr", "ecr-platform",
+         "bastion", "eks", "admin-access", "postgresql")  # ordered
+EXCLUDED_ROOTS = ("n8n", "n8n-connectivity", "alb")  # later slice
+STATE_KEY = "us-east-1/dev/{root}/terraform.tfstate"
+UPSTREAM = {"network-boundaries": ("network",), "bastion": ("network",), "eks": ("network",),
+            "admin-access": ("eks", "bastion"), "postgresql": ("network", "eks", "bastion")}
+LAB_EKS_CLUSTER_ROLE, LAB_EKS_NODE_ROLE = "LabEksClusterRole", "LabEksNodeRole"
+BASTION_NAME_TAG, CLUSTER_NAME = "sumak-dev-bastion", "sumak-dev"
+NO_CHANGES, CHANGES, BLOCKED_S, ERROR, APPLIED = "no-changes", "changes", "blocked", "error", "applied"
+class TerraformError(Exception):
+    """Fatal configuration or execution error."""
+class Blocked(Exception):
+    """Upstream state not applied."""
+class CommandResult(NamedTuple):
+    returncode: int
+    stdout: str
+    stderr: str
+Runner = Callable[[List[str], Dict[str, str]], CommandResult]
+Reporter = Callable[[str], None]
+def default_runner(argv: List[str], env: Dict[str, str]) -> CommandResult:
+    c = subprocess.run(argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    return CommandResult(c.returncode, c.stdout or "", c.stderr or "")
+def _redact(msg: str, secrets: Sequence[str]) -> str:
+    for s in secrets:
+        if s: msg = msg.replace(s, "[REDACTED]")
+    return msg
+class Ctx(NamedTuple):
+    repo_root: str
+    dev_account_id: str
+    integration_account_id: str
+    account_dir: str
+    plugin_cache_dir: str
+    bucket: str
+    env_base: Dict[str, str]
+    runner: Runner
+    emit: Reporter
+    secrets: Sequence[str]
+def state_bucket_name(prefix: str, account_id: str) -> str:
+    return prefix + "-tfstate-" + account_id + "-" + REGION
+def _aws(ctx: Ctx, profile: str, args: Sequence[str]) -> CommandResult:
+    try:
+        return ctx.runner(["aws", "--profile", profile, "--region", REGION, "--output", "json", *args], dict(ctx.env_base))
+    except Exception as exc:
+        return CommandResult(1, "", str(exc))
+def _aws_json(ctx: Ctx, profile: str, args: Sequence[str], what: str) -> dict:
+    res = _aws(ctx, profile, args)
+    if res.returncode != 0:
+        raise TerraformError(what + ": AWS CLI exited with status " + str(res.returncode))
+    try:
+        payload = json.loads(res.stdout or "")
+    except ValueError:
+        raise TerraformError(what + ": invalid JSON from AWS CLI")
+    if not isinstance(payload, dict):
+        raise TerraformError(what + ": unexpected JSON shape from AWS CLI")
+    return payload
+def _tls_only_policy(bucket: str) -> str:
+    arn = "arn:aws:s3:::" + bucket
+    stmt = {"Sid": "DenyInsecureTransport", "Effect": "Deny", "Principal": "*", "Action": "s3:*",
+            "Resource": [arn, arn + "/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
+    return json.dumps({"Version": "2012-10-17", "Statement": [stmt]})
+def ensure_state_bucket(ctx: Ctx, profile: str, bucket: str, create: bool) -> None:
+    if _aws(ctx, profile, ["s3api", "head-bucket", "--bucket", bucket]).returncode == 0:
+        return
+    if not create:
+        raise TerraformError("state bucket " + bucket + " does not exist; plan never writes - run apply first")
+    J = json.dumps
+    steps = [
+        ["s3api", "create-bucket", "--bucket", bucket, "--region", REGION],  # us-east-1: no LocationConstraint
+        ["s3api", "put-bucket-versioning", "--bucket", bucket, "--versioning-configuration", "Status=Enabled"],
+        ["s3api", "put-bucket-encryption", "--bucket", bucket, "--server-side-encryption-configuration",
+         J({"Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]})],
+        ["s3api", "put-public-access-block", "--bucket", bucket, "--public-access-block-configuration",
+         "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"],
+        ["s3api", "put-bucket-ownership-controls", "--bucket", bucket, "--ownership-controls", J({"Rules": [{"ObjectOwnership": "BucketOwnerEnforced"}]})],
+        ["s3api", "put-bucket-policy", "--bucket", bucket, "--policy", _tls_only_policy(bucket)],
+    ]
+    for args in steps:
+        if _aws(ctx, profile, args).returncode != 0:
+            raise TerraformError("state bucket " + bucket + ": " + args[1] + " failed")
+    ctx.emit("OK created state bucket " + bucket)
+def remote_state(ctx: Ctx, root: str) -> Optional[dict]:
+    res = _aws(ctx, DEV_PROFILE, ["s3", "cp", "s3://" + ctx.bucket + "/" + STATE_KEY.format(root=root), "-"])
+    if res.returncode != 0:
+        return None
+    try:
+        data = json.loads(res.stdout or "")
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+def upstream_outputs(ctx: Ctx, upstream: str) -> dict:
+    state = remote_state(ctx, upstream)
+    if state is None:
+        raise Blocked("upstream root '" + upstream + "' is not applied (no remote state in " + ctx.bucket + ")")
+    outputs = state.get("outputs")
+    if not isinstance(outputs, dict):
+        raise Blocked("upstream root '" + upstream + "' has no outputs")
+    return outputs
+def _out(outputs: dict, key: str, upstream: str):
+    if key not in outputs or outputs[key].get("value") is None:
+        raise Blocked("upstream root '" + upstream + "' has no output '" + key + "'")
+    return outputs[key]["value"]
+def check_upstreams(ctx: Ctx, root: str) -> None:
+    for upstream in UPSTREAM.get(root, ()):
+        upstream_outputs(ctx, upstream)
+def _subnet_az_pairs(ctx: Ctx, subnet_ids: Sequence[str]) -> List[List[str]]:
+    if not subnet_ids:
+        raise Blocked("no application subnets in network outputs")
+    payload = _aws_json(ctx, DEV_PROFILE, ["ec2", "describe-subnets", "--subnet-ids", *subnet_ids], "ec2 describe-subnets")
+    az = {s.get("SubnetId"): s.get("AvailabilityZone") for s in payload.get("Subnets", [])}
+    pairs = sorted([[s, az[s]] for s in subnet_ids if az.get(s)], key=lambda p: p[1])
+    if len(pairs) != len(subnet_ids):
+        raise TerraformError("could not resolve availability zones for all subnets")
+    return pairs
+def _find_lab_role(ctx: Ctx, marker: str) -> str:
+    for role in _aws_json(ctx, DEV_PROFILE, ["iam", "list-roles"], "iam list-roles").get("Roles", []):
+        if isinstance(role, dict) and marker in role.get("RoleName", ""):
+            return role.get("Arn") or "arn:aws:iam::" + ctx.dev_account_id + ":role" + role.get("Path", "/") + role.get("RoleName", "")
+    raise TerraformError("no IAM role whose name contains " + marker)
+def _is_bastion(instance: dict) -> bool:
+    return any(t.get("Key") == "Name" and t.get("Value") == BASTION_NAME_TAG for t in instance.get("Tags", []) or [])
+def bastion_counts(ctx: Ctx) -> Dict[str, int]:
+    """Observed running instances/vCPU in DEV, excluding the bastion itself."""
+    payload = _aws_json(ctx, DEV_PROFILE, ["ec2", "describe-instances"], "ec2 describe-instances")
+    insts = [i for r in payload.get("Reservations", []) for i in r.get("Instances", [])
+             if (i.get("State") or {}).get("Name") == "running" and not _is_bastion(i)]
+    vcpu = 0
+    for i in insts:
+        opts = i.get("CpuOptions") or {}
+        if opts.get("CoreCount") and opts.get("ThreadsPerCore"):
+            vcpu += int(opts["CoreCount"]) * int(opts["ThreadsPerCore"])
+        else:
+            info = _aws_json(ctx, DEV_PROFILE, ["ec2", "describe-instance-types", "--instance-types", i.get("InstanceType", "")],
+                             "ec2 describe-instance-types").get("InstanceTypes", [{}])
+            vcpu += int((info[0].get("VCpuInfo") or {}).get("DefaultVCpus") or 1)
+    return {"existing_running_ec2_count": len(insts), "existing_running_vcpu_count": vcpu}
+def cluster_security_group_id(ctx: Ctx) -> str:
+    cluster = _aws_json(ctx, DEV_PROFILE, ["eks", "describe-cluster", "--name", CLUSTER_NAME], "eks describe-cluster").get("cluster", {})
+    sg = (cluster.get("resourcesVpcConfig") or {}).get("clusterSecurityGroupId")
+    if not sg:
+        raise Blocked("EKS cluster '" + CLUSTER_NAME + "' has no cluster security group id; is eks applied?")
+    return sg
+def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
+    """Extra TF_VAR_* for every required variable without a default."""
+    extra: Dict[str, str] = {}
+    check_upstreams(ctx, root)
+    if root == "bastion":
+        c = bastion_counts(ctx)
+        extra = {"TF_VAR_existing_running_ec2_count": str(c["existing_running_ec2_count"]),
+                 "TF_VAR_existing_running_vcpu_count": str(c["existing_running_vcpu_count"])}
+    elif root == "eks":
+        n = upstream_outputs(ctx, "network")
+        tier = _out(n, "subnet_ids_by_tier", "network").get("application") or {}
+        pairs = _subnet_az_pairs(ctx, sorted(tier.values()))
+        extra = {"TF_VAR_cluster_role_arn": _find_lab_role(ctx, LAB_EKS_CLUSTER_ROLE),
+                 "TF_VAR_node_role_arn": _find_lab_role(ctx, LAB_EKS_NODE_ROLE),
+                 "TF_VAR_private_subnet_ids": json.dumps([p[0] for p in pairs]),
+                 "TF_VAR_availability_zones": json.dumps([p[1] for p in pairs])}
+    elif root == "postgresql":
+        n = upstream_outputs(ctx, "network")
+        sg = cluster_security_group_id(ctx)
+        data = _out(n, "subnet_ids_by_tier", "network").get("data") or {}
+        extra = {"TF_VAR_vpc_id": _out(n, "vpc_id", "network"),
+                 "TF_VAR_private_data_subnet_ids": json.dumps(sorted(data.values())),
+                 "TF_VAR_identity_service_security_group_id": sg, "TF_VAR_config_service_security_group_id": sg,
+                 "TF_VAR_admin_security_group_id": _out(upstream_outputs(ctx, "bastion"), "bastion_security_group_id", "bastion")}
+    return extra
+def _tf_env(ctx: Ctx, root: str, extra: Dict[str, str]) -> Dict[str, str]:
+    env = {k: v for k, v in ctx.env_base.items() if not k.startswith("TF_VAR_")}
+    env.pop("TF_DATA_DIR", None)
+    data_dir = os.path.join(ctx.account_dir, root)
+    os.makedirs(data_dir, exist_ok=True)
+    env.update(TF_DATA_DIR=data_dir, TF_PLUGIN_CACHE_DIR=ctx.plugin_cache_dir, TF_INPUT="0", TF_IN_AUTOMATION="1",
+               TF_VAR_account_id=ctx.dev_account_id, TF_VAR_integration_account_id=ctx.integration_account_id)
+    env.update(extra)
+    return env
+def _tf(ctx: Ctx, root: str, args: Sequence[str], env: Dict[str, str]) -> CommandResult:
+    try:
+        return ctx.runner(["terraform", "-chdir=" + os.path.join(ctx.repo_root, DEV_DIR_REL, root), *args], dict(env))
+    except Exception as exc:
+        return CommandResult(1, "", str(exc))
+def _init(ctx: Ctx, root: str, env: Dict[str, str]) -> CommandResult:
+    return _tf(ctx, root, ["init", "-reconfigure", "-lockfile=readonly", "-input=false", "-no-color", "-backend-config=bucket=" + ctx.bucket], env)
+def _detail(res: CommandResult, secrets: Sequence[str]) -> str:
+    lines = (res.stderr or res.stdout or "").strip().splitlines()
+    return _redact(lines[-1] if lines else "exit " + str(res.returncode), secrets)
+def _counts(show: dict) -> Dict[str, int]:
+    c = dict(add=0, change=0, destroy=0, replace=0, total=0, destructive=0)
+    for rc in show.get("resource_changes", []):
+        a = (rc.get("change") or {}).get("actions") or []
+        if not a or a in (["no-op"], ["read"]):
+            continue
+        c["total"] += 1
+        if "delete" in a and "create" in a:
+            c["replace"] += 1
+        elif "delete" in a:
+            c["destroy"] += 1
+        elif "create" in a:
+            c["add"] += 1
+        elif "update" in a:
+            c["change"] += 1
+    c["destructive"] = c["destroy"] + c["replace"]
+    return c
+def _show_json(ctx: Ctx, root: str, planfile: str, env: Dict[str, str]) -> dict:
+    res = _tf(ctx, root, ["show", "-json", planfile], env)
+    if res.returncode != 0:
+        raise TerraformError("terraform show failed: " + _detail(res, ctx.secrets))
+    try:
+        return json.loads(res.stdout or "")
+    except ValueError:
+        raise TerraformError("invalid JSON from terraform show")
+def run_plan_root(ctx: Ctx, root: str) -> str:
+    env = _tf_env(ctx, root, wire_vars(ctx, root))
+    init = _init(ctx, root, env)
+    if init.returncode != 0:
+        raise TerraformError("terraform init failed: " + _detail(init, ctx.secrets))
+    res = _tf(ctx, root, ["plan", "-lock=false", "-detailed-exitcode", "-input=false", "-no-color"], env)
+    if res.returncode == 0:
+        return NO_CHANGES
+    if res.returncode == 2:
+        return CHANGES
+    raise TerraformError("terraform plan failed: " + _detail(res, ctx.secrets))
+def run_apply_root(ctx: Ctx, root: str, allow_destroy: bool) -> str:
+    env = _tf_env(ctx, root, wire_vars(ctx, root))
+    init = _init(ctx, root, env)
+    if init.returncode != 0:
+        raise TerraformError("terraform init failed: " + _detail(init, ctx.secrets))
+    plandir = os.path.join(ctx.account_dir, root)
+    os.makedirs(plandir, exist_ok=True)
+    planfile = os.path.join(plandir, "sumak.tfplan")  # plan files only under .sumak
+    if os.path.exists(planfile):
+        os.remove(planfile)
+    plan = _tf(ctx, root, ["plan", "-input=false", "-no-color", "-out=" + planfile], env)
+    if plan.returncode != 0:
+        raise TerraformError("terraform plan failed: " + _detail(plan, ctx.secrets))
+    counts = _counts(_show_json(ctx, root, planfile, env))
+    ctx.emit("  plan " + root + ": +%d ~%d -%d replace=%d total=%d" %
+             (counts["add"], counts["change"], counts["destroy"], counts["replace"], counts["total"]))
+    if counts["destructive"] and not allow_destroy:
+        raise TerraformError("plan for '" + root + "' destroys or replaces " + str(counts["destructive"]) + " resource(s); refusing to apply without --allow-destroy")
+    applied = _tf(ctx, root, ["apply", "-input=false", "-no-color", planfile], env)
+    if applied.returncode != 0:
+        raise TerraformError("terraform apply failed: " + _detail(applied, ctx.secrets))
+    return APPLIED
+def _confirm_apply(ctx: Ctx, confirm: Optional[str], interactive: bool) -> None:
+    """One `apply <account-id>` confirmation before any write."""
+    expected = "apply " + ctx.dev_account_id
+    if confirm is not None:
+        if confirm != ctx.dev_account_id:
+            raise TerraformError("--confirm account id mismatch; expected '--confirm " + ctx.dev_account_id + "'")
+        return
+    if not interactive:
+        raise TerraformError("non-interactive session without --confirm; type '" + expected + "' at a tty or pass '--confirm " + ctx.dev_account_id + "'")
+    try:
+        entered = input("Type '" + expected + "' to apply: ").strip()
+    except EOFError:
+        raise TerraformError("no confirmation received; aborting apply")
+    if entered != expected:
+        raise TerraformError("confirmation mismatch; expected '" + expected + "'; aborting apply")
+def run_terraform(command: str, environment: str, *, dev_account_id: str, integration_account_id: str,
+                  env: Dict[str, str], runner: Runner = default_runner, emit: Optional[Reporter] = None,
+                  repo_root: Optional[str] = None, secrets: Sequence[str] = (), allow_destroy: bool = False,
+                  confirm: Optional[str] = None, interactive: Optional[bool] = None) -> int:
+    if command not in ("plan", "apply"):
+        raise TerraformError("unknown command: " + command)
+    if environment != "dev":
+        raise TerraformError("unknown environment: " + environment + " (only 'dev' is supported)")
+    def _emit(msg: str) -> None:
+        (emit or (lambda m: print(m)))(_redact(msg, secrets))
+    root = repo_root or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    sumak_dir = os.path.join(root, ".sumak")
+    account_dir = os.path.join(sumak_dir, "tf", dev_account_id)
+    plugin_cache_dir = os.path.join(sumak_dir, "plugin-cache")
+    for d in (account_dir, plugin_cache_dir):
+        os.makedirs(d, exist_ok=True)
+    creating = command == "apply"
+    bucket = state_bucket_name("sumak-dev", dev_account_id)
+    ctx = Ctx(root, dev_account_id, integration_account_id, account_dir, plugin_cache_dir, bucket, dict(env), runner, _emit, tuple(secrets))
+    _emit(PROG + " " + command + " dev: region " + REGION + "; ordered roots: " + ", ".join(ROOTS))
+    _emit("excluded (later slice): " + ", ".join(EXCLUDED_ROOTS))
+    if creating:
+        if interactive is None:
+            interactive = sys.stdin.isatty()
+        _confirm_apply(ctx, confirm, interactive)
+        ensure_state_bucket(ctx, DEV_PROFILE, bucket, create=True)  # state bucket for BOTH accounts first
+        ensure_state_bucket(ctx, INTEGRATION_PROFILE, state_bucket_name("sumak-dev-integration", integration_account_id), create=True)
+    else:
+        ensure_state_bucket(ctx, DEV_PROFILE, bucket, create=False)  # plan never writes
+    results: List[str] = []
+    for name in ROOTS:
+        try:
+            status = run_apply_root(ctx, name, allow_destroy=allow_destroy) if creating else run_plan_root(ctx, name)
+            _emit("ROOT " + name + ": " + status)
+            results.append(name + "=" + status)
+        except Blocked as exc:
+            _emit("ROOT " + name + ": " + BLOCKED_S + " - " + str(exc))
+            results.append(name + "=" + BLOCKED_S)
+            if creating:
+                break
+        except TerraformError as exc:
+            _emit("ROOT " + name + ": " + ERROR + " - " + str(exc))
+            results.append(name + "=" + ERROR)
+            if creating:
+                break
+    stopped = len(results) < len(ROOTS) or any(r.rsplit("=", 1)[-1] in (BLOCKED_S, ERROR) for r in results)
+    if creating and len(results) < len(ROOTS):
+        _emit(PROG + " apply: stopping at first failure; not applied: " + ", ".join(ROOTS[len(results):]))
+    _emit("summary: " + (" ".join(results) if results else "(no roots)"))
+    return 1 if stopped else 0

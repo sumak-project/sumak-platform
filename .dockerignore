@@ -1,0 +1,21 @@
+.git
+.github
+.gradle
+.idea
+.opencode
+docs
+infra
+config
+tests
+**/build
+**/.gradle
+**/node_modules
+apps/mobile
+apps/admin-web/dist
+**/.env*
+**/*.log
+**/.DS_Store
+
+# SUMAK local operator credentials and state
+credentials.env
+.sumak/
