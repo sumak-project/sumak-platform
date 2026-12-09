@@ -1,0 +1,20 @@
+{
+  "name": "sumak-admin-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SUMAK administration desktop shell (Electron) around the admin-web served by each environment",
+  "author": "SUMAK",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:dev": "SUMAK_ENV=dev electron .",
+    "start:qa": "SUMAK_ENV=qa electron .",
+    "test": "vitest run",
+    "pack": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.0",
+    "vitest": "^5.1.2"
+  }
+}
