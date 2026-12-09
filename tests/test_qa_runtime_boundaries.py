@@ -114,7 +114,8 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         files = sorted(CONFIG.glob("*-values.yaml"))
         self.assertEqual({path.name for path in files}, {
             "api-gateway-values.yaml", "base-service-values.yaml", "bff-admin-values.yaml",
-            "config-svc-values.yaml", "identity-svc-values.yaml"
+            "config-svc-values.yaml", "identity-svc-values.yaml",
+            "citizen-profile-svc-values.yaml", "notification-svc-values.yaml"
         })
         for path in files:
             with self.subTest(file=path.name):
@@ -136,6 +137,7 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         self.assertIn(f"registry={ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/sumak/qa", platform)
         self.assertRegex(platform, r"KAFKA_IMAGE.*kafka@\$kafka_digest")
         self.assertRegex(platform, r"KEYCLOAK_IMAGE.*keycloak@\$keycloak_digest")
+        self.assertRegex(platform, r"RABBITMQ_IMAGE.*rabbitmq@\$rabbitmq_digest")
         for value_name in ("base-service-values.yaml", "identity-svc-values.yaml",
                            "config-svc-values.yaml"):
             self.assertTrue((CONFIG / value_name).is_file())
