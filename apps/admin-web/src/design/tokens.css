@@ -1,0 +1,100 @@
+/*
+ * DESIGN TOKENS: the only place where raw values (hex, px, font names) live.
+ * Components never write a color, font, size or duration of their own; they read these variables.
+ *
+ *   1. Primitives (--p-*)  raw palette. Change the brand here.
+ *   2. Semantic (--color-*) what a color MEANS (surface, text, danger...). Defined per theme below.
+ *   3. Scales (--text-*, --space-*, --radius-*, --motion-*, --font-*)  shared by both themes.
+ *
+ * To restyle: edit this file or override variables on any element (a section can change its own
+ * font or density by setting the variables on its wrapper). See apps/admin-web/UI-GUIDE.md.
+ */
+:root {
+  /* ---- 1. Primitives: palette taken from the SUMAK logo ---- */
+  --p-navy-950: #071a2b;
+  --p-navy-900: #0b2a44;
+  --p-navy-800: #0f3a5c;
+  --p-navy-700: #14507d;
+  --p-navy-600: #1b6aa0;
+  --p-navy-300: #8fb8d6;
+  --p-navy-100: #dbe8f2;
+  --p-navy-50: #eef4f9;
+  --p-teal-700: #136a66;
+  --p-teal-500: #1f9a92;
+  --p-teal-300: #6fd0c8;
+  --p-copper-600: #b4733a;
+  --p-copper-400: #d9a06b;
+  --p-gray-50: #f6f7f9;
+  --p-gray-100: #eceef2;
+  --p-gray-200: #dde1e8;
+  --p-gray-300: #c3c9d4;
+  --p-gray-500: #6b7385;
+  --p-gray-700: #3a4152;
+  --p-gray-900: #171b26;
+  --p-green-700: #1b6b3a;
+  --p-green-100: #dff3e6;
+  --p-green-300: #7fd19a;
+  --p-amber-700: #8a5a00;
+  --p-amber-100: #fff1cf;
+  --p-amber-300: #f0c05a;
+  --p-red-700: #b3261e;
+  --p-red-100: #fde3e1;
+  --p-red-300: #f2958f;
+
+  /* ---- 3. Scales ---- */
+  /* Typography. One variable per ROLE so a section can change its own face or size. */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --font-body: var(--font-sans);
+  --font-heading: var(--font-display);
+  --font-nav: var(--font-sans);
+  --font-data: var(--font-sans);
+  --font-code: var(--font-mono);
+
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --tracking-label: 0.04em;
+
+  /* User text-size preference multiplies every rem: see [data-text-size] in themes.css. */
+  --text-scale: 1;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --control-height: 2.5rem; /* minimum touch/click target: keep >= 2.5rem */
+  --sidebar-width: 15.5rem;
+  --topbar-height: 3.75rem;
+  --content-max: 68rem;
+  --breakpoint-note: 860px; /* documentation only: CSS cannot read variables in @media */
+
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --z-sidebar: 30;
+  --z-popover: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+}
