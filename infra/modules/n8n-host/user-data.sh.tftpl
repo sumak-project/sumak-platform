@@ -1,0 +1,101 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf install -y docker
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+  https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 \
+  --output /usr/local/lib/docker/cli-plugins/docker-compose
+chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+systemctl enable --now docker
+mkdir -p /opt/sumak/n8n
+mkdir -p /opt/sumak/workflows
+chmod 0750 /opt/sumak/n8n
+
+echo '${compose_b64}' | base64 -d > /opt/sumak/n8n/docker-compose.yml
+echo '${nginx_conf_b64}' | base64 -d > /opt/sumak/n8n/nginx.conf
+echo '${nginx_site_b64}' | base64 -d > /opt/sumak/n8n/default.conf.template
+echo '${nginx_site_selfsigned_b64}' | base64 -d > /opt/sumak/n8n/default.selfsigned.conf.template
+mkdir -p /opt/sumak/n8n/tls
+%{ if tls_mode == "selfsigned" ~}
+# No domain: the edge certificate names this IP/CNAME and is valid two years. Its PUBLIC part is what
+# config-svc pins (copy /opt/sumak/n8n/tls/n8n-edge.crt to the pinned-certificate parameter; never the key).
+if [ ! -s /opt/sumak/n8n/tls/n8n-edge.crt ]; then
+  case '${public_host}' in
+    *[!0-9.]*) san='DNS:${public_host}' ;;
+    *) san='IP:${public_host}' ;;
+  esac
+  openssl req -x509 -newkey rsa:2048 -nodes -days 730 -subj '/CN=sumak-n8n-edge' \
+    -addext "subjectAltName=$san" \
+    -keyout /opt/sumak/n8n/tls/n8n-edge.key -out /opt/sumak/n8n/tls/n8n-edge.crt
+  chmod 0644 /opt/sumak/n8n/tls/n8n-edge.crt /opt/sumak/n8n/tls/n8n-edge.key
+fi
+%{ endif ~}
+echo '${start_b64}' | base64 -d > /opt/sumak/n8n/start.sh
+echo '${render_b64}' | base64 -d > /opt/sumak/n8n/render-workflow.js
+echo '${workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-notify-telegram.json
+chmod 0644 /opt/sumak/n8n/start.sh /opt/sumak/n8n/render-workflow.js
+
+cat > /usr/local/bin/sumak-n8n-secrets <<'EOF'
+#!/bin/bash
+set -euo pipefail
+parameter() {
+  aws ssm get-parameter --name "$1" --with-decryption --query Parameter.Value --output text --region ${aws_region}
+}
+umask 077
+cat > /opt/sumak/n8n/.env <<ENV
+SUMAK_ENVIRONMENT=${environment}
+SUMAK_IMAGE_REGISTRY=${image_registry}
+N8N_PUBLIC_HOST=${public_host}
+N8N_NGINX_SITE=%{ if tls_mode == "selfsigned" }default.selfsigned.conf.template%{ else }default.conf.template%{ endif }
+POSTGRES_PASSWORD=$(parameter "${parameter_prefix}/postgres-password")
+N8N_ENCRYPTION_KEY=$(parameter "${parameter_prefix}/encryption-key")
+SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "${parameter_prefix}/webhook-credential")
+SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "${parameter_prefix}/webhook-hmac-key")
+TELEGRAM_BOT_TOKEN=$(parameter "${parameter_prefix}/telegram-bot-token")
+SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "${parameter_prefix}/telegram-test-chat-id")
+ENV
+%{ for extra in additional_environments ~}
+cat >> /opt/sumak/n8n/.env <<ENV
+${extra}_SUMAK_ENVIRONMENT=${extra}
+${extra}_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "/sumak/${lower(extra)}/n8n/webhook-credential")
+${extra}_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "/sumak/${lower(extra)}/n8n/webhook-hmac-key")
+${extra}_TELEGRAM_BOT_TOKEN=$(parameter "/sumak/${lower(extra)}/n8n/telegram-bot-token")
+${extra}_SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "/sumak/${lower(extra)}/n8n/telegram-test-chat-id")
+ENV
+%{ endfor ~}
+EOF
+chmod 0700 /usr/local/bin/sumak-n8n-secrets
+
+cat > /usr/local/bin/sumak-n8n-registry-login <<'EOF'
+#!/bin/bash
+set -euo pipefail
+aws ecr get-login-password --region ${aws_region} |
+  docker login --username AWS --password-stdin ${image_registry}
+EOF
+chmod 0700 /usr/local/bin/sumak-n8n-registry-login
+
+cat > /etc/systemd/system/sumak-n8n.service <<'EOF'
+[Unit]
+Description=SUMAK n8n Telegram notification workflow
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/sumak/n8n
+ExecStartPre=/usr/local/bin/sumak-n8n-secrets
+ExecStartPre=/usr/local/bin/sumak-n8n-registry-login
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose down --remove-orphans
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+%{ if activate_service ~}
+systemctl enable --now sumak-n8n.service
+%{ endif ~}
