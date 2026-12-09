@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: citizen-profile-svc
+  datasource:
+    url: ${CITIZEN_DB_URL}
+    username: ${CITIZEN_DB_USERNAME}
+    password: ${CITIZEN_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  citizen:
+    grpc:
+      enabled: ${CITIZEN_GRPC_ENABLED:true}
+      port: ${CITIZEN_GRPC_PORT:9090}
+      shutdown-grace: ${CITIZEN_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of the callers (BFF). Empty: every call is refused (fail closed).
+      service-token: ${CITIZEN_GRPC_SERVICE_TOKEN:}
+    kafka:
+      # IdentityLinked consumer (SCRUM-219). Off by default; the broker address is required when on.
+      enabled: ${CITIZEN_KAFKA_ENABLED:false}
+      bootstrap-servers: ${CITIZEN_KAFKA_BOOTSTRAP_SERVERS:}
+      apply-timeout: ${CITIZEN_KAFKA_APPLY_TIMEOUT:PT5S}
+      apply-retry-attempts: ${CITIZEN_KAFKA_APPLY_RETRY_ATTEMPTS:3}
+      breaker-failure-threshold: ${CITIZEN_KAFKA_BREAKER_FAILURES:5}
+      breaker-open-duration: ${CITIZEN_KAFKA_BREAKER_OPEN:PT30S}
+      pause-duration: ${CITIZEN_KAFKA_PAUSE:PT30S}
+    outbox:
+      # Outbox relay (SCRUM-220). Off by default: events stay PENDING where no broker exists.
+      relay:
+        enabled: ${CITIZEN_OUTBOX_RELAY_ENABLED:false}
+        delay: ${CITIZEN_OUTBOX_RELAY_DELAY:PT1S}
+      kafka:
+        bootstrap-servers: ${CITIZEN_OUTBOX_KAFKA_BOOTSTRAP_SERVERS:${CITIZEN_KAFKA_BOOTSTRAP_SERVERS:}}
+    read:
+      # Per-attempt timeout, retry (reads are idempotent) and circuit breaker of the profile read.
+      timeout: ${CITIZEN_READ_TIMEOUT:PT2S}
+      retry-attempts: ${CITIZEN_READ_RETRY_ATTEMPTS:3}
+      breaker-failure-threshold: ${CITIZEN_READ_BREAKER_FAILURES:5}
+      breaker-open-duration: ${CITIZEN_READ_BREAKER_OPEN:PT30S}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState
