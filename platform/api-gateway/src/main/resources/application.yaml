@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: api-gateway
+    version: ${APP_VERSION:unknown}
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.security.reactive.ReactiveUserDetailsServiceAutoConfiguration
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # The only routes are built in code (PublicRoutes). Everything else is denied.
+          httpclient:
+            connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MILLIS:2000}
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:PT10S}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health,version
+      path-mapping:
+        health: health
+        version: version
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        live:
+          include: livenessState,ping
+        ready:
+          include: readinessState,ping
+        startup:
+          include: ping
+
+server:
+  port: 8080
+  shutdown: graceful
+  # Client supplied forwarding headers are never trusted, also on Kubernetes.
+  forward-headers-strategy: none
+
+sumak:
+  gateway:
+    # An unset upstream has no route.
+    bff-admin:
+      uri: ${GATEWAY_BFF_ADMIN_URI:}
+    keycloak:
+      uri: ${GATEWAY_KEYCLOAK_URI:}
+      realm: ${GATEWAY_KEYCLOAK_REALM:}
+    # Without issuer, audience and key set every token is rejected.
+    oidc:
+      issuer: ${GATEWAY_OIDC_ISSUER:}
+      audience: ${GATEWAY_OIDC_AUDIENCE:}
+      jwks-uri: ${GATEWAY_OIDC_JWKS_URI:}
+      algorithms: ${GATEWAY_OIDC_ALGORITHMS:RS256}
+      clock-skew: ${GATEWAY_OIDC_CLOCK_SKEW:PT30S}
+      allow-http-jwks: ${GATEWAY_OIDC_ALLOW_HTTP_JWKS:false}
+    # Directory of the built admin web. Unset serves no web.
+    web:
+      root: ${GATEWAY_WEB_ROOT:}
+    max-request-bytes: ${GATEWAY_MAX_REQUEST_BYTES:65536}
+    # Unset sends nothing; a partial set fails startup.
+    login-notification:
+      url: ${SUMAK_NOTIFY_WEBHOOK_URL:}
+      credential: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:}
+      hmac-key: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:}
+      min-interval: ${GATEWAY_LOGIN_NOTIFICATION_MIN_INTERVAL:PT5S}
