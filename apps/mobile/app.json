@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "SUMAK",
+    "slug": "sumak-demo",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["android", "ios", "web"],
+    "web": { "bundler": "metro" }
+  }
+}
