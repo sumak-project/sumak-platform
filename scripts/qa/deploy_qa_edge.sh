@@ -57,6 +57,7 @@ else
     --from-literal=GATEWAY_OIDC_AUDIENCE=identity-svc
     --from-literal="GATEWAY_OIDC_JWKS_URI=$jwks"
     --from-literal=GATEWAY_OIDC_ALLOW_HTTP_JWKS=true
+    --from-literal=SUMAK_ENV=qa --from-literal=SUMAK_ENVIRONMENT=qa
     --from-literal=SERVER_SSL_CERTIFICATE=file:/etc/tls/tls.crt
     --from-literal=SERVER_SSL_CERTIFICATE_PRIVATE_KEY=file:/etc/tls/tls.key)
   # Self-signed certificate for the load balancer hop, generated once per
