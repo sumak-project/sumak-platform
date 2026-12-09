@@ -1,0 +1,14 @@
+{
+  "name": "sumak-official-contract-compilers",
+  "private": true,
+  "description": "Exact pins of the official contract compilers approved in ADR-0005 and ADR-0006.",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@asyncapi/parser": "3.6.6",
+    "@bufbuild/buf": "1.75.0",
+    "@readme/openapi-parser": "10.0.0",
+    "graphql": "16.15.0"
+  }
+}
