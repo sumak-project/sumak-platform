@@ -1,0 +1,31 @@
+import { Ionicons } from '@expo/vector-icons';
+import React from 'react';
+import { fontSize } from '../../theme/tokens';
+
+/** Single icon set (Ionicons). Add an icon by adding a name here. */
+const GLYPHS = {
+  home: 'home-outline',
+  users: 'people-outline',
+  works: 'construct-outline',
+  incidents: 'warning-outline',
+  communication: 'chatbubbles-outline',
+  settings: 'settings-outline',
+  logout: 'log-out-outline',
+  sun: 'sunny-outline',
+  moon: 'moon-outline',
+  system: 'phone-portrait-outline',
+  bell: 'notifications-outline',
+  send: 'paper-plane-outline',
+  check: 'checkmark',
+  person: 'person-outline',
+  lock: 'lock-closed-outline',
+  eye: 'eye-outline',
+  eyeOff: 'eye-off-outline',
+  close: 'close',
+} as const;
+
+export type IconName = keyof typeof GLYPHS;
+
+export function Icon({ name, color, size = fontSize.xl }: { name: IconName; color: string; size?: number }) {
+  return <Ionicons name={GLYPHS[name]} size={size} color={color} accessibilityElementsHidden />;
+}

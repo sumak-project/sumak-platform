@@ -1,55 +1,54 @@
 import React from 'react';
-import { Text, TextProps, StyleSheet } from 'react-native';
-import { colors } from '../../theme/colors';
+import { Text, type TextProps } from 'react-native';
+import { useTheme } from '../../preferences/PreferencesContext';
+import { weight as weights, type FontSize } from '../../theme/tokens';
+
+export type TextTone = 'text' | 'muted' | 'primary' | 'danger' | 'success' | 'onPrimary';
+type Variant = 'title' | 'heading' | 'subtitle' | 'body' | 'caption' | 'label';
+
+const VARIANTS: Record<Variant, { size: FontSize; weight: keyof typeof weights; upper?: boolean }> = {
+  title: { size: 'xl', weight: 'semibold' },
+  heading: { size: 'lg', weight: 'semibold' },
+  subtitle: { size: 'md', weight: 'regular' },
+  body: { size: 'md', weight: 'regular' },
+  caption: { size: 'sm', weight: 'regular' },
+  label: { size: 'xs', weight: 'semibold', upper: true },
+};
 
 interface TypographyProps extends TextProps {
-  variant?: 'h1' | 'h2' | 'subtitle' | 'body' | 'caption';
+  variant?: Variant;
+  tone?: TextTone;
   align?: 'left' | 'center' | 'right';
-  color?: string;
-  weight?: 'normal' | 'bold' | '600' | '500';
+  /** Identifiers (account id, action code) use the monospace face. */
+  code?: boolean;
 }
 
-export const Typography: React.FC<TypographyProps> = ({
-  variant = 'body',
-  align = 'left',
-  color = colors.textMain,
-  weight,
-  style,
-  children,
-  ...props
-}) => {
+export function Typography({ variant = 'body', tone = 'text', align, code, style, ...props }: TypographyProps) {
+  const { colors, fs } = useTheme();
+  const spec = VARIANTS[variant];
+  const color = {
+    text: colors.text,
+    muted: colors.textMuted,
+    primary: colors.primary,
+    danger: colors.dangerText,
+    success: colors.successText,
+    onPrimary: colors.onPrimary,
+  }[tone];
   return (
     <Text
       style={[
-        styles[variant],
-        { textAlign: align, color },
-        weight && { fontWeight: weight },
+        {
+          color,
+          fontSize: fs(spec.size),
+          fontWeight: weights[spec.weight],
+          textAlign: align,
+          textTransform: spec.upper ? 'uppercase' : undefined,
+          letterSpacing: spec.upper ? 0.6 : undefined,
+          fontFamily: code ? 'monospace' : undefined,
+        },
         style,
       ]}
       {...props}
-    >
-      {children}
-    </Text>
+    />
   );
-};
-
-const styles = StyleSheet.create({
-  h1: {
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
-  h2: {
-    fontSize: 22,
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    fontSize: 18,
-    fontWeight: '500',
-  },
-  body: {
-    fontSize: 14,
-  },
-  caption: {
-    fontSize: 12,
-  },
-});
+}

@@ -1,95 +1,60 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, TouchableOpacityProps, View } from 'react-native';
-import { colors } from '../../theme/colors';
-import { spacing } from '../../theme/spacing';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useTheme } from '../../preferences/PreferencesContext';
+import { controlHeight, radius, space } from '../../theme/tokens';
+import { Icon, type IconName } from './Icon';
+import { Typography } from './Typography';
 
-interface ButtonProps extends TouchableOpacityProps {
+interface ButtonProps {
   title: string;
-  subtitle?: string;
-  variant?: 'primary' | 'secondary' | 'text' | 'success' | 'outline';
+  onPress: () => void;
+  variant?: 'primary' | 'secondary' | 'ghost';
+  icon?: IconName;
   loading?: boolean;
-  textStyle?: any;
+  disabled?: boolean;
 }
 
-export const Button: React.FC<ButtonProps> = ({
-  title,
-  variant = 'primary',
-  loading = false,
-  style,
-  disabled,
-  textStyle,
-  ...props
-}) => {
-  const getBackgroundColor = () => {
-    if (variant === 'text' || variant === 'outline') return 'transparent';
-    if (variant === 'secondary') return colors.buttonGray;
-    if (variant === 'success') return colors.success;
-    return colors.secondary;
-  };
-
-  const getTextColor = () => {
-    if (variant === 'text') return colors.link;
-    if (variant === 'outline') return colors.primary;
-    return colors.white;
-  };
-
+export function Button({ title, onPress, variant = 'primary', icon, loading, disabled }: ButtonProps) {
+  const { colors } = useTheme();
+  const filled = variant === 'primary';
+  const foreground = filled ? colors.onPrimary : colors.primary;
   return (
-    <TouchableOpacity
-      style={[
-        styles.button,
-        { backgroundColor: getBackgroundColor() },
-        variant === 'outline' && { borderWidth: 1, borderColor: colors.primary },
-        disabled && styles.disabled,
-        style,
-      ]}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
       disabled={disabled || loading}
-      {...props}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.base,
+        {
+          backgroundColor: filled ? colors.primary : 'transparent',
+          borderColor: variant === 'secondary' ? colors.borderStrong : 'transparent',
+          opacity: disabled ? 0.55 : pressed ? 0.85 : 1,
+        },
+      ]}
     >
       {loading ? (
-        <ActivityIndicator color={getTextColor()} />
+        <ActivityIndicator color={foreground} />
       ) : (
-        <View style={styles.contentContainer}>
-          <Text style={[styles.text, { color: getTextColor() }, variant === 'text' && styles.textLink, textStyle]}>
+        <View style={styles.row}>
+          {icon && <Icon name={icon} color={foreground} />}
+          <Typography variant="body" tone={filled ? 'onPrimary' : 'primary'} style={{ fontWeight: '600' }}>
             {title}
-          </Text>
-          {props.subtitle && (
-            <Text style={[styles.subtitle, { color: getTextColor() }]}>
-              {props.subtitle}
-            </Text>
-          )}
+          </Typography>
         </View>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  button: {
-    height: 48,
-    borderRadius: 8,
+  base: {
+    minHeight: controlHeight,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: space[4],
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: spacing.m,
-    marginVertical: spacing.s,
   },
-  text: {
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  textLink: {
-    fontWeight: '500',
-    textDecorationLine: 'underline',
-  },
-  contentContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  subtitle: {
-    fontSize: 10,
-    marginTop: 2,
-    opacity: 0.8,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
 });

@@ -1,0 +1,145 @@
+/*
+ * DESIGN TOKENS: the only file with raw colors, sizes and radii (mirrors apps/admin-web/src/design).
+ * Components read them through useTheme(); a hex code or a numeric font size outside src/theme/ is a
+ * defect (enforced by src/theme/tokens.guard.test.ts). See apps/mobile/UI-GUIDE.md.
+ *
+ *   1. palette    raw brand colors taken from the SUMAK logo
+ *   2. themes     what a color MEANS (surface, text, danger...) per theme
+ *   3. scales     type, space, radius, control height, text-size preference
+ */
+
+export const palette = {
+  navy950: '#071a2b',
+  navy900: '#0b2a44',
+  navy800: '#0f3a5c',
+  navy700: '#14507d',
+  navy600: '#1b6aa0',
+  navy300: '#8fb8d6',
+  navy100: '#dbe8f2',
+  navy50: '#eef4f9',
+  teal300: '#6fd0c8',
+  copper600: '#b4733a',
+  copper400: '#d9a06b',
+  gray50: '#f6f7f9',
+  gray100: '#eceef2',
+  gray200: '#dde1e8',
+  gray300: '#c3c9d4',
+  gray500: '#6b7385',
+  gray900: '#171b26',
+  green700: '#1b6b3a',
+  green100: '#dff3e6',
+  green300: '#7fd19a',
+  amber700: '#8a5a00',
+  amber100: '#fff1cf',
+  amber300: '#f0c05a',
+  red700: '#b3261e',
+  red100: '#fde3e1',
+  red300: '#f2958f',
+  white: '#ffffff',
+} as const;
+
+export interface ThemeColors {
+  bg: string;
+  surface: string;
+  surfaceSunken: string;
+  overlay: string;
+  border: string;
+  borderStrong: string;
+  text: string;
+  textMuted: string;
+  primary: string;
+  onPrimary: string;
+  accent: string;
+  link: string;
+  navBg: string;
+  navActiveBg: string;
+  navActiveText: string;
+  focus: string;
+  successBg: string;
+  successText: string;
+  warningBg: string;
+  warningText: string;
+  dangerBg: string;
+  dangerText: string;
+  /** Opacity of the logo watermark. */
+  watermark: number;
+  /** Shadow color; dark themes need a stronger one. */
+  shadow: string;
+  /** The logo files have a white background: this tile keeps them readable on dark surfaces. */
+  logoTile: string;
+}
+
+export const themes: Record<'light' | 'dark', ThemeColors> = {
+  light: {
+    bg: palette.gray50,
+    surface: palette.white,
+    surfaceSunken: palette.gray100,
+    overlay: 'rgba(7, 26, 43, 0.52)',
+    border: palette.gray200,
+    borderStrong: palette.gray300,
+    text: palette.gray900,
+    textMuted: palette.gray500,
+    primary: palette.navy800,
+    onPrimary: palette.white,
+    accent: palette.copper600,
+    link: palette.navy600,
+    navBg: palette.white,
+    navActiveBg: palette.navy50,
+    navActiveText: palette.navy800,
+    focus: palette.navy600,
+    successBg: palette.green100,
+    successText: palette.green700,
+    warningBg: palette.amber100,
+    warningText: palette.amber700,
+    dangerBg: palette.red100,
+    dangerText: palette.red700,
+    watermark: 0.055,
+    shadow: '#0f1e32',
+    logoTile: 'transparent',
+  },
+  dark: {
+    bg: '#0c1118',
+    surface: '#141b25',
+    surfaceSunken: '#0f151e',
+    overlay: 'rgba(0, 0, 0, 0.62)',
+    border: '#243044',
+    borderStrong: '#33425a',
+    text: '#e8ecf3',
+    textMuted: '#98a3b6',
+    primary: palette.navy300,
+    onPrimary: palette.navy950,
+    accent: palette.copper400,
+    link: palette.navy300,
+    navBg: '#101722',
+    navActiveBg: '#1b2b3f',
+    navActiveText: '#cfe3f3',
+    focus: palette.teal300,
+    successBg: '#12301f',
+    successText: palette.green300,
+    warningBg: '#38290a',
+    warningText: palette.amber300,
+    dangerBg: '#3a1613',
+    dangerText: palette.red300,
+    watermark: 0.07,
+    shadow: '#000000',
+    logoTile: palette.white,
+  },
+};
+
+/** Font sizes in dp before the user's text-size preference. */
+export const fontSize = { '2xs': 11, xs: 12, sm: 13, md: 15, lg: 17, xl: 22, '2xl': 28 } as const;
+export type FontSize = keyof typeof fontSize;
+
+export const weight = { regular: '400', medium: '500', semibold: '600' } as const;
+export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48, 8: 64 } as const;
+export const radius = { sm: 6, md: 10, lg: 14, pill: 999 } as const;
+/** Minimum touch target (Android guideline is 48dp). */
+export const controlHeight = 48;
+export const navHeight = 64;
+export const contentMax = 560;
+
+export type ThemeName = 'system' | 'light' | 'dark';
+export type TextSize = 'sm' | 'md' | 'lg' | 'xl';
+export const THEMES: ThemeName[] = ['system', 'light', 'dark'];
+export const TEXT_SIZES: TextSize[] = ['sm', 'md', 'lg', 'xl'];
+export const textScale: Record<TextSize, number> = { sm: 0.92, md: 1, lg: 1.14, xl: 1.3 };
