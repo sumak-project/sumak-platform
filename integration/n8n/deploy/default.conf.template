@@ -1,0 +1,66 @@
+# Docker's embedded DNS resolves the certificate authority.
+resolver 127.0.0.11 ipv6=off;
+
+acme_issuer letsencrypt {
+	uri https://acme-v02.api.letsencrypt.org/directory;
+	state_path /var/cache/nginx/acme;
+	accept_terms_of_service;
+}
+acme_shared_zone zone=ngx_acme_shared:1M;
+
+map "$request_method:$uri" $notify_route {
+	default 0;
+	"POST:/hooks/v1/notify-telegram" 1;
+	"POST:/hooks/v1/qa/notify-telegram" 1;
+}
+
+# The ACME module answers HTTP-01 challenges on this listener by itself.
+server {
+	listen 8080 default_server;
+	server_name ${N8N_PUBLIC_HOST};
+
+	add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+	add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
+
+	location / {
+		if ($request_method = POST) {
+			return 301 https://$host$request_uri;
+		}
+		return 404;
+	}
+}
+
+# Refuse the handshake for any other name.
+server {
+	listen 8443 ssl default_server;
+	ssl_reject_handshake on;
+}
+
+server {
+	listen 8443 ssl;
+	server_name ${N8N_PUBLIC_HOST};
+
+	acme_certificate letsencrypt;
+	ssl_certificate $acme_certificate;
+	ssl_certificate_key $acme_certificate_key;
+	ssl_certificate_cache max=2;
+	ssl_protocols TLSv1.2 TLSv1.3;
+
+	add_header Strict-Transport-Security "max-age=31536000" always;
+	add_header Content-Security-Policy "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+	add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
+
+	location / {
+		if ($notify_route = 0) {
+			return 404;
+		}
+		# A variable makes nginx follow the container if its address changes.
+		set $n8n http://n8n:5678;
+		proxy_pass $n8n;
+		proxy_http_version 1.1;
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-For $remote_addr;
+		proxy_set_header X-Forwarded-Host $host;
+		proxy_set_header X-Forwarded-Proto https;
+	}
+}
