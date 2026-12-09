@@ -1,0 +1,96 @@
+package ec.gob.sumak.notification.adapter.in.kafka;
+
+import ec.gob.sumak.notification.application.DomainEvent;
+import ec.gob.sumak.notification.application.EventNotificationMapper;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Reads the two shapes found on the subscribed topics and builds the application event: the
+ * standard envelope ({@code eventId, eventType, aggregateRef, occurredAt, payload}) of identity and
+ * citizen-profile, and the flat {@code ConfigurationRulePublished} payload of config-svc (no {@code
+ * eventType}: it is recognized by {@code ruleCode}). Only scalar payload fields are copied. Error
+ * messages name the field, never its value.
+ */
+final class EventEnvelopeParser {
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+  private EventEnvelopeParser() {}
+
+  /** {@code event} is empty when the record carries an event type this service does not map. */
+  record Parsed(String eventType, Optional<DomainEvent> event) {}
+
+  static Parsed parse(byte[] raw) throws MalformedEventException {
+    if (raw == null || raw.length == 0) {
+      throw new MalformedEventException("empty record");
+    }
+    JsonNode root;
+    try {
+      root = MAPPER.readTree(raw);
+    } catch (JacksonException notJson) {
+      throw new MalformedEventException("not valid JSON");
+    }
+    if (root == null || !root.isObject()) {
+      throw new MalformedEventException("envelope is not a JSON object");
+    }
+    boolean flatConfig = !root.has("eventType") && root.has("ruleCode");
+    String eventType =
+        flatConfig ? EventNotificationMapper.CONFIG_RULE_PUBLISHED : text(root, "eventType");
+    if (!EventNotificationMapper.SUPPORTED.contains(eventType)) {
+      return new Parsed(eventType, Optional.empty());
+    }
+    try {
+      JsonNode payloadNode = flatConfig ? root : root.get("payload");
+      if (payloadNode == null || !payloadNode.isObject()) {
+        throw new MalformedEventException("payload is missing");
+      }
+      UUID eventId = UUID.fromString(text(root, "eventId"));
+      Instant occurredAt = Instant.parse(text(root, "occurredAt"));
+      UUID aggregateRef = UUID.fromString(text(root, flatConfig ? "aggregateId" : "aggregateRef"));
+      var payload = new LinkedHashMap<String, String>();
+      for (var field : payloadNode.properties()) {
+        JsonNode value = field.getValue();
+        if (value.isString() || value.isNumber() || value.isBoolean()) {
+          payload.put(field.getKey(), value.asString());
+        }
+      }
+      return new Parsed(
+          eventType,
+          Optional.of(new DomainEvent(eventId, eventType, occurredAt, aggregateRef, payload)));
+    } catch (IllegalArgumentException | DateTimeParseException invalid) {
+      throw new MalformedEventException("a field has an invalid format");
+    }
+  }
+
+  private static String text(JsonNode node, String field) throws MalformedEventException {
+    JsonNode value = node.get(field);
+    if (value == null || !value.isString() || value.asString().isBlank()) {
+      throw new MalformedEventException("field " + field + " is missing or not a string");
+    }
+    return value.asString();
+  }
+
+  static String sha256(byte[] raw) {
+    try {
+      return HexFormat.of()
+          .formatHex(MessageDigest.getInstance("SHA-256").digest(raw == null ? new byte[0] : raw));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException("SHA-256 unavailable", impossible);
+    }
+  }
+
+  /** Visible for tests: the raw payload map as the mapper receives it. */
+  static Map<String, String> payloadOf(DomainEvent event) {
+    return event.payload();
+  }
+}
