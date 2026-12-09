@@ -1,56 +1,20 @@
 import React from 'react';
-import { View, Image, StyleSheet, Text } from 'react-native';
+import { Image, View } from 'react-native';
+import { useI18n } from '../../i18n/I18nContext';
+import { useTheme } from '../../preferences/PreferencesContext';
+import { radius, space } from '../../theme/tokens';
 import { Typography } from '../atoms/Typography';
-import { useLanguage } from '../../i18n/LanguageContext';
-import { colors } from '../../theme/colors';
 
-export const FooterLogos = () => {
-  const { t } = useLanguage();
-
+export function FooterLogos() {
+  const { t } = useI18n();
+  const { colors } = useTheme();
   return (
-    <View style={styles.container}>
-      <Typography variant="caption" color={colors.textSecondary} align="center" style={styles.text}>
-        {t('footer_initiative')}
-      </Typography>
-      <View style={styles.logosContainer}>
-        <Image
-          source={require('../../../assets/logo_uce.jpeg')}
-          style={styles.logoUce}
-          resizeMode="contain"
-        />
-        <Image
-          source={require('../../../assets/logoPedroMoncayo.jpeg')}
-          style={styles.logoPm}
-          resizeMode="contain"
-        />
+    <View style={{ alignItems: 'center', paddingVertical: space[4], gap: space[2] }}>
+      <Typography variant="label" tone="muted">{t('footer_initiative')}</Typography>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4], backgroundColor: colors.logoTile, borderRadius: radius.md, padding: space[2] }}>
+        <Image source={require('../../../assets/logo_uce.jpeg')} style={{ width: 50, height: 50 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        <Image source={require('../../../assets/logoPedroMoncayo.jpeg')} style={{ width: 60, height: 40 }} resizeMode="contain" accessibilityIgnoresInvertColors />
       </View>
     </View>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
-  text: {
-    fontSize: 10,
-    letterSpacing: 1,
-    marginBottom: 10,
-    fontWeight: '600',
-  },
-  logosContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 20,
-  },
-  logoUce: {
-    width: 50,
-    height: 50,
-  },
-  logoPm: {
-    width: 60,
-    height: 40,
-  },
-});
+}

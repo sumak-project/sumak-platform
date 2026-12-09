@@ -1,133 +1,81 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, Image, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
+import React, { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LanguageSelector } from '../components/molecules/LanguageSelector';
-import { LoginForm } from '../components/organisms/LoginForm';
-import { FooterLogos } from '../components/molecules/FooterLogos';
+import { APP_ENV, API_BASE_URL, REALM } from '../api/config';
+import { SignInFailure, signIn, type SignInResult } from '../api/session';
+import { Button } from '../components/atoms/Button';
+import { Icon } from '../components/atoms/Icon';
+import { Logo } from '../components/atoms/Logo';
 import { Typography } from '../components/atoms/Typography';
-import { colors } from '../theme/colors';
-import { useLanguage } from '../i18n/LanguageContext';
-import { SignInResult } from '../api/session';
-import { APP_ENV } from '../api/config';
+import { FooterLogos } from '../components/molecules/FooterLogos';
+import { InputField } from '../components/molecules/InputField';
+import { Notice } from '../components/molecules/Notice';
+import { SettingsSheet } from '../components/organisms/SettingsSheet';
+import { useI18n, type TranslationKey } from '../i18n/I18nContext';
+import { useTheme } from '../preferences/PreferencesContext';
+import { contentMax, radius, space } from '../theme/tokens';
 
-interface LoginScreenProps {
-  onSignedIn: (username: string, result: SignInResult) => void;
-}
+export function LoginScreen({ onSignedIn }: { onSignedIn: (username: string, result: SignInResult) => void }) {
+  const { t } = useI18n();
+  const { colors } = useTheme();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<TranslationKey | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
-export const LoginScreen = ({ onSignedIn }: LoginScreenProps) => {
-  const { t } = useLanguage();
-  const [isKeyboardVisible, setKeyboardVisible] = useState(false);
-
-  useEffect(() => {
-    const keyboardDidShowListener = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      () => setKeyboardVisible(true)
-    );
-    const keyboardDidHideListener = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setKeyboardVisible(false)
-    );
-
-    return () => {
-      keyboardDidHideListener.remove();
-      keyboardDidShowListener.remove();
-    };
-  }, []);
+  const submit = async () => {
+    if (loading) return;
+    if (!API_BASE_URL) return setError('error_unavailable');
+    if (!username.trim() || !password) return setError('error_missing');
+    setError(null);
+    setLoading(true);
+    try {
+      onSignedIn(username.trim(), await signIn(API_BASE_URL, REALM, username.trim(), password));
+    } catch (failure) {
+      setError(failure instanceof SignInFailure ? failure.code : 'error_unexpected');
+      setLoading(false);
+    }
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Typography variant="caption" color={colors.textSecondary} weight="bold">
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space[4] }}>
+        <Typography variant="label" tone="muted">
           {`${t('environment_label')}: ${APP_ENV ? APP_ENV.toUpperCase() : t('environment_local')}`}
         </Typography>
-        <LanguageSelector />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('settings')} onPress={() => setSettingsOpen(true)} hitSlop={space[2]}>
+          <Icon name="settings" color={colors.textMuted} />
+        </Pressable>
       </View>
-
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-
-          <View style={styles.logoContainer}>
-            <Image
-              source={require('../../assets/logoSumak.jpeg')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space[5], alignItems: 'center', gap: space[4] }} keyboardShouldPersistTaps="handled">
+          <Logo size={120} />
+          <View style={{ alignItems: 'center', gap: space[1] }}>
+            <Typography variant="title" tone="primary" align="center" accessibilityRole="header">{t('login_title')}</Typography>
+            <Typography tone="muted" align="center">{t('login_subtitle')}</Typography>
           </View>
-
-          <View style={styles.titleContainer}>
-            <Typography variant="h2" color={colors.primary} align="center" style={styles.title}>
-              {t('login_title')}
-            </Typography>
-            <Typography variant="body" color={colors.textSecondary} align="center" style={styles.subtitle}>
-              {t('login_subtitle')}
-            </Typography>
+          <View
+            style={{
+              width: '100%',
+              maxWidth: contentMax,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderWidth: 1,
+              borderRadius: radius.lg,
+              padding: space[5],
+              gap: space[4],
+            }}
+          >
+            <InputField label={t('login_username_label')} placeholder={t('login_username_placeholder')} icon="person" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} />
+            <InputField label={t('login_password_label')} placeholder={t('login_password_placeholder')} icon="lock" isPassword value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} onSubmitEditing={submit} />
+            {error && <Notice tone="danger">{t(error)}</Notice>}
+            <Button title={t('login_button')} loading={loading} onPress={submit} />
           </View>
-
-          <View style={styles.formContainer}>
-            <LoginForm onSignedIn={onSignedIn} />
-          </View>
-
+          <FooterLogos />
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {!isKeyboardVisible && (
-        <View style={styles.footerContainer}>
-          <FooterLogos />
-        </View>
-      )}
+      {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
     </SafeAreaView>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingBottom: 20,
-  },
-  header: {
-    paddingTop: 16,
-    paddingBottom: 8,
-    paddingHorizontal: 24,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  logo: {
-    width: 120,
-    height: 120,
-  },
-  titleContainer: {
-    marginBottom: 32,
-    alignItems: 'center',
-  },
-  title: {
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 14,
-  },
-  formContainer: {
-    alignItems: 'center',
-    width: '100%',
-  },
-  footerContainer: {
-    paddingBottom: 20,
-  },
-});
+}

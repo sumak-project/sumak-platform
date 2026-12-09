@@ -1,6 +1,6 @@
-# mobile: demo login (SCRUM-177)
+# mobile: SUMAK app (SCRUM-177, SCRUM-269)
 
-Expo SDK 51 (React Native). One flow: login, signed-in identity, logout. The design comes from the earlier SUMAK mobile prototype. Synthetic data only.
+Expo SDK 51 (React Native). Login, then a role-based shell: Home (identity, Telegram link), Users, light/dark/system theme, Spanish/Kichwa and text size. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Synthetic data only.
 
 There are two ways to run it: the Android packages below, which call each gateway directly over HTTPS, or the local setup (browser, Expo Go), which reaches DEV through the proxy of `apps/admin-web`; set that up first ([../admin-web/README.md](../admin-web/README.md)).
 
@@ -37,7 +37,7 @@ After sign-in the Android app asks for the notification permission (Android 13+)
 - **Firebase file:** `google-services.json` of project `sumak-platform` is never committed (`.gitignore`). `scripts/dev/build-apk.sh` takes it from `SUMAK_GOOGLE_SERVICES` (default `docs/google-services.json`) and enables Firebase for an environment only if the file lists that build's package. Today only `ec.edu.uce.sumak.dev` is registered, so **DEV has push; QA (`.qa`) and PROD (`ec.edu.uce.sumak`) build without it** until the apps are added in the Firebase console and the file is downloaded again (it then holds all packages).
 - **Needs a native build:** Expo Go and the browser have no Firebase module, so push is silently disabled there.
 - **Server side:** the service-account key stays in notification-svc configuration (`FcmHttpV1Gateway`), not in the app.
-- **Limits:** verified by type-check and APK build only; delivery to a real phone is `NOT_RUN`. No automated mobile tests exist.
+- **Limits:** verified by type-check and APK build only; delivery to a real phone is `NOT_RUN`. Unit tests cover only pure logic (`npm test`, see UI-GUIDE.md).
 
 ## Run in the browser (verified path)
 

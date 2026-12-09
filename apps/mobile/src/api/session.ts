@@ -133,3 +133,88 @@ export async function revokeMyDevice(baseUrl: string, accessToken: string, devic
     key: deviceKey,
   });
 }
+
+export interface UserSummary {
+  accountRef: string;
+  status: string;
+  roles: { role: string; scope: string }[];
+  version: number;
+}
+
+export type TelegramState = 'LINKED' | 'PENDING' | 'NOT_LINKED';
+
+/** Institutional users, optionally filtered by status (needs identity.users.read). */
+export async function fetchUsers(
+  baseUrl: string,
+  accessToken: string,
+  status: string | null,
+): Promise<UserSummary[]> {
+  const data = await mutate(
+    baseUrl,
+    accessToken,
+    `query($status: InstitutionalUserStatus) {
+      institutionalUsers(status: $status, first: 50) {
+        edges { node { accountRef status roles { role scope } version } }
+      }
+    }`,
+    { status },
+  );
+  return (data?.institutionalUsers?.edges ?? []).map((edge: { node: UserSummary }) => edge.node);
+}
+
+/** Null when the backend has no notification service or the call fails: nothing is shown then. */
+export async function fetchTelegramState(baseUrl: string, accessToken: string): Promise<TelegramState | null> {
+  try {
+    const data = await mutate(baseUrl, accessToken, '{ myTelegramLink { state } }', {});
+    const state = data?.myTelegramLink?.state;
+    return state === 'LINKED' || state === 'PENDING' || state === 'NOT_LINKED' ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One-time deep link; commandId is a fresh id per press. */
+export async function createTelegramLink(
+  baseUrl: string,
+  accessToken: string,
+  commandId: string,
+): Promise<{ deepLink: string; expiresAt: string }> {
+  const data = await mutate(
+    baseUrl,
+    accessToken,
+    'mutation($id: ID!) { createTelegramLink(commandId: $id) { deepLink expiresAt } }',
+    { id: commandId },
+  );
+  const link = data?.createTelegramLink;
+  if (typeof link?.deepLink !== 'string') throw new SignInFailure('error_unexpected');
+  return link;
+}
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeBase64Url(input: string): string {
+  const clean = input.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const char of clean) {
+    value = (value << 6) | BASE64.indexOf(char);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += `%${((value >> bits) & 0xff).toString(16).padStart(2, '0')}`;
+    }
+  }
+  return decodeURIComponent(out);
+}
+
+/** Display-only first name from the access token claims; the token is not verified here. */
+export function firstNameFromToken(accessToken: string): string | null {
+  try {
+    const claims = JSON.parse(decodeBase64Url(accessToken.split('.')[1]));
+    const name = String(claims.given_name || claims.name || '').trim().split(/\s+/)[0];
+    return name || null;
+  } catch {
+    return null;
+  }
+}
