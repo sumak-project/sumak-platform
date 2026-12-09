@@ -38,7 +38,7 @@ if [[ "$component" == bff-admin ]]; then
     --from-literal="BFF_ADMIN_IDENTITY_GRPC_TARGET=dns:///identity-svc-headless.$domain:9090"
     --from-literal="BFF_ADMIN_CONFIG_GRPC_TARGET=dns:///config-svc-headless.$domain:9090"
     --from-literal="BFF_ADMIN_NOTIFICATION_GRPC_TARGET=dns:///notification-svc-headless.$domain:9090"
-    --from-literal=SUMAK_ENVIRONMENT=qa --from-literal=AWS_REGION=us-east-1)
+    --from-literal=SUMAK_ENV=qa --from-literal=SUMAK_ENVIRONMENT=qa --from-literal=AWS_REGION=us-east-1)
   # The notification gRPC token is copied from the in-cluster Secret created by
   # deploy_qa_platform.sh; it never leaves the cluster nor reaches a command line.
   if kubectl get secret grpc-service-tokens --namespace "$namespace" >/dev/null 2>&1; then
