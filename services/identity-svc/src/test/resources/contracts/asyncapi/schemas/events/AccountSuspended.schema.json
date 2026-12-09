@@ -1,0 +1,98 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.sumak.invalid/v1/asyncapi/schemas/events/AccountSuspended.schema.json",
+  "type": "object",
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventType": {
+      "const": "AccountSuspended"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "producer": {
+      "const": "identity-svc"
+    },
+    "aggregateType": {
+      "const": "identity"
+    },
+    "aggregateRef": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "aggregateVersion": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,18}$"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "environment": {
+      "enum": [
+        "dev",
+        "qa",
+        "prod"
+      ]
+    },
+    "audience": {
+      "const": "restricted"
+    },
+    "payload": {
+      "$ref": "#/definitions/EventAccountSuspendedPayload"
+    },
+    "correlationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "causationId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "producer",
+    "aggregateType",
+    "aggregateRef",
+    "aggregateVersion",
+    "occurredAt",
+    "environment",
+    "audience",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "EventAccountSuspendedPayload": {
+      "type": "object",
+      "properties": {
+        "accountRef": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9_.:/-]+$"
+        },
+        "authorizationVersion": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        }
+      },
+      "required": [
+        "accountRef",
+        "status",
+        "authorizationVersion"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
