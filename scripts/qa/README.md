@@ -13,7 +13,7 @@ Order:
    (identity, config, citizen, notification) and stores their passwords in Secrets
    Manager. Needs an SSM tunnel to RDS (`DB_HOST`, `DB_LOCAL_PORT`, `RDS_CA`,
    `MASTER_SECRET_ARN`).
-2. `deploy_qa_platform.sh <kafka> <keycloak> <rabbitmq>`: Kafka (topics with the
+2. `deploy_qa_platform.sh <kafka> <keycloak> <rabbitmq>`: Kafka (topics auto-created with the
    `qa.` prefix), RabbitMQ, Keycloak with the synthetic realm, the Keycloak events
    user for notification-svc, and the in-cluster Secrets (`keycloak-secrets`,
    `rabbitmq-secrets`, `grpc-service-tokens`).

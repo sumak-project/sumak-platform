@@ -63,45 +63,12 @@ kubectl rollout status deployment/kafka --namespace "$namespace" --timeout=5m
 kubectl rollout status deployment/rabbitmq --namespace "$namespace" --timeout=5m
 kubectl rollout status deployment/keycloak --namespace "$namespace" --timeout=7m
 
-# Topic names carry the environment prefix exactly as the services build them
-# (see infra/local/compose.yaml kafka-topics-init); config-svc has no prefix.
-# The broker also auto-creates topics, so a failure here only warns.
-topics="qa.sumak.identity.restricted.v1 qa.sumak.citizen_profile.restricted.v1 \
-qa.sumak.citizen-profile.dlq.v1 qa.sumak.notification.dlq.v1 \
-qa.sumak.notification.restricted.v1 sumak.config.configuration-rule-published.v1"
-kubectl delete job kafka-topics-init --namespace "$namespace" --ignore-not-found --wait >/dev/null
-kubectl apply -f - <<YAML
-apiVersion: batch/v1
-kind: Job
-metadata: {name: kafka-topics-init, namespace: $namespace}
-spec:
-  backoffLimit: 2
-  activeDeadlineSeconds: 300
-  template:
-    spec:
-      restartPolicy: Never
-      automountServiceAccountToken: false
-      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
-      containers:
-        - name: topics
-          image: $registry/kafka@$kafka_digest
-          command: [/bin/sh, -c]
-          args:
-            - |
-              set -e
-              for t in $topics; do
-                /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka.$namespace.svc.cluster.local:9092 \
-                  --create --if-not-exists --topic "\$t" --partitions 1 --replication-factor 1
-              done
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities: {drop: [ALL]}
-          resources:
-            requests: {cpu: 50m, memory: 256Mi}
-            limits: {cpu: 500m, memory: 512Mi}
-YAML
-kubectl wait --namespace "$namespace" --for=condition=complete job/kafka-topics-init --timeout=180s ||
-  echo "WARN: kafka-topics-init did not complete; relying on broker auto-creation" >&2
+# Topics are not pre-created: the native Kafka image ships no CLI and the broker
+# auto-creates them on first use. The names carry the environment prefix exactly as
+# the services build them (qa.sumak.identity.restricted.v1,
+# qa.sumak.citizen_profile.restricted.v1, qa.sumak.citizen-profile.dlq.v1,
+# qa.sumak.notification.restricted.v1, qa.sumak.notification.dlq.v1; config-svc
+# publishes sumak.config.configuration-rule-published.v1 without prefix).
 
 # notification-svc reads login/logout events with a master-realm user: Keycloak 26
 # answers 401 to service-account tokens on the admin events API. The user and its
