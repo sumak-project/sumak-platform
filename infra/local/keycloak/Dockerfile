@@ -16,3 +16,4 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 FROM ${KEYCLOAK_IMAGE}
 COPY --from=builder --chown=1000:0 /workspace/sumak-keycloak-session-spi.jar /opt/keycloak/providers/sumak-keycloak-session-spi.jar
+USER 1000

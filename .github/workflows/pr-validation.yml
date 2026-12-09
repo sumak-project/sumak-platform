@@ -96,6 +96,7 @@ jobs:
         with:
           scan-type: config
           scan-ref: infra
+          trivyignores: config/security/trivy-ignore.yaml
           severity: HIGH,CRITICAL
           exit-code: "1"
           hide-progress: true

@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
-# Migrates and deploys identity-svc or config-svc to the private QA cluster.
+# Migrates and deploys identity-svc, config-svc, citizen-profile-svc or
+# notification-svc to the private QA cluster.
 # Requires: AWS_PROFILE for QA, KUBECONFIG reaching the private API (SSM port
 # forwarding), jq, kubectl, helm, terraform output of the postgresql root in
 # DB_HOST, and the ECR image digest. Secret values are never printed.
-# config only: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two secrets are read
-# from the non-production n8n account (NOTIFY_AWS_PROFILE).
+# config and notification: NOTIFY_WEBHOOK_URL enables the n8n sender. Its two
+# secrets are read from the non-production n8n account (NOTIFY_AWS_PROFILE).
+# citizen and notification need deploy_qa_platform.sh first (gRPC tokens, Kafka,
+# RabbitMQ, Keycloak settings are read from its in-cluster Secrets).
 set -euo pipefail
 
-service="${1:?usage: deploy_qa_service.sh identity|config sha256:<digest>}"
+service="${1:?usage: deploy_qa_service.sh identity|config|citizen|notification sha256:<digest>}"
 digest="${2:?missing image digest}"
 : "${DB_HOST:?set DB_HOST to the private PostgreSQL endpoint}"
 
-[[ "$service" == identity || "$service" == config ]] || { echo "unknown service" >&2; exit 1; }
+case "$service" in
+  identity|config) release="$service-svc" ;;
+  citizen) release=citizen-profile-svc ;;
+  notification) release=notification-svc ;;
+  *) echo "unknown service" >&2; exit 1 ;;
+esac
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
 [[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 namespace=sumak-qa
-release="$service-svc"
 prefix="${service^^}"
 image="183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/$release@$digest"
 url="jdbc:postgresql://$DB_HOST:5432/sumak_$service?sslmode=require"
@@ -44,7 +51,11 @@ apply_secret() {
 apply_secret "$release-db" "${prefix}_DB_USERNAME" "${prefix}_DB_PASSWORD" runtime
 
 env_args=(--from-literal="${prefix}_DB_URL=$url"
-  --from-literal=SUMAK_ENVIRONMENT=qa --from-literal=AWS_REGION=us-east-1)
+  --from-literal=SUMAK_ENVIRONMENT=qa --from-literal=SUMAK_ENV=qa --from-literal=AWS_REGION=us-east-1)
+# Keys copied from in-cluster Secrets into the service Secret (source:key:destination).
+copy_keys=()
+kafka_up=false
+kubectl get deployment kafka --namespace "$namespace" >/dev/null 2>&1 && kafka_up=true
 if [[ "$service" == identity ]]; then
   # The service runs without DDL rights; the migration Job owns the schema.
   env_args+=(--from-literal=SPRING_FLYWAY_ENABLED=false)
@@ -55,18 +66,64 @@ if [[ "$service" == identity ]]; then
     {name: SPRING_MAIN_WEB_APPLICATION_TYPE, value: none},
     {name: IDENTITY_GRPC_ENABLED, value: "false"},
     {name: IDENTITY_OUTBOX_RELAY_ENABLED, value: "false"}]'
-else
+elif [[ "$service" == config ]]; then
   migration_user_key=CONFIG_DB_MIGRATION_USERNAME
   migration_password_key=CONFIG_DB_MIGRATION_PASSWORD
   # A running relay would keep the one-off migration process alive.
   migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration},
     {name: CONFIG_OUTBOX_RELAY_ENABLED, value: "false"}]'
+elif [[ "$service" == citizen ]]; then
+  migration_user_key=CITIZEN_DB_MIGRATION_USERNAME
+  migration_password_key=CITIZEN_DB_MIGRATION_PASSWORD
+  migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration},
+    {name: CITIZEN_OUTBOX_RELAY_ENABLED, value: "false"},
+    {name: CITIZEN_KAFKA_ENABLED, value: "false"},
+    {name: CITIZEN_GRPC_ENABLED, value: "false"}]'
+  copy_keys+=(grpc-service-tokens:CITIZEN_GRPC_SERVICE_TOKEN:CITIZEN_GRPC_SERVICE_TOKEN)
+  [[ "$kafka_up" == true ]] && env_args+=(--from-literal=CITIZEN_KAFKA_ENABLED=true)
+else
+  migration_user_key=NOTIFICATION_DB_MIGRATION_USERNAME
+  migration_password_key=NOTIFICATION_DB_MIGRATION_PASSWORD
+  # The one-off migration process must not start consumers, relays or pollers.
+  migration_env='[{name: SPRING_PROFILES_ACTIVE, value: migration},
+    {name: NOTIFICATION_GRPC_ENABLED, value: "false"},
+    {name: NOTIFICATION_KAFKA_ENABLED, value: "false"},
+    {name: NOTIFICATION_OUTBOX_RELAY_ENABLED, value: "false"},
+    {name: NOTIFICATION_RABBIT_CONSUMER_ENABLED, value: "false"},
+    {name: NOTIFICATION_KEYCLOAK_BASE_URL, value: ""},
+    {name: NOTIFICATION_N8N_WEBHOOK_URL, value: ""}]'
+  copy_keys+=(grpc-service-tokens:NOTIFICATION_GRPC_SERVICE_TOKEN:NOTIFICATION_GRPC_SERVICE_TOKEN)
+  if kubectl get deployment rabbitmq --namespace "$namespace" >/dev/null 2>&1; then
+    env_args+=(--from-literal="NOTIFICATION_RABBIT_HOST=rabbitmq.$namespace.svc.cluster.local"
+      --from-literal=NOTIFICATION_RABBIT_VHOST=qa)
+    copy_keys+=(rabbitmq-secrets:RABBITMQ_DEFAULT_USER:NOTIFICATION_RABBIT_USER
+      rabbitmq-secrets:RABBITMQ_DEFAULT_PASS:NOTIFICATION_RABBIT_PASSWORD)
+  fi
+  if kubectl get secret keycloak-secrets --namespace "$namespace" >/dev/null 2>&1; then
+    # Plain HTTP stays inside the cluster; the poller uses a master-realm user.
+    env_args+=(--from-literal="NOTIFICATION_KEYCLOAK_BASE_URL=http://keycloak.$namespace.svc.cluster.local:8080"
+      --from-literal=NOTIFICATION_KEYCLOAK_REALM=sumak-qa
+      --from-literal=NOTIFICATION_KEYCLOAK_CLIENT_ID=notification-svc-events
+      --from-literal=NOTIFICATION_KEYCLOAK_ALLOW_HTTP=true
+      --from-literal=NOTIFICATION_KEYCLOAK_USER_NAME=notification-events
+      --from-literal=NOTIFICATION_KEYCLOAK_USER_REALM=master)
+    copy_keys+=(keycloak-secrets:NOTIFICATION_KEYCLOAK_CLIENT_SECRET:NOTIFICATION_KEYCLOAK_CLIENT_SECRET
+      keycloak-secrets:NOTIFICATION_KEYCLOAK_USER_PASSWORD:NOTIFICATION_KEYCLOAK_USER_PASSWORD)
+  fi
+  # Topics carry the environment prefix; config-svc publishes without one.
+  env_args+=(--from-literal=NOTIFICATION_KAFKA_TOPICS=qa.sumak.identity.restricted.v1,qa.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1
+    --from-literal=NOTIFICATION_KAFKA_DLQ_TOPIC=qa.sumak.notification.dlq.v1
+    --from-literal=NOTIFICATION_OUTBOX_TOPIC=qa.sumak.notification.restricted.v1
+    --from-literal=NOTIFICATION_TELEGRAM_BOT_USERNAME="${NOTIFICATION_TELEGRAM_BOT_USERNAME:-}")
 fi
 # The optional QA platform (deploy_qa_platform.sh) provides the broker and the
 # demo OIDC issuer. Without it the relay stays off and every token is rejected.
-if kubectl get deployment kafka --namespace "$namespace" >/dev/null 2>&1; then
+if [[ "$kafka_up" == true ]]; then
   env_args+=(--from-literal="${prefix}_OUTBOX_RELAY_ENABLED=true"
     --from-literal="${prefix}_KAFKA_BOOTSTRAP_SERVERS=kafka.$namespace.svc.cluster.local:9092")
+else
+  # Consumers need a broker; the relay and consumers stay off without one.
+  [[ "$service" == notification ]] && env_args+=(--from-literal=NOTIFICATION_KAFKA_ENABLED=false)
 fi
 if [[ "$service" == config ]]; then
   # Identity authorizes every Config call. Plaintext stays inside the cluster.
@@ -91,14 +148,19 @@ if [[ "$service" == identity ]] &&
     --from-literal=IDENTITY_OIDC_ADMIN_ALLOW_HTTP=true)
 fi
 notify=false
-if [[ "$service" == config && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
+if [[ ( "$service" == config || "$service" == notification ) && -n "${NOTIFY_WEBHOOK_URL:-}" ]]; then
   [[ "$NOTIFY_WEBHOOK_URL" == https://* ]] || { echo "webhook URL must be HTTPS" >&2; exit 1; }
   notify_profile="${NOTIFY_AWS_PROFILE:-sumak-dev-integration}"
   [[ "$(aws sts get-caller-identity --profile "$notify_profile" \
     --query Account --output text)" == 772355916718 ]] || {
     echo "not the non-production n8n account" >&2; exit 1; }
   notify=true
-  env_args+=(--from-literal=SUMAK_NOTIFY_WEBHOOK_ENABLED=true)
+  if [[ "$service" == config ]]; then
+    env_args+=(--from-literal=SUMAK_NOTIFY_WEBHOOK_ENABLED=true)
+    webhook_keys=(SUMAK_NOTIFY_WEBHOOK_URL SUMAK_NOTIFY_WEBHOOK_CREDENTIAL SUMAK_NOTIFY_WEBHOOK_HMAC_KEY)
+  else
+    webhook_keys=(NOTIFICATION_N8N_WEBHOOK_URL NOTIFICATION_N8N_WEBHOOK_CREDENTIAL NOTIFICATION_N8N_WEBHOOK_HMAC_KEY)
+  fi
 fi
 kubectl create configmap "$release-env" --namespace "$namespace" "${env_args[@]}" \
   --dry-run=client -o yaml | kubectl apply -f -
@@ -118,12 +180,20 @@ if [[ "$notify" == true ]]; then
     --rawfile credential <(webhook_secret webhook-credential) \
     --rawfile hmac <(webhook_secret webhook-hmac-key) \
     'def value: rtrimstr("\n") | if length == 0 then error("empty webhook setting") else @base64 end;
-     {data:{SUMAK_NOTIFY_WEBHOOK_URL:($url|value),
-       SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:($credential|value),
-       SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:($hmac|value)}}' |
+     {data:{($keys[0]):($url|value),
+       ($keys[1]):($credential|value),
+       ($keys[2]):($hmac|value)}}' --argjson keys "$(printf '%s\n' "${webhook_keys[@]}" | jq -Rn '[inputs]')" |
     kubectl patch secret "$release-db" --namespace "$namespace" --patch-file /dev/stdin >/dev/null
   echo "secret/$release-db webhook settings applied"
 fi
+
+# Values are copied between Secrets of this cluster only, through stdin.
+for spec in "${copy_keys[@]}"; do
+  IFS=: read -r source_secret source_key dest_key <<<"$spec"
+  kubectl get secret "$source_secret" --namespace "$namespace" -o json |
+    jq --arg k "$source_key" --arg d "$dest_key" '{data:{($d):.data[$k]}}' |
+    kubectl patch secret "$release-db" --namespace "$namespace" --patch-file /dev/stdin >/dev/null
+done
 
 apply_secret "$release-db-migration" "$migration_user_key" "$migration_password_key" migration
 
