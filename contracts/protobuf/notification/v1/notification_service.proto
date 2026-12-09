@@ -1,0 +1,203 @@
+syntax = "proto3";
+
+package sumak.notification.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.notification.v1";
+
+// In-app inbox of notification-svc (docs/11_Contratos/02, section notification-svc).
+// Internal gRPC only; clients reach it through the BFF GraphQL operations `myNotifications`,
+// `markNotificationRead`, and services call `requestTransactionalNotification`.
+service NotificationService {
+  // requestTransactionalNotification: persists an inbox notification from an approved template.
+  // Idempotent by command_id (same digest returns the stored result, another digest conflicts).
+  rpc RequestNotification(RequestNotificationRequest) returns (RequestNotificationResponse);
+  // myNotifications: inbox of the recipient, newest first, keyset pagination.
+  rpc MyNotifications(MyNotificationsRequest) returns (MyNotificationsResponse);
+  // markNotificationRead: owner only, idempotent.
+  rpc MarkNotificationRead(MarkNotificationReadRequest) returns (MarkNotificationReadResponse);
+  // CountUnread: only the recipient.
+  rpc CountUnread(CountUnreadRequest) returns (CountUnreadResponse);
+  // LinkTelegramDestination: idempotent upsert (by command_id) of the Telegram destination of a
+  // recipient. Only the SHA-256 of the E.164 phone and the chat id are stored; never logged.
+  rpc LinkTelegramDestination(LinkTelegramDestinationRequest) returns (LinkTelegramDestinationResponse);
+  // UnlinkTelegramDestination: deactivates the destination; idempotent by nature.
+  rpc UnlinkTelegramDestination(UnlinkTelegramDestinationRequest) returns (UnlinkTelegramDestinationResponse);
+  // CreateTelegramLink ("Connect with Telegram"): returns a single-use deep link
+  // https://t.me/<bot>?start=<token> valid for 15 minutes. The recipient opens it in Telegram, n8n
+  // receives /start <token> and completes the link, so the chat id is never typed or known by the
+  // caller. Only the SHA-256 of the token is stored. Each call supersedes earlier unused links of
+  // the recipient.
+  rpc CreateTelegramLink(CreateTelegramLinkRequest) returns (CreateTelegramLinkResponse);
+  // GetTelegramLinkStatus tells a client whether to offer "Connect with Telegram":
+  // LINKED (active destination), PENDING (an unused, unexpired link was issued) or NOT_LINKED.
+  rpc GetTelegramLinkStatus(GetTelegramLinkStatusRequest) returns (GetTelegramLinkStatusResponse);
+  // RegisterDevice (NOTIF side of registerMyDevice): idempotent upsert, by command_id and by
+  // (recipient, device_key), of an FCM destination. A new fcm_token for the same device_key rotates
+  // the token. The token is never logged nor returned.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
+  // RevokeDevice (NOTIF side of revokeMyDevice): deactivates the FCM destination; idempotent by
+  // nature. A revoked device receives no further pushes.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message RequestNotificationRequest {
+  RequestContext context = 1;
+  // Approved template code (no arbitrary text is accepted).
+  string template_code = 2;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 3;
+  // Only variables that appear in the template; keys snake_case, short values, no PII.
+  map<string, string> allowed_variables = 4;
+  // Reference of the source fact (UUID); with recipient and template it deduplicates.
+  string event_ref = 5;
+  // Client idempotency key (UUID).
+  string command_id = 6;
+}
+
+message RequestNotificationResponse {
+  string notification_id = 1;
+  // CREATED, or DUPLICATE when the command or the recipient/event/template already existed.
+  string status = 2;
+}
+
+message MyNotificationsRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  bool unread_only = 3;
+  // Page size, 1..50 (default 20).
+  int32 first = 4;
+  // Opaque cursor returned by the previous page.
+  string after = 5;
+}
+
+message MyNotificationsResponse {
+  repeated NotificationItem items = 1;
+  int64 unread_count = 2;
+  // Empty when there is no further page.
+  string next_cursor = 3;
+}
+
+message NotificationItem {
+  string notification_id = 1;
+  string template_code = 2;
+  string title = 3;
+  string body = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // Unset while unread.
+  google.protobuf.Timestamp read_at = 6;
+}
+
+message MarkNotificationReadRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  string notification_id = 3;
+  string command_id = 4;
+}
+
+message MarkNotificationReadResponse {
+  string notification_id = 1;
+  google.protobuf.Timestamp read_at = 2;
+}
+
+message CountUnreadRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+}
+
+message CountUnreadResponse {
+  int64 count = 1;
+  google.protobuf.Timestamp as_of = 2;
+}
+
+message LinkTelegramDestinationRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // E.164 phone, for example +593999999999. Only its SHA-256 is kept.
+  string phone_e164 = 3;
+  // Telegram chat id, digits (a leading minus is accepted for group chats).
+  string chat_id = 4;
+  // Client idempotency key (UUID).
+  string command_id = 5;
+}
+
+message LinkTelegramDestinationResponse {
+  // LINKED (created or changed) or UNCHANGED (same destination already active).
+  string status = 1;
+}
+
+message UnlinkTelegramDestinationRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+}
+
+message UnlinkTelegramDestinationResponse {
+  // UNLINKED, or NOT_LINKED when there was no active destination.
+  string status = 1;
+}
+
+message CreateTelegramLinkRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // Name used in the welcome message, 1..64 letters, digits, spaces and . , ' -
+  string display_name = 3;
+  // Optional E.164 phone, for example +593999999999. Only its SHA-256 is kept.
+  string phone_e164 = 4;
+  // Client idempotency key (UUID); required, a repeated call issues a new link.
+  string command_id = 5;
+}
+
+message CreateTelegramLinkResponse {
+  // https://t.me/<bot_username>?start=<token>; the token is shown only here.
+  string deep_link = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message GetTelegramLinkStatusRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+}
+
+message GetTelegramLinkStatusResponse {
+  // LINKED, PENDING or NOT_LINKED.
+  string state = 1;
+}
+
+message RegisterDeviceRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // Stable client-chosen device id, 8..64 of letters, digits and . _ : -
+  string device_key = 3;
+  // WEB, ANDROID or IOS.
+  string platform = 4;
+  // FCM registration token (4096 characters at most); sensitive, never logged.
+  string fcm_token = 5;
+  // Client idempotency key (UUID).
+  string command_id = 6;
+}
+
+message RegisterDeviceResponse {
+  // REGISTERED (created, rotated or reactivated) or UNCHANGED (same device and token already active).
+  string status = 1;
+}
+
+message RevokeDeviceRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  string device_key = 3;
+}
+
+message RevokeDeviceResponse {
+  // REVOKED, or NOT_REGISTERED when there was no active device.
+  string status = 1;
+}

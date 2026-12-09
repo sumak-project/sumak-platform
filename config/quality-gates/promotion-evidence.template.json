@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "promotion": "DEV_TO_QA",
+  "commit": "REPLACE_WITH_40_CHARACTER_LOWERCASE_GIT_COMMIT_SHA",
+  "artifact_digest": "sha256:REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS",
+  "artifact_digests": {
+    "identity-svc": "sha256:REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS",
+    "config-svc": "sha256:REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS"
+  },
+  "environment_account": "REPLACE_WITH_DEV_ACCOUNT_AND_REGION",
+  "db_schema_version": "NOT_APPLICABLE_OR_VERSION",
+  "contract_version": "NOT_APPLICABLE_OR_VERSION",
+  "synthetic_dataset": "REPLACE_WITH_VERSIONED_SYNTHETIC_DATASET",
+  "executed_at": "REPLACE_WITH_ISO_8601_TIMESTAMP",
+  "reviewer": "REPLACE_WITH_AUTHORIZED_REVIEWER",
+  "manual_approval": {
+    "decision": "NOT_APPROVED",
+    "approved_by": "REPLACE_WITH_AUTHORIZED_APPROVER",
+    "approved_at": "REPLACE_WITH_ISO_8601_UTC_TIMESTAMP",
+    "evidence": "REPLACE_WITH_GITHUB_ENVIRONMENT_APPROVAL_RUN_URL"
+  },
+  "gates": [
+    { "id": "unit", "status": "NOT_RUN" },
+    { "id": "architecture", "status": "NOT_RUN" },
+    { "id": "integration", "status": "NOT_RUN" },
+    { "id": "contract", "status": "NOT_RUN" },
+    { "id": "security", "status": "NOT_RUN" },
+    { "id": "load_stress", "status": "NOT_RUN" }
+  ]
+}

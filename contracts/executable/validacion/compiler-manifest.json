@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "graphql",
+      "version": "16.15.0",
+      "command": ["node", "compile.cjs", "graphql"]
+    },
+    {
+      "name": "@bufbuild/buf",
+      "version": "1.75.0",
+      "command": ["node", "node_modules/@bufbuild/buf/bin/buf", "build"]
+    },
+    {
+      "name": "@asyncapi/parser",
+      "version": "3.6.6",
+      "command": ["node", "compile.cjs", "asyncapi"]
+    },
+    {
+      "name": "@readme/openapi-parser",
+      "version": "10.0.0",
+      "command": ["node", "compile.cjs", "openapi"]
+    }
+  ]
+}
