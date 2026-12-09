@@ -20,6 +20,27 @@ service NotificationService {
   rpc MarkNotificationRead(MarkNotificationReadRequest) returns (MarkNotificationReadResponse);
   // CountUnread: only the recipient.
   rpc CountUnread(CountUnreadRequest) returns (CountUnreadResponse);
+  // LinkTelegramDestination: idempotent upsert (by command_id) of the Telegram destination of a
+  // recipient. Only the SHA-256 of the E.164 phone and the chat id are stored; never logged.
+  rpc LinkTelegramDestination(LinkTelegramDestinationRequest) returns (LinkTelegramDestinationResponse);
+  // UnlinkTelegramDestination: deactivates the destination; idempotent by nature.
+  rpc UnlinkTelegramDestination(UnlinkTelegramDestinationRequest) returns (UnlinkTelegramDestinationResponse);
+  // CreateTelegramLink ("Connect with Telegram"): returns a single-use deep link
+  // https://t.me/<bot>?start=<token> valid for 15 minutes. The recipient opens it in Telegram, n8n
+  // receives /start <token> and completes the link, so the chat id is never typed or known by the
+  // caller. Only the SHA-256 of the token is stored. Each call supersedes earlier unused links of
+  // the recipient.
+  rpc CreateTelegramLink(CreateTelegramLinkRequest) returns (CreateTelegramLinkResponse);
+  // GetTelegramLinkStatus tells a client whether to offer "Connect with Telegram":
+  // LINKED (active destination), PENDING (an unused, unexpired link was issued) or NOT_LINKED.
+  rpc GetTelegramLinkStatus(GetTelegramLinkStatusRequest) returns (GetTelegramLinkStatusResponse);
+  // RegisterDevice (NOTIF side of registerMyDevice): idempotent upsert, by command_id and by
+  // (recipient, device_key), of an FCM destination. A new fcm_token for the same device_key rotates
+  // the token. The token is never logged nor returned.
+  rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
+  // RevokeDevice (NOTIF side of revokeMyDevice): deactivates the FCM destination; idempotent by
+  // nature. A revoked device receives no further pushes.
+  rpc RevokeDevice(RevokeDeviceRequest) returns (RevokeDeviceResponse);
 }
 
 message RequestContext {
@@ -93,4 +114,90 @@ message CountUnreadRequest {
 message CountUnreadResponse {
   int64 count = 1;
   google.protobuf.Timestamp as_of = 2;
+}
+
+message LinkTelegramDestinationRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // E.164 phone, for example +593999999999. Only its SHA-256 is kept.
+  string phone_e164 = 3;
+  // Telegram chat id, digits (a leading minus is accepted for group chats).
+  string chat_id = 4;
+  // Client idempotency key (UUID).
+  string command_id = 5;
+}
+
+message LinkTelegramDestinationResponse {
+  // LINKED (created or changed) or UNCHANGED (same destination already active).
+  string status = 1;
+}
+
+message UnlinkTelegramDestinationRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+}
+
+message UnlinkTelegramDestinationResponse {
+  // UNLINKED, or NOT_LINKED when there was no active destination.
+  string status = 1;
+}
+
+message CreateTelegramLinkRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // Name used in the welcome message, 1..64 letters, digits, spaces and . , ' -
+  string display_name = 3;
+  // Optional E.164 phone, for example +593999999999. Only its SHA-256 is kept.
+  string phone_e164 = 4;
+  // Client idempotency key (UUID); required, a repeated call issues a new link.
+  string command_id = 5;
+}
+
+message CreateTelegramLinkResponse {
+  // https://t.me/<bot_username>?start=<token>; the token is shown only here.
+  string deep_link = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message GetTelegramLinkStatusRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+}
+
+message GetTelegramLinkStatusResponse {
+  // LINKED, PENDING or NOT_LINKED.
+  string state = 1;
+}
+
+message RegisterDeviceRequest {
+  RequestContext context = 1;
+  // Opaque recipient reference (UUID).
+  string recipient_ref = 2;
+  // Stable client-chosen device id, 8..64 of letters, digits and . _ : -
+  string device_key = 3;
+  // WEB, ANDROID or IOS.
+  string platform = 4;
+  // FCM registration token (4096 characters at most); sensitive, never logged.
+  string fcm_token = 5;
+  // Client idempotency key (UUID).
+  string command_id = 6;
+}
+
+message RegisterDeviceResponse {
+  // REGISTERED (created, rotated or reactivated) or UNCHANGED (same device and token already active).
+  string status = 1;
+}
+
+message RevokeDeviceRequest {
+  RequestContext context = 1;
+  string recipient_ref = 2;
+  string device_key = 3;
+}
+
+message RevokeDeviceResponse {
+  // REVOKED, or NOT_REGISTERED when there was no active device.
+  string status = 1;
 }

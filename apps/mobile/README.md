@@ -30,6 +30,15 @@ Install: copy the APK to the phone and open it (allow installation from that sou
 
 The build works on a copy under `build/mobile-apk/` (also the Gradle and npm caches), so `android/` and `package.json` are not touched here.
 
+## Push notifications (FCM, SCRUM-265)
+
+After sign-in the Android app asks for the notification permission (Android 13+), gets the FCM token with `@react-native-firebase/messaging` and registers it with `registerMyDevice(platform: ANDROID)`; a random `android-<uuid>` device key is kept in AsyncStorage. The token is refreshed through `onTokenRefresh`, logout calls `revokeMyDevice` (best effort, 3 s cap), foreground messages show an alert and background ones are shown by the system (notification-svc sends a `notification` payload). Nothing about the token or the user is logged.
+
+- **Firebase file:** `google-services.json` of project `sumak-platform` is never committed (`.gitignore`). `scripts/dev/build-apk.sh` takes it from `SUMAK_GOOGLE_SERVICES` (default `docs/google-services.json`) and enables Firebase for an environment only if the file lists that build's package. Today only `ec.edu.uce.sumak.dev` is registered, so **DEV has push; QA (`.qa`) and PROD (`ec.edu.uce.sumak`) build without it** until the apps are added in the Firebase console and the file is downloaded again (it then holds all packages).
+- **Needs a native build:** Expo Go and the browser have no Firebase module, so push is silently disabled there.
+- **Server side:** the service-account key stays in notification-svc configuration (`FcmHttpV1Gateway`), not in the app.
+- **Limits:** verified by type-check and APK build only; delivery to a real phone is `NOT_RUN`. No automated mobile tests exist.
+
 ## Run in the browser (verified path)
 
 From the repository root:

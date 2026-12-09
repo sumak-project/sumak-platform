@@ -22,6 +22,11 @@ x-app-common: &app-common
     OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
     OTEL_EXPORTER_OTLP_PROTOCOL: grpc
     OTEL_TRACES_SAMPLER_ARG: "1.0"
+    # Micrometer's OTLP registry speaks HTTP only; the generic OTEL_EXPORTER_OTLP_ENDPOINT above is gRPC (traces/logs).
+    OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: http://otel-collector:4318/v1/metrics
+    OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: http/protobuf
+    MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://otel-collector:4318/v1/metrics
+    MANAGEMENT_OTLP_METRICS_EXPORT_STEP: 15s
 
 x-app-migration: &app-migration
   <<: *restart
@@ -38,11 +43,14 @@ volumes:
   kafka-data:
   rabbitmq-data:
   loki-data:
+  prometheus-data:
   tempo-data:
   grafana-data:
   keycloak-data:
-  ldap-data:
-  ldap-config:
+  ad-data:
+  ad-config:
+  ad-tls:
+  ad-trust:
   n8n-data:
 
 services:
@@ -155,6 +163,23 @@ services:
       - tempo-data:/var/tempo
     # The Tempo image has no shell or wget; readiness is checked from the host by smoke.sh.
 
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v3.5.0
+    profiles: [telemetry]
+    networks: [sumak-local]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=3d]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"]
+    volumes:
+      - ./otel/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O - http://127.0.0.1:9090/-/ready | grep -qi ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
   otel-collector:
     <<: *restart
     image: otel/opentelemetry-collector-contrib:0.140.0
@@ -190,6 +215,7 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       loki: {condition: service_healthy}
+      prometheus: {condition: service_healthy}
       tempo: {condition: service_started}
     healthcheck:
       test: [CMD-SHELL, "wget -q -O - http://127.0.0.1:3000/api/health | grep -q ok"]
@@ -199,42 +225,62 @@ services:
       start_period: 10s
 
   # ------------------------------------------------------------ identity
-  openldap:
+  # Local Microsoft-compatible Active Directory (Samba AD DC); real AD in AWS = only the AD_* variables (README).
+  ad:
     <<: *restart
-    image: osixia/openldap:1.5.0
+    build: ./ad
+    image: sumak-ad:local
     profiles: [identity]
     networks: [sumak-local]
-    command: [--copy-service]
+    hostname: ${AD_HOSTNAME:-ad}
+    mem_limit: 512m
     environment:
-      LDAP_ORGANISATION: SUMAK Local
-      LDAP_DOMAIN: sumak.local
-      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
-      LDAP_TLS: "false"
-    ports: ["127.0.0.1:${LDAP_PORT:-10389}:389"]
+      AD_REALM: ${AD_REALM:?}
+      AD_DOMAIN: ${AD_DOMAIN:?}
+      AD_ADMIN_PASSWORD: ${AD_ADMIN_PASSWORD:?}
+      AD_HOSTNAME: ${AD_HOSTNAME:-ad}
+      AD_BIND_DN: ${AD_BIND_DN:?}
+      AD_USERS_DN: ${AD_USERS_DN:?}
+      STAFF_INITIAL_PASSWORD: ${STAFF_INITIAL_PASSWORD:?}
+      STAFF_REGISTRY_SQL: /seed/gad-external.sql
+    ports: ["127.0.0.1:${AD_LDAPS_PORT:-10636}:636"]
     volumes:
-      - ldap-data:/var/lib/ldap
-      - ldap-config:/etc/ldap/slapd.d
-      - ./ldap/seed.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-seed.ldif:ro
+      - ad-data:/var/lib/samba
+      - ad-config:/etc/samba
+      - ad-tls:/etc/sumak-ad/tls
+      - ad-trust:/etc/sumak-ad/trust
+      - ./seed/gad-external.sql:/seed/gad-external.sql:ro
     healthcheck:
-      test: [CMD-SHELL, "ldapsearch -x -H ldap://localhost -b dc=sumak,dc=local -D cn=admin,dc=sumak,dc=local -w \"$$LDAP_ADMIN_PASSWORD\" -s base dn >/dev/null"]
+      # TLS-verified bind over LDAPS; healthy only once the 30 seeded staff are visible.
+      test: [CMD-SHELL, "LDAPTLS_CACERT=/etc/sumak-ad/trust/ad-ca.crt ldapsearch -x -H ldaps://${AD_HOSTNAME:-ad}:636 -D \"$$AD_BIND_DN\" -w \"$$AD_ADMIN_PASSWORD\" -b \"$$AD_USERS_DN\" '(employeeID=99*)' dn | grep -c '^dn:' | grep -qx 30"]
       interval: 5s
       timeout: 5s
-      retries: 30
-      start_period: 10s
+      retries: 40
+      start_period: 40s
 
   keycloak:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    # Official image + the SUMAK providers (SCRUM-261); build context = repository root, own Dockerfile.dockerignore.
+    build: {context: ../.., dockerfile: infra/local/keycloak/Dockerfile}
+    image: sumak-keycloak:local
     profiles: [identity]
     networks: [sumak-local]
     command: [start-dev, --import-realm]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
-      # Substituted into the realm import (LDAP federation bind credential); never committed.
-      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:?}
+      # Substituted into the realm import (AD federation); real AD = change only these variables. Never committed.
+      AD_LDAP_URL: ${AD_LDAP_URL:?}
+      AD_BIND_DN: ${AD_BIND_DN:?}
+      AD_BIND_PASSWORD: ${AD_BIND_PASSWORD:?}
+      AD_USERS_DN: ${AD_USERS_DN:?}
+      # LDAPS trust: PEM file(s) or directory (local: the DC self-signed certificate; real AD: its CA).
+      KC_TRUSTSTORE_PATHS: ${AD_TRUSTSTORE_PATHS:?}
       # Synthetic local-only secret of the identity-svc-admin service account (realm import substitution).
-      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:-local-identity-admin-secret}
+      IDENTITY_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
+      # Same for the notification-svc events poller and the two synthetic demo citizens.
+      NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:?}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_PORT: "8080"
     ports:
@@ -242,7 +288,12 @@ services:
       - "127.0.0.1:${KEYCLOAK_MANAGEMENT_PORT:-19000}:9000"
     volumes:
       - keycloak-data:/opt/keycloak/data
+      - ad-trust:/opt/keycloak/ad-trust:ro
       - ./keycloak/sumak-dev-realm.json:/opt/keycloak/data/import/sumak-dev-realm.json:ro
+      # Parent directory, not themes/sumak: a bind mount of the child goes stale (empty) when git replaces that directory.
+      - ../keycloak/themes:/opt/keycloak/themes:ro
+    depends_on:
+      ad: {condition: service_healthy}
     healthcheck:
       # The image has no curl; use bash /dev/tcp against the management port.
       test:
@@ -286,7 +337,13 @@ services:
       SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?}
       SUMAK_TELEGRAM_TEST_CHAT_ID: ${SUMAK_TELEGRAM_TEST_CHAT_ID:?}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
-      TELEGRAM_API_BASE_URL: http://telegram-stub:8081
+      # Stub by default; TELEGRAM_MODE=real (stack.sh) points it at https://api.telegram.org.
+      TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-http://telegram-stub:8081}
+      # "Connect with Telegram": polling of getUpdates (real bot only) and the signed call to notification-svc.
+      SUMAK_TELEGRAM_POLLING: ${SUMAK_TELEGRAM_POLLING:-false}
+      SUMAK_TELEGRAM_LINK_URL: http://notification-svc:8081/internal/telegram/link
+      SUMAK_TELEGRAM_LINK_CREDENTIAL: ${SUMAK_TELEGRAM_LINK_CREDENTIAL:?}
+      SUMAK_TELEGRAM_LINK_HMAC_KEY: ${SUMAK_TELEGRAM_LINK_HMAC_KEY:?}
       N8N_ENDPOINT_WEBHOOK: hooks
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: crypto,fs
@@ -332,7 +389,7 @@ services:
 
   # ---------------------------------------------------------------- apps
   # Kafka topics (auto creation is off). Names come from the code: KafkaEventPublisher (identity, config, citizen-profile)
-  # and KafkaTopics (citizen-profile consumer and its dead-letter topic).
+  # and KafkaTopics (citizen-profile consumer and its dead-letter topic). The notification topics are configuration (NOTIFICATION_OUTBOX_TOPIC, NOTIFICATION_KAFKA_DLQ_TOPIC).
   kafka-topics-init:
     <<: *restart
     image: apache/kafka:4.1.1
@@ -342,7 +399,7 @@ services:
     command:
       - |
         set -e
-        for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 sumak.config.configuration-rule-published.v1; do
+        for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 dev.sumak.notification.restricted.v1 sumak.config.configuration-rule-published.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 1 --replication-factor 1
         done
     depends_on:
@@ -384,6 +441,13 @@ services:
       IDENTITY_DB_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?}
       IDENTITY_OUTBOX_RELAY_ENABLED: "true"
       IDENTITY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Pre-registers the synthetic GAD staff at startup (idempotent, read-only access); local keys only.
+      SUMAK_IDENTITY_GAD_URL: jdbc:postgresql://postgres:5432/gad_external
+      SUMAK_IDENTITY_GAD_USERNAME: gad_reader
+      SUMAK_IDENTITY_GAD_PASSWORD: ${GAD_READER_PASSWORD:?}
+      SUMAK_IDENTITY_GAD_REFERENCE_KEY: ${IDENTITY_GAD_REFERENCE_KEY:?}
+      # Hyphenated on purpose: Spring binds it to sumak.identity.gad.import-on-start (verified locally).
+      SUMAK_IDENTITY_GAD_IMPORT-ON-START: "true"
       # Tokens carry the issuer seen by the client (host port); the JWKS is fetched over the compose network. Local only: HTTP allowed.
       IDENTITY_OIDC_ISSUER: http://localhost:${KEYCLOAK_PORT:-18080}/realms/sumak-dev
       IDENTITY_OIDC_AUDIENCE: identity-svc
@@ -393,10 +457,11 @@ services:
       IDENTITY_OIDC_ADMIN_REALM_URL: http://keycloak:8080/admin/realms/sumak-dev
       IDENTITY_OIDC_ADMIN_TOKEN_URI: http://keycloak:8080/realms/sumak-dev/protocol/openid-connect/token
       IDENTITY_OIDC_ADMIN_CLIENT_ID: identity-svc-admin
-      IDENTITY_OIDC_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:-local-identity-admin-secret}
+      IDENTITY_OIDC_ADMIN_CLIENT_SECRET: ${IDENTITY_ADMIN_CLIENT_SECRET:?}
       IDENTITY_OIDC_ADMIN_ALLOW_HTTP: "true"
     depends_on:
       identity-migration: {condition: service_completed_successfully}
+      gad-external-seed: {condition: service_completed_successfully}
       kafka-topics-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
       keycloak: {condition: service_healthy}
@@ -501,6 +566,50 @@ services:
       otel-collector: {condition: service_started}
     healthcheck: *app-health
 
+  # Local-only: a master-realm user with view-events/view-users on sumak-dev for the notification-svc login/logout poller.
+  # Keycloak 26 answers 401 to service-account tokens on the admin events API, a user token works.
+  keycloak-events-init:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [apps]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/bash, -c]
+    environment:
+      KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
+      KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      EVENTS_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:?}
+    command:
+      - |
+        set -e
+        K=/opt/keycloak/bin/kcadm.sh
+        $$K config credentials --server http://keycloak:8080 --realm master --user "$$KC_ADMIN_USER" --password "$$KC_ADMIN_PASSWORD"
+        $$K create users -r master -s username=notification-events -s enabled=true 2>/dev/null || true
+        $$K set-password -r master --username notification-events --new-password "$$EVENTS_PASSWORD"
+        $$K add-roles -r master --uusername notification-events --cclientid sumak-dev-realm --rolename view-events --rolename view-users
+    depends_on:
+      keycloak: {condition: service_healthy}
+
+  # SCRUM-261: one admin-web session per administrator. Idempotent; applies to a new or an existing realm
+  # (the import only runs on an empty volume) and never touches users or sessions.
+  keycloak-session-flow-init:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [apps]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/bash, /opt/sumak/apply-flow.sh]
+    environment:
+      KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
+      KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      SESSION_REALM: sumak-dev
+      # The OAuth client admin-web signs in with (SUMAK_CLIENT_ID of apps/admin-web).
+      SESSION_PROTECTED_CLIENT_ID: ${ADMIN_WEB_CLIENT_ID:-sumak-local-cli}
+    volumes:
+      - ../keycloak/session-spi/scripts/apply-flow.sh:/opt/sumak/apply-flow.sh:ro
+    depends_on:
+      keycloak: {condition: service_healthy}
+
   notification-migration:
     <<: *app-migration
     build: {context: ../.., dockerfile: services/notification-svc/Dockerfile}
@@ -524,6 +633,8 @@ services:
     ports:
       - "127.0.0.1:${NOTIFICATION_HTTP_PORT:-18104}:8080"
       - "127.0.0.1:${NOTIFICATION_GRPC_HOST_PORT:-19104}:9090"
+      # Signed "Connect with Telegram" completion endpoint (n8n reaches it on the network; published for smoke only).
+      - "127.0.0.1:${NOTIFICATION_LINK_PORT:-18105}:8081"
     environment:
       <<: *app-env
       OTEL_SERVICE_NAME: notification-svc
@@ -531,7 +642,147 @@ services:
       NOTIFICATION_DB_USERNAME: notification_runtime
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_RUNTIME_PASSWORD:?}
       NOTIFICATION_GRPC_SERVICE_TOKEN: ${NOTIFICATION_GRPC_SERVICE_TOKEN:?}
+      # Signed webhook to n8n through the local TLS edge; same pinned self-signed certificate as config-svc (no domain needed).
+      NOTIFICATION_N8N_WEBHOOK_URL: https://n8n-edge:8443/hooks/v1/notify-telegram
+      NOTIFICATION_N8N_WEBHOOK_CREDENTIAL: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:?}
+      NOTIFICATION_N8N_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?}
+      NOTIFICATION_N8N_PINNED_CERT_PATH: /etc/sumak/tls/n8n-edge.crt
+      # "Connect with Telegram": bot username of the deep link and the signed completion endpoint n8n calls (port 8081, internal only).
+      NOTIFICATION_TELEGRAM_BOT_USERNAME: ${NOTIFICATION_TELEGRAM_BOT_USERNAME:-SumakLocalBot}
+      NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL: ${SUMAK_TELEGRAM_LINK_CREDENTIAL:?}
+      NOTIFICATION_TELEGRAM_INBOUND_SECRET: ${SUMAK_TELEGRAM_LINK_HMAC_KEY:?}
+      # Domain events consumed from Kafka (restricted topics + config rule published) with a dead-letter topic.
+      NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      NOTIFICATION_KAFKA_TOPICS: dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1
+      NOTIFICATION_KAFKA_DLQ_TOPIC: dev.sumak.notification.dlq.v1
+      # Outbox relay of NotificationCreated / NotificationRead (SCRUM-223): topic and switch come only from the environment (no default in the image); the broker is NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS.
+      NOTIFICATION_OUTBOX_RELAY_ENABLED: "true"
+      NOTIFICATION_OUTBOX_TOPIC: ${NOTIFICATION_OUTBOX_TOPIC:-dev.sumak.notification.restricted.v1}
+      # Delivery work queue (SCRUM-224): RabbitMQ with retry and dead-letter queues; unset host keeps the in-process executors.
+      NOTIFICATION_RABBIT_HOST: rabbitmq
+      NOTIFICATION_RABBIT_VHOST: dev
+      NOTIFICATION_RABBIT_USER: ${RABBITMQ_USER:?}
+      NOTIFICATION_RABBIT_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      # Keycloak login/logout events poller (service account with view-events and view-users only). Plain HTTP is local only.
+      NOTIFICATION_KEYCLOAK_BASE_URL: http://keycloak:8080
+      NOTIFICATION_KEYCLOAK_REALM: sumak-dev
+      NOTIFICATION_KEYCLOAK_CLIENT_ID: notification-svc-events
+      NOTIFICATION_KEYCLOAK_CLIENT_SECRET: ${NOTIFICATION_KEYCLOAK_CLIENT_SECRET:?}
+      NOTIFICATION_KEYCLOAK_ALLOW_HTTP: "true"
+      NOTIFICATION_KEYCLOAK_USER_NAME: notification-events
+      NOTIFICATION_KEYCLOAK_USER_REALM: master
+      NOTIFICATION_KEYCLOAK_USER_PASSWORD: ${NOTIFICATION_KEYCLOAK_USER_PASSWORD:?}
+      # Optional real FCM push: host path of the Firebase service-account JSON (never committed). Unset: no push is sent.
+      NOTIFICATION_FCM_CREDENTIAL_FILE: ${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:+/etc/sumak/fcm/credential.json}
+    mem_limit: 768m
+    volumes:
+      - ./.tls/n8n-edge.crt:/etc/sumak/tls/n8n-edge.crt:ro
+      - ${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:-/dev/null}:/etc/sumak/fcm/credential.json:ro
     depends_on:
       notification-migration: {condition: service_completed_successfully}
+      kafka-topics-init: {condition: service_completed_successfully}
+      rabbitmq: {condition: service_healthy}
+      n8n-edge: {condition: service_healthy}
+      keycloak-events-init: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  ad-staff-keycloak-seed:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [identity]
+    networks: [sumak-local]
+    restart: "no"
+    # Imports the AD staff into the realm (full sync); first-login enforcement comes from the AD pwdLastSet=0 flag.
+    entrypoint: [/bin/bash, /seed/ad-staff-keycloak.sh]
+    environment:
+      KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
+      KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+    volumes:
+      - ./seed/ad-staff-keycloak.sh:/seed/ad-staff-keycloak.sh:ro
+    depends_on:
+      keycloak: {condition: service_healthy}
+
+  local-admin-keycloak-seed:
+    <<: *restart
+    image: quay.io/keycloak/keycloak:26.8.2
+    profiles: [apps]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/bash, /seed/local-admins-keycloak.sh]
+    environment:
+      KC_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:?}
+      KC_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      ADMIN_TEST_PASSWORD: ${LOCAL_ADMIN_PASSWORD:-sumak123}
+    volumes:
+      - ./seed/local-admins-keycloak.sh:/seed/local-admins-keycloak.sh:ro
+    depends_on:
+      keycloak: {condition: service_healthy}
+
+  gad-external-seed:
+    <<: *restart
+    image: postgres:16.16-alpine
+    profiles: [core]
+    networks: [sumak-local]
+    restart: "no"
+    # Synthetic GAD staff database (external system stand-in). Not owned by any service.
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        set -eu
+        psql -h postgres -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='gad_external'" | grep -q 1 \
+          || psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d postgres -c "CREATE DATABASE gad_external"
+        psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d gad_external -v reader_password="$$GAD_READER_PASSWORD" -f /seed/gad-external.sql
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      GAD_READER_PASSWORD: ${GAD_READER_PASSWORD:?}
+    volumes:
+      - ./seed/gad-external.sql:/seed/gad-external.sql:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  local-admin-identity-seed:
+    <<: *restart
+    image: postgres:16.16-alpine
+    profiles: [apps]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/sh, -c]
+    command:
+      - psql -v ON_ERROR_STOP=1 -h postgres -U postgres -d sumak_identity -f /seed/local-admins-identity.sql
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - ./seed/local-admins-identity.sql:/seed/local-admins-identity.sql:ro
+    depends_on:
+      identity-migration: {condition: service_completed_successfully}
+
+  bff-admin:
+    <<: *app-common
+    build: {context: ../.., dockerfile: platform/bff-admin/Dockerfile}
+    image: sumak-bff-admin:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${BFF_ADMIN_HTTP_PORT:-18106}:8080"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: bff-admin
+      BFF_ADMIN_OIDC_ISSUER: http://localhost:${KEYCLOAK_PORT:-18080}/realms/sumak-dev
+      BFF_ADMIN_OIDC_AUDIENCE: identity-svc
+      BFF_ADMIN_OIDC_JWKS_URI: http://keycloak:8080/realms/sumak-dev/protocol/openid-connect/certs
+      BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS: "true"
+      BFF_ADMIN_IDENTITY_GRPC_TARGET: identity-svc:9090
+      BFF_ADMIN_CONFIG_GRPC_TARGET: config-svc:9090
+      BFF_ADMIN_NOTIFICATION_GRPC_TARGET: notification-svc:9090
+      BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN: ${NOTIFICATION_GRPC_SERVICE_TOKEN:?}
+      # The web dev server (Vite) proxies same-origin; CORS stays closed unless a browser origin is listed here.
+      BFF_ADMIN_CORS_ALLOWED_ORIGINS: ${BFF_ADMIN_CORS_ALLOWED_ORIGINS:-}
+    depends_on:
+      identity-svc: {condition: service_healthy}
+      config-svc: {condition: service_healthy}
+      notification-svc: {condition: service_healthy}
+      local-admin-keycloak-seed: {condition: service_completed_successfully}
+      local-admin-identity-seed: {condition: service_completed_successfully}
+      keycloak-session-flow-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
     healthcheck: *app-health

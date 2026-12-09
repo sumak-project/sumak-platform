@@ -157,6 +157,16 @@ Choices made where the documentation is silent, pending review:
 - denied attempts are not recorded;
 - self-suspension and suspension of the last administrator are not prevented.
 
+## Staff pre-registration (SCRUM-244)
+
+`ImportPreRegisteredStaffService` reads the national identifiers from the GAD staff registry (port `StaffRegistry`, adapter `JdbcGadStaffRegistry`, read-only connection, a database identity does not own) and creates one `PRE_REGISTERED` account per new person. Rules:
+
+- The cédula is never stored or logged: the link keeps `gad:` + HMAC-SHA256(key, cédula); the key is `sumak.identity.gad.reference-key` (secret outside local).
+- Idempotent: a known reference is skipped; the account id derives from the reference. Counts only are logged.
+- `PRE_REGISTERED` accounts have no OIDC issuer/subject (migration V4 relaxes the columns only for that status), hold no roles and cannot authenticate; activation happens at the first login (SCRUM-245, below).
+- Enabled only when `sumak.identity.gad.url` (+ `username`, `password`, `reference-key`) is set; runs at startup when `sumak.identity.gad.import-on-start=true`. A registry outage is logged and does not stop the service.
+- Contracts: `PRE_REGISTERED = 4` added to `InstitutionalUserStatus` (additive; proto and GraphQL). Names are not copied: an admin list shows the status but not the person's name yet (open point for the admin-listing ticket).
+
 ## Role assignments and institutional reads (RF-AUTH-12..16)
 
 | Use case | Contract operation | Caller |
@@ -207,7 +217,7 @@ The subject is proven through the `StaffDirectory` port, which supplies
 `LdapStaffDirectory` (SCRUM-205), enabled only when
 `sumak.identity.directory.ldap.url` is set. No real AD, LDAPS chain or service
 account is approved yet (`pendiente`, GAD); the LDAP adapter is verified only
-against the local OpenLDAP stand-in.
+against an OpenLDAP Testcontainers stand-in and the local Samba AD.
 
 ### LDAP staff directory (SCRUM-205)
 
@@ -228,10 +238,13 @@ against the local OpenLDAP stand-in.
   GAD supplies the real ones.
 - Settings: `url`, `allow-plain`, `bind-dn`, `bind-password` (from the
   environment, never committed), `user-base-dn`, `group-base-dn`.
-- Local run: `infra/local/compose.yaml` profile `identity` starts OpenLDAP
-  (`seed.ldif`: two approved users, one disabled, one without group) and Keycloak
-  with LDAP federation imported as code. The seed has no passwords; set one for a
-  login check with `ldappasswd` using a local-only value.
+- Local run: `infra/local/compose.yaml` profile `identity` starts a Samba AD DC
+  (service `ad`, LDAPS with a self-signed certificate) and Keycloak with an
+  LDAP federation of vendor `ad` imported as code. The `ad` seed adds 30
+  synthetic staff (`sAMAccountName`/`employeeID` = national id `99xxxxxxxx`) with
+  the local-only `STAFF_INITIAL_PASSWORD` and `pwdLastSet=0`; Keycloak
+  (federation `WRITABLE`) forces `UPDATE_PASSWORD` at first login, then identity-svc
+  activates the `PRE_REGISTERED` account (SCRUM-245). See `infra/local/README.md`.
 
 Not done (`NOT_RUN`/`pendiente`): real AD/LDAPS/AD FS/Entra, MFA modality, and
 restricting Keycloak login to approved groups at the provider (the approved-group
@@ -580,3 +593,13 @@ Evidence: `AsyncApiContractTest`, `KafkaEventPublisherContractTest`, `IdentityOu
 | Kafka key | MATCH (`accountRef`); `docs/11_Contratos/05_...` line 11 (`subjectRef`) is a documentation conflict, correction proposed to the user, `docs/` untouched | `JdbcOutboxStore` |
 | Reactivation event | `pendiente`: not defined by the contract; owner is the contract owner with identity-svc; security log only | `SetInstitutionalUserStatusService` |
 | `traceparent` Kafka header | DECIDED: kept as a header (ADR-0008); contract documentation addition proposed, not made | `KafkaEventPublisher` |
+
+## First-login activation (SCRUM-245)
+
+`ActivateStaffAtFirstLoginService` (port `FirstLoginActivation`, wired only when `sumak.identity.gad.url` is set) runs inside `AuthenticateCallerService` when a validly signed access token carries a subject with no account:
+
+1. The token's `preferred_username` (the national identifier; Keycloak username) must be 10 digits. It is turned into the same keyed `gad:` reference used by the import and is never stored or logged (port `StaffLoginClaims`, implemented by `OidcIdentityProvider`).
+2. If that reference belongs to a `PRE_REGISTERED` account, the OIDC issuer/subject is bound, the status becomes `ACTIVE` (version +1, optimistic lock) and a `STAFF_FIRST_LOGIN_ACTIVATED` security event is appended. No roles are granted; an administrator assigns them afterwards.
+3. Anything else (unknown reference, non-pre-registered account, already bound subject, concurrent activation) keeps the existing `ACCOUNT_NOT_AUTHORIZED` rejection.
+
+Forced password change: a token only exists after Keycloak finished its required actions, so a valid token proves the first login completed. Marking federated (LDAP) users with the `UPDATE_PASSWORD` required action and LDAP as the credential source of truth is identity-provider configuration, not service code; it is not changed by this ticket.

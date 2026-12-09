@@ -18,6 +18,11 @@ export class SignInFailure extends Error {
   }
 }
 
+export interface SignInResult {
+  identity: AdminIdentity;
+  accessToken: string;
+}
+
 const IDENTITY_QUERY =
   '{ myAdminIdentity { accountRef roles { role scope } effectiveActions scopes version } }';
 const TIMEOUT_MS = 15000;
@@ -43,14 +48,15 @@ function failureFor(status: number): SignInFailure {
 
 /**
  * Keycloak password grant (demonstration flow) followed by myAdminIdentity.
- * The access token only lives inside this call: it is never stored or logged.
+ * The access token is returned to the caller, which keeps it in memory only (never stored or logged)
+ * to register the push device.
  */
 export async function signIn(
   baseUrl: string,
   realm: string,
   username: string,
   password: string,
-): Promise<AdminIdentity> {
+): Promise<SignInResult> {
   const form = Object.entries({
     grant_type: 'password',
     client_id: `${realm}-cli`,
@@ -86,5 +92,44 @@ export async function signIn(
       result?.errors?.length ? 'error_forbidden' : 'error_unexpected',
     );
   }
-  return identity;
+  return { identity, accessToken: token };
+}
+
+async function mutate(baseUrl: string, accessToken: string, query: string, variables: object) {
+  const response = await post(
+    `${baseUrl}/graphql`,
+    { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    JSON.stringify({ query, variables }),
+  );
+  if (!response.ok) throw failureFor(response.status);
+  const result = await response.json().catch(() => null);
+  if (!result || result.errors?.length) throw new SignInFailure('error_unexpected');
+  return result.data;
+}
+
+/** Registers this device as an FCM destination; the token is sent once and never logged. */
+export async function registerMyDevice(
+  baseUrl: string,
+  accessToken: string,
+  commandId: string,
+  deviceKey: string,
+  fcmToken: string,
+): Promise<void> {
+  const data = await mutate(
+    baseUrl,
+    accessToken,
+    `mutation($id: ID!, $key: String!, $token: String!) {
+      registerMyDevice(commandId: $id, deviceKey: $key, platform: ANDROID, fcmToken: $token) { status }
+    }`,
+    { id: commandId, key: deviceKey, token: fcmToken },
+  );
+  const status = data?.registerMyDevice?.status;
+  if (status !== 'REGISTERED' && status !== 'UNCHANGED') throw new SignInFailure('error_unexpected');
+}
+
+/** Deactivates this device as an FCM destination; idempotent. */
+export async function revokeMyDevice(baseUrl: string, accessToken: string, deviceKey: string): Promise<void> {
+  await mutate(baseUrl, accessToken, 'mutation($key: String!) { revokeMyDevice(deviceKey: $key) { status } }', {
+    key: deviceKey,
+  });
 }

@@ -45,4 +45,32 @@ class ConfigHttpConfigurationTest {
       server.stop();
     }
   }
+
+  @Test
+  void echoesGeneratedAndValidCorrelationIdFromRealNettyServer() throws Exception {
+    var factory = new NettyReactiveWebServerFactory(0);
+    var filter = new ConfigHttpConfiguration().correlationWebFilter();
+    var server =
+        factory.getWebServer(
+            WebHttpHandlerBuilder.webHandler(exchange -> exchange.getResponse().setComplete())
+                .filter(filter)
+                .build());
+    server.start();
+    try {
+      var client = HttpClient.newHttpClient();
+      var uri = URI.create("http://localhost:" + server.getPort() + "/actuator/health");
+
+      var generated =
+          client.send(HttpRequest.newBuilder(uri).GET().build(), BodyHandlers.discarding());
+      assertThat(generated.headers().firstValue("x-correlation-id")).isPresent();
+
+      var echoed =
+          client.send(
+              HttpRequest.newBuilder(uri).header("x-correlation-id", "req-12345678").GET().build(),
+              BodyHandlers.discarding());
+      assertThat(echoed.headers().firstValue("x-correlation-id")).contains("req-12345678");
+    } finally {
+      server.stop();
+    }
+  }
 }

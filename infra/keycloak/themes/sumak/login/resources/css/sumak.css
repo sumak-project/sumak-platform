@@ -1,0 +1,68 @@
+/* SUMAK login theme. Palette follows apps/admin-web/src/styles.css. */
+:root,
+.pf-v5-c-login {
+  --sumak-primary: #004b87;
+  --sumak-secondary: #003366;
+  --sumak-background: #f8f9fa;
+  --sumak-text: #1a1a1a;
+  --pf-v5-global--primary-color--100: var(--sumak-primary);
+  --pf-v5-global--primary-color--200: var(--sumak-secondary);
+  --pf-v5-global--link--Color: var(--sumak-primary);
+  --pf-v5-global--link--Color--hover: var(--sumak-secondary);
+  --pf-v5-global--BackgroundColor--100: #fff;
+}
+
+body,
+.pf-v5-c-login {
+  background: var(--sumak-background);
+  color: var(--sumak-text);
+}
+
+/* Logo above the realm title (the JPEG has a white background, so it blends into the card). */
+#kc-header-wrapper {
+  color: var(--sumak-primary);
+  font-weight: 600;
+  text-transform: none;
+}
+#kc-header-wrapper::before {
+  content: "";
+  display: block;
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 16px;
+  background: url("../img/logo_SUMAK.jpeg") center / contain no-repeat;
+}
+
+.pf-v5-c-login__main {
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 10%);
+}
+
+#kc-page-title {
+  color: var(--sumak-primary);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background-color: var(--sumak-secondary);
+  border-radius: 8px;
+  font-weight: bold;
+}
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background-color: var(--sumak-primary);
+}
+
+.pf-v5-c-form-control {
+  border-radius: 8px;
+}
+
+/* Session confirmation page (SCRUM-261). */
+.pf-v5-c-button.pf-m-secondary {
+  border-radius: 8px;
+  border-color: var(--sumak-secondary);
+  color: var(--sumak-secondary);
+  font-weight: bold;
+}
+#kc-session-confirm-form p {
+  margin-bottom: 1rem;
+}

@@ -19,7 +19,7 @@ ROLES = {
     "INCIDENTS_AND_COMPLAINTS_OPERATOR",
     "SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION",
 }
-STATUSES = {"PENDING", "ACTIVE", "SUSPENDED"}
+STATUSES = {"PRE_REGISTERED", "PENDING", "ACTIVE", "SUSPENDED"}
 EVENT_FIELDS = {
     "IdentityLinked": {"accountRef", "channel", "status", "version"},
     "RoleAssignmentChanged": {"accountRef", "authorizationVersion", "affectedScopeRef"},

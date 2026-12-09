@@ -17,7 +17,7 @@ class LocalComposeStackTest(unittest.TestCase):
         for image in images:
             if image.startswith("sumak-") and image.endswith(":local"):
                 continue  # built locally (n8n image, application services)
-            self.assertRegex(image, r":\d+\.\d+", image)
+            self.assertRegex(image, r":v?\d+\.\d+", image)
             self.assertNotIn("latest", image)
 
     def test_no_aws_references(self):

@@ -10,6 +10,9 @@ description = "Notification service (NOTIF): in-app inbox, idempotent transactio
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // Metrics: Micrometer exported over OTLP to the Collector only (ADR-0008); no Prometheus or vendor registry.
+    runtimeOnly("io.micrometer:micrometer-registry-otlp")
+    runtimeOnly("org.springframework.boot:spring-boot-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
@@ -21,6 +24,9 @@ dependencies {
     implementation("io.grpc:grpc-stub")
     implementation("io.grpc:grpc-services")
     implementation("com.google.protobuf:protobuf-java")
+    implementation("org.apache.kafka:kafka-clients")
+    // RabbitMQ work queue for deliveries (SCRUM-224): plain AMQP client, no Spring AMQP.
+    implementation("com.rabbitmq:amqp-client")
     // Structured JSON logging standard (SCRUM-184).
     implementation(project(":libs:sumak-logging"))
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
@@ -30,6 +36,9 @@ dependencies {
     constraints {
         // Patched transitive gRPC Guava (CVE-2026-102554)
         implementation("com.google.guava:guava:33.7.2-jre")
+        // Patched transitive compression libraries of kafka-clients (HIGH CVEs)
+        implementation("at.yawk.lz4:lz4-java:1.11.4")
+        implementation("org.xerial.snappy:snappy-java:1.1.10.9")
     }
 
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -45,6 +54,8 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
+    testImplementation("org.testcontainers:kafka:1.21.4")
+    testImplementation("org.testcontainers:rabbitmq:1.21.4")
 }
 
 // Stubs are generated from the versioned contract at build time and never committed.

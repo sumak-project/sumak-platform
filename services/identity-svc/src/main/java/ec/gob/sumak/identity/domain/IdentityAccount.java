@@ -13,7 +13,7 @@ public final class IdentityAccount {
   public static final long INITIAL_VERSION = 1;
 
   private final UUID id;
-  private final OidcIdentity oidcIdentity;
+  private OidcIdentity oidcIdentity;
   private final IdentityChannel channel;
   private final List<RoleAssignment> assignments;
   private AccountStatus status;
@@ -27,9 +27,13 @@ public final class IdentityAccount {
       long version,
       List<RoleAssignment> assignments) {
     this.id = Objects.requireNonNull(id, "id");
-    this.oidcIdentity = Objects.requireNonNull(oidcIdentity, "oidcIdentity");
-    this.channel = Objects.requireNonNull(channel, "channel");
     this.status = Objects.requireNonNull(status, "status");
+    if (status != AccountStatus.PRE_REGISTERED) {
+      // Only a pre-registered account may lack an OIDC identity.
+      Objects.requireNonNull(oidcIdentity, "oidcIdentity");
+    }
+    this.oidcIdentity = oidcIdentity;
+    this.channel = Objects.requireNonNull(channel, "channel");
     if (version < 0) {
       throw new IllegalArgumentException("version must not be negative");
     }
@@ -61,6 +65,12 @@ public final class IdentityAccount {
         List.of(initial));
   }
 
+  /** A staff account imported from the institutional registry; it cannot authenticate yet. */
+  public static IdentityAccount preRegister(UUID id) {
+    return new IdentityAccount(
+        id, null, IdentityChannel.STAFF, AccountStatus.PRE_REGISTERED, INITIAL_VERSION, List.of());
+  }
+
   public static IdentityAccount restore(
       UUID id,
       OidcIdentity identity,
@@ -73,6 +83,19 @@ public final class IdentityAccount {
 
   public void activate() {
     ensureStatus(AccountStatus.PENDING, "only a pending account can be activated");
+    status = AccountStatus.ACTIVE;
+    version++;
+  }
+
+  /**
+   * The first successful login of a pre-registered account binds its OIDC subject and activates it.
+   * Roles are granted afterwards by an administrator.
+   */
+  public void activateAtFirstLogin(OidcIdentity identity) {
+    Objects.requireNonNull(identity, "identity");
+    ensureStatus(
+        AccountStatus.PRE_REGISTERED, "only a pre-registered account can activate at first login");
+    oidcIdentity = identity;
     status = AccountStatus.ACTIVE;
     version++;
   }
@@ -202,8 +225,16 @@ public final class IdentityAccount {
     return id;
   }
 
+  /** The OIDC identity; a pre-registered account has none, so check {@link #hasOidcIdentity()}. */
   public OidcIdentity oidcIdentity() {
+    if (oidcIdentity == null) {
+      throw new IllegalStateException("account has no OIDC identity yet");
+    }
     return oidcIdentity;
+  }
+
+  public boolean hasOidcIdentity() {
+    return oidcIdentity != null;
   }
 
   public IdentityChannel channel() {

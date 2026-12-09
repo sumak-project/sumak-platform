@@ -1,0 +1,84 @@
+/*
+ * THEMES: semantic color roles per theme. Add a theme by adding one block with the same names
+ * (e.g. [data-theme='high-contrast']) and one entry in preferences/PreferencesContext.tsx.
+ * data-theme is set on <html>; 'system' resolves to light or dark before it is applied.
+ */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: var(--p-gray-50);
+  --color-surface: #ffffff;
+  --color-surface-sunken: var(--p-gray-100);
+  --color-overlay: rgb(7 26 43 / 52%);
+  --color-border: var(--p-gray-200);
+  --color-border-strong: var(--p-gray-300);
+  --color-text: var(--p-gray-900);
+  --color-text-muted: var(--p-gray-500);
+  --color-text-inverse: #ffffff;
+  --color-primary: var(--p-navy-800);
+  --color-primary-hover: var(--p-navy-700);
+  --color-on-primary: #ffffff;
+  --color-accent: var(--p-copper-600);
+  --color-link: var(--p-navy-600);
+  --color-nav-bg: #ffffff;
+  --color-nav-hover: var(--p-navy-50);
+  --color-nav-active-bg: var(--p-navy-50);
+  --color-nav-active-text: var(--p-navy-800);
+  --color-focus: var(--p-navy-600);
+  --color-success-bg: var(--p-green-100);
+  --color-success-text: var(--p-green-700);
+  --color-warning-bg: var(--p-amber-100);
+  --color-warning-text: var(--p-amber-700);
+  --color-danger-bg: var(--p-red-100);
+  --color-danger-text: var(--p-red-700);
+  --shadow-sm: 0 1px 2px rgb(15 30 50 / 8%);
+  --shadow-md: 0 6px 18px rgb(15 30 50 / 10%);
+  --shadow-lg: 0 18px 44px rgb(15 30 50 / 20%);
+  /* Logo files have a white background: blend it away on light, invert on dark. */
+  --logo-filter: none;
+  --logo-blend: multiply;
+  --watermark-opacity: 0.055;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0c1118;
+  --color-surface: #141b25;
+  --color-surface-sunken: #0f151e;
+  --color-overlay: rgb(0 0 0 / 62%);
+  --color-border: #243044;
+  --color-border-strong: #33425a;
+  --color-text: #e8ecf3;
+  --color-text-muted: #98a3b6;
+  --color-text-inverse: var(--p-gray-900);
+  --color-primary: var(--p-navy-300);
+  --color-primary-hover: #b3d0e6;
+  --color-on-primary: var(--p-navy-950);
+  --color-accent: var(--p-copper-400);
+  --color-link: var(--p-navy-300);
+  --color-nav-bg: #101722;
+  --color-nav-hover: #1a2433;
+  --color-nav-active-bg: #1b2b3f;
+  --color-nav-active-text: #cfe3f3;
+  --color-focus: var(--p-teal-300);
+  --color-success-bg: #12301f;
+  --color-success-text: var(--p-green-300);
+  --color-warning-bg: #38290a;
+  --color-warning-text: var(--p-amber-300);
+  --color-danger-bg: #3a1613;
+  --color-danger-text: var(--p-red-300);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-md: 0 6px 18px rgb(0 0 0 / 40%);
+  --shadow-lg: 0 18px 44px rgb(0 0 0 / 60%);
+  --logo-filter: invert(1) hue-rotate(180deg);
+  --logo-blend: screen;
+  --watermark-opacity: 0.07;
+}
+
+/* Text-size preference (usability): scales every rem-based size at once. */
+:root[data-text-size='sm'] { --text-scale: 0.92; }
+:root[data-text-size='md'] { --text-scale: 1; }
+:root[data-text-size='lg'] { --text-scale: 1.14; }
+:root[data-text-size='xl'] { --text-scale: 1.3; }
+
+/* Density preference could follow the same pattern: [data-density='compact'] { --control-height: 2.1rem; ... } */

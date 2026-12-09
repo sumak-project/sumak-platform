@@ -52,6 +52,21 @@ class N8nWorkflowTest(unittest.TestCase):
         for pattern in (r"\d{6,}:[A-Za-z0-9_-]{30,}", r"[0-9a-f]{64}", r"-100\d{8,}"):
             self.assertNotRegex(self.text, pattern)
 
+    def test_v1_2_templates_and_recipient_routing(self):
+        code = self.nodes["Verify and claim"]["parameters"]["jsCode"]
+        for template in ("IDENTITY_LINKED", "ROLE_ASSIGNMENT_CHANGED", "ACCOUNT_SUSPENDED",
+                         "PROFILE_COMPLETED", "PROFILE_UPDATED", "CONSENT_CHANGED",
+                         "LOGIN_SUCCEEDED", "LOGOUT_SUCCEEDED", "SESSION_REPLACED",
+                         "CONFIG_RULE_PUBLISHED"):
+            self.assertIn(template, code)
+        self.assertIn("RECIPIENT_CHAT", code)
+        self.assertIn("^-?[0-9]{5,20}$", code)
+        body = self.nodes["Send Telegram message"]["parameters"]["jsonBody"]
+        self.assertIn("chat_id: $json.chatId", body)
+        # The chat id never reaches the stored record, only the digest.
+        record = self.nodes["Record outcome"]["parameters"]["jsCode"]
+        self.assertNotIn("chatId", record)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,16 +5,29 @@ import com.google.protobuf.Timestamp;
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadRequest;
 import ec.gob.sumak.contracts.notification.v1.CountUnreadResponse;
+import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkRequest;
+import ec.gob.sumak.contracts.notification.v1.CreateTelegramLinkResponse;
+import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusRequest;
+import ec.gob.sumak.contracts.notification.v1.GetTelegramLinkStatusResponse;
+import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationRequest;
+import ec.gob.sumak.contracts.notification.v1.LinkTelegramDestinationResponse;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadRequest;
 import ec.gob.sumak.contracts.notification.v1.MarkNotificationReadResponse;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsRequest;
 import ec.gob.sumak.contracts.notification.v1.MyNotificationsResponse;
 import ec.gob.sumak.contracts.notification.v1.NotificationItem;
 import ec.gob.sumak.contracts.notification.v1.NotificationServiceGrpc;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RegisterDeviceResponse;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationRequest;
 import ec.gob.sumak.contracts.notification.v1.RequestNotificationResponse;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceRequest;
+import ec.gob.sumak.contracts.notification.v1.RevokeDeviceResponse;
+import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationRequest;
+import ec.gob.sumak.contracts.notification.v1.UnlinkTelegramDestinationResponse;
 import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
+import ec.gob.sumak.notification.application.DeviceDestinationService;
 import ec.gob.sumak.notification.application.IdempotencyConflictException;
 import ec.gob.sumak.notification.application.InboxQueryService;
 import ec.gob.sumak.notification.application.MarkReadService;
@@ -22,6 +35,8 @@ import ec.gob.sumak.notification.application.NotificationNotFoundException;
 import ec.gob.sumak.notification.application.NotificationUnavailableException;
 import ec.gob.sumak.notification.application.RequestNotificationCommand;
 import ec.gob.sumak.notification.application.RequestNotificationService;
+import ec.gob.sumak.notification.application.TelegramDestinationService;
+import ec.gob.sumak.notification.application.TelegramLinkService;
 import ec.gob.sumak.notification.application.TemplateNotFoundException;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -50,16 +65,25 @@ public final class NotificationGrpcService
   private final RequestNotificationService requests;
   private final InboxQueryService queries;
   private final MarkReadService markRead;
+  private final TelegramDestinationService destinations;
+  private final TelegramLinkService links;
+  private final DeviceDestinationService devices;
   private final NotificationTelemetry telemetry;
 
   public NotificationGrpcService(
       RequestNotificationService requests,
       InboxQueryService queries,
       MarkReadService markRead,
+      TelegramDestinationService destinations,
+      TelegramLinkService links,
+      DeviceDestinationService devices,
       NotificationTelemetry telemetry) {
     this.requests = requests;
     this.queries = queries;
     this.markRead = markRead;
+    this.destinations = destinations;
+    this.links = links;
+    this.devices = devices;
     this.telemetry = telemetry;
   }
 
@@ -157,6 +181,108 @@ public final class NotificationGrpcService
             CountUnreadResponse.newBuilder()
                 .setCount(queries.countUnread(parse(request.getRecipientRef())))
                 .setAsOf(timestamp(Instant.now()))
+                .build());
+  }
+
+  @Override
+  public void linkTelegramDestination(
+      LinkTelegramDestinationRequest request,
+      StreamObserver<LinkTelegramDestinationResponse> observer) {
+    call(
+        "LinkTelegramDestination",
+        "link_telegram_destination",
+        observer,
+        () ->
+            LinkTelegramDestinationResponse.newBuilder()
+                .setStatus(
+                    destinations.link(
+                        IDEMPOTENCY_SCOPE,
+                        parse(request.getRecipientRef()),
+                        request.getPhoneE164(),
+                        request.getChatId(),
+                        parse(request.getCommandId())))
+                .build());
+  }
+
+  @Override
+  public void unlinkTelegramDestination(
+      UnlinkTelegramDestinationRequest request,
+      StreamObserver<UnlinkTelegramDestinationResponse> observer) {
+    call(
+        "UnlinkTelegramDestination",
+        "unlink_telegram_destination",
+        observer,
+        () ->
+            UnlinkTelegramDestinationResponse.newBuilder()
+                .setStatus(destinations.unlink(parse(request.getRecipientRef())))
+                .build());
+  }
+
+  @Override
+  public void createTelegramLink(
+      CreateTelegramLinkRequest request, StreamObserver<CreateTelegramLinkResponse> observer) {
+    call(
+        "CreateTelegramLink",
+        "create_telegram_link",
+        observer,
+        () -> {
+          var link =
+              links.create(
+                  parse(request.getRecipientRef()),
+                  request.getDisplayName(),
+                  request.getPhoneE164(),
+                  parse(request.getCommandId()));
+          return CreateTelegramLinkResponse.newBuilder()
+              .setDeepLink(link.deepLink())
+              .setExpiresAt(timestamp(link.expiresAt()))
+              .build();
+        });
+  }
+
+  @Override
+  public void getTelegramLinkStatus(
+      GetTelegramLinkStatusRequest request,
+      StreamObserver<GetTelegramLinkStatusResponse> observer) {
+    call(
+        "GetTelegramLinkStatus",
+        "get_telegram_link_status",
+        observer,
+        () ->
+            GetTelegramLinkStatusResponse.newBuilder()
+                .setState(links.status(parse(request.getRecipientRef())).name())
+                .build());
+  }
+
+  @Override
+  public void registerDevice(
+      RegisterDeviceRequest request, StreamObserver<RegisterDeviceResponse> observer) {
+    call(
+        "RegisterDevice",
+        "register_fcm_device",
+        observer,
+        () ->
+            RegisterDeviceResponse.newBuilder()
+                .setStatus(
+                    devices.register(
+                        IDEMPOTENCY_SCOPE,
+                        parse(request.getRecipientRef()),
+                        request.getDeviceKey(),
+                        request.getPlatform(),
+                        request.getFcmToken(),
+                        parse(request.getCommandId())))
+                .build());
+  }
+
+  @Override
+  public void revokeDevice(
+      RevokeDeviceRequest request, StreamObserver<RevokeDeviceResponse> observer) {
+    call(
+        "RevokeDevice",
+        "revoke_fcm_device",
+        observer,
+        () ->
+            RevokeDeviceResponse.newBuilder()
+                .setStatus(devices.revoke(parse(request.getRecipientRef()), request.getDeviceKey()))
                 .build());
   }
 

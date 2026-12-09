@@ -44,6 +44,23 @@ delete that Secret and deploy again. Results are in the gateway log
 (`kubectl logs deploy/api-gateway`, filter `login notification`): `status=200` means
 n8n answered, not that Telegram delivered.
 
+## Per-user Telegram messages
+
+notification-svc sends `destinationRef` `RECIPIENT_CHAT` with the linked `chatId`
+(contract 1.2.0). Re-import the workflow after upgrading (see below) so the new
+templates and `chatId` are accepted; a chat id never appears in n8n logs or state
+files. A `422 NOT_ALLOWED` on a new template means the old workflow is still active.
+
+## Connect with Telegram
+
+The workflow `sumak-telegram-link` polls Telegram `getUpdates` every 5 seconds (real bot only,
+`SUMAK_TELEGRAM_POLLING=true`). Symptoms: Start in the bot gets no answer -> the workflow is not published
+(check `SUMAK_TELEGRAM_POLLING`) or a webhook is registered (`getUpdates` answers 409; call `deleteWebhook`).
+"El enlace no es valido o expiro" -> the token is unknown, used by another chat or older than 15 minutes
+(generate a new link) or the signed call failed (`401`: credential/key mismatch with notification-svc
+`NOTIFICATION_TELEGRAM_INBOUND_*`). The welcome is sent by notification-svc through `notify-telegram`; a
+missing welcome with a `200` link means the webhook secrets or the pinned certificate of notification-svc.
+
 ## Workflow import and export
 
 The container imports [the versioned export](workflows/sumak-notify-telegram.json)

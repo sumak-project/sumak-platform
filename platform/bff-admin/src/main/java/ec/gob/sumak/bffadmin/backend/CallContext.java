@@ -4,6 +4,7 @@ import ec.gob.sumak.bffadmin.ApiError;
 import ec.gob.sumak.logging.CorrelationId;
 import io.grpc.Deadline;
 import io.opentelemetry.context.Context;
+import java.util.Map;
 
 /**
  * Caller of one HTTP request. A rejected caller has no token, so no backend call can be built for
@@ -16,6 +17,7 @@ public final class CallContext {
   private final Deadline deadline;
   private final String correlationId;
   private final Context trace;
+  private final Map<String, Object> claims;
 
   private CallContext(
       String accessToken,
@@ -23,7 +25,9 @@ public final class CallContext {
       String requestId,
       Deadline deadline,
       String correlationId,
-      Context trace) {
+      Context trace,
+      Map<String, Object> claims) {
+    this.claims = claims;
     this.trace = trace;
     this.correlationId = correlationId;
     this.accessToken = accessToken;
@@ -34,7 +38,18 @@ public final class CallContext {
 
   public static CallContext accepted(
       String accessToken, String requestId, Deadline deadline, String correlationId) {
-    return new CallContext(accessToken, null, requestId, deadline, correlationId, Context.root());
+    return accepted(accessToken, Map.of(), requestId, deadline, correlationId);
+  }
+
+  /** {@code claims} are those of the token the verifier already accepted. */
+  public static CallContext accepted(
+      String accessToken,
+      Map<String, Object> claims,
+      String requestId,
+      Deadline deadline,
+      String correlationId) {
+    return new CallContext(
+        accessToken, null, requestId, deadline, correlationId, Context.root(), Map.copyOf(claims));
   }
 
   public static CallContext accepted(String accessToken, String requestId, Deadline deadline) {
@@ -43,12 +58,14 @@ public final class CallContext {
 
   public static CallContext rejected(
       ApiError.Code reason, String requestId, Deadline deadline, String correlationId) {
-    return new CallContext(null, reason, requestId, deadline, correlationId, Context.root());
+    return new CallContext(
+        null, reason, requestId, deadline, correlationId, Context.root(), Map.of());
   }
 
   /** Same caller whose backend calls become children of the span held by {@code trace}. */
   public CallContext withTrace(Context trace) {
-    return new CallContext(accessToken, rejection, requestId, deadline, correlationId, trace);
+    return new CallContext(
+        accessToken, rejection, requestId, deadline, correlationId, trace, claims);
   }
 
   /** Parent of the client spans of the backend calls; the root context when untraced. */
@@ -66,6 +83,12 @@ public final class CallContext {
   String requireAccessToken() {
     requireAuthenticated();
     return accessToken;
+  }
+
+  /** Claim of the verified token as text, or null; raises the rejection of a rejected caller. */
+  public String claim(String name) {
+    requireAuthenticated();
+    return claims.get(name) instanceof String text ? text : null;
   }
 
   /** Id propagated to the backends in {@code x-correlation-id} and to every log line. */

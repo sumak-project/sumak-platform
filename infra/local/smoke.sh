@@ -70,9 +70,44 @@ fi
 
 if running keycloak; then
   check "keycloak realm sumak-dev" curl -fsS "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/.well-known/openid-configuration"
+  # A stale theme mount makes Keycloak fall back to the default theme: the login page must reference /resources/.../login/sumak/.
+  kc_login_theme() {
+    curl -fsS "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/auth?client_id=sumak-local-cli&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%3A9%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256" | grep -q '/login/sumak/'
+  }
+  check "keycloak login page serves the sumak theme" retry 5 kc_login_theme
+
+  # SCRUM-261: one admin-web session per administrator. Two browsers (cookie jars) of the demo admin: the second one gets
+  # the confirmation page; Cancelar keeps the first session, Continuar ends it. Needs the apps profile (admin seed + flow job).
+  # shellcheck source=lib/pkce_session.sh
+  source lib/pkce_session.sh
+  if admin_sessions >/dev/null 2>&1; then
+    single_admin_session() {
+      local d; d=$(mktemp -d) || return 1
+      local ok=1 rt1 rt2
+      admin_clear_sessions || return 1
+      pkce_login "$d/a" && [ "$PKCE_STATE" = code ] || ok=0
+      rt1=$(pkce_refresh_token)
+      [ "$ok" = 1 ] && { pkce_login "$d/b"; [ "$PKCE_STATE" = confirm ] || ok=0; }
+      [ "$ok" = 1 ] && { pkce_answer "$d/b" cancel; [ "$PKCE_STATE" = denied ] && refresh_works "$rt1" && [ "$(admin_sessions)" = 1 ] || ok=0; }
+      [ "$ok" = 1 ] && { pkce_login "$d/b"; [ "$PKCE_STATE" = confirm ] || ok=0; }
+      [ "$ok" = 1 ] && { pkce_answer "$d/b" continue; [ "$PKCE_STATE" = code ] || ok=0; rt2=$(pkce_refresh_token); }
+      [ "$ok" = 1 ] && { ! refresh_works "$rt1" && refresh_works "$rt2" && [ "$(admin_sessions)" = 1 ] || ok=0; }
+      # A reload in the replaced browser must ask for credentials again (no silent sign-in through the SSO cookie).
+      [ "$ok" = 1 ] && { ! pkce_silent "$d/a" && [ "$(admin_sessions)" = 1 ] || ok=0; }
+      admin_clear_sessions || true
+      find "$d" -type f -delete; rmdir "$d"
+      [ "$ok" = 1 ]
+    }
+    check "keycloak single admin session: confirmation page, Cancelar keeps, Continuar replaces (SCRUM-261)" retry 2 single_admin_session
+  else
+    log_warn "single admin session check skipped (demo administrator not seeded: apps profile not run)"
+  fi
 fi
-if running openldap; then
-  check "ldap synthetic staff" "${DC[@]}" exec -T openldap ldapsearch -x -H ldap://localhost -D cn=admin,dc=sumak,dc=local -w "$LDAP_ADMIN_PASSWORD" -b ou=staff,dc=sumak,dc=local uid=synthetic.admin dn
+if running ad; then
+  adq() { "${DC[@]}" exec -T -e LDAPTLS_CACERT=/etc/sumak-ad/trust/ad-ca.crt ad ldapsearch -x -H "ldaps://${AD_HOSTNAME:-ad}:636" -D "$AD_BIND_DN" -w "$AD_BIND_PASSWORD" -b "$AD_USERS_DN" "$@"; }
+  check "ad ldaps bind (TLS verified by the DC certificate)" adq -s base dn
+  ad_staff_count() { [ "$(adq "(employeeID=99*)" dn | grep -c '^dn:')" -eq 30 ]; }
+  check "ad 30 staff exist (first-login seed, SCRUM-246)" ad_staff_count
 fi
 
 if running n8n; then
@@ -105,7 +140,7 @@ if running identity-svc; then
   check "identity-svc /version" curl -fsS "http://127.0.0.1:${http[identity]}/version"
   if running kafka; then
     topics=$("${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null)
-    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 sumak.config.configuration-rule-published.v1; do
+    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 sumak.config.configuration-rule-published.v1; do
       if grep -qx "$t" <<<"$topics"; then ok "kafka topic $t"; else bad "kafka topic $t missing"; fi
     done
   fi
@@ -176,11 +211,150 @@ if running identity-svc; then
     check "loki has logs of $svc" retry 30 loki_has
   done
   # Traces must reach Tempo through the Collector (services never talk to a backend).
+  if command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
+    notif_flow() {
+      local rid ev cmd out ncall
+      rid=$(cat /proc/sys/kernel/random/uuid); ev=$(cat /proc/sys/kernel/random/uuid); cmd=$(cat /proc/sys/kernel/random/uuid)
+      ncall() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
+        "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1; }
+      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"incident_code\":\"INC-1\",\"status\":\"RESUELTO\"}}"
+      out=$(ncall RequestNotification "$body"); grep -q '"status": "CREATED"' <<<"$out" || return 1
+      out=$(ncall RequestNotification "$body"); grep -q 'DUPLICATE' <<<"$out" || return 1
+      out=$(ncall MyNotifications "{\"recipientRef\":\"$rid\",\"unreadOnly\":true}")
+      grep -q 'INC-1' <<<"$out" || return 1
+      local nid; nid=$(grep -o '"notificationId": "[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
+      ncall MarkNotificationRead "{\"recipientRef\":\"$rid\",\"notificationId\":\"$nid\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -q readAt || return 1
+      ncall CountUnread "{\"recipientRef\":\"$rid\"}" | grep -q '"count"' && return 1
+      return 0
+    }
+    check "notification-svc gRPC inbox: request, dedupe, list, mark read, unread count 0" retry 3 notif_flow
+  fi
+  # Keycloak login -> notification-svc poller -> n8n -> Telegram stub (SCRUM-204). Needs the realm demo users
+  # (demo-ciudadano-1/2) and, to count as delivered, a LinkTelegramDestination capability on notification-svc.
+  stub="http://127.0.0.1:${TELEGRAM_STUB_PORT:-18081}"
+  stub_calls() { curl -fsS "$stub/calls" 2>/dev/null | grep -o '"chat_id"' | wc -l; }
+  grpc_notification() { # $1 = method, $2 = JSON body
+    docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+      -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
+      "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1
+  }
+  # Capability probe: the RPC exists in the contract, the running image may not implement it yet.
+  has_link_rpc() {
+    local out probe; probe=$(cat /proc/sys/kernel/random/uuid)
+    out=$(grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$probe\",\"phoneE164\":\"+593999000000\",\"chatId\":\"100000001\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}")
+    grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$probe\"}" >/dev/null
+    ! grep -Eq 'Unimplemented|Method not found|unknown method' <<<"$out"
+  }
+  if running keycloak && running telegram-stub && [ -z "${TELEGRAM_API_BASE_URL:-}" ] && command -v docker >/dev/null 2>&1 && [ -n "${NOTIFICATION_GRPC_SERVICE_TOKEN:-}" ]; then
+    before=$(stub_calls)
+    kc_login() {
+      curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+        -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-1 \
+        --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}" | grep -q '"access_token"'
+    }
+    check "keycloak demo user demo-ciudadano-1 can log in (token endpoint)" retry 5 kc_login
+    if has_link_rpc; then
+      # (1) Kafka domain event -> IN_APP + Telegram to the linked chat of that recipient only.
+      telegram_routing() {
+        local rid chat ev out; rid=$(cat /proc/sys/kernel/random/uuid); chat="4242$(date +%s)"
+        out=$(grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$rid\",\"phoneE164\":\"+593999000001\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}")
+        grep -Eq 'LINKED|UNCHANGED' <<<"$out" || return 1
+        ev="{\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"eventType\":\"AccountSuspended\",\"schemaVersion\":1,\"producer\":\"identity-svc\",\"aggregateType\":\"identity\",\"aggregateRef\":\"$rid\",\"aggregateVersion\":\"1\",\"occurredAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"environment\":\"dev\",\"audience\":\"restricted\",\"payload\":{\"accountRef\":\"$rid\",\"channel\":\"STAFF\",\"status\":\"SUSPENDED\",\"version\":\"1\"}}"
+        echo "$ev" | "${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic dev.sumak.identity.restricted.v1 >/dev/null 2>&1
+        local ok_chat=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\"" && { ok_chat=0; break; }; sleep 2; done
+        grpc_notification MyNotifications "{\"recipientRef\":\"$rid\",\"first\":5}" | grep -q 'ACCOUNT_SUSPENDED' || ok_chat=1
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$rid\"}" >/dev/null
+        return $ok_chat
+      }
+      check "kafka event -> inbox + Telegram to the linked chat" telegram_routing
+      # (1b) "Connect with Telegram": CreateTelegramLink -> the user's /start <token> (simulated: the stub cannot push
+      # inbound updates, so the signed call n8n makes is replayed with curl) -> welcome -> domain event reaches that chat.
+      link_url="http://127.0.0.1:${NOTIFICATION_LINK_PORT:-18105}/internal/telegram/link"
+      link_post() { # $1 = body, $2 = signing key (default: the configured one)
+        local sig; sig="v1=$(printf '%s' "$1" | openssl dgst -sha256 -hmac "${2:-$SUMAK_TELEGRAM_LINK_HMAC_KEY}" -hex | sed 's/^.* //')"
+        curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' \
+          -H "X-Sumak-Credential: ${SUMAK_TELEGRAM_LINK_CREDENTIAL}" -H "X-Sumak-Signature: $sig" -d "$1" "$link_url"
+      }
+      connect_flow() {
+        local rid chat out token body ev
+        rid=$(cat /proc/sys/kernel/random/uuid); chat="7373$(date +%s)"
+        out=$(grpc_notification CreateTelegramLink "{\"recipientRef\":\"$rid\",\"displayName\":\"Ana Smoke\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}")
+        grep -Eq '"deepLink": "https://t.me/[A-Za-z0-9_]+\?start=[A-Za-z0-9_-]{32,64}"' <<<"$out" || return 1
+        token=$(grep -o 'start=[A-Za-z0-9_-]*' <<<"$out" | head -1 | cut -d= -f2)
+        body="{\"token\":\"$token\",\"chatId\":\"$chat\"}"
+        [ "$(link_post "$body" wrong-key)" = 401 ] || return 1
+        [ "$(link_post "$body")" = 200 ] || return 1
+        [ "$(link_post "$body")" = 200 ] || return 1            # same chat retrying is idempotent
+        [ "$(link_post "{\"token\":\"$token\",\"chatId\":\"$((chat + 1))\"}")" = 404 ] || return 1   # another chat: generic 404
+        local welcomed=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\",\"text\":\"Hola Ana Smoke, te saluda Sumak" && { welcomed=0; break; }; sleep 2; done
+        [ "$welcomed" = 0 ] || return 1
+        ev="{\"eventId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"eventType\":\"AccountSuspended\",\"schemaVersion\":1,\"producer\":\"identity-svc\",\"aggregateType\":\"identity\",\"aggregateRef\":\"$rid\",\"aggregateVersion\":\"1\",\"occurredAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"environment\":\"dev\",\"audience\":\"restricted\",\"payload\":{\"accountRef\":\"$rid\",\"channel\":\"STAFF\",\"status\":\"SUSPENDED\",\"version\":\"1\"}}"
+        echo "$ev" | "${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic dev.sumak.identity.restricted.v1 >/dev/null 2>&1
+        local delivered=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\",\"text\":\"[^\"]*Tu cuenta SUMAK fue suspendida" && { delivered=0; break; }; sleep 2; done
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$rid\"}" >/dev/null
+        return $delivered
+      }
+      check "connect with Telegram: link, signed completion, welcome, then domain event to the same chat" connect_flow
+      # (2) Keycloak login of a demo user whose Keycloak id is linked to a chat -> poller -> Telegram.
+      login_notifies() {
+        local tok sub chat; chat="9191$(date +%s)"
+        tok=$(curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+          -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-2 \
+          --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}") || return 1
+        sub=$(grep -o '"access_token":"[^"]*"' <<<"$tok" | cut -d'"' -f4 | cut -d. -f2 | tr '_-' '/+' | { read -r p; printf '%s%s' "$p" "=="; } | base64 -d 2>/dev/null | grep -o '"sub":"[^"]*"' | cut -d'"' -f4)
+        [ -n "$sub" ] || return 1
+        grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$sub\",\"phoneE164\":\"+593999000002\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -Eq 'LINKED|UNCHANGED' || return 1
+        # The token above predates the link; log in again so the event is newer than the destination.
+        curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+          -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-2 \
+          --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}" >/dev/null || return 1
+        local ok_chat=1
+        for _ in $(seq 20); do curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\"" && { ok_chat=0; break; }; sleep 2; done
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$sub\"}" >/dev/null
+        return $ok_chat
+      }
+      check "keycloak login -> poller -> Telegram to the user's linked chat" login_notifies
+      # (3) SCRUM-261: the demo administrator's session replaced by a newer sign-in -> notice on the linked chat.
+      session_replaced_notifies() {
+        local chat sub rc=1; chat="8181$(date +%s)"
+        # shellcheck source=lib/pkce_session.sh
+        source lib/pkce_session.sh
+        sub="$SESSION_ADMIN_USER_ID"
+        local d; d=$(mktemp -d) || return 1
+        admin_clear_sessions || return 1
+        grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$sub\",\"phoneE164\":\"+593999000003\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -Eq 'LINKED|UNCHANGED' || return 1
+        if pkce_login "$d/a" && [ "$PKCE_STATE" = code ] && pkce_login "$d/b" && [ "$PKCE_STATE" = confirm ] \
+           && pkce_answer "$d/b" continue && [ "$PKCE_STATE" = code ]; then
+          for _ in $(seq 20); do
+            curl -fsS "$stub/calls" 2>/dev/null | grep -q "\"chat_id\":\"$chat\",\"text\":\"[^\"]*Tu sesi.n se cerr. porque iniciaste sesi.n en otro dispositivo" && { rc=0; break; }
+            sleep 2
+          done
+        fi
+        grpc_notification UnlinkTelegramDestination "{\"recipientRef\":\"$sub\"}" >/dev/null
+        admin_clear_sessions || true
+        find "$d" -type f -delete; rmdir "$d"
+        return $rc
+      }
+      check "keycloak replaced admin session -> poller -> Telegram notice (SCRUM-261)" session_replaced_notifies
+    else
+      log_warn "SKIP login->Telegram delivery and routing checks: notification-svc has no LinkTelegramDestination yet"
+    fi
+  fi
   # notification-svc has no background work (no consumer/relay), so it emits spans only on gRPC calls: not required here.
   for svc in identity-svc config-svc citizen-profile-svc; do
     tempo_has() { curl -fsS -G "http://127.0.0.1:${TEMPO_PORT:-13200}/api/search" --data-urlencode "tags=service.name=$svc" --data-urlencode limit=1 | grep -q '"traceID"'; }
     check "tempo has traces of $svc" retry 30 tempo_has
   done
+fi
+
+if running notification-svc; then
+  # Persistent = still present in the last minute (the poller runs every few seconds); old lines from before a fix do not count.
+  poller_unavailable() { "${DC[@]}" logs --since 60s notification-svc 2>&1 | grep -q 'KEYCLOAK_UNAVAILABLE'; }
+  if poller_unavailable; then bad "notification poller logs KEYCLOAK_UNAVAILABLE (run keycloak-events-init, recreate notification-svc)"; else ok "notification poller has no KEYCLOAK_UNAVAILABLE"; fi
 fi
 
 if [ "$fail" -ne 0 ]; then log_error "smoke finished with failures" SMOKE_FAILED; exit 1; fi

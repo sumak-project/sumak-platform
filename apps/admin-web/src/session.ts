@@ -6,6 +6,8 @@ export interface AdminIdentity {
   version: number;
 }
 
+export type TelegramState = 'LINKED' | 'PENDING' | 'NOT_LINKED';
+
 export type SignInError =
   | 'error_credentials'
   | 'error_forbidden'
@@ -41,40 +43,11 @@ function failureFor(status: number): SignInFailure {
   return new SignInFailure('error_unexpected');
 }
 
-/**
- * Keycloak password grant (demonstration flow) followed by myAdminIdentity.
- * The access token only lives inside this call: it is never stored or logged.
- */
-export async function signIn(
-  baseUrl: string,
-  realm: string,
-  username: string,
-  password: string,
-): Promise<AdminIdentity> {
-  const form = Object.entries({
-    grant_type: 'password',
-    client_id: `${realm}-cli`,
-    username,
-    password,
-  })
-    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-    .join('&');
-
-  const tokenResponse = await post(
-    `${baseUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/token`,
-    { 'Content-Type': 'application/x-www-form-urlencoded' },
-    form,
-  );
-  if (tokenResponse.status === 400 || tokenResponse.status === 401) {
-    throw new SignInFailure('error_credentials');
-  }
-  if (!tokenResponse.ok) throw failureFor(tokenResponse.status);
-  const token: unknown = (await tokenResponse.json().catch(() => null))?.access_token;
-  if (typeof token !== 'string') throw new SignInFailure('error_unexpected');
-
+/** Loads myAdminIdentity with the access token obtained through the PKCE flow. */
+export async function loadIdentity(accessToken: string): Promise<AdminIdentity> {
   const response = await post(
-    `${baseUrl}/graphql`,
-    { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    '/graphql',
+    { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
     JSON.stringify({ query: IDENTITY_QUERY }),
   );
   if (response.status === 401) throw new SignInFailure('error_forbidden');
@@ -82,9 +55,117 @@ export async function signIn(
   const result = await response.json().catch(() => null);
   const identity: AdminIdentity | undefined = result?.data?.myAdminIdentity;
   if (!identity) {
-    throw new SignInFailure(
-      result?.errors?.length ? 'error_forbidden' : 'error_unexpected',
-    );
+    throw new SignInFailure(result?.errors?.length ? 'error_forbidden' : 'error_unexpected');
   }
   return identity;
+}
+
+export interface UserSummary {
+  accountRef: string;
+  status: string;
+  roles: { role: string; scope: string }[];
+  version: number;
+}
+
+/** First page of institutional accounts, optionally filtered by status. Throws on failure. */
+export async function fetchUsers(accessToken: string, status: string | null): Promise<UserSummary[]> {
+  const data = await graphql(
+    accessToken,
+    `query($status: InstitutionalUserStatus) {
+      institutionalUsers(status: $status, first: 50) {
+        edges { node { accountRef status roles { role scope } version } }
+      }
+    }`,
+    { status },
+  );
+  return (data?.institutionalUsers?.edges ?? []).map((edge: { node: UserSummary }) => edge.node);
+}
+
+async function graphql(accessToken: string, query: string, variables?: object) {
+  const response = await post(
+    '/graphql',
+    { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    JSON.stringify({ query, variables }),
+  );
+  if (!response.ok) throw new Error('graphql_status');
+  const result = await response.json().catch(() => null);
+  if (!result || result.errors?.length) throw new Error('graphql_errors');
+  return result.data;
+}
+
+/** Returns null when the backend has no notification service or the call fails. */
+export async function fetchTelegramState(accessToken: string): Promise<TelegramState | null> {
+  try {
+    const state = (await graphql(accessToken, '{ myTelegramLink { state } }'))?.myTelegramLink?.state;
+    return state === 'LINKED' || state === 'PENDING' || state === 'NOT_LINKED' ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Creates a one-time deep link; commandId is a fresh UUID per press. */
+export async function createTelegramLink(
+  accessToken: string,
+): Promise<{ deepLink: string; expiresAt: string }> {
+  const data = await graphql(
+    accessToken,
+    'mutation($id: ID!) { createTelegramLink(commandId: $id) { deepLink expiresAt } }',
+    { id: crypto.randomUUID() },
+  );
+  const link = data?.createTelegramLink;
+  if (typeof link?.deepLink !== 'string') throw new Error('no_link');
+  return link;
+}
+
+function claimsOf(accessToken: string): Record<string, unknown> {
+  try {
+    const payload = accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return {};
+  }
+}
+
+/** Display-only user name from the access token; the token is not verified here. */
+export function usernameFromToken(accessToken: string): string {
+  return String(claimsOf(accessToken).preferred_username ?? '');
+}
+
+/** Display-only first name from the access token; the token is not verified here. */
+export function firstNameFromToken(accessToken: string): string | null {
+  try {
+    const claims = claimsOf(accessToken);
+    const name = String(claims.given_name || claims.name || '').trim().split(/\s+/)[0];
+    return name || null;
+  } catch {
+    return null;
+  }
+}
+
+export type DeviceRegistrationStatus = 'REGISTERED' | 'UNCHANGED';
+
+/** Registers this browser as a push destination; the FCM token is sent once and never logged. */
+export async function registerMyDevice(
+  accessToken: string,
+  deviceKey: string,
+  fcmToken: string,
+): Promise<DeviceRegistrationStatus> {
+  const data = await graphql(
+    accessToken,
+    `mutation($id: ID!, $key: String!, $token: String!) {
+      registerMyDevice(commandId: $id, deviceKey: $key, platform: WEB, fcmToken: $token) { status }
+    }`,
+    { id: crypto.randomUUID(), key: deviceKey, token: fcmToken },
+  );
+  const status = data?.registerMyDevice?.status;
+  if (status !== 'REGISTERED' && status !== 'UNCHANGED') throw new Error('no_status');
+  return status;
+}
+
+/** Deactivates this browser as a push destination; idempotent. */
+export async function revokeMyDevice(accessToken: string, deviceKey: string): Promise<void> {
+  await graphql(accessToken, 'mutation($key: String!) { revokeMyDevice(deviceKey: $key) { status } }', {
+    key: deviceKey,
+  });
 }

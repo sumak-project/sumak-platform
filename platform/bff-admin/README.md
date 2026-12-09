@@ -1,15 +1,16 @@
 # Admin BFF
 
 GraphQL backend for the administration client. It exposes
-`contracts/graphql/identity-v1.graphqls` and `config-v1.graphqls` (packaged at
-build time, never copied) and calls `sumak.auth.v1.IdentityService` and
-`sumak.config.v1.ConfigService` over gRPC (`contracts/protobuf`). It has no
+`contracts/graphql/identity-v1.graphqls`, `config-v1.graphqls` and
+`notification-v1.graphqls` (packaged at build time, never copied) and calls
+`sumak.auth.v1.IdentityService`, `sumak.config.v1.ConfigService` and
+`sumak.notification.v1.NotificationService` over gRPC (`contracts/protobuf`). It has no
 database, domain rules or business REST, and no dependency on service code.
 
 Each contract is a complete schema, so they are merged at startup
 (`ContractSchema`): the identical `schema`, `DateTime` and directive
 declarations are kept once (only the schema description of the first file
-remains) and the second `Query` and `Mutation` become type extensions. Any other
+remains) and each further `Query` and `Mutation` become type extensions. Any other
 conflict fails startup.
 
 ## Operations
@@ -27,9 +28,22 @@ conflict fails startup.
 | `ageThresholds` | `AgeThresholds` | 2 s |
 | `featureAvailability` | `FeatureAvailability` | 2 s |
 | `updateAgeThresholds` | `UpdateAgeThresholds` | 5 s |
+| `myTelegramLink` | `GetTelegramLinkStatus` (`LINKED`, `PENDING`, `NOT_LINKED`) | 2 s |
+| `createTelegramLink(commandId)` | `CreateTelegramLink` (`deepLink`, `expiresAt`) | 5 s |
+| `registerMyDevice(commandId, deviceKey, platform, fcmToken)` | `RegisterDevice` (`REGISTERED`, `UNCHANGED`) | 5 s |
+| `revokeMyDevice(deviceKey)` | `RevokeDevice` (`REVOKED`, `NOT_REGISTERED`) | 5 s |
 
 config-svc does not implement `FeatureAvailability` yet (`UNIMPLEMENTED`), so
 `featureAvailability` answers `INTERNAL`.
+
+Telegram connection (optional): notification-svc authenticates the BFF with a
+service token (`authorization: Bearer <BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN>`), never
+the user token, and is never given it. The recipient is the verified token `sub`
+(must be a UUID, else `VALIDATION_FAILED`); the welcome name is the first word of
+`given_name`, else of `name`, else `usuario`, reduced to letters, digits, spaces and
+`. , ' -` (max 64). `preferred_username` (a national id) is never read. `commandId` is
+the gRPC `command_id`. Without a service token no channel is opened, startup works and
+all notification operations answer `UNAVAILABLE`. The service token is never logged. Device operations (FCM web push) use the same recipient rule; the `fcmToken` is forwarded and never logged.
 
 The BFF verifies the token (signature, algorithm allowlist, issuer, audience,
 `exp`, `nbf`, access-token type), forwards it as `authorization` metadata and
@@ -48,7 +62,7 @@ it with the same `commandId`.
 Health: `/health`, `/health/live`, `/health/ready`, `/health/startup` (process
 state only; none probes a backend or the OIDC provider).
 
-Both gRPC channels balance `round_robin` over the addresses of their target. Use
+All gRPC channels balance `round_robin` over the addresses of their target. Use
 `dns:///<headless-service>:<port>` to reach every instance. DNS is resolved again
 only when connections fail or are closed, so new instances may not receive calls
 until then.
@@ -66,11 +80,15 @@ until then.
 | `BFF_ADMIN_CONFIG_GRPC_TARGET` | `localhost:9091` (config-svc defaults to 9090; set `CONFIG_GRPC_PORT=9091` locally) |
 | `BFF_ADMIN_CONFIG_GRPC_QUERY_DEADLINE` | `PT2S` (max 5 s) |
 | `BFF_ADMIN_CONFIG_GRPC_COMMAND_DEADLINE` | `PT5S` (max 5 s) |
+| `BFF_ADMIN_NOTIFICATION_GRPC_TARGET` | `localhost:9092` |
+| `BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN` | empty: Telegram operations answer `UNAVAILABLE`. Secret; matches `NOTIFICATION_GRPC_SERVICE_TOKEN` of notification-svc |
+| `BFF_ADMIN_NOTIFICATION_GRPC_QUERY_DEADLINE` | `PT2S` (max 5 s) |
+| `BFF_ADMIN_NOTIFICATION_GRPC_COMMAND_DEADLINE` | `PT5S` (max 5 s) |
 | `BFF_ADMIN_GRAPHQL_MAX_DEPTH` | `8` |
 | `BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY` | `2000` |
 | `BFF_ADMIN_GRAPHQL_MAX_REQUEST_BYTES` | `65536` |
 | `BFF_ADMIN_GRAPHQL_INTROSPECTION_ENABLED` | `false` |
-| `BFF_ADMIN_CORS_ALLOWED_ORIGINS` | empty: CORS off. Comma-separated exact origins |
+| `BFF_ADMIN_CORS_ALLOWED_ORIGINS` | empty: CORS off. Comma-separated exact origins; add the admin web origin (for example `http://localhost:5173`) so the browser can call `POST /graphql` with `Authorization` and `Content-Type` |
 
 ## Image
 

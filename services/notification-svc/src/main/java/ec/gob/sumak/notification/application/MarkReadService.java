@@ -26,12 +26,24 @@ public final class MarkReadService {
   private final InboxStore inbox;
   private final Policy writePolicy;
   private final Clock clock;
+  private final NotificationEventRecorder events;
 
   public MarkReadService(UnitOfWork unitOfWork, InboxStore inbox, Policy writePolicy, Clock clock) {
+    this(unitOfWork, inbox, writePolicy, clock, null);
+  }
+
+  /** With a recorder, the first read also appends NotificationRead in the same transaction. */
+  public MarkReadService(
+      UnitOfWork unitOfWork,
+      InboxStore inbox,
+      Policy writePolicy,
+      Clock clock,
+      NotificationEventRecorder events) {
     this.unitOfWork = unitOfWork;
     this.inbox = inbox;
     this.writePolicy = writePolicy;
     this.clock = clock;
+    this.events = events;
   }
 
   /**
@@ -84,6 +96,9 @@ public final class MarkReadService {
     }
     var next = current.markRead(clock.instant());
     inbox.update(next, current.rowVersion());
+    if (events != null) {
+      events.read(next.id(), next.recipientRef(), next.readAt(), next.rowVersion());
+    }
     return next.readAt();
   }
 

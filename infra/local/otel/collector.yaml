@@ -1,6 +1,6 @@
 # OpenTelemetry Collector, LOCAL profile (ADR-0008, ADR-0009). Single configuration artifact shared with SCRUM-193.
 # Services speak only OTLP to this Collector; every backend is configured here, never in service code.
-# Local backends: Tempo (traces), Loki (logs via OTLP), debug exporter (all signals).
+# Local backends: Tempo (traces), Loki (logs via OTLP), Prometheus (metrics, scraped from :8889), debug exporter.
 # QA/PROD use their own Collector deployment and exporters (SCRUM-193); no AWS reference here.
 # Ballot box (urna): OpenTelemetry is a no-op there, so it never sends to this endpoint.
 receivers:
@@ -30,6 +30,12 @@ exporters:
     tls:
       insecure: true
 
+  # Metrics: exposed for the local Prometheus to scrape (QA/PROD use their own Collector exporters).
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
@@ -52,4 +58,4 @@ service:
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, batch]
-      exporters: [debug]
+      exporters: [debug, prometheus]

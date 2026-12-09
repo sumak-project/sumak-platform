@@ -7,11 +7,11 @@ import { FooterLogos } from '../components/molecules/FooterLogos';
 import { Typography } from '../components/atoms/Typography';
 import { colors } from '../theme/colors';
 import { useLanguage } from '../i18n/LanguageContext';
-import { AdminIdentity } from '../api/session';
+import { SignInResult } from '../api/session';
 import { APP_ENV } from '../api/config';
 
 interface LoginScreenProps {
-  onSignedIn: (username: string, identity: AdminIdentity) => void;
+  onSignedIn: (username: string, result: SignInResult) => void;
 }
 
 export const LoginScreen = ({ onSignedIn }: LoginScreenProps) => {
