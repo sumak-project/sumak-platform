@@ -8,13 +8,13 @@ module.exports = ({ config }) => {
 
   // Inlined into the JavaScript bundle by Babel; read by src/api/config.ts.
   process.env.EXPO_PUBLIC_APP_ENV = appEnv;
-  process.env.EXPO_PUBLIC_API_BASE_URL = selected.apiBaseUrl;
+  process.env.EXPO_PUBLIC_API_BASE_URLS = selected.apiBaseUrls.join(',');
   process.env.EXPO_PUBLIC_REALM = selected.realm;
 
   let selfSignedCa;
   if (selected.selfSignedCaVariable) {
     const path = process.env[selected.selfSignedCaVariable];
-    selfSignedCa = { path, variable: selected.selfSignedCaVariable, host: new URL(selected.apiBaseUrl).hostname };
+    selfSignedCa = { path, variable: selected.selfSignedCaVariable, host: new URL(selected.apiBaseUrls[0]).hostname };
   }
 
   // Firebase (push) is part of the build only when the file exists and contains this build's package.

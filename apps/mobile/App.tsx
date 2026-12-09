@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { API_BASE_URL } from './src/api/config';
+import { getBaseUrl } from './src/api/baseUrl';
 import type { AdminIdentity } from './src/api/session';
 import { PreferencesProvider, usePreferences } from './src/preferences/PreferencesContext';
 import { startPush, stopPush } from './src/push/push';
@@ -18,7 +18,7 @@ function Root() {
     if (!accessToken) return;
     let stop: () => void = () => undefined;
     let active = true;
-    void startPush(API_BASE_URL, accessToken).then((stopper) => {
+    void startPush(getBaseUrl(), accessToken).then((stopper) => {
       if (active) stop = stopper;
       else stopper();
     });
@@ -31,7 +31,7 @@ function Root() {
   const logout = () => {
     const current = session;
     setSession(null);
-    if (current) void stopPush(API_BASE_URL, current.accessToken);
+    if (current) void stopPush(getBaseUrl(), current.accessToken);
   };
 
   return (

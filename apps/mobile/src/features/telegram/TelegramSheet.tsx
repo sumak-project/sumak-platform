@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import React, { useState } from 'react';
 import { Linking } from 'react-native';
-import { API_BASE_URL } from '../../api/config';
+import { getBaseUrl } from '../../api/baseUrl';
 import { createTelegramLink, firstNameFromToken } from '../../api/session';
 import { Button } from '../../components/atoms/Button';
 import { Typography } from '../../components/atoms/Typography';
@@ -28,7 +28,7 @@ export function TelegramSheet({ accessToken, onClose, onLinked }: TelegramSheetP
     setBusy(true);
     setFailed(false);
     try {
-      const { deepLink } = await createTelegramLink(API_BASE_URL, accessToken, Crypto.randomUUID());
+      const { deepLink } = await createTelegramLink(getBaseUrl(), accessToken, Crypto.randomUUID());
       if (isTelegramLink(deepLink)) await Linking.openURL(deepLink);
       setOpened(true);
       onLinked();

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { API_BASE_URL } from '../../api/config';
+import { getBaseUrl } from '../../api/baseUrl';
 import { fetchUsers, type UserSummary } from '../../api/session';
 import { Chip, type Tone } from '../../components/atoms/Chip';
 import { Typography } from '../../components/atoms/Typography';
@@ -25,7 +25,7 @@ export function UsersScreen({ accessToken }: { accessToken: string }) {
     let active = true;
     setUsers(null);
     setFailed(false);
-    fetchUsers(API_BASE_URL, accessToken, status || null)
+    fetchUsers(getBaseUrl(), accessToken, status || null)
       .then((result) => active && setUsers(result))
       .catch(() => active && setFailed(true));
     return () => {

@@ -16,14 +16,15 @@ scripts/dev/build-apk.sh all      # or dev | qa | prod; output in apps/mobile/di
 | --- | --- | --- | --- | --- |
 | `sumak-dev.apk` | SUMAK DEV | `ec.edu.uce.sumak.dev` | `sumak-dev-1117037935.us-east-1.elb.amazonaws.com` | `sumak-dev` |
 | `sumak-qa.apk` | SUMAK QA | `ec.edu.uce.sumak.qa` | `alomotolenninqa1.distribuidauce.org` | `sumak-qa` |
-| `sumak-prod.apk` | SUMAK | `ec.edu.uce.sumak` | `SUMAK_PROD_API_URL` | `sumak-prod` |
+| `sumak-prod.apk` | SUMAK | `ec.edu.uce.sumak` | `alomotolenninprod1.distribuidauce.org` (QA name with `qa` replaced by `prod`; override with `SUMAK_PROD_API_URL`) | `sumak-prod` |
 
 The three install side by side. Settings live in `environments.js`; `APP_ENV` selects one (`app.config.js`). Cleartext traffic is disabled in all three.
 
 - **DEV** trusts a self-signed certificate for the load balancer name only. The build reads the public certificate from `SUMAK_DEV_CA` (default `~/.sumak/tls/dev/selfsigned.crt`); it is not committed. Rebuild when the certificate or the load balancer name changes. The per-host trust needs Android 7 or later.
 - **DEV is reachable only from the allowed operator public IP**: the phone must use the same network as the laptop.
 - **QA** uses the system trust store (Let's Encrypt) and answers only while its lab session is running.
-- **PROD** has no domain yet: the app says the environment is not available and sends nothing. When the domain exists: `SUMAK_PROD_API_URL=https://<domain> scripts/dev/build-apk.sh prod`.
+- **PROD** uses the assumed name above; it does not resolve until the DNS record exists (the app then shows the connection error). If the real name differs: `SUMAK_PROD_API_URL=https://<domain> scripts/dev/build-apk.sh prod`.
+- **DNS first, fallback second (SCRUM-271).** Each build holds an ordered list of addresses. Sign-in always tries the DNS name first and moves to the optional fallback (`SUMAK_QA_FALLBACK_URL` / `SUMAK_PROD_FALLBACK_URL`, a CNAME or load balancer name) **only when the server is unreachable**; credential, 403 or other answers never fail over. The address that served the sign-in is used for the rest of the session, and the next sign-in starts with the DNS name again, so when the DNS record is moved to the new AWS account the same APK works with no rebuild. Limits: the fallback must present a TLS certificate valid for its own host name (the QA/PROD Let's Encrypt certificate covers the DNS name only, so a raw load balancer name will fail the TLS check unless it is added to the certificate); a build with no fallback has only the DNS name.
 - Packages are signed with the public Android **debug keystore** of the Expo template: demonstration only, not for store distribution.
 
 Install: copy the APK to the phone and open it (allow installation from that source), or `adb install -r apps/mobile/dist-apk/sumak-qa.apk`.
