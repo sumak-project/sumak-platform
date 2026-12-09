@@ -8,13 +8,14 @@
 const ENVIRONMENTS = {
   dev: {
     name: 'SUMAK DEV',
-    url: 'https://sumak-dev-1117037935.us-east-1.elb.amazonaws.com',
+    urls: ['https://sumak-dev-1117037935.us-east-1.elb.amazonaws.com'],
     // DEV serves a self-signed certificate: trusted for this host only, and only if it equals SUMAK_DEV_CA.
     selfSigned: true,
   },
-  qa: { name: 'SUMAK QA', url: 'https://alomotolenninqa1.distribuidauce.org' },
-  // No domain granted yet: SUMAK_PROD_URL supplies it when it exists; until then the shell says so.
-  prod: { name: 'SUMAK', url: '' },
+  // The DNS name comes first; the optional fallback (SUMAK_FALLBACK_URL) is tried only while it is unreachable.
+  qa: { name: 'SUMAK QA', urls: ['https://alomotolenninqa1.distribuidauce.org'] },
+  // The QA name with qa replaced by prod; SUMAK_PROD_URL overrides it once the real name is known.
+  prod: { name: 'SUMAK', urls: ['https://alomotolenninprod1.distribuidauce.org'] },
 };
 
 /** Extra origins an environment may navigate to (for example an external Keycloak host). */
@@ -22,20 +23,43 @@ const EXTRA_ORIGINS = { dev: [], qa: [], prod: [] };
 
 const ORIGIN_PATTERN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i;
 
+/** Ordered, cleaned, de-duplicated https origins: the DNS name first, then the fallback. */
+function cleanUrls(id, urls) {
+  const cleaned = [];
+  for (const raw of urls) {
+    const url = String(raw || '').trim().replace(/\/+$/, '');
+    if (!url) continue;
+    if (!ORIGIN_PATTERN.test(url)) throw new Error(`The ${id} URL must be https://host[:port]`);
+    if (!cleaned.includes(url)) cleaned.push(url);
+  }
+  return cleaned;
+}
+
 function resolveEnvironment(id, overrides = {}) {
   if (!Object.prototype.hasOwnProperty.call(ENVIRONMENTS, id)) {
     throw new Error(`SUMAK_ENV must be one of ${Object.keys(ENVIRONMENTS).join(', ')}`);
   }
   const selected = ENVIRONMENTS[id];
-  const url = String((id === 'prod' && overrides.prodUrl) || selected.url).trim().replace(/\/+$/, '');
-  if (url && !ORIGIN_PATTERN.test(url)) throw new Error(`The ${id} URL must be https://host[:port]`);
+  const primary = id === 'prod' && overrides.prodUrl ? [overrides.prodUrl] : selected.urls;
+  const urls = cleanUrls(id, [...primary, overrides.fallbackUrl]);
   return {
     id,
     name: selected.name,
-    url,
+    urls,
+    url: urls[0] || '',
     selfSigned: Boolean(selected.selfSigned),
-    origins: [url, ...EXTRA_ORIGINS[id]].filter(Boolean).map((u) => new URL(u).origin),
+    origins: [...urls, ...EXTRA_ORIGINS[id]].map((u) => new URL(u).origin),
   };
+}
+
+/** Chromium load errors that mean "could not reach the server" (DNS, refused, reset, offline, timeout). */
+const NETWORK_LOAD_ERRORS = new Set([-7, -21, -100, -101, -102, -105, -106, -109, -118, -130]);
+const isNetworkLoadError = (code) => NETWORK_LOAD_ERRORS.has(Number(code));
+
+/** The address after `currentUrl`, or null when it was the last one: failover happens on network errors only. */
+function nextUrl(environment, currentUrl) {
+  const index = environment.urls.findIndex((u) => new URL(u).origin === new URL(currentUrl).origin);
+  return index >= 0 && index + 1 < environment.urls.length ? environment.urls[index + 1] : null;
 }
 
 /** Which environment a run uses: explicit value, then the one baked in at build time, then QA. */
@@ -70,7 +94,7 @@ function normalizePem(pem) {
 /** A self-signed certificate is trusted only for the DEV host and only if it is the configured one. */
 function isTrustedSelfSigned({ hostname, certificatePem, environment, trustedPem }) {
   if (!environment.selfSigned || !trustedPem) return false;
-  if (hostname !== new URL(environment.url).hostname) return false;
+  if (!environment.urls.some((u) => new URL(u).hostname === hostname)) return false;
   return normalizePem(certificatePem) === normalizePem(trustedPem);
 }
 
@@ -85,6 +109,8 @@ function unavailablePage(environment, reason) {
 module.exports = {
   ENVIRONMENTS,
   resolveEnvironment,
+  isNetworkLoadError,
+  nextUrl,
   pickEnvironmentId,
   isAllowedNavigation,
   isExternalOpenable,

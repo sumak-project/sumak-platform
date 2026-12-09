@@ -18,9 +18,27 @@ describe('environment selection', () => {
     expect(() => policy.resolveEnvironment('prod', { prodUrl: 'http://x.example' })).toThrow(/https/);
   });
 
-  it('prod is unavailable until a URL is supplied', () => {
-    expect(policy.resolveEnvironment('prod').url).toBe('');
+  it('prod defaults to the QA name with qa replaced by prod, overridable', () => {
+    expect(policy.resolveEnvironment('prod').url).toBe('https://alomotolenninprod1.distribuidauce.org');
     expect(policy.resolveEnvironment('prod', { prodUrl: 'https://sumak.example/' }).origins).toEqual(['https://sumak.example']);
+  });
+
+  it('puts the DNS name first and the fallback second, without duplicates', () => {
+    const env = policy.resolveEnvironment('qa', { fallbackUrl: 'https://qa-alb.example.com/' });
+    expect(env.urls).toEqual(['https://alomotolenninqa1.distribuidauce.org', 'https://qa-alb.example.com']);
+    expect(env.origins).toEqual(env.urls);
+    expect(policy.resolveEnvironment('qa', { fallbackUrl: env.urls[0] }).urls).toHaveLength(1);
+  });
+
+  it('fails over to the next address on network errors only', () => {
+    const env = policy.resolveEnvironment('qa', { fallbackUrl: 'https://qa-alb.example.com' });
+    expect(policy.nextUrl(env, `${env.urls[0]}/`)).toBe('https://qa-alb.example.com');
+    expect(policy.nextUrl(env, 'https://qa-alb.example.com/')).toBeNull();
+    expect(policy.nextUrl(policy.resolveEnvironment('qa'), `${env.urls[0]}/`)).toBeNull();
+    expect(policy.isNetworkLoadError(-105)).toBe(true); // name not resolved
+    expect(policy.isNetworkLoadError(-102)).toBe(true); // connection refused
+    expect(policy.isNetworkLoadError(-202)).toBe(false); // certificate error: never fail over
+    expect(policy.isNetworkLoadError(-3)).toBe(false); // aborted
   });
 });
 

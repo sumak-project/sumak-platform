@@ -16,7 +16,7 @@ function bakedEnvironment() {
 
 const environment = policy.resolveEnvironment(
   policy.pickEnvironmentId({ envVar: process.env.SUMAK_ENV, argv: process.argv, packaged: bakedEnvironment() }),
-  { prodUrl: process.env.SUMAK_PROD_URL },
+  { prodUrl: process.env.SUMAK_PROD_URL, fallbackUrl: process.env.SUMAK_FALLBACK_URL },
 );
 const log = createLogger({
   service: 'admin-desktop',
@@ -65,8 +65,15 @@ function createWindow() {
     log.warn('Navigation outside the environment blocked', { operation: 'navigate.blocked', error_code: 'origin_not_allowed' });
   });
 
-  contents.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => {
+  contents.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
     if (!isMainFrame) return;
+    // The DNS name is always tried first; the fallback only when the server cannot be reached.
+    const next = policy.isNetworkLoadError(code) && /^https:/.test(failedUrl) ? policy.nextUrl(environment, failedUrl) : null;
+    if (next) {
+      log.warn('Environment unreachable, trying the fallback address', { operation: 'load.failover', error_code: String(code) });
+      void contents.loadURL(`${next}/`);
+      return;
+    }
     log.error('Environment failed to load', { operation: 'load', error_code: String(code) });
     void contents.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(

@@ -14,7 +14,9 @@ npm test                       # unit tests of the policy and the logger
 | --- | --- | --- |
 | `dev` | `https://sumak-dev-1117037935.us-east-1.elb.amazonaws.com` | Self-signed certificate: set `SUMAK_DEV_CA` to its public PEM (same file as the Android DEV build, default `~/.sumak/tls/dev/selfsigned.crt`). It is trusted for that host only and only if it matches byte for byte. DEV answers only from the operator IP. |
 | `qa` | `https://alomotolenninqa1.distribuidauce.org` | Answers only while its lab session is up. |
-| `prod` | `SUMAK_PROD_URL` | No domain yet: the window says the environment is not available. |
+| `prod` | `https://alomotolenninprod1.distribuidauce.org` (QA name with `qa` replaced by `prod`; override with `SUMAK_PROD_URL`) | Does not resolve until the DNS record exists: the window shows the connection message. |
+
+**DNS first, fallback second (SCRUM-271).** The window always loads the DNS name first. Only when the server cannot be reached (DNS, refused, reset, offline, timeout) it loads the optional fallback `SUMAK_FALLBACK_URL` (a CNAME or load balancer name); certificate errors or any server answer never fail over. The next launch starts again with the DNS name, so when the record moves to the new AWS account the app works with no change. Limits: the fallback must present a certificate valid for its own name, and the Keycloak client must allow its origin as a redirect URI (the web sign-in returns to the origin it was opened from).
 
 Addresses live in `src/policy.js` (no secrets). If the server cannot be reached the window shows a plain message; reload with Ctrl+R.
 

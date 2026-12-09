@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { APP_ENV, API_BASE_URL, REALM } from '../api/config';
+import { setBaseUrl } from '../api/baseUrl';
+import { APP_ENV, API_BASE_URLS, REALM } from '../api/config';
+import { withFailover } from '../api/failover';
 import { SignInFailure, signIn, type SignInResult } from '../api/session';
 import { Button } from '../components/atoms/Button';
 import { Icon } from '../components/atoms/Icon';
@@ -26,12 +28,14 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (username: string, res
 
   const submit = async () => {
     if (loading) return;
-    if (!API_BASE_URL) return setError('error_unavailable');
+    if (API_BASE_URLS.length === 0) return setError('error_unavailable');
     if (!username.trim() || !password) return setError('error_missing');
     setError(null);
     setLoading(true);
     try {
-      onSignedIn(username.trim(), await signIn(API_BASE_URL, REALM, username.trim(), password));
+      const { baseUrl, result } = await withFailover(API_BASE_URLS, (base) => signIn(base, REALM, username.trim(), password));
+      setBaseUrl(baseUrl);
+      onSignedIn(username.trim(), result);
     } catch (failure) {
       setError(failure instanceof SignInFailure ? failure.code : 'error_unexpected');
       setLoading(false);

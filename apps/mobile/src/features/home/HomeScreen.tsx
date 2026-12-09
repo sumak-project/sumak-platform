@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { API_BASE_URL } from '../../api/config';
+import { getBaseUrl } from '../../api/baseUrl';
 import { fetchTelegramState, type AdminIdentity, type TelegramState } from '../../api/session';
 import { Chip } from '../../components/atoms/Chip';
 import { Typography } from '../../components/atoms/Typography';
@@ -18,7 +18,7 @@ export function HomeScreen({ username, identity, accessToken }: { username: stri
   useEffect(() => {
     let active = true;
     // Failure or no notification backend yields null: nothing is shown.
-    void fetchTelegramState(API_BASE_URL, accessToken).then((state) => {
+    void fetchTelegramState(getBaseUrl(), accessToken).then((state) => {
       if (!active) return;
       setTelegram(state);
       setSheetOpen(state === 'NOT_LINKED');
