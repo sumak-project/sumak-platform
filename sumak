@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# SUMAK operator entrypoint (SCRUM-178 slice 1 + SCRUM-179 ordered Terraform).
+# Host requirements: Git and Docker only. Builds infra/tools/Dockerfile
+# and runs scripts/sumak/cli.py inside it as the host uid, repo mounted
+# read-only, HOME on a writable tmp dir, ONLY <repo>/.sumak writable.
+# No secrets are passed in command arguments; credentials.env stays on the
+# host (read-only mount). `-it` is passed only when attached to a tty.
+set -euo pipefail
+
+PROG="sumak"
+IMAGE="sumak-tools"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLI_IN_CONTAINER="/repo/scripts/sumak/cli.py"
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: ./sumak check dev
+       ./sumak plan dev
+       ./sumak apply dev [--confirm <account-id>] [--allow-destroy]
+       ./sumak up dev   (NOT IMPLEMENTED yet; exits non-zero)
+
+slice 1 (SCRUM-178): `check`; SCRUM-179 (part B): ordered `plan`/`apply`
+over state-backend, network, network-boundaries, ecr, ecr-platform,
+bastion, eks, admin-access, postgresql (n8n, n8n-connectivity, alb are a
+later slice). `plan` never writes; `apply` requires `apply <account-id>`
+or --confirm <account-id>. requires a credentials.env at the repo root
+(see credentials.example). writable state dir: <repo>/.sumak
+USAGE
+}
+
+command="${1:-}"
+
+case "$command" in
+  check)
+    if [[ "$#" -ne 2 || "${2:-}" != "dev" ]]; then
+      echo "${PROG}: usage: ./sumak check dev" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(check dev)
+    ;;
+  plan)
+    if [[ "$#" -lt 2 || "${2:-}" != "dev" ]]; then
+      echo "${PROG}: usage: ./sumak plan dev" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(plan dev "${@:3}")
+    ;;
+  apply)
+    if [[ "$#" -lt 2 || "${2:-}" != "dev" ]]; then
+      echo "${PROG}: usage: ./sumak apply dev [--confirm <account-id>] [--allow-destroy]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(apply dev "${@:3}")
+    ;;
+  up)
+    echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2
+    exit 1
+    ;;
+  ""|-h|--help|help)
+    usage
+    if [[ "$command" == "help" || "$command" == "-h" || "$command" == "--help" ]]; then
+      exit 0
+    fi
+    exit 1
+    ;;
+  *)
+    echo "${PROG}: unknown command: ${command}" >&2
+    usage
+    exit 1
+    ;;
+esac
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "${PROG}: docker is required" >&2
+  exit 1
+fi
+
+docker build \
+  -f "${REPO_ROOT}/infra/tools/Dockerfile" \
+  -t "${IMAGE}" \
+  "${REPO_ROOT}/infra/tools"
+
+TMPHOME="$(mktemp -d)"
+trap 'rm -rf "${TMPHOME}"' EXIT
+
+# Only .sumak is writable; the repo stays read-only.
+mkdir -p "${REPO_ROOT}/.sumak"
+
+TTY_ARGS=()
+if [[ -t 0 && -t 1 ]]; then
+  TTY_ARGS=(-it)
+fi
+
+docker run --rm \
+  ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} \
+  --user "$(id -u):$(id -g)" \
+  --volume "${REPO_ROOT}:/repo:ro" \
+  --volume "${REPO_ROOT}/.sumak:/repo/.sumak:rw" \
+  --volume "${TMPHOME}:/home/sumak:rw" \
+  --env HOME=/home/sumak \
+  --env TMPDIR=/home/sumak \
+  --workdir /repo \
+  "${IMAGE}" "${CLI_IN_CONTAINER}" "${PASS_ARGS[@]}"
