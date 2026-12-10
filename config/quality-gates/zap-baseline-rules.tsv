@@ -1,0 +1,2 @@
+# Rule	Action	Reason. Only rules listed here deviate from the default WARN (blocking).
+10049	INFO	(Informational cacheability notice, raised for any cache policy; classified by the QA reviewer on 2026-11-29)

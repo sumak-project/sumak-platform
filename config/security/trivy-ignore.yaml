@@ -1,0 +1,9 @@
+# Scoped Trivy waivers (SCRUM-268). Each entry names one file; nothing is waived globally.
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - local/ad/Dockerfile
+    statement: >-
+      The local Samba AD DC stand-in must run as root to provision the domain, bind
+      ports 53/88/389/636 and manage its sam.ldb and Kerberos files. Synthetic data,
+      local development only, never deployed to AWS.

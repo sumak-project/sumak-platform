@@ -1,0 +1,27 @@
+# DEV config-svc deployment values. The deployment workflow supplies the
+# approved ECR manifest digest with --set-string; tags are not accepted.
+fullnameOverride: config-svc
+
+image:
+  repository: 183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/config-svc
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+extraPorts:
+  - name: grpc
+    port: 9090
+
+# Both objects are created by scripts/dev/deploy_dev_service.sh.
+config:
+  existingConfigMap: config-svc-env
+  existingSecret: config-svc-db
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
