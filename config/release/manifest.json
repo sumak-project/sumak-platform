@@ -1,0 +1,20 @@
+{
+  "release": "v0.1.0",
+  "source_branch": "qa",
+  "source_commit": "e79d1b00e25f882601b8b4aa7517b5f9cf86ccd8",
+  "adapted_files": [
+    ".github/CODEOWNERS",
+    ".github/workflows/infra-validation.yml",
+    ".github/workflows/qa-provenance.yml",
+    ".github/workflows/security-scanning.yml",
+    ".github/workflows/test-suite.yml",
+    "config/release/manifest.json",
+    "services/config-svc/Dockerfile",
+    "services/identity-svc/Dockerfile",
+    "settings.gradle.kts",
+    "tests/e2e/compose.yaml",
+    "tests/e2e/stack.sh",
+    "tests/e2e/summary.py",
+    "tests/test_security_scanning_policy.py"
+  ]
+}
