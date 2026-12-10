@@ -63,8 +63,9 @@ jobs:
       - name: Verify the promotion to qa, its gates, approval and tests
         run: |
           set -euo pipefail
-          pr="$(gh api "repos/$REPOSITORY/commits/$QA_SHA/pulls" \
-            --jq '[.[] | select(.base.ref == "qa" and .merged_at != null)][0] | "\(.number) \(.html_url)"')"
+          pr="$(gh api "repos/$REPOSITORY/pulls?state=closed&base=qa&per_page=100" |
+            jq -r --arg sha "$QA_SHA" \
+              '[.[] | select(.head.sha == $sha and .merged_at != null)][0] | "\(.number) \(.html_url)"')"
           read -r pr_number pr_url <<< "$pr"
           [[ "$pr_number" =~ ^[0-9]+$ ]]
           runs="$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$QA_SHA&per_page=100")"
