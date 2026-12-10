@@ -1,0 +1,89 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Identity Facts
+  version: 1.0.0
+  description: Minimal, non-PII identity facts owned by identity-svc.
+defaultContentType: application/json
+channels:
+  identityLinked:
+    address: sumak.identity.identity-linked.v1
+    messages:
+      IdentityLinked:
+        $ref: '#/components/messages/IdentityLinked'
+  roleAssignmentChanged:
+    address: sumak.identity.role-assignment-changed.v1
+    messages:
+      RoleAssignmentChanged:
+        $ref: '#/components/messages/RoleAssignmentChanged'
+  accountSuspended:
+    address: sumak.identity.account-suspended.v1
+    messages:
+      AccountSuspended:
+        $ref: '#/components/messages/AccountSuspended'
+operations:
+  publishIdentityLinked:
+    action: send
+    channel:
+      $ref: '#/channels/identityLinked'
+  publishRoleAssignmentChanged:
+    action: send
+    channel:
+      $ref: '#/channels/roleAssignmentChanged'
+  publishAccountSuspended:
+    action: send
+    channel:
+      $ref: '#/channels/accountSuspended'
+components:
+  messages:
+    IdentityLinked:
+      name: IdentityLinked
+      payload:
+        $ref: '#/components/schemas/IdentityLinked'
+    RoleAssignmentChanged:
+      name: RoleAssignmentChanged
+      payload:
+        $ref: '#/components/schemas/RoleAssignmentChanged'
+    AccountSuspended:
+      name: AccountSuspended
+      payload:
+        $ref: '#/components/schemas/AccountSuspended'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    IdentityLinked:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [accountRef, channel, status, version]
+          properties:
+            accountRef: { type: string, format: uuid }
+            channel: { type: string, enum: [CITIZEN, STAFF] }
+            status: { $ref: '#/components/schemas/AccountStatus' }
+            version: { type: integer, format: int64, minimum: 0 }
+    RoleAssignmentChanged:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [accountRef, authorizationVersion, affectedScopeRef]
+          properties:
+            accountRef: { type: string, format: uuid }
+            authorizationVersion: { type: integer, format: int64, minimum: 0 }
+            affectedScopeRef: { type: string, maxLength: 120 }
+    AccountSuspended:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [accountRef, status, authorizationVersion]
+          properties:
+            accountRef: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/AccountStatus' }
+            authorizationVersion: { type: integer, format: int64, minimum: 0 }
+    AccountStatus:
+      type: string
+      enum: [PENDING, ACTIVE, SUSPENDED]
