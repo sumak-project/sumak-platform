@@ -1,0 +1,130 @@
+name: CD PROD infrastructure
+
+# Continuous delivery of one PROD Terraform root: plan, manual approval by the
+# prod-promotion-approval reviewer, then apply of exactly that plan. Manual,
+# only from the prod branch and disabled unless SUMAK_PROD_DEPLOY_ENABLED is
+# 'true'. The plan file stays in the private state bucket, never in an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      root:
+        description: "PROD Terraform root, in dependency order"
+        required: true
+        type: choice
+        options:
+          - state-backend
+          - network
+          - network-boundaries
+          - ecr
+          - ecr-platform
+          - bastion
+          - eks
+          - admin-access
+          - postgresql
+          - alb
+          - n8n
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-prod-infra
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  AWS_PROFILE: sumak-prod-core
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  PROD_ROOTS: infra/accounts/sumak-prod-core/us-east-1/prod
+  ROOT: ${{ inputs.root }}
+  PLAN_KEY: ci-plans/${{ github.run_id }}/${{ inputs.root }}.tfplan
+
+jobs:
+  plan:
+    name: Terraform plan
+    if: github.ref == 'refs/heads/prod' && vars.SUMAK_PROD_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the prod commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+      - name: Configure the temporary credentials and verify the account
+        env:
+          KEY_ID: ${{ secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+          SECRET_KEY: ${{ secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+          SESSION_TOKEN: ${{ secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+          EXPECTED_ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          echo "AWS_SHARED_CREDENTIALS_FILE=$RUNNER_TEMP/aws-credentials" >> "$GITHUB_ENV"
+          export AWS_SHARED_CREDENTIALS_FILE="$RUNNER_TEMP/aws-credentials"
+          aws configure set aws_access_key_id "$KEY_ID" --profile "$AWS_PROFILE"
+          aws configure set aws_secret_access_key "$SECRET_KEY" --profile "$AWS_PROFILE"
+          aws configure set aws_session_token "$SESSION_TOKEN" --profile "$AWS_PROFILE"
+          [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_ACCOUNT" ]]
+      - name: Plan and keep the plan in the private state bucket
+        env:
+          SUMAK_PROD_CERTIFICATE_ARN: ${{ vars.SUMAK_PROD_CERTIFICATE_ARN }}
+          ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          scripts/prod/terraform_vars.sh "$ROOT" "$PROD_ROOTS"
+          terraform -chdir="$PROD_ROOTS/$ROOT" init -lockfile=readonly
+          terraform -chdir="$PROD_ROOTS/$ROOT" plan -out="$RUNNER_TEMP/plan.tfplan" |
+            tee "$RUNNER_TEMP/plan.log"
+          aws s3 cp "$RUNNER_TEMP/plan.tfplan" "s3://sumak-prod-tfstate-$ACCOUNT-$AWS_REGION/$PLAN_KEY" --sse AES256
+          {
+            echo "## Plan of \`$ROOT\` at \`${GITHUB_SHA:0:7}\`"
+            grep -E '^Plan:|^No changes' "$RUNNER_TEMP/plan.log"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply the approved plan
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: prod-promotion-approval
+    steps:
+      - name: Check out the prod commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+      - name: Configure the temporary credentials and verify the account
+        env:
+          KEY_ID: ${{ secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+          SECRET_KEY: ${{ secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+          SESSION_TOKEN: ${{ secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+          EXPECTED_ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          echo "AWS_SHARED_CREDENTIALS_FILE=$RUNNER_TEMP/aws-credentials" >> "$GITHUB_ENV"
+          export AWS_SHARED_CREDENTIALS_FILE="$RUNNER_TEMP/aws-credentials"
+          aws configure set aws_access_key_id "$KEY_ID" --profile "$AWS_PROFILE"
+          aws configure set aws_secret_access_key "$SECRET_KEY" --profile "$AWS_PROFILE"
+          aws configure set aws_session_token "$SESSION_TOKEN" --profile "$AWS_PROFILE"
+          [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_ACCOUNT" ]]
+      - name: Apply exactly the reviewed plan and remove it
+        env:
+          SUMAK_PROD_CERTIFICATE_ARN: ${{ vars.SUMAK_PROD_CERTIFICATE_ARN }}
+          ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          plan="s3://sumak-prod-tfstate-$ACCOUNT-$AWS_REGION/$PLAN_KEY"
+          aws s3 cp "$plan" "$RUNNER_TEMP/plan.tfplan"
+          scripts/prod/terraform_vars.sh "$ROOT" "$PROD_ROOTS"
+          terraform -chdir="$PROD_ROOTS/$ROOT" init -lockfile=readonly
+          terraform -chdir="$PROD_ROOTS/$ROOT" apply "$RUNNER_TEMP/plan.tfplan"
+          aws s3 rm "$plan"

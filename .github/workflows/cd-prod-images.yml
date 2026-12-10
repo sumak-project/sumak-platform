@@ -1,0 +1,77 @@
+name: CD PROD images
+
+# Promotes to the PROD registry the exact image digests that passed the QA
+# gates for the released commit. Nothing is rebuilt. Manual, only from the prod
+# branch, behind the prod-promotion-approval reviewer and disabled unless
+# SUMAK_PROD_DEPLOY_ENABLED is 'true'.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cd-prod-images
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  promote:
+    name: Promote approved digests from QA to PROD
+    if: github.ref == 'refs/heads/prod' && vars.SUMAK_PROD_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod-promotion-approval
+    steps:
+      - name: Check out the prod commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Read the digests from the QA evidence of the released commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha="$(jq -er .source_commit config/release/manifest.json)"
+          id="$(gh api "repos/$REPOSITORY/actions/artifacts?name=promotion-evidence-$sha" |
+            jq -er '[.artifacts[] | select(.expired == false)][0].id')"
+          gh api "repos/$REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/evidence.zip"
+          unzip -q "$RUNNER_TEMP/evidence.zip" -d "$RUNNER_TEMP/evidence"
+          cp "$RUNNER_TEMP/evidence/promotion-evidence.json" "$RUNNER_TEMP/evidence.json"
+      - name: Copy by digest and verify it did not change
+        env:
+          QA_KEY_ID: ${{ secrets.SUMAK_QA_AWS_ACCESS_KEY_ID }}
+          QA_SECRET_KEY: ${{ secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY }}
+          QA_SESSION_TOKEN: ${{ secrets.SUMAK_QA_AWS_SESSION_TOKEN }}
+          QA_ACCOUNT: ${{ vars.SUMAK_QA_AWS_ACCOUNT_ID }}
+          PROD_KEY_ID: ${{ secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+          PROD_SECRET_KEY: ${{ secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+          PROD_SESSION_TOKEN: ${{ secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+          PROD_ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry-auth.json"
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          login() {
+            local account="$4" registry="$4.dkr.ecr.$AWS_REGION.amazonaws.com"
+            [[ "$(AWS_ACCESS_KEY_ID="$1" AWS_SECRET_ACCESS_KEY="$2" AWS_SESSION_TOKEN="$3" \
+              aws sts get-caller-identity --query Account --output text)" == "$account" ]]
+            AWS_ACCESS_KEY_ID="$1" AWS_SECRET_ACCESS_KEY="$2" AWS_SESSION_TOKEN="$3" \
+              aws ecr get-login-password | skopeo login --username AWS --password-stdin "$registry"
+          }
+          login "$QA_KEY_ID" "$QA_SECRET_KEY" "$QA_SESSION_TOKEN" "$QA_ACCOUNT"
+          login "$PROD_KEY_ID" "$PROD_SECRET_KEY" "$PROD_SESSION_TOKEN" "$PROD_ACCOUNT"
+          sha="$(jq -er .source_commit config/release/manifest.json)"
+          echo "## Promoted images" >> "$GITHUB_STEP_SUMMARY"
+          for service in identity-svc config-svc; do
+            digest="$(jq -er --arg s "$service" '.artifact_digests[$s]' "$RUNNER_TEMP/evidence.json")"
+            source="docker://$QA_ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/sumak/qa/$service@$digest"
+            target="docker://$PROD_ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/sumak/prod/$service:git-$sha"
+            skopeo copy --all --preserve-digests "$source" "$target"
+            [[ "$(skopeo inspect --format '{{.Digest}}' "$target")" == "$digest" ]]
+            echo "- \`$service\` \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
