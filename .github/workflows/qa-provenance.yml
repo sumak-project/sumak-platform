@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   provenance:
-    name: Content comes from a tested and approved qa commit
+    name: Content comes from qa
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -60,33 +60,72 @@ jobs:
             echo "Declared adaptations:"
             printf '%s\n' "$changed" | sed 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify the promotion to qa, its gates, approval and tests
+
+  history:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: "Verified on dev - test suite"
+            check: "dev-tests"
+          - label: "Verified - QA quality gates"
+            check: "gates"
+          - label: "Verified - manual QA approval"
+            check: "approval"
+          - label: "Verified - promotion pull request to qa"
+            check: "promotion"
+          - label: "Verified on qa - unit tests"
+            check: "Unit tests"
+          - label: "Verified on qa - functional tests"
+            check: "Functional tests (gRPC, ephemeral stack)"
+          - label: "Verified on qa - end-to-end tests"
+            check: "End-to-end tests (gateway to PostgreSQL)"
+          - label: "Verified on qa - load test"
+            check: "Load test (k6, ephemeral stack)"
+    env:
+      QA_SHA: e79d1b00e25f882601b8b4aa7517b5f9cf86ccd8
+      REPOSITORY: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      CHECK: ${{ matrix.check }}
+      LABEL: ${{ matrix.label }}
+    steps:
+      - name: Verify the recorded result for the qa commit
         run: |
           set -euo pipefail
-          pr="$(gh api "repos/$REPOSITORY/pulls?state=closed&base=qa&per_page=100" |
-            jq -r --arg sha "$QA_SHA" \
-              '[.[] | select(.head.sha == $sha and .merged_at != null)][0] | "\(.number) \(.html_url)"')"
-          read -r pr_number pr_url <<< "$pr"
-          [[ "$pr_number" =~ ^[0-9]+$ ]]
           runs="$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$QA_SHA&per_page=100")"
           passed() {
             jq -er --arg name "$1" --arg event "$2" --arg branch "$3" \
               '[.workflow_runs[] | select(.name == $name and .event == $event and .head_branch == $branch and .conclusion == "success")][0] | "\(.id) \(.html_url)"' \
               <<< "$runs"
           }
-          dev_tests="$(passed 'Test Suite' push dev)"
-          gate="$(passed 'QA Promotion Gate' pull_request dev)"
-          qa_tests="$(passed 'Test Suite' push qa)"
-          approver="$(gh api "repos/$REPOSITORY/actions/runs/${gate%% *}/approvals" \
-            --jq '[.[] | select(.state == "approved")][0].user.login')"
-          [[ -n "$approver" && "$approver" != "null" ]]
-          {
-            echo "## Path to qa"
-            echo "| Step | Result | Evidence |"
-            echo "| --- | --- | --- |"
-            echo "| 1. Tests on dev | success | ${dev_tests#* } |"
-            echo "| 2. QA quality gates | success | ${gate#* } |"
-            echo "| 3. Manual QA approval | approved by $approver | ${gate#* } |"
-            echo "| 4. Pull request dev to qa #$pr_number | merged | $pr_url |"
-            echo "| 5. Tests on qa | success | ${qa_tests#* } |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          case "$CHECK" in
+            dev-tests)
+              found="$(passed 'Test Suite' push dev)"
+              url="${found#* }"
+              ;;
+            gates)
+              found="$(passed 'QA Promotion Gate' pull_request dev)"
+              url="${found#* }"
+              ;;
+            approval)
+              found="$(passed 'QA Promotion Gate' pull_request dev)"
+              url="${found#* }"
+              gh api "repos/$REPOSITORY/actions/runs/${found%% *}/approvals" |
+                jq -e 'any(.[]; .state == "approved")' >/dev/null
+              ;;
+            promotion)
+              url="$(gh api "repos/$REPOSITORY/pulls?state=closed&base=qa&per_page=100" |
+                jq -er --arg sha "$QA_SHA" \
+                  '[.[] | select(.head.sha == $sha and .merged_at != null)][0].html_url')"
+              ;;
+            *)
+              found="$(passed 'Test Suite' push qa)"
+              url="$(gh api "repos/$REPOSITORY/actions/runs/${found%% *}/jobs" |
+                jq -er --arg job "$CHECK" \
+                  '[.jobs[] | select(.name == $job and .conclusion == "success")][0].html_url')"
+              ;;
+          esac
+          printf '%s: success\n\n%s\n' "$LABEL" "$url" | tee -a "$GITHUB_STEP_SUMMARY"
