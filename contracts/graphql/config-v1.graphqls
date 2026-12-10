@@ -1,0 +1,73 @@
+"""Sprint 1 versioned configuration contract. Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  configuration(keys: [String!], asOf: DateTime): [ParameterVersion!]!
+    @requiresAction(name: "config.parameters.read")
+    @requiresInstitutionalScope
+  ageThresholds(asOf: DateTime): AgeThresholds!
+    @requiresAction(name: "config.age-thresholds.read")
+    @requiresInstitutionalScope
+  featureAvailability: [FeatureAvailability!]!
+    @requiresAction(name: "config.features.read")
+    @requiresInstitutionalScope
+}
+
+type Mutation {
+  updateAgeThresholds(input: UpdateAgeThresholdsInput!): AgeThresholdsUpdate!
+    @requiresAction(name: "config.age-thresholds.update")
+    @requiresInstitutionalScope
+}
+
+type ParameterVersion {
+  key: String!
+  version: Int!
+  valueType: String!
+  "JSON-encoded value, validated by config-svc against valueType."
+  value: String!
+  effectiveFrom: DateTime!
+  effectiveUntil: DateTime
+  state: ConfigurationState!
+}
+
+type AgeThresholds {
+  registrationAge: Int!
+  voteAge: Int!
+  incidentAge: Int!
+  ruleVersion: Int!
+}
+
+type AgeThresholdsUpdate {
+  version: Int!
+  status: ConfigurationState!
+}
+
+type FeatureAvailability {
+  feature: String!
+  version: Int!
+  enabled: Boolean!
+}
+
+"At least one age is required; omitted ages keep their current value."
+input UpdateAgeThresholdsInput {
+  registrationAge: Int
+  voteAge: Int
+  incidentAge: Int
+  effectiveFrom: DateTime!
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+enum ConfigurationState {
+  DRAFT
+  PUBLISHED
+  SUPERSEDED
+}
