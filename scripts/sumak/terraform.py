@@ -16,6 +16,7 @@ failure; plan files only under .sumak.
 """
 from __future__ import annotations
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -29,12 +30,20 @@ def _load_environments():
 envs = _load_environments()
 REGION = envs.REGION
 PROG = "sumak"
+LOG = logging.getLogger("sumak.terraform")
+def _log(level: int, operation: str, message: str, **fields) -> None:
+    """One JSON log line (fields: level, service, operation, message, root/error_code); never secrets."""
+    if LOG.isEnabledFor(level):
+        rec = {"level": {logging.WARNING: "WARN"}.get(level, logging.getLevelName(level)), "service": "sumak-cli", "operation": operation, "message": message}
+        rec.update(fields)
+        LOG.log(level, json.dumps(rec, sort_keys=True))
 INTEGRATION_PROFILE = "sumak-dev-integration"
 DEV_PROFILE = envs.ENVIRONMENTS["dev"].aws_profile
 DEV_DIR_REL = envs.ENVIRONMENTS["dev"].account_dir_rel
 ROOTS, EXCLUDED_ROOTS = envs.ROOTS, envs.EXCLUDED_ROOTS  # ordered; later slice
 STATE_KEY = envs.ENVIRONMENTS["dev"].state_key.replace("{env}", "dev")
 UPSTREAM = {"network-boundaries": ("network",), "bastion": ("network",), "eks": ("network",),
+            "alb": ("network-boundaries",), "n8n-connectivity": ("network",),
             "admin-access": ("eks", "bastion"), "postgresql": ("network", "eks", "bastion")}
 LAB_EKS_CLUSTER_ROLE, LAB_EKS_NODE_ROLE = "LabEksClusterRole", "LabEksNodeRole"
 BASTION_NAME_TAG, CLUSTER_NAME = envs.ENVIRONMENTS["dev"].bastion_name_tag, envs.ENVIRONMENTS["dev"].cluster_name
@@ -175,7 +184,16 @@ def cluster_security_group_id(ctx: Ctx) -> str:
 def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
     """Extra TF_VAR_* for every required variable without a default."""
     extra: Dict[str, str] = {}
+    _log(logging.DEBUG, "wire_vars", "deriving variables", root=root, environment=ctx.environment.name)
     check_upstreams(ctx, root)
+    if root == "alb":
+        arn = (ctx.env_base.get(ctx.environment.certificate_arn_key) or "").strip()
+        if not arn:  # SCRUM-286 will generate a self-signed certificate; until then it is supplied
+            _log(logging.WARN, "wire_vars", "certificate ARN missing", root=root, error_code="certificate_arn_missing")
+            raise TerraformError("root 'alb', variable 'certificate_arn': set " + ctx.environment.certificate_arn_key
+                                 + "=<ACM certificate ARN in this account> (import it with scripts/security/entry_certificate.sh);"
+                                 " automatic self-signed generation arrives with SCRUM-286")
+        extra = {"TF_VAR_certificate_arn": arn}
     if root == "bastion":
         c = bastion_counts(ctx)
         extra = {"TF_VAR_existing_running_ec2_count": str(c["existing_running_ec2_count"]),
@@ -197,6 +215,21 @@ def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
                  "TF_VAR_identity_service_security_group_id": sg, "TF_VAR_config_service_security_group_id": sg,
                  "TF_VAR_admin_security_group_id": _out(upstream_outputs(ctx, "bastion"), "bastion_security_group_id", "bastion")}
     return extra
+ROOT_VARS = {"bastion": "existing_running_ec2_count/existing_running_vcpu_count",
+             "eks": "cluster_role_arn/node_role_arn/private_subnet_ids/availability_zones",
+             "postgresql": "vpc_id/private_data_subnet_ids/*_security_group_id", "alb": "certificate_arn"}
+def _wire_or_name(ctx: Ctx, root: str) -> Dict[str, str]:
+    """wire_vars, but lookup failures name the root and its variables (SCRUM-285); Blocked stays Blocked."""
+    try:
+        return wire_vars(ctx, root)
+    except Blocked:
+        _log(logging.WARN, "wire_vars", "upstream not applied", root=root, error_code="blocked")
+        raise
+    except TerraformError as exc:
+        _log(logging.ERROR, "wire_vars", "variable derivation failed", root=root, error_code="lookup_failed")
+        if str(exc).startswith("root '"):
+            raise
+        raise TerraformError("root '" + root + "', variable(s) " + ROOT_VARS.get(root, "?") + ": " + str(exc))
 def _tf_env(ctx: Ctx, root: str, extra: Dict[str, str]) -> Dict[str, str]:
     env = {k: v for k, v in ctx.env_base.items() if not k.startswith("TF_VAR_")}
     env.pop("TF_DATA_DIR", None)
@@ -244,7 +277,7 @@ def _show_json(ctx: Ctx, root: str, planfile: str, env: Dict[str, str]) -> dict:
     except ValueError:
         raise TerraformError("invalid JSON from terraform show")
 def run_plan_root(ctx: Ctx, root: str) -> str:
-    env = _tf_env(ctx, root, wire_vars(ctx, root))
+    env = _tf_env(ctx, root, _wire_or_name(ctx, root))
     init = _init(ctx, root, env)
     if init.returncode != 0:
         raise TerraformError("terraform init failed: " + _detail(init, ctx.secrets))
@@ -255,7 +288,7 @@ def run_plan_root(ctx: Ctx, root: str) -> str:
         return CHANGES
     raise TerraformError("terraform plan failed: " + _detail(res, ctx.secrets))
 def run_apply_root(ctx: Ctx, root: str, allow_destroy: bool) -> str:
-    env = _tf_env(ctx, root, wire_vars(ctx, root))
+    env = _tf_env(ctx, root, _wire_or_name(ctx, root))
     init = _init(ctx, root, env)
     if init.returncode != 0:
         raise TerraformError("terraform init failed: " + _detail(init, ctx.secrets))
@@ -321,7 +354,8 @@ def run_terraform(command: str, environment: str, *, account_id: Optional[str] =
     ctx = Ctx(root, account_id, integration_account_id, account_dir, plugin_cache_dir, bucket, dict(env), runner, _emit, tuple(secrets), env_def)
     roots = env_def.roots
     _emit(PROG + " " + command + " " + environment + ": region " + REGION + "; ordered roots: " + ", ".join(roots))
-    _emit("excluded (later slice): " + ", ".join(EXCLUDED_ROOTS))
+    _emit("excluded (not in this environment or later slice): " + ", ".join(env_def.excluded_roots or EXCLUDED_ROOTS))
+    _log(logging.INFO, "run_terraform", "start " + command, environment=environment)
     if creating:
         if interactive is None:
             interactive = sys.stdin.isatty()

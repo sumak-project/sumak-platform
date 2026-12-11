@@ -13,7 +13,12 @@ from typing import Tuple
 REGION = "us-east-1"
 ROOTS = ("state-backend", "network", "network-boundaries", "ecr", "ecr-platform",
          "bastion", "eks", "admin-access", "postgresql")  # ordered; same for every environment
-EXCLUDED_ROOTS = ("n8n", "n8n-connectivity", "alb")  # later slice
+EXCLUDED_ROOTS = ("n8n", "n8n-connectivity", "alb")  # dev: later slice
+# SCRUM-285: QA and PROD also plan the entry/automation roots, after the core roots (dependency order).
+# QA: alb (needs certificate_arn) and n8n-connectivity (defaults only; reads network remote state).
+# PROD: alb and n8n (no variables). PROD has no n8n-connectivity root; QA has no n8n root.
+ROOTS_QA = ROOTS + ("alb", "n8n-connectivity")
+ROOTS_PROD = ROOTS + ("alb", "n8n")
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,7 @@ class Environment:
     bastion_name_tag: str          # Name tag of the SSM bastion instance
     needs_integration_account: bool = False
     roots: Tuple[str, ...] = ROOTS
+    excluded_roots: Tuple[str, ...] = ()
     state_key: str = "us-east-1/{env}/{root}/terraform.tfstate"
 
     @property
@@ -37,6 +43,10 @@ class Environment:
     def telegram_chat_id_key(self) -> str:
         return self.key_prefix + "_TELEGRAM_CHAT_ID"
 
+    @property
+    def certificate_arn_key(self) -> str:
+        return self.key_prefix + "_CERTIFICATE_ARN"
+
     def state_bucket(self, account_id: str) -> str:
         return self.state_bucket_prefix + "-tfstate-" + account_id + "-" + REGION
 
@@ -45,17 +55,20 @@ class Environment:
 
 
 def _env(name: str, key_prefix: str, profile: str, bucket_prefix: str, account: str,
-         cluster: str, integration: bool = False) -> Environment:
+         cluster: str, integration: bool = False, roots: Tuple[str, ...] = ROOTS,
+         excluded: Tuple[str, ...] = ()) -> Environment:
     return Environment(
         name=name, key_prefix=key_prefix, aws_profile=profile, state_bucket_prefix=bucket_prefix,
         account_dir_rel=os.path.join("infra", "accounts", account, REGION, name),
-        cluster_name=cluster, bastion_name_tag=cluster + "-bastion", needs_integration_account=integration)
+        cluster_name=cluster, bastion_name_tag=cluster + "-bastion", needs_integration_account=integration,
+        roots=roots, excluded_roots=excluded)
 
 
 ENVIRONMENTS = {
-    "dev": _env("dev", "SUMAK_DEV", "sumak-dev", "sumak-dev", "sumak-dev", "sumak-dev", integration=True),
-    "qa": _env("qa", "SUMAK_QA", "sumak-qa", "sumak-qa", "sumak-qa", "sumak-qa"),
-    "prod": _env("prod", "SUMAK_PROD", "sumak-prod-core", "sumak-prod", "sumak-prod-core", "sumak-prod"),
+    "dev": _env("dev", "SUMAK_DEV", "sumak-dev", "sumak-dev", "sumak-dev", "sumak-dev", integration=True, excluded=EXCLUDED_ROOTS),
+    "qa": _env("qa", "SUMAK_QA", "sumak-qa", "sumak-qa", "sumak-qa", "sumak-qa", roots=ROOTS_QA, excluded=("n8n",)),
+    "prod": _env("prod", "SUMAK_PROD", "sumak-prod-core", "sumak-prod", "sumak-prod-core", "sumak-prod", roots=ROOTS_PROD,
+         excluded=("n8n-connectivity",)),
 }
 
 
