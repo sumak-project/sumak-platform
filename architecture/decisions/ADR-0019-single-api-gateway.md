@@ -17,24 +17,21 @@ our own gateway and Amazon API Gateway together would be redundant.
    gateway for the current delivery. Amazon API Gateway is not added in front.
 2. Later, Amazon API Gateway replaces it (SCRUM-276), after a proof of concept.
 
-## Why the Spring gateway was chosen
+## Why the Spring gateway stays for now
 
-- RTO-NET-03 asks for a logical gateway and requires an ADR with cost and
-  capability analysis before adopting Amazon API Gateway.
-- It runs the same on a laptop, in CI and in AWS, so end-to-end and load tests
-  pass through the real entry without an AWS account. Learner Lab accounts are
-  temporary and get rebuilt.
-- Route allowlist, token validation, sanitized errors, login notification, admin
-  web hosting and telemetry are versioned code with unit tests.
-- ADR-0001 and ADR-0007 did not adopt the managed service: no evidence supported
-  a migration at that time.
+- It is the same code in every environment; only injected variables change.
+- It can be run and tested on a laptop and in CI without any AWS account, so
+  end-to-end and load tests pass through it before promotion. Learner Lab
+  accounts are temporary and get rebuilt. The ALB and WAF are not covered by
+  these tests.
+- Its behavior is versioned code with unit tests, and it already works.
 
 ## Known limits
 
 - We patch, scale and operate it; one replica per environment, so not highly
   available.
-- No formal cost comparison or proof of concept of Amazon API Gateway was run
-  before the original choice.
+- No cost or capability analysis of Amazon API Gateway was done before the
+  original choice. It should have been; the proof of concept closes that gap.
 
 ## Migration conditions
 
