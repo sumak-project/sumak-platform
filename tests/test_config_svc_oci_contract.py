@@ -20,9 +20,9 @@ class ConfigServiceOciContractTest(unittest.TestCase):
         self.assertRegex(
             dockerfile,
             r"(?ms)^FROM\s+\$\{RUNTIME_IMAGE\}\s+AS\s+runtime\s*$"
-            r".*?^RUN\s+apk\s+add\s+--no-cache\s+"
-            r"zlib=1\.4-r0\s+expat=2\.11\.0-r0\s*$",
-            "runtime must install the explicitly pinned, remediated Alpine packages",
+            r".*?^RUN apk upgrade --no-cache \\\n"
+            r"    && apk add --no-cache \"zlib>=1\.4-r0\" \"expat>=2\.11\.0-r0\"$",
+            "runtime must apply published Alpine fixes and keep the remediated floors",
         )
         self.assertRegex(dockerfile, r"(?m)^USER\s+(?:10001(?::10001)?|[A-Za-z_][\w.-]*)\s*$")
         self.assertRegex(dockerfile, r"(?m)^HEALTHCHECK\s+(?!NONE\b).+")

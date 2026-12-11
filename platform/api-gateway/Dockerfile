@@ -30,7 +30,10 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
-RUN apk add --no-cache zlib=1.4-r0 expat=2.11.0-r0
+# Apply every published Alpine fix on top of the digest-pinned base; the floors
+# keep the earlier remediations explicit.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache "zlib>=1.4-r0" "expat>=2.11.0-r0"
 
 RUN addgroup -S -g 10001 sumak \
     && adduser -S -D -H -u 10001 -G sumak sumak

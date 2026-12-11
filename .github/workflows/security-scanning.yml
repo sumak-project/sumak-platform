@@ -150,6 +150,112 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Java dependency review does not see operating system packages, so every
+  # deployable image is built from the reviewed commit and scanned as shipped.
+  # Discovery keeps the job valid on branches that do not hold every component.
+  image-inventory:
+    name: Deployable image inventory
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: List deployable Dockerfiles
+        id: list
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(services/*/Dockerfile platform/*/Dockerfile infra/images/*/Dockerfile)
+          images="$(for file in "${files[@]}"; do
+            # Application images build from the repository root, the rest from their folder.
+            context=.
+            [[ "$file" == infra/images/* ]] && context="${file%/Dockerfile}"
+            name="$(basename "${file%/Dockerfile}")"
+            # ADR-0020: only the bundled libraries of n8n do not block.
+            blocking=os,library
+            [[ "$file" == infra/images/n8n/Dockerfile ]] && blocking=os
+            jq -cn --arg name "$name" --arg file "$file" --arg context "$context" \
+              --arg blocking "$blocking" \
+              '{name: $name, file: $file, context: $context, blocking: $blocking}'
+          done | jq -cs .)"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "Deployable images: $(jq -r '[.[].name] | join(", ")' <<<"$images")" >> "$GITHUB_STEP_SUMMARY"
+
+  image-scan:
+    name: Image vulnerability scan (${{ matrix.image.name }})
+    needs: image-inventory
+    if: needs.image-inventory.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.image-inventory.outputs.images) }}
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3
+      - name: Build the image without publishing
+        env:
+          IMAGE_NAME: ${{ matrix.image.name }}
+          DOCKERFILE: ${{ matrix.image.file }}
+          CONTEXT: ${{ matrix.image.context }}
+        run: |
+          set -euo pipefail
+          docker buildx build --load --file "$DOCKERFILE" --tag "sumak-scan/$IMAGE_NAME:ci" "$CONTEXT"
+      - name: Reject high or critical image vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.70.0
+          scan-type: image
+          image-ref: sumak-scan/${{ matrix.image.name }}:ci
+          scanners: vuln
+          vuln-type: ${{ matrix.image.blocking }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+          hide-progress: true
+      - name: List the findings that do not block (ADR-0020)
+        if: always() && matrix.image.blocking == 'os'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.70.0
+          scan-type: image
+          image-ref: sumak-scan/${{ matrix.image.name }}:ci
+          scanners: vuln
+          vuln-type: library
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+          ignore-unfixed: false
+          hide-progress: true
+
+  # Stable check name for branch protection: the matrix names vary by branch.
+  image-scan-gate:
+    name: Image scan gate
+    needs: [image-inventory, image-scan]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every deployable image to have passed
+        env:
+          INVENTORY: ${{ needs.image-inventory.result }}
+          SCAN: ${{ needs.image-scan.result }}
+          IMAGES: ${{ needs.image-inventory.outputs.images }}
+        run: |
+          set -euo pipefail
+          [[ "$INVENTORY" == success ]]
+          if [[ "$IMAGES" == "[]" ]]; then
+            echo "No deployable Dockerfile in this commit: nothing to scan." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            [[ "$SCAN" == success ]]
+          fi
+
   secret-scan:
     name: Tracked source and history secret scan
     runs-on: ubuntu-latest

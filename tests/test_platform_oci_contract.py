@@ -36,7 +36,8 @@ class PlatformOciContractTest(unittest.TestCase):
                 dockerfile = read(module)
                 self.assertRegex(
                     dockerfile,
-                    r"(?m)^RUN apk add --no-cache zlib=1\.4-r0 expat=2\.11\.0-r0$",
+                    r"(?m)^RUN apk upgrade --no-cache \\\n"
+                    r"    && apk add --no-cache \"zlib>=1\.4-r0\" \"expat>=2\.11\.0-r0\"$",
                 )
                 self.assertRegex(
                     dockerfile, r"adduser -S -D -H -u 10001 -G sumak sumak"
