@@ -1,0 +1,10 @@
+# One-off schema migration: migrates sumak_notification and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    user: ${NOTIFICATION_DB_MIGRATION_USERNAME}
+    password: ${NOTIFICATION_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE notification_owner

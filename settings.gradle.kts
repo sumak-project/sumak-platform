@@ -22,6 +22,7 @@ include(
     ":libs:sumak-resilience",
     ":services:identity-svc",
     ":services:config-svc",
+    ":services:notification-svc",
     ":platform:api-gateway",
     ":platform:bff-admin",
 )
