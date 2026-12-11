@@ -1,0 +1,5 @@
+.backdrop { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: var(--space-4);
+  background: var(--color-overlay); animation: fade var(--motion-base) var(--ease-out); }
+.dialog { width: 100%; max-width: 26rem; padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  background: var(--color-surface); box-shadow: var(--shadow-lg); display: grid; gap: var(--space-3);
+  animation: rise var(--motion-base) var(--ease-out); }
