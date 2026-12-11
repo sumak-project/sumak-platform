@@ -1,27 +1,15 @@
 {
-  "release": "v0.1.0",
+  "release": "v0.2.0",
   "source_branch": "qa",
-  "source_commit": "e79d1b00e25f882601b8b4aa7517b5f9cf86ccd8",
+  "source_commit": "6de1fae8524a61a66f5c52cdbf35798090b8d568",
   "adapted_files": [
-    ".github/CODEOWNERS",
-    ".github/workflows/cd-prod-images.yml",
-    ".github/workflows/cd-prod-infra.yml",
-    ".github/workflows/infra-validation.yml",
-    ".github/workflows/qa-provenance.yml",
-    ".github/workflows/security-scanning.yml",
     ".github/workflows/test-suite.yml",
-    ".gitignore",
-    "config/prod/config-svc-values.yaml",
-    "config/prod/identity-svc-values.yaml",
     "config/release/manifest.json",
-    "scripts/prod/terraform_vars.sh",
     "services/config-svc/Dockerfile",
     "services/identity-svc/Dockerfile",
     "settings.gradle.kts",
     "tests/e2e/compose.yaml",
     "tests/e2e/stack.sh",
-    "tests/e2e/summary.py",
-    "tests/test_cd_prod_workflows.py",
-    "tests/test_security_scanning_policy.py"
+    "tests/e2e/summary.py"
   ]
 }

@@ -47,7 +47,8 @@ jobs:
             :libs:sumak-observability:test \
             :libs:sumak-resilience:test \
             :services:identity-svc:test \
-            :services:config-svc:test
+            :services:config-svc:test \
+            :platform:api-gateway:test
       - name: Summarize
         if: always()
         run: python3 tests/e2e/summary.py unit >> "$GITHUB_STEP_SUMMARY"
@@ -59,8 +60,10 @@ jobs:
           path: |
             services/identity-svc/build/test-results/test
             services/config-svc/build/test-results/test
+            platform/api-gateway/build/test-results/test
             services/identity-svc/build/reports/tests/test
             services/config-svc/build/reports/tests/test
+            platform/api-gateway/build/reports/tests/test
           if-no-files-found: error
           retention-days: 14
 

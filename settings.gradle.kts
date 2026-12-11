@@ -22,4 +22,5 @@ include(
     ":libs:sumak-resilience",
     ":services:identity-svc",
     ":services:config-svc",
+    ":platform:api-gateway",
 )
