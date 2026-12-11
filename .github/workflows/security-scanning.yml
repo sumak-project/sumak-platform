@@ -185,7 +185,7 @@ jobs:
           echo "Deployable images: $(jq -r '[.[].name] | join(", ")' <<<"$images")" >> "$GITHUB_STEP_SUMMARY"
 
   image-scan:
-    name: Image vulnerability scan
+    name: Image vulnerability scan (${{ matrix.image.name }})
     needs: image-inventory
     if: needs.image-inventory.outputs.images != '[]'
     runs-on: ubuntu-latest
