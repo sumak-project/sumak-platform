@@ -6,7 +6,7 @@ Learner Lab accounts rotate, so account IDs live in **one file**:
 To move an environment to another account:
 
 1. Edit `accountId` of the account in `infra/accounts-map.yaml`.
-2. `python3 infra/accounts/sync_accounts.py apply --env qa` rewrites
+2. `python3 infra/accounts/sync_accounts.py apply --env <qa|prod>` rewrites
    `allowed_account_ids`, state bucket names, role ARNs, ECR registries and the
    account guards of the deploy scripts. Cross-account references to other mapped
    accounts (for example the n8n account) are kept.
@@ -18,5 +18,6 @@ To move an environment to another account:
 
 Not covered on purpose: `operator.auto.tfvars` (untracked operator input such as
 the ACM certificate ARN, which must be re-imported in the new account) and
-historical files in `infra/evidence/`. Only QA is wired so far; add an entry to
-`ENVS` in `sync_accounts.py` for `prod`.
+historical files in `infra/evidence/`. QA and PROD are wired (`ENVS` in
+`sync_accounts.py`). DEV is not: its map entry is masked (`****9751`), so the
+loader skips it. The script logs one JSON object per line (logging standard).

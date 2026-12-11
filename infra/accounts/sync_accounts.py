@@ -6,8 +6,8 @@
 Terraform `allowed_account_ids`, state bucket names, role ARNs, ECR registries
 and deploy-script guards. Historical evidence files are never touched.
 
-    python3 infra/accounts/sync_accounts.py check [--env qa]
-    python3 infra/accounts/sync_accounts.py apply --env qa
+    python3 infra/accounts/sync_accounts.py check [--env qa|prod]
+    python3 infra/accounts/sync_accounts.py apply --env prod
 
 It never reads or writes credentials and never calls AWS.
 """
@@ -15,9 +15,12 @@ It never reads or writes credentials and never calls AWS.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +39,15 @@ ENVS = {
             "scripts/qa/*.sh",
         ),
     ),
+    "prod": (
+        "sumak-prod-core",
+        (
+            "infra/accounts/sumak-prod-core/**/*.tf",
+            "infra/accounts/sumak-prod-core/**/*.md",
+            "config/prod/*.yaml",
+            "scripts/prod/*.sh",
+        ),
+    ),
 }
 # Operator-supplied inputs that name resources living in a specific account.
 EXCLUDED = ("operator.auto.tfvars",)
@@ -46,6 +58,23 @@ LINE_RULES = {
         ("scripts/security/entry_certificate_acme.sh", re.compile(r"^\s*qa\)")),
     ),
 }
+
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line with the field scheme of AGENTS.md (Logging standard)."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
+            "level": record.levelname,
+            "service": "sync-accounts",
+            "version": "1",
+            "environment": os.environ.get("SUMAK_ENV", "local"),
+            "message": record.getMessage(),
+            "correlation_id": os.environ.get("CORRELATION_ID", ""),
+            "operation": getattr(record, "operation", "sync_accounts"),
+        }
+        return json.dumps(entry, separators=(",", ":"))
 
 
 def load_accounts(path: Path = MAP) -> dict[str, str]:
@@ -95,7 +124,9 @@ def process(env: str, account_id: str, write: bool, others: frozenset = frozense
 
 
 def main(argv: list[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonFormatter())
+    logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("check", "apply"))
     parser.add_argument("--env", choices=sorted(ENVS), default=None)
