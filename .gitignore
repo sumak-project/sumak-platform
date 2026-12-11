@@ -48,3 +48,4 @@ credentials.env
 
 # Local throwaway TLS material of the local stack
 infra/local/.tls/
+**/ci.auto.tfvars.json
