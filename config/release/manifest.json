@@ -3,8 +3,12 @@
   "source_branch": "qa",
   "source_commit": "6de1fae8524a61a66f5c52cdbf35798090b8d568",
   "adapted_files": [
+    ".github/workflows/cd-prod-images.yml",
     ".github/workflows/test-suite.yml",
+    "config/prod/api-gateway-values.yaml",
     "config/release/manifest.json",
+    "infra/accounts/sumak-prod-core/us-east-1/prod/ecr-platform/main.tf",
+    "platform/api-gateway/Dockerfile",
     "services/config-svc/Dockerfile",
     "services/identity-svc/Dockerfile",
     "settings.gradle.kts",
