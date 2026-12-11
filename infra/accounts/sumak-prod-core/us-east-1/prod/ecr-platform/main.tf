@@ -72,3 +72,15 @@ module "notification_svc_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "citizen_profile_svc_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/prod/citizen-profile-svc"
+
+  tags = {
+    Artifact    = "citizen-profile-svc"
+    Environment = "prod"
+    Project     = "SUMAK"
+  }
+}

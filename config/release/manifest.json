@@ -1,5 +1,5 @@
 {
-  "release": "v0.5.0",
+  "release": "v0.6.0",
   "source_branch": "qa",
   "source_commit": "e3b60c0e05cdc3b453c7c51b89ab7bb340eb5c84",
   "adapted_files": [
@@ -7,6 +7,7 @@
     ".github/workflows/test-suite.yml",
     "config/prod/api-gateway-values.yaml",
     "config/prod/bff-admin-values.yaml",
+    "config/prod/citizen-profile-svc-values.yaml",
     "config/prod/notification-svc-values.yaml",
     "config/release/manifest.json",
     "infra/accounts/sumak-prod-core/us-east-1/prod/ecr-platform/main.tf",
