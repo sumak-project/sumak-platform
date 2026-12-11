@@ -67,7 +67,7 @@ jobs:
           login "$PROD_KEY_ID" "$PROD_SECRET_KEY" "$PROD_SESSION_TOKEN" "$PROD_ACCOUNT"
           sha="$(jq -er .source_commit config/release/manifest.json)"
           echo "## Promoted images" >> "$GITHUB_STEP_SUMMARY"
-          for service in identity-svc config-svc api-gateway; do
+          for service in identity-svc config-svc api-gateway bff-admin; do
             digest="$(jq -er --arg s "$service" '.artifact_digests[$s]' "$RUNNER_TEMP/evidence.json")"
             source="docker://$QA_ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/sumak/qa/$service@$digest"
             target="docker://$PROD_ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/sumak/prod/$service:git-$sha"

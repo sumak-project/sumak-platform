@@ -16,6 +16,21 @@ Pull requests targeting `dev` run three independent, fail-closed checks:
    repository-owned rules in `semgrep.yml`, then zizmor 1.33.1 against GitHub
    Actions definitions. Neither tool requires production credentials.
 
+Pull requests to `dev`, `qa` and `prod` also build every deployable image
+(`services/*`, `platform/*`, `infra/images/*`) and scan it with Trivy, failing
+on any HIGH or CRITICAL finding, fixed or not. The only exception, temporary,
+is the bundled libraries of the n8n image (see
+`architecture/decisions/ADR-0020-n8n-image-library-findings.md`). **Image scan gate** summarizes
+the result under one stable name. Dependency review does not see operating
+system packages, so it does not replace this check. Java runtime images run
+`apk upgrade` on top of the digest-pinned base: a rebuild is therefore not
+byte-identical, and promotion must keep using the scanned digest.
+
+```bash
+docker build -f services/identity-svc/Dockerfile -t sumak-scan/identity-svc .
+trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 sumak-scan/identity-svc
+```
+
 ## Local reproduction
 
 Prerequisites are Python 3.12+, `curl`, `tar`, and standard GNU checksum tools.

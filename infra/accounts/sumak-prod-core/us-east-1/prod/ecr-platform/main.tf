@@ -48,3 +48,15 @@ module "api_gateway_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "bff_admin_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/prod/bff-admin"
+
+  tags = {
+    Artifact    = "bff-admin"
+    Environment = "prod"
+    Project     = "SUMAK"
+  }
+}
