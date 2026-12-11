@@ -20,10 +20,10 @@ case "${1:-}" in
       )
     fi
     # One at a time: the Dockerfiles share one Gradle cache mount.
-    for service in keycloak identity-svc config-svc; do
+    for service in keycloak identity-svc config-svc bff-admin api-gateway; do
       "${compose[@]}" build "$service"
     done
-    "${compose[@]}" up --detach --wait --wait-timeout 300 config-svc
+    "${compose[@]}" up --detach --wait --wait-timeout 300 api-gateway
     ;;
   logs)
     "${compose[@]}" logs --no-color --timestamps

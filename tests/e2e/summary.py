@@ -14,6 +14,7 @@ COMPONENTS = (
     "services/identity-svc",
     "services/config-svc",
     "platform/api-gateway",
+    "platform/bff-admin",
 )
 
 
