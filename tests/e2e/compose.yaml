@@ -145,3 +145,39 @@ services:
     depends_on:
       config-migration: {condition: service_completed_successfully}
       identity-svc: {condition: service_healthy}
+
+  bff-admin:
+    image: sumak-e2e/bff-admin
+    build:
+      context: ../..
+      dockerfile: platform/bff-admin/Dockerfile
+    environment:
+      BFF_ADMIN_OIDC_ISSUER: *issuer
+      BFF_ADMIN_OIDC_AUDIENCE: identity-svc
+      BFF_ADMIN_OIDC_JWKS_URI: *jwks
+      BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS: "true"
+      BFF_ADMIN_IDENTITY_GRPC_TARGET: identity-svc:9090
+      BFF_ADMIN_CONFIG_GRPC_TARGET: config-svc:9090
+    healthcheck: *health
+    depends_on:
+      identity-svc: {condition: service_healthy}
+      config-svc: {condition: service_healthy}
+
+  api-gateway:
+    image: sumak-e2e/api-gateway
+    build:
+      context: ../..
+      dockerfile: platform/api-gateway/Dockerfile
+    environment:
+      GATEWAY_BFF_ADMIN_URI: http://bff-admin:8080
+      GATEWAY_KEYCLOAK_URI: http://keycloak.sumak-dev.svc.cluster.local:8080
+      GATEWAY_KEYCLOAK_REALM: sumak-dev
+      GATEWAY_OIDC_ISSUER: *issuer
+      GATEWAY_OIDC_AUDIENCE: identity-svc
+      GATEWAY_OIDC_JWKS_URI: *jwks
+      GATEWAY_OIDC_ALLOW_HTTP_JWKS: "true"
+    # Plain HTTP on loopback; deployed environments terminate TLS in the gateway.
+    ports: ["127.0.0.1:18443:8080"]
+    healthcheck: *health
+    depends_on:
+      bff-admin: {condition: service_healthy}

@@ -10,6 +10,9 @@ FROM ${MODULES_IMAGE} AS modules
 FROM ${RUNTIME_IMAGE}
 COPY --from=modules /usr/lib/nginx/modules/ngx_http_acme_module.so /usr/lib/nginx/modules/
 COPY --from=modules /usr/lib/libgcc_s.so.1 /usr/lib/
+# Only the affected libraries: upgrading nginx itself would break the match with
+# the copied ACME module.
+RUN apk upgrade --no-cache busybox ssl_client libcrypto3 libssl3
 # Non-root: the rendered site and the certificate state must be writable by nginx.
 RUN mkdir -p /var/cache/nginx/acme && chown -R 101:101 /var/cache/nginx /etc/nginx/conf.d
 USER 101:101

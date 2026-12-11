@@ -1,6 +1,6 @@
 name: Test Suite
 
-# Unit and functional tests. Everything runs on the runner with
+# Unit, functional, end-to-end and load tests. Everything runs on the runner with
 # synthetic data: no AWS access and no repository secrets.
 on:
   pull_request:
@@ -48,7 +48,8 @@ jobs:
             :libs:sumak-resilience:test \
             :services:identity-svc:test \
             :services:config-svc:test \
-            :platform:api-gateway:test
+            :platform:api-gateway:test \
+            :platform:bff-admin:test
       - name: Summarize
         if: always()
         run: python3 tests/e2e/summary.py unit >> "$GITHUB_STEP_SUMMARY"
@@ -61,9 +62,11 @@ jobs:
             services/identity-svc/build/test-results/test
             services/config-svc/build/test-results/test
             platform/api-gateway/build/test-results/test
+            platform/bff-admin/build/test-results/test
             services/identity-svc/build/reports/tests/test
             services/config-svc/build/reports/tests/test
             platform/api-gateway/build/reports/tests/test
+            platform/bff-admin/build/reports/tests/test
           if-no-files-found: error
           retention-days: 14
 
@@ -103,8 +106,8 @@ jobs:
         if: always()
         run: tests/e2e/stack.sh down
 
-  gateway-image:
-    name: Gateway image (build, scan, smoke)
+  e2e:
+    name: End-to-end tests (gateway to PostgreSQL)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -112,43 +115,63 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Build the image
-        run: DOCKER_BUILDKIT=1 docker build -f platform/api-gateway/Dockerfile -t sumak-release/api-gateway .
-      - name: Reject high or critical image vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: v0.70.0
-          scan-type: image
-          image-ref: sumak-release/api-gateway
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          exit-code: "1"
-          hide-progress: true
-      - name: Start it and check health and deny by default
+      - name: Start the ephemeral stack
+        run: tests/e2e/stack.sh up
+      - name: Run the client path tests
         run: |
           set -euo pipefail
-          docker run --detach --name gateway --publish 127.0.0.1:18080:8080 \
-            --env GATEWAY_BFF_ADMIN_URI=http://127.0.0.1:9 sumak-release/api-gateway
-          trap 'docker logs gateway; docker rm --force gateway' EXIT
-          curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors \
-            http://127.0.0.1:18080/health/ready >/dev/null
-          {
-            echo "## Gateway image"
-            echo "| Request | Expected | Got |"
-            echo "| --- | --- | --- |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          failed=0
-          check() {
-            local method="$1" path="$2" expected="$3" got
-            shift 3
-            got="$(curl --silent --output /dev/null --write-out '%{http_code}' --request "$method" "$@" "http://127.0.0.1:18080$path")"
-            echo "| $method $path | $expected | $got |" | tee -a "$GITHUB_STEP_SUMMARY"
-            [[ "$got" == "$expected" ]] || failed=1
-          }
-          check GET /health/live 200
-          check GET /health/ready 200
-          check GET /version 200
-          check GET /actuator/env 401
-          check POST /graphql 401
-          check POST /graphql 401 --header "authorization: Bearer x.y.z"
-          exit "$failed"
+          SUMAK_DEMO_PASSWORD_DEV="$(sed -n 's/^DEMO_USER_PASSWORD=//p' tests/e2e/.env)"
+          export SUMAK_DEMO_PASSWORD_DEV
+          python3 tests/e2e/client_path.py --report "$REPORTS/e2e.json"
+      - name: Summarize
+        if: always()
+        run: python3 tests/e2e/summary.py e2e "$REPORTS/e2e.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect service logs
+        if: failure()
+        run: mkdir -p "$REPORTS" && tests/e2e/stack.sh logs > "$REPORTS/stack.log"
+      - name: Upload end-to-end report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-report-${{ env.SOURCE_SHA }}
+          path: ${{ env.REPORTS }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove the stack
+        if: always()
+        run: tests/e2e/stack.sh down
+
+  load:
+    name: Load test (k6, ephemeral stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Start the ephemeral stack
+        run: tests/e2e/stack.sh up
+      - name: Run the load gate
+        run: |
+          set -euo pipefail
+          SUMAK_DEMO_PASSWORD_DEV="$(sed -n 's/^DEMO_USER_PASSWORD=//p' tests/e2e/.env)"
+          export SUMAK_DEMO_PASSWORD_DEV
+          tests/e2e/run_load.sh "$SOURCE_SHA" "$REPORTS/load.json"
+      - name: Summarize
+        if: always()
+        run: python3 tests/e2e/summary.py load "$REPORTS/load.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect service logs
+        if: failure()
+        run: mkdir -p "$REPORTS" && tests/e2e/stack.sh logs > "$REPORTS/stack.log"
+      - name: Upload load evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: load-evidence-${{ env.SOURCE_SHA }}
+          path: ${{ env.REPORTS }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove the stack
+        if: always()
+        run: tests/e2e/stack.sh down

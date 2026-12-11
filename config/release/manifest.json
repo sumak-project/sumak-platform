@@ -1,19 +1,15 @@
 {
-  "release": "v0.2.0",
+  "release": "v0.3.0",
   "source_branch": "qa",
-  "source_commit": "6de1fae8524a61a66f5c52cdbf35798090b8d568",
+  "source_commit": "62bc87d01d84f9f4c274c0080004e0e510831f56",
   "adapted_files": [
     ".github/workflows/cd-prod-images.yml",
     ".github/workflows/test-suite.yml",
     "config/prod/api-gateway-values.yaml",
+    "config/prod/bff-admin-values.yaml",
     "config/release/manifest.json",
     "infra/accounts/sumak-prod-core/us-east-1/prod/ecr-platform/main.tf",
     "platform/api-gateway/Dockerfile",
-    "services/config-svc/Dockerfile",
-    "services/identity-svc/Dockerfile",
-    "settings.gradle.kts",
-    "tests/e2e/compose.yaml",
-    "tests/e2e/stack.sh",
-    "tests/e2e/summary.py"
+    "settings.gradle.kts"
   ]
 }
