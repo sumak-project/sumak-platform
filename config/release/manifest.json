@@ -1,7 +1,7 @@
 {
   "release": "v0.4.0",
   "source_branch": "qa",
-  "source_commit": "62bc87d01d84f9f4c274c0080004e0e510831f56",
+  "source_commit": "e3b60c0e05cdc3b453c7c51b89ab7bb340eb5c84",
   "adapted_files": [
     ".github/workflows/cd-prod-images.yml",
     ".github/workflows/test-suite.yml",

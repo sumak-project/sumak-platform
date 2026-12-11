@@ -88,6 +88,10 @@ jobs:
           node-version: "22"
       - name: Install the locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # Gate: the dependency review covers Gradle only and Trivy scans the final image,
+      # which holds just the static bundle, so npm advisories were never checked.
+      - name: Audit the runtime dependencies (high and critical fail)
+        run: npm audit --omit=dev --audit-level=high
       - name: Run the web unit tests
         run: npm test
       - name: Build the production bundle
