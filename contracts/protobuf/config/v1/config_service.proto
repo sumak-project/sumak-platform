@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package sumak.config.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.config.v1";
+
+service ConfigService {
+  rpc Configuration(ConfigurationRequest) returns (ConfigurationResponse);
+  rpc AgeThresholds(AgeThresholdsRequest) returns (AgeThresholdsResponse);
+  rpc UpdateAgeThresholds(UpdateAgeThresholdsRequest) returns (UpdateAgeThresholdsResponse);
+  rpc FeatureAvailability(FeatureAvailabilityRequest) returns (FeatureAvailabilityResponse);
+  rpc GetEffectiveRule(GetEffectiveRuleRequest) returns (GetEffectiveRuleResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message ConfigurationRequest {
+  RequestContext context = 1;
+  repeated string keys = 2;
+  google.protobuf.Timestamp as_of = 3;
+}
+
+message ConfigurationResponse {
+  repeated ParameterVersion parameters = 1;
+}
+
+message AgeThresholdsRequest {
+  RequestContext context = 1;
+  google.protobuf.Timestamp as_of = 2;
+}
+
+message AgeThresholdsResponse {
+  int32 registration_age = 1;
+  int32 vote_age = 2;
+  int32 incident_age = 3;
+  int64 rule_version = 4;
+}
+
+message UpdateAgeThresholdsRequest {
+  RequestContext context = 1;
+  optional int32 registration_age = 2;
+  optional int32 vote_age = 3;
+  optional int32 incident_age = 4;
+  google.protobuf.Timestamp effective_from = 5;
+  int64 expected_version = 6;
+  string command_id = 7;
+}
+
+message UpdateAgeThresholdsResponse {
+  int64 version = 1;
+  ConfigurationState status = 2;
+}
+
+message FeatureAvailabilityRequest {
+  RequestContext context = 1;
+}
+
+message FeatureAvailabilityResponse {
+  repeated Feature features = 1;
+}
+
+message GetEffectiveRuleRequest {
+  RequestContext context = 1;
+  string rule_code = 2;
+  google.protobuf.Timestamp as_of = 3;
+}
+
+message GetEffectiveRuleResponse {
+  string rule_ref = 1;
+  int64 version = 2;
+  google.protobuf.Struct parameters = 3;
+  google.protobuf.Timestamp effective_from = 4;
+  google.protobuf.Timestamp effective_until = 5;
+}
+
+message ParameterVersion {
+  string key = 1;
+  int64 version = 2;
+  string value_type = 3;
+  // JSON-encoded value, validated by config-svc against value_type.
+  string value = 4;
+  google.protobuf.Timestamp effective_from = 5;
+  google.protobuf.Timestamp effective_until = 6;
+  ConfigurationState state = 7;
+}
+
+message Feature {
+  string feature = 1;
+  int64 version = 2;
+  bool enabled = 3;
+}
+
+enum ConfigurationState {
+  CONFIGURATION_STATE_UNSPECIFIED = 0;
+  CONFIGURATION_STATE_DRAFT = 1;
+  CONFIGURATION_STATE_PUBLISHED = 2;
+  CONFIGURATION_STATE_SUPERSEDED = 3;
+}

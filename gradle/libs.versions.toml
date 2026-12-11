@@ -1,0 +1,3 @@
+[versions]
+java = "21"
+spotless = "7.0.2"
