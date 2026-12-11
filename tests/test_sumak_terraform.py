@@ -79,6 +79,100 @@ def run(command, runner, tmp, **kw):
 def applied(c):
     return c[0][0] == "terraform" and "apply" in c[0] and c[0][-1].endswith(".tfplan")
 
+QA, PROD = "333333333333", "444444444444"
+ACCOUNTS = {"qa": QA, "prod": PROD}
+
+def run_env(command, environment, runner, tmp, **kw):
+    out = []
+    rc = tf.run_terraform(command, environment, account_id=ACCOUNTS[environment], env={"PATH": "/usr/bin"},
+                          runner=runner, emit=out.append, repo_root=tmp, secrets=["topsecret"], **kw)
+    return rc, out, runner.calls
+
+class PerEnv(unittest.TestCase):
+    def test_qa_prod_plan_resolve_own_dir_bucket_profile_and_no_integration(self):
+        for env, profile, prefix in (("qa", "sumak-qa", "sumak-qa"), ("prod", "sumak-prod-core", "sumak-prod")):
+            with self.subTest(env=env):
+                with tempfile.TemporaryDirectory() as tmp:
+                    rc, out, calls = run_env("plan", env, Fake(applied=list(ORDER)), tmp)
+                self.assertEqual(rc, 0)
+                bucket = prefix + "-tfstate-" + ACCOUNTS[env] + "-us-east-1"
+                tfc = [(a, e) for a, e in calls if a[0] == "terraform"]
+                account_dir = os.path.join("infra", "accounts", profile, "us-east-1", env)
+                self.assertTrue(all(account_dir in a[1] for a, _ in tfc))
+                self.assertTrue(all("-backend-config=bucket=" + bucket in a for a, _ in tfc if "init" in a))
+                self.assertTrue(all("TF_VAR_integration_account_id" not in e and e["TF_VAR_account_id"] == ACCOUNTS[env] for _, e in tfc))
+                self.assertTrue(all(os.path.join(".sumak", "tf", ACCOUNTS[env]) in e["TF_DATA_DIR"] for _, e in tfc))
+                aws = [a for a, _ in calls if a[0] == "aws"]
+                self.assertEqual({a[2] for a in aws}, {profile})
+                self.assertTrue(any(("s3://" + bucket + "/us-east-1/" + env + "/network/terraform.tfstate") in " ".join(a) for a in aws))
+                self.assertIn("sumak plan " + env + ": region", out[0])
+
+    def test_dev_still_gets_integration_var(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = Fake(applied=list(ORDER)); run("plan", r, tmp)
+        envs = [e for a, e in r.calls if a[0] == "terraform"]
+        self.assertTrue(all(e["TF_VAR_integration_account_id"] == INTEGRATION for e in envs))
+
+    def test_bastion_and_cluster_lookups_use_environment_names(self):
+        for env, cluster in (("qa", "sumak-qa"), ("prod", "sumak-prod")):
+            with self.subTest(env=env):
+                with tempfile.TemporaryDirectory() as tmp:
+                    r = Fake(applied=list(ORDER))
+                    orig = r._aws
+                    def aws(a, orig=orig, env=env):
+                        if a[7:9] == ["ec2", "describe-instances"]:
+                            tag = "sumak-" + env + "-bastion"
+                            insts = [{"InstanceId": "i-b", "InstanceType": "t3.micro", "State": {"Name": "running"}, "CpuOptions": {"CoreCount": 2, "ThreadsPerCore": 1}, "Tags": [{"Key": "Name", "Value": tag}]}]
+                            return ok(json.dumps({"Reservations": [{"Instances": insts}]}))
+                        return orig(a)
+                    r._aws = aws
+                    run_env("plan", env, r, tmp)
+                envs = {a[1].split("chdir=")[-1]: e for a, e in r.calls if a[0] == "terraform"}
+                b = next(v for k, v in envs.items() if k.endswith("/bastion"))
+                self.assertEqual(b["TF_VAR_existing_running_ec2_count"], "0")  # own bastion excluded
+                self.assertTrue(any(a[0] == "aws" and "describe-cluster" in a and cluster in a for a, _ in r.calls))
+
+    def test_apply_confirm_must_match_that_environments_account(self):
+        for env, other in (("qa", PROD), ("prod", QA), ("qa", DEV)):
+            with self.subTest(env=env, other=other):
+                with tempfile.TemporaryDirectory() as tmp:
+                    r = Fake(applied=list(ORDER))
+                    with self.assertRaises(tf.TerraformError) as ctx:
+                        run_env("apply", env, r, tmp, confirm=other)
+                self.assertIn(env, str(ctx.exception))
+                self.assertEqual(r.created, [])
+                self.assertEqual([c for c in r.calls if applied(c)], [])
+
+    def test_apply_creates_only_own_bucket_and_refuses_destroy(self):
+        for env, prefix in (("qa", "sumak-qa"), ("prod", "sumak-prod")):
+            with self.subTest(env=env):
+                with tempfile.TemporaryDirectory() as tmp:
+                    r = Fake(applied=list(ORDER), bucket=False)
+                    rc, out, calls = run_env("apply", env, r, tmp, confirm=ACCOUNTS[env])
+                self.assertEqual(rc, 0)
+                self.assertEqual(r.created, [prefix + "-tfstate-" + ACCOUNTS[env] + "-us-east-1"])
+                self.assertEqual(len([c for c in calls if applied(c)]), len(ORDER))
+                with tempfile.TemporaryDirectory() as tmp:
+                    r = Fake(applied=list(ORDER), changes=[{"change": {"actions": ["delete", "create"]}}])
+                    rc, out, calls = run_env("apply", env, r, tmp, confirm=ACCOUNTS[env])
+                self.assertEqual((rc, [c for c in calls if applied(c)]), (1, []))
+
+    def test_unknown_environment_refused_listing_supported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(tf.TerraformError) as ctx:
+                tf.run_terraform("plan", "staging", account_id=QA, env={}, runner=Fake(), emit=lambda m: None, repo_root=tmp)
+        for name in ("dev", "qa", "prod"):
+            self.assertIn(name, str(ctx.exception))
+
+    def test_dev_account_id_alias_and_roots_exist_per_environment(self):
+        for env in tf.envs.ENVIRONMENTS.values():
+            for root in env.roots:
+                self.assertTrue((REPO_ROOT / env.account_dir_rel / root).is_dir(), env.name + "/" + root)
+            self.assertTrue(set(env.roots).isdisjoint(tf.EXCLUDED_ROOTS))
+            for root in env.roots:  # state key in each versions.tf matches the pattern
+                text = (REPO_ROOT / env.account_dir_rel / root / "versions.tf").read_text(encoding="utf-8")
+                self.assertIn('"' + env.state_key_for(root) + '"', text)
+
 class T(unittest.TestCase):
     def test_order_and_exclusions(self):
         self.assertEqual(tf.ROOTS, ORDER)

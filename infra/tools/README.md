@@ -1,8 +1,26 @@
-# SUMAK operator tools image (SCRUM-178, slice 1)
+# SUMAK operator tools image (SCRUM-178, slice 1; per environment since SCRUM-182)
 
 ## What exists
 
-Slice 1 of `./sumak up dev`. **`./sumak check dev`, `./sumak plan dev` and `./sumak apply dev` exist.**
+Slice 1 of `./sumak up dev`. **`./sumak check|plan|apply <dev|qa|prod>` exist.**
+
+### Per environment (SCRUM-182)
+
+Environments are defined in `scripts/sumak/environments.py` (names verified against the Terraform roots):
+
+| env | key prefix | AWS profile | state bucket | Terraform directory | cluster / bastion tag |
+| --- | --- | --- | --- | --- | --- |
+| `dev` | `SUMAK_DEV` (+ `SUMAK_DEV_INTEGRATION`) | `sumak-dev` (+ `sumak-dev-integration`) | `sumak-dev-tfstate-<account>-us-east-1` | `infra/accounts/sumak-dev/us-east-1/dev` | `sumak-dev` / `sumak-dev-bastion` |
+| `qa` | `SUMAK_QA` | `sumak-qa` | `sumak-qa-tfstate-<account>-us-east-1` | `infra/accounts/sumak-qa/us-east-1/qa` | `sumak-qa` / `sumak-qa-bastion` |
+| `prod` | `SUMAK_PROD` | `sumak-prod-core` | `sumak-prod-tfstate-<account>-us-east-1` | `infra/accounts/sumak-prod-core/us-east-1/prod` | `sumak-prod` / `sumak-prod-bastion` |
+
+- Each environment reads ONLY its own `SUMAK_<ENV>_*` keys; keys of other environments are ignored and never
+  required (a file with only `SUMAK_QA_*` works for `check qa` and fails clearly for `check prod`).
+- Only dev has an integration account; qa and prod need just their 4 account keys (`AWS_ACCOUNT_ID`,
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`); Telegram keys are optional for them
+  (both or none) and mandatory for dev (unchanged).
+- `apply <env> --confirm <id>` must equal THAT environment's account id; destroy/replace needs `--allow-destroy`.
+- Same 9 ordered roots in every environment. The text below describes dev; qa and prod substitute the table values.
 
 - `./sumak check dev` — read-only verification:
   - parses `credentials.env` at the repo root as plain `KEY=VALUE`

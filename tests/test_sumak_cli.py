@@ -548,7 +548,7 @@ class AwsWiringTest(SumakCliTestBase):
     def test_unknown_environment_rejected(self):
         runner = FakeAws()
         with self.assertRaises(cli.CheckError):
-            cli.run_check("prod", self.credentials_file, runner=runner, base_env={}, emit=lambda m: None)
+            cli.run_check("staging", self.credentials_file, runner=runner, base_env={}, emit=lambda m: None)
         self.assertEqual(runner.calls, [])
 
     def test_tempdir_removed_on_failure(self):
@@ -559,6 +559,150 @@ class AwsWiringTest(SumakCliTestBase):
         tmpdirs = {path for path, _, _ in runner.seen_private_files}
         for path in tmpdirs:
             self.assertFalse(os.path.exists(path))
+
+
+QA_ACCOUNT = "333333333333"
+PROD_ACCOUNT = "444444444444"
+ENV_ACCOUNTS = {"qa": QA_ACCOUNT, "prod": PROD_ACCOUNT}
+ENV_PROFILES = {"qa": "sumak-qa", "prod": "sumak-prod-core"}
+
+
+def env_entries(env: str, telegram: bool = False) -> dict:
+    prefix = "SUMAK_" + env.upper()
+    entries = {
+        prefix + "_AWS_ACCOUNT_ID": ENV_ACCOUNTS[env],
+        prefix + "_AWS_ACCESS_KEY_ID": "AKIAEXAMPLE" + env.upper() + "KEY01",
+        prefix + "_AWS_SECRET_ACCESS_KEY": env + "-secret-access-key-EXAMPLE",
+        prefix + "_AWS_SESSION_TOKEN": "",
+    }
+    if telegram:
+        entries[prefix + "_TELEGRAM_BOT_TOKEN"] = env + "-telegram-token-EXAMPLE"
+        entries[prefix + "_TELEGRAM_CHAT_ID"] = env + "-telegram-chat-EXAMPLE"
+    return entries
+
+
+class PerEnvironmentTest(SumakCliTestBase):
+    def check_env(self, env, entries, runner=None):
+        runner = runner or FakeAws()
+        runner.accounts = {"sumak-dev": DEV_ACCOUNT, "sumak-dev-integration": INTEGRATION_ACCOUNT,
+                           "sumak-qa": QA_ACCOUNT, "sumak-prod-core": PROD_ACCOUNT}
+        emitted = []
+        self.write_credentials(entries)
+        code = cli.run_check(env, self.credentials_file, runner=runner,
+                             base_env={"PATH": "/usr/bin"}, emit=emitted.append)
+        return code, emitted, runner
+
+    def test_registry_names_match_terraform(self):
+        envs = cli.envs.ENVIRONMENTS
+        self.assertEqual(set(envs), {"dev", "qa", "prod"})
+        self.assertEqual(envs["dev"].state_bucket(DEV_ACCOUNT), "sumak-dev-tfstate-" + DEV_ACCOUNT + "-us-east-1")
+        self.assertEqual(envs["qa"].state_bucket(QA_ACCOUNT), "sumak-qa-tfstate-" + QA_ACCOUNT + "-us-east-1")
+        self.assertEqual(envs["prod"].state_bucket(PROD_ACCOUNT), "sumak-prod-tfstate-" + PROD_ACCOUNT + "-us-east-1")
+        for name, account in (("dev", "sumak-dev"), ("qa", "sumak-qa"), ("prod", "sumak-prod-core")):
+            self.assertTrue((REPO_ROOT / envs[name].account_dir_rel).is_dir(), name)
+            self.assertEqual(envs[name].aws_profile, account)
+        self.assertEqual([e.needs_integration_account for e in envs.values()], [True, False, False])
+        self.assertEqual((envs["qa"].cluster_name, envs["qa"].bastion_name_tag), ("sumak-qa", "sumak-qa-bastion"))
+        self.assertEqual((envs["prod"].cluster_name, envs["prod"].bastion_name_tag), ("sumak-prod", "sumak-prod-bastion"))
+
+    def test_qa_only_file_works_for_qa_and_never_touches_dev(self):
+        for env in ("qa", "prod"):
+            with self.subTest(env=env):
+                code, emitted, runner = self.check_env(env, env_entries(env))
+                self.assertEqual(code, 0)
+                profiles = {argv[argv.index("--profile") + 1] for argv, _ in runner.calls}
+                self.assertEqual(profiles, {ENV_PROFILES[env]})
+                self.assertIn("sumak check " + env + ": OK", emitted[-1])
+                self.assertTrue(any("sumak-" + ("qa" if env == "qa" else "prod") + "-tfstate-" in m for m in emitted))
+
+    def test_qa_file_fails_clearly_for_prod_and_dev(self):
+        self.write_credentials(env_entries("qa"))
+        for env, marker in (("prod", "SUMAK_PROD_AWS_ACCOUNT_ID"), ("dev", "SUMAK_DEV_AWS_ACCOUNT_ID")):
+            with self.subTest(env=env):
+                with self.assertRaises(cli.CredentialsError) as ctx:
+                    cli.load_credentials(self.credentials_file, env)
+                self.assertIn(marker, str(ctx.exception))
+                self.assertIn("'" + env + "'", str(ctx.exception))
+
+    def test_other_environment_keys_are_ignored_not_read(self):
+        entries = base_entries()
+        entries.update(env_entries("qa", telegram=True))
+        creds = cli.load_credentials(self.write_credentials(entries), "dev")
+        self.assertEqual(creds.account.account_id, DEV_ACCOUNT)
+        self.assertNotIn("qa-secret-access-key-EXAMPLE", creds.secrets())
+        qa = cli.load_credentials(self.credentials_file, "qa")
+        self.assertIsNone(qa.integration)
+        self.assertEqual(qa.account.account_id, QA_ACCOUNT)
+        self.assertNotIn(DEV_SECRET_KEY, qa.secrets())
+
+    def test_qa_prod_have_no_integration_keys_and_telegram_is_optional(self):
+        for env in ("qa", "prod"):
+            with self.subTest(env=env):
+                creds = cli.load_credentials(self.write_credentials(env_entries(env)), env)
+                self.assertEqual((creds.telegram_bot_token, creds.telegram_chat_id), ("", ""))
+                with_tg = cli.load_credentials(self.write_credentials(env_entries(env, telegram=True)), env)
+                self.assertTrue(with_tg.telegram_bot_token and with_tg.telegram_chat_id)
+                half = env_entries(env, telegram=True)
+                half["SUMAK_" + env.upper() + "_TELEGRAM_CHAT_ID"] = ""
+                with self.assertRaises(cli.CredentialsError):
+                    cli.load_credentials(self.write_credentials(half), env)
+                # an integration key is not a key of this environment
+                bad = env_entries(env)
+                bad["SUMAK_" + env.upper() + "_INTEGRATION_AWS_ACCOUNT_ID"] = "1"
+                with self.assertRaises(cli.CredentialsError):
+                    cli.load_credentials(self.write_credentials(bad), env)
+
+    def test_account_mismatch_names_the_right_profile(self):
+        runner = FakeAws()
+        runner.accounts = {"sumak-qa": "999999999999"}
+        self.write_credentials(env_entries("qa"))
+        with self.assertRaises(cli.CheckError) as ctx:
+            cli.run_check("qa", self.credentials_file, runner=runner, base_env={}, emit=lambda m: None)
+        self.assertIn("sumak-qa", str(ctx.exception))
+
+    def test_aws_files_only_contain_the_environment_profile(self):
+        code, _, runner = self.check_env("prod", env_entries("prod"))
+        self.assertEqual(code, 0)
+        content = runner.seen_private_files[0][2] + runner.seen_private_files[1][2]
+        self.assertIn("[profile sumak-prod-core]", content)
+        self.assertNotIn("sumak-dev", content)
+
+    def test_unknown_environment_lists_supported(self):
+        with self.assertRaises(cli.CheckError) as ctx:
+            cli.run_check("staging", self.credentials_file, runner=FakeAws(), base_env={}, emit=lambda m: None)
+        for name in ("dev", "qa", "prod"):
+            self.assertIn(name, str(ctx.exception))
+
+    def test_main_plan_unknown_environment_nonzero(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = cli.main(["--credentials", str(self.credentials_file), "plan", "staging"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("qa", stderr.getvalue())
+
+    def test_main_check_prod_with_dev_only_file_fails_clearly(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = cli.main(["--credentials", str(self.credentials_file), "check", "prod"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("SUMAK_PROD_AWS_ACCOUNT_ID", stderr.getvalue())
+        self.assertNotIn(DEV_SECRET_KEY, stderr.getvalue())
+
+    def test_credentials_example_documents_every_environment(self):
+        example = (REPO_ROOT / "credentials.example").read_text(encoding="utf-8")
+        for prefix in ("SUMAK_QA_AWS_ACCOUNT_ID=", "SUMAK_PROD_AWS_SESSION_TOKEN="):
+            self.assertIn("# " + prefix, example)
+
+    def test_wrapper_rejects_unknown_environment_before_docker(self):
+        import subprocess
+        for command in ("check", "plan", "apply"):
+            result = subprocess.run([str(REPO_ROOT / "sumak"), command, "staging"], capture_output=True, text=True, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("<dev|qa|prod>", result.stderr)
+
+    def test_wrapper_names_every_environment(self):
+        source = (REPO_ROOT / "sumak").read_text(encoding="utf-8")
+        self.assertIn("dev|qa|prod", source)
 
 
 class CliMainTest(SumakCliTestBase):
@@ -587,7 +731,7 @@ class CliMainTest(SumakCliTestBase):
     def test_check_unknown_environment_nonzero(self):
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            code = cli.main(["--credentials", str(self.credentials_file), "check", "prod"])
+            code = cli.main(["--credentials", str(self.credentials_file), "check", "staging"])
         self.assertNotEqual(code, 0)
 
     def test_check_dev_missing_credentials_nonzero(self):
