@@ -1,0 +1,7 @@
+.logo { object-fit: contain; mix-blend-mode: var(--logo-blend); filter: var(--logo-filter); }
+.watermark { position: fixed; inset: 0; z-index: 0; display: grid; place-items: center; pointer-events: none; overflow: hidden; }
+.watermark img {
+  width: min(62vmin, 34rem); aspect-ratio: 354 / 376; object-fit: contain;
+  opacity: var(--watermark-opacity); mix-blend-mode: var(--logo-blend); filter: var(--logo-filter);
+  animation: fade var(--motion-slow) var(--ease-out);
+}
