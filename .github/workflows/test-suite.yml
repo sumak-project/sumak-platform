@@ -1,6 +1,6 @@
 name: Test Suite
 
-# Unit, functional, end-to-end and load tests. Everything runs on the runner with
+# Unit, web, functional, end-to-end and load tests. Everything runs on the runner with
 # synthetic data: no AWS access and no repository secrets.
 on:
   pull_request:
@@ -66,6 +66,33 @@ jobs:
             platform/bff-admin/build/reports/tests/test
           if-no-files-found: error
           retention-days: 14
+
+  web:
+    name: Web tests (admin web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/admin-web
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Install the locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # Gate: the dependency review covers Gradle only and Trivy scans the final image,
+      # which holds just the static bundle, so npm advisories were never checked.
+      - name: Audit the runtime dependencies (high and critical fail)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Run the web unit tests
+        run: npm test
+      - name: Build the production bundle
+        run: npm run build
 
   functional:
     name: Functional tests (gRPC, ephemeral stack)
