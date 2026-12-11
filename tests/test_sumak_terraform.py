@@ -82,9 +82,13 @@ def applied(c):
 QA, PROD = "333333333333", "444444444444"
 ACCOUNTS = {"qa": QA, "prod": PROD}
 
-def run_env(command, environment, runner, tmp, **kw):
+CERT = "arn:aws:acm:us-east-1:000000000000:certificate/test"
+
+def run_env(command, environment, runner, tmp, extra_env=None, **kw):
     out = []
-    rc = tf.run_terraform(command, environment, account_id=ACCOUNTS[environment], env={"PATH": "/usr/bin"},
+    base = {"PATH": "/usr/bin", "SUMAK_" + environment.upper() + "_CERTIFICATE_ARN": CERT}
+    base.update(extra_env or {})
+    rc = tf.run_terraform(command, environment, account_id=ACCOUNTS[environment], env=base,
                           runner=runner, emit=out.append, repo_root=tmp, secrets=["topsecret"], **kw)
     return rc, out, runner.calls
 
@@ -151,7 +155,7 @@ class PerEnv(unittest.TestCase):
                     rc, out, calls = run_env("apply", env, r, tmp, confirm=ACCOUNTS[env])
                 self.assertEqual(rc, 0)
                 self.assertEqual(r.created, [prefix + "-tfstate-" + ACCOUNTS[env] + "-us-east-1"])
-                self.assertEqual(len([c for c in calls if applied(c)]), len(ORDER))
+                self.assertEqual(len([c for c in calls if applied(c)]), len(tf.envs.get_environment(env).roots))
                 with tempfile.TemporaryDirectory() as tmp:
                     r = Fake(applied=list(ORDER), changes=[{"change": {"actions": ["delete", "create"]}}])
                     rc, out, calls = run_env("apply", env, r, tmp, confirm=ACCOUNTS[env])
@@ -168,14 +172,89 @@ class PerEnv(unittest.TestCase):
         for env in tf.envs.ENVIRONMENTS.values():
             for root in env.roots:
                 self.assertTrue((REPO_ROOT / env.account_dir_rel / root).is_dir(), env.name + "/" + root)
-            self.assertTrue(set(env.roots).isdisjoint(tf.EXCLUDED_ROOTS))
+            self.assertTrue(set(env.roots).isdisjoint(env.excluded_roots))
             for root in env.roots:  # state key in each versions.tf matches the pattern
                 text = (REPO_ROOT / env.account_dir_rel / root / "versions.tf").read_text(encoding="utf-8")
                 self.assertIn('"' + env.state_key_for(root) + '"', text)
 
+class QaProdRoots(unittest.TestCase):
+    """SCRUM-285: every QA/PROD root plans with zero manual variables."""
+    EXPECT = {"qa": ORDER + ("alb", "n8n-connectivity"), "prod": ORDER + ("alb", "n8n")}
+
+    def tf_envs(self, env, runner):
+        return {a[1].split("chdir=")[-1].rsplit("/", 1)[-1]: e for a, e in runner.calls if a[0] == "terraform"}
+
+    def test_roots_order_and_exclusions_per_environment(self):
+        for env, roots in self.EXPECT.items():
+            self.assertEqual(tf.envs.get_environment(env).roots, roots)
+            for r in roots:
+                self.assertTrue((REPO_ROOT / tf.envs.get_environment(env).account_dir_rel / r).is_dir(), env + "/" + r)
+        self.assertEqual(tf.envs.get_environment("qa").excluded_roots, ("n8n",))
+        self.assertEqual(tf.envs.get_environment("prod").excluded_roots, ("n8n-connectivity",))
+
+    def test_variables_derived_for_qa_and_prod_without_files(self):
+        for env in ("qa", "prod"):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                r = Fake(applied=list(ORDER) + ["network-boundaries"])
+                rc, out, _ = run_env("plan", env, r, tmp)
+                self.assertEqual(rc, 0, out)
+                e = self.tf_envs(env, r)
+                self.assertEqual(list(dict.fromkeys(k for k in e)), list(self.EXPECT[env]))
+                self.assertEqual(e["eks"]["TF_VAR_cluster_role_arn"], "arn:x:LabEksClusterRole")
+                self.assertEqual(json.loads(e["eks"]["TF_VAR_private_subnet_ids"]), ["subnet-app-a", "subnet-app-b", "subnet-app-c"])
+                self.assertEqual(e["postgresql"]["TF_VAR_admin_security_group_id"], "sg-bastion")
+                self.assertEqual(e["bastion"]["TF_VAR_existing_running_ec2_count"], "2")  # fake bastion carries the dev tag
+                self.assertEqual(e["alb"]["TF_VAR_certificate_arn"], CERT)
+                self.assertEqual(e["network"]["TF_VAR_account_id"], ACCOUNTS[env])
+                created = [os.path.join(d, f) for d, _, fs in os.walk(tmp) for f in fs]
+                self.assertFalse([f for f in created if f.endswith((".tfvars", ".tfvars.json"))], created)
+                self.assertFalse(any(CERT in line for line in out))
+                self.assertFalse(any("TF_VAR" in " ".join(a) for a, _ in r.calls))  # env only, never argv
+
+    def test_alb_without_certificate_gives_actionable_error_and_others_still_plan(self):
+        for env in ("qa", "prod"):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                r = Fake(applied=list(ORDER) + ["network-boundaries"])
+                out = []
+                rc = tf.run_terraform("plan", env, account_id=ACCOUNTS[env], env={"PATH": "/usr/bin"}, runner=r, emit=out.append, repo_root=tmp)
+                text = "\n".join(out)
+                self.assertEqual(rc, 1)
+                self.assertIn("root 'alb', variable 'certificate_arn'", text)
+                self.assertIn("SUMAK_" + env.upper() + "_CERTIFICATE_ARN", text)
+                self.assertIn("SCRUM-286", text)
+                self.assertIn("ROOT postgresql:", text)
+
+    def test_missing_remote_state_blocks_named_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, out, _ = run_env("plan", "qa", Fake(applied=[r for r in ORDER if r != "network-boundaries"]), tmp)  # state absent
+        text = "\n".join(out)
+        self.assertEqual(rc, 1)
+        self.assertIn("ROOT alb: blocked", text)
+        self.assertIn("network-boundaries", text)
+
+    def test_lookup_failure_names_root_and_variables(self):
+        class NoRoles(Fake):
+            def _aws(self, a):
+                return ok(rc=1) if " ".join(a[7:9]).startswith("iam list-roles") else super()._aws(a)
+        with tempfile.TemporaryDirectory() as tmp:
+            rc, out, _ = run_env("plan", "prod", NoRoles(applied=list(ORDER)), tmp)
+        text = "\n".join(out)
+        self.assertIn("ROOT eks: error - root 'eks', variable(s) cluster_role_arn", text)
+
+    def test_destroy_guard_and_confirmation_hold_for_qa_prod(self):
+        for env in ("qa", "prod"):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                r = Fake(applied=list(ORDER) + ["network-boundaries"], changes=[{"change": {"actions": ["delete"]}}])
+                rc, out, calls = run_env("apply", env, r, tmp, confirm=ACCOUNTS[env])
+                self.assertEqual(rc, 1)
+                self.assertIn("--allow-destroy", "\n".join(out))
+                self.assertFalse(any(applied(c) for c in calls))
+                with self.assertRaises(tf.TerraformError):
+                    run_env("apply", env, Fake(), tmp, confirm="999", interactive=False)
+
 class T(unittest.TestCase):
     def test_order_and_exclusions(self):
-        self.assertEqual(tf.ROOTS, ORDER)
+        self.assertEqual(tf.ROOTS, ORDER)  # core roots; QA/PROD extend them (see PerEntry)
         for x in ("n8n", "n8n-connectivity", "alb"):
             self.assertIn(x, tf.EXCLUDED_ROOTS); self.assertNotIn(x, tf.ROOTS)
 

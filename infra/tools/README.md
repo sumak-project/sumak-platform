@@ -54,6 +54,16 @@ Environments are defined in `scripts/sumak/environments.py` (names verified agai
     `state-backend, network, network-boundaries, ecr, ecr-platform,
     bastion, eks, admin-access, postgresql`; **`n8n`, `n8n-connectivity`
     and `alb` are NOT included (later slice);**
+  - **QA and PROD (SCRUM-285)** run the same core roots plus, in order,
+    `alb` and `n8n-connectivity` (QA) or `alb` and `n8n` (PROD); QA has no
+    `n8n` root and PROD no `n8n-connectivity`. All variables are derived at run
+    time (remote state, read-only AWS lookups) and passed only as `TF_VAR_*`
+    to the Terraform subprocess, never written to disk. `alb` needs
+    `certificate_arn`: export `SUMAK_<QA|PROD>_CERTIFICATE_ARN`; if absent the
+    root reports an actionable error (a self-signed certificate comes with
+    SCRUM-286). A missing upstream state blocks that root; a failed lookup
+    names the root and variables. `apply` still needs `--confirm`/typed
+    confirmation and `--allow-destroy` for destructive plans;
   - state bucket `sumak-dev-tfstate-<account>-us-east-1`;
     `apply` creates it if missing for BOTH accounts (and
     `sumak-dev-integration-tfstate-<integration-account>-us-east-1`):
