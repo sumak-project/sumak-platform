@@ -188,12 +188,12 @@ def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
     check_upstreams(ctx, root)
     if root == "alb":
         arn = (ctx.env_base.get(ctx.environment.certificate_arn_key) or "").strip()
-        if not arn:  # SCRUM-286 will generate a self-signed certificate; until then it is supplied
-            _log(logging.WARN, "wire_vars", "certificate ARN missing", root=root, error_code="certificate_arn_missing")
-            raise TerraformError("root 'alb', variable 'certificate_arn': set " + ctx.environment.certificate_arn_key
-                                 + "=<ACM certificate ARN in this account> (import it with scripts/security/entry_certificate.sh);"
-                                 " automatic self-signed generation arrives with SCRUM-286")
-        extra = {"TF_VAR_certificate_arn": arn}
+        if arn:
+            _log(logging.INFO, "wire_vars", "using supplied certificate ARN", root=root, certificate_source="supplied")
+            extra = {"TF_VAR_certificate_arn": arn}
+        else:  # SCRUM-286: the alb module generates and imports a self-signed certificate
+            _log(logging.INFO, "wire_vars", "no certificate ARN; alb will use a self-signed certificate (browsers warn)",
+                 root=root, certificate_source="self_signed", env_var=ctx.environment.certificate_arn_key)
     if root == "bastion":
         c = bastion_counts(ctx)
         extra = {"TF_VAR_existing_running_ec2_count": str(c["existing_running_ec2_count"]),
@@ -217,7 +217,7 @@ def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
     return extra
 ROOT_VARS = {"bastion": "existing_running_ec2_count/existing_running_vcpu_count",
              "eks": "cluster_role_arn/node_role_arn/private_subnet_ids/availability_zones",
-             "postgresql": "vpc_id/private_data_subnet_ids/*_security_group_id", "alb": "certificate_arn"}
+             "postgresql": "vpc_id/private_data_subnet_ids/*_security_group_id", "alb": "certificate_arn (optional)"}
 def _wire_or_name(ctx: Ctx, root: str) -> Dict[str, str]:
     """wire_vars, but lookup failures name the root and its variables (SCRUM-285); Blocked stays Blocked."""
     try:

@@ -211,18 +211,17 @@ class QaProdRoots(unittest.TestCase):
                 self.assertFalse(any(CERT in line for line in out))
                 self.assertFalse(any("TF_VAR" in " ".join(a) for a, _ in r.calls))  # env only, never argv
 
-    def test_alb_without_certificate_gives_actionable_error_and_others_still_plan(self):
+    def test_alb_without_certificate_uses_self_signed_path(self):
         for env in ("qa", "prod"):
             with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
                 r = Fake(applied=list(ORDER) + ["network-boundaries"])
                 out = []
-                rc = tf.run_terraform("plan", env, account_id=ACCOUNTS[env], env={"PATH": "/usr/bin"}, runner=r, emit=out.append, repo_root=tmp)
-                text = "\n".join(out)
-                self.assertEqual(rc, 1)
-                self.assertIn("root 'alb', variable 'certificate_arn'", text)
-                self.assertIn("SUMAK_" + env.upper() + "_CERTIFICATE_ARN", text)
-                self.assertIn("SCRUM-286", text)
-                self.assertIn("ROOT postgresql:", text)
+                with self.assertLogs(tf.LOG, level="INFO") as logs:
+                    rc = tf.run_terraform("plan", env, account_id=ACCOUNTS[env], env={"PATH": "/usr/bin"}, runner=r, emit=out.append, repo_root=tmp)
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("TF_VAR_certificate_arn", self.tf_envs(env, r)["alb"])
+                self.assertTrue(any("self_signed" in line for line in logs.output), logs.output)
+                self.assertNotIn("variable 'certificate_arn'", "\n".join(out))
 
     def test_missing_remote_state_blocks_named_root(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -8,6 +8,13 @@ Applied; see `infra/evidence/SCRUM-167-entry-alb-waf.md`.
 
 ## Inputs
 
+Certificate (SCRUM-286): `certificate_arn` is optional. With it empty (default) the
+module generates a self-signed certificate and imports it into ACM, so an empty
+account gets a working HTTPS listener; browsers warn about it. Supply a real ACM
+certificate ARN to override (`operator.auto.tfvars` or `SUMAK_DEV_CERTIFICATE_ARN`
+for the CLI); then no self-signed resources exist. The generated key lives in the
+encrypted Terraform state, so use it only for non-trusted entry.
+
 1. Certificate, imported outside Terraform state (the key stays in
    `~/.sumak/tls/dev/`):
 
