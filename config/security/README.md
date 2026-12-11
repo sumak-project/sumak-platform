@@ -18,8 +18,8 @@ Pull requests targeting `dev` run three independent, fail-closed checks:
 
 Pull requests to `dev`, `qa` and `prod` also build every deployable image
 (`services/*`, `platform/*`, `infra/images/*`) and scan it with Trivy, failing
-on any HIGH or CRITICAL finding, fixed or not. The only exception, pending
-approval, is the bundled libraries of the n8n image (see
+on any HIGH or CRITICAL finding, fixed or not. The only exception, temporary,
+is the bundled libraries of the n8n image (see
 `architecture/decisions/ADR-0020-n8n-image-library-findings.md`). **Image scan gate** summarizes
 the result under one stable name. Dependency review does not see operating
 system packages, so it does not replace this check. Java runtime images run

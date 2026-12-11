@@ -1,6 +1,7 @@
 # ADR-0020: Temporary exception for application library findings in the n8n image
 
-- **Record status:** `PROPOSED` (needs reviewer `WAIVED_WITH_ADR`; not a pass)
+- **Record status:** `RECORDED`: `WAIVED_WITH_ADR`, temporary (not a pass)
+- **Approved by:** project owner and QA reviewer (`ldalomoto`), 2026-12-11
 - **Date:** 2026-12-11
 - **Jira:** SCRUM-277
 - **Owner:** project owner
