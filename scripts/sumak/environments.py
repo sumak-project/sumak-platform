@@ -15,7 +15,7 @@ ROOTS = ("state-backend", "network", "network-boundaries", "ecr", "ecr-platform"
          "bastion", "eks", "admin-access", "postgresql")  # ordered; same for every environment
 EXCLUDED_ROOTS = ("n8n", "n8n-connectivity", "alb")  # dev: later slice
 # SCRUM-285: QA and PROD also plan the entry/automation roots, after the core roots (dependency order).
-# QA: alb (needs certificate_arn) and n8n-connectivity (defaults only; reads network remote state).
+# QA: alb (certificate_arn optional; self-signed when absent) and n8n-connectivity (defaults only; reads network remote state).
 # PROD: alb and n8n (no variables). PROD has no n8n-connectivity root; QA has no n8n root.
 ROOTS_QA = ROOTS + ("alb", "n8n-connectivity")
 ROOTS_PROD = ROOTS + ("alb", "n8n")

@@ -32,3 +32,13 @@ output "web_acl_arn" {
   description = "Web ACL associated with the load balancer."
   value       = aws_wafv2_web_acl.this.arn
 }
+
+output "certificate_source" {
+  description = "Where the HTTPS listener certificate comes from: supplied (certificate_arn) or self_signed (generated)."
+  value       = local.certificate_source
+}
+
+output "listener_certificate_arn" {
+  description = "ACM certificate ARN used by the HTTPS listener."
+  value       = local.listener_certificate_arn
+}
