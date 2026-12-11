@@ -19,11 +19,11 @@ class SecurityScanningPolicyTests(unittest.TestCase):
             raise AssertionError(f"Security workflow is not implemented yet: {WORKFLOW}")
         cls.source = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_pr_to_dev_only_with_minimal_permissions_and_three_separate_jobs(self):
+    def test_pr_to_promotion_branches_with_minimal_permissions_and_three_separate_jobs(self):
         source = self.source
         self.assertRegex(source, r"(?m)^on:\s*$")
         self.assertRegex(source, r"(?ms)^on:\s*\n(?:(?!^[^\s]).*\n)*?\s+pull_request:\s*")
-        self.assertRegex(source, r"(?m)^\s{6}branches:\s*\n\s{8}-\s*dev\s*$")
+        self.assertRegex(source, r"(?m)^\s{4}branches:\s*\[dev, qa, prod\]\s*$")
         self.assertRegex(source, r"(?m)^permissions:\s*$")
         self.assertRegex(source, r"(?m)^\s{2}contents:\s*read\s*$")
         self.assertRegex(source, r"(?m)^\s{2}pull-requests:\s*read\s*$")
