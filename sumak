@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SUMAK operator entrypoint (SCRUM-178 slice 1 + SCRUM-179 ordered Terraform).
+# SUMAK operator entrypoint (SCRUM-178 slice 1 + SCRUM-179 ordered Terraform + SCRUM-182 per environment).
 # Host requirements: Git and Docker only. Builds infra/tools/Dockerfile
 # and runs scripts/sumak/cli.py inside it as the host uid, repo mounted
 # read-only, HOME on a writable tmp dir, ONLY <repo>/.sumak writable.
@@ -14,46 +14,54 @@ CLI_IN_CONTAINER="/repo/scripts/sumak/cli.py"
 
 usage() {
   cat >&2 <<'USAGE'
-usage: ./sumak check dev
-       ./sumak plan dev
-       ./sumak apply dev [--confirm <account-id>] [--allow-destroy]
-       ./sumak up dev   (NOT IMPLEMENTED yet; exits non-zero)
+usage: ./sumak check <dev|qa|prod>
+       ./sumak plan <dev|qa|prod>
+       ./sumak apply <dev|qa|prod> [--confirm <account-id>] [--allow-destroy]
+       ./sumak up <env>   (NOT IMPLEMENTED yet; exits non-zero)
+
+each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
+(dev also SUMAK_DEV_INTEGRATION_*; qa and prod have no integration account).
+--confirm must equal the account id of the selected environment.
 
 slice 1 (SCRUM-178): `check`; SCRUM-179 (part B): ordered `plan`/`apply`
 over state-backend, network, network-boundaries, ecr, ecr-platform,
 bastion, eks, admin-access, postgresql (n8n, n8n-connectivity, alb are a
 later slice). `plan` never writes; `apply` requires `apply <account-id>`
-or --confirm <account-id>. requires a credentials.env at the repo root
+or --confirm <account-id> (of the selected environment). requires a credentials.env at the repo root
 (see credentials.example). writable state dir: <repo>/.sumak
 USAGE
+}
+
+is_env() {
+  case "$1" in dev|qa|prod) return 0 ;; *) return 1 ;; esac
 }
 
 command="${1:-}"
 
 case "$command" in
   check)
-    if [[ "$#" -ne 2 || "${2:-}" != "dev" ]]; then
-      echo "${PROG}: usage: ./sumak check dev" >&2
+    if [[ "$#" -ne 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak check <dev|qa|prod>" >&2
       usage
       exit 1
     fi
-    PASS_ARGS=(check dev)
+    PASS_ARGS=(check "$2")
     ;;
   plan)
-    if [[ "$#" -lt 2 || "${2:-}" != "dev" ]]; then
-      echo "${PROG}: usage: ./sumak plan dev" >&2
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak plan <dev|qa|prod>" >&2
       usage
       exit 1
     fi
-    PASS_ARGS=(plan dev "${@:3}")
+    PASS_ARGS=(plan "$2" "${@:3}")
     ;;
   apply)
-    if [[ "$#" -lt 2 || "${2:-}" != "dev" ]]; then
-      echo "${PROG}: usage: ./sumak apply dev [--confirm <account-id>] [--allow-destroy]" >&2
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak apply <dev|qa|prod> [--confirm <account-id>] [--allow-destroy]" >&2
       usage
       exit 1
     fi
-    PASS_ARGS=(apply dev "${@:3}")
+    PASS_ARGS=(apply "$2" "${@:3}")
     ;;
   up)
     echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2

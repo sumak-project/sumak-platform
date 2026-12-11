@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""SUMAK operator CLI (SCRUM-178, slice 1 of `sumak up dev`).
+"""SUMAK operator CLI (SCRUM-178 slice 1; per-environment since SCRUM-182).
 
-Only `check dev` is implemented. It parses credentials.env as plain
-KEY=VALUE (never sourced/evaluated; unknown, duplicate, or missing keys
-are rejected), materializes a temporary AWS config/credentials pair
-(mode 0600; profiles `sumak-dev` and `sumak-dev-integration`; region
-us-east-1), verifies BOTH AWS accounts with `sts get-caller-identity`
-against the declared account IDs first, then runs read-only preflight
-checks. Only read-only AWS calls are made. No secret is ever printed,
-logged, or passed in command arguments. `up` is not implemented yet.
+`check|plan|apply <dev|qa|prod>`; `up` is not implemented. Environments live in environments.py.
+It parses credentials.env as plain KEY=VALUE (never sourced/evaluated; unknown or duplicate keys
+are rejected). Each environment reads ONLY its own keys (SUMAK_DEV_*, SUMAK_QA_*, SUMAK_PROD_*);
+another environment's keys are ignored and never required, so a file holding only SUMAK_QA_* works
+for `check qa`. It materializes a temporary AWS config/credentials pair (mode 0600; profile
+`sumak-dev` + `sumak-dev-integration` for dev, `sumak-qa` for qa, `sumak-prod-core` for prod; region
+us-east-1), verifies the AWS account(s) with `sts get-caller-identity` against the declared account
+IDs first (dev has an integration account, qa/prod do not), then runs read-only preflight checks.
+Only read-only AWS calls are made. No secret is ever printed, logged, or passed in command
+arguments.
 
 Python >= 3.9, standard library only.
 """
@@ -27,11 +29,22 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Sequence
 PROG = "sumak"
 REGION = "us-east-1"
 
-DEV_PROFILE = "sumak-dev"
-INTEGRATION_PROFILE = "sumak-dev-integration"
-PROFILES = (DEV_PROFILE, INTEGRATION_PROFILE)
+def _load_environments():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import environments  # noqa: WPS433
+    return environments
 
-PREFIX_DEV = "SUMAK_DEV"
+
+envs = _load_environments()
+Environment = envs.Environment
+
+DEV_PROFILE = envs.ENVIRONMENTS["dev"].aws_profile
+INTEGRATION_PROFILE = "sumak-dev-integration"
+PROFILES = (DEV_PROFILE, INTEGRATION_PROFILE)  # dev profiles; see profiles_for()
+
+PREFIX_DEV = envs.ENVIRONMENTS["dev"].key_prefix
 PREFIX_INTEGRATION = "SUMAK_DEV_INTEGRATION"
 
 KEY_ACCOUNT_ID = "AWS_ACCOUNT_ID"
@@ -39,8 +52,8 @@ KEY_ACCESS_KEY_ID = "AWS_ACCESS_KEY_ID"
 KEY_SECRET_ACCESS_KEY = "AWS_SECRET_ACCESS_KEY"
 KEY_SESSION_TOKEN = "AWS_SESSION_TOKEN"
 
-TELEGRAM_BOT_TOKEN_KEY = "SUMAK_DEV_TELEGRAM_BOT_TOKEN"
-TELEGRAM_CHAT_ID_KEY = "SUMAK_DEV_TELEGRAM_CHAT_ID"
+TELEGRAM_BOT_TOKEN_KEY = envs.ENVIRONMENTS["dev"].telegram_bot_token_key
+TELEGRAM_CHAT_ID_KEY = envs.ENVIRONMENTS["dev"].telegram_chat_id_key
 
 LAB_INSTANCE_PROFILE = "LabInstanceProfile"
 LAB_EKS_CLUSTER_ROLE = "LabEksClusterRole"
@@ -49,8 +62,8 @@ LAB_EKS_NODE_ROLE = "LabEksNodeRole"
 KEY_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 UP_NOT_IMPLEMENTED = (
-    "'up' is not implemented yet; slice 1 provides only '"
-    + PROG + " check dev' (up is NOT_RUN)"
+    "'up' is not implemented yet; provides '" + PROG
+    + " check|plan|apply <dev|qa|prod>' (up is NOT_RUN)"
 )
 
 # Only read-only AWS operations are ever invoked.
@@ -79,14 +92,20 @@ class AccountCredentials(NamedTuple):
 
 
 class Credentials(NamedTuple):
-    dev: AccountCredentials
-    integration: AccountCredentials
+    account: AccountCredentials  # the environment's own account
+    integration: Optional[AccountCredentials]  # dev only
     telegram_bot_token: str
     telegram_chat_id: str
 
+    @property
+    def dev(self) -> AccountCredentials:  # backward-compatible alias
+        return self.account
+
     def secrets(self) -> List[str]:
         values: List[str] = []
-        for account in (self.dev, self.integration):
+        for account in (self.account, self.integration):
+            if account is None:
+                continue
             values.extend(
                 [account.access_key_id, account.secret_access_key, account.session_token]
             )
@@ -106,25 +125,63 @@ AwsRunner = Callable[[List[str], Dict[str, str]], AwsResult]
 Reporter = Callable[[str], None]
 
 
-def _required_keys() -> List[str]:
+def get_environment(name: str) -> "Environment":
+    try:
+        return envs.get_environment(name)
+    except ValueError as exc:
+        raise CheckError(str(exc))
+
+
+def account_prefixes(env: "Environment") -> List[str]:
+    prefixes = [env.key_prefix]
+    if env.needs_integration_account:
+        prefixes.append(env.key_prefix + "_INTEGRATION")
+    return prefixes
+
+
+def _env_keys(env: "Environment") -> List[str]:
+    """Keys of ONE environment: required account keys (+ Telegram keys)."""
     keys: List[str] = []
-    for prefix in (PREFIX_DEV, PREFIX_INTEGRATION):
+    for prefix in account_prefixes(env):
         for suffix in (KEY_ACCOUNT_ID, KEY_ACCESS_KEY_ID, KEY_SECRET_ACCESS_KEY, KEY_SESSION_TOKEN):
             keys.append(prefix + "_" + suffix)
-    keys.extend([TELEGRAM_BOT_TOKEN_KEY, TELEGRAM_CHAT_ID_KEY])
     return keys
 
 
-REQUIRED_KEYS = tuple(_required_keys())
+def required_keys(env: "Environment") -> List[str]:
+    keys = _env_keys(env)
+    if env.name == "dev":  # dev Telegram values stay mandatory (unchanged behaviour)
+        keys.extend([env.telegram_bot_token_key, env.telegram_chat_id_key])
+    return keys
+
+
+def optional_keys(env: "Environment") -> List[str]:
+    return [] if env.name == "dev" else [env.telegram_bot_token_key, env.telegram_chat_id_key]
+
+
+def profiles_for(env: "Environment") -> List[str]:
+    return [env.aws_profile] + ([INTEGRATION_PROFILE] if env.needs_integration_account else [])
+
+
+REQUIRED_KEYS = tuple(required_keys(envs.ENVIRONMENTS["dev"]))
 REQUIRED_KEY_SET = frozenset(REQUIRED_KEYS)
+# every key of every environment is KNOWN; only the selected environment's keys are READ
+ALL_KNOWN_KEYS = frozenset(
+    key for e in envs.ENVIRONMENTS.values()
+    for key in required_keys(e) + optional_keys(e))
 
 
-def parse_credentials_text(text: str, source: str) -> Dict[str, str]:
-    """Parse plain KEY=VALUE lines. Never source/eval. Reject unknown,
-    duplicate, or missing keys. Values are verbatim; no quote stripping."""
+def parse_credentials_text(text: str, source: str, environment: str = "dev") -> Dict[str, str]:
+    """Parse plain KEY=VALUE lines. Never source/eval. Reject unknown or duplicate keys, and
+    missing keys of the selected environment. Keys of other environments are ignored (never
+    required, never read). Values are verbatim; no quote stripping."""
+    env = get_environment(environment)
+    own_required = frozenset(required_keys(env))
+    own_keys = own_required | frozenset(optional_keys(env))
     if "\x00" in text:
         raise CredentialsError(source + ": NUL byte is not allowed")
     entries: Dict[str, str] = {}
+    seen: set = set()
     for lineno, raw_line in enumerate(text.split("\n"), start=1):
         line = raw_line[:-1] if raw_line.endswith("\r") else raw_line
         if line == "":
@@ -144,15 +201,18 @@ def parse_credentials_text(text: str, source: str) -> Dict[str, str]:
             raise CredentialsError(
                 source + ": line " + str(lineno) + ": invalid key name"
             )
-        if key not in REQUIRED_KEY_SET:
+        if key not in ALL_KNOWN_KEYS:
             # Do not echo the key name: it may itself contain secret material.
             raise CredentialsError(source + ": line " + str(lineno) + ": unknown key")
-        if key in entries:
+        if key in seen:
             raise CredentialsError(source + ": duplicate key: " + key)
-        entries[key] = value
-    missing = sorted(REQUIRED_KEY_SET - set(entries))
+        seen.add(key)
+        if key in own_keys:
+            entries[key] = value
+    missing = sorted(own_required - set(entries))
     if missing:
-        raise CredentialsError(source + ": missing key(s): " + ", ".join(missing))
+        raise CredentialsError(
+            source + ": missing key(s) for environment '" + env.name + "': " + ", ".join(missing))
     return entries
 
 
@@ -175,7 +235,7 @@ def _account(entries: Dict[str, str], prefix: str) -> AccountCredentials:
     return AccountCredentials(account_id, access_key_id, secret_access_key, session_token)
 
 
-def load_credentials(path: os.PathLike) -> Credentials:
+def load_credentials(path: os.PathLike, environment: str = "dev") -> Credentials:
     path_str = os.fspath(path)
     try:
         with open(path_str, "r", encoding="utf-8") as handle:
@@ -184,22 +244,29 @@ def load_credentials(path: os.PathLike) -> Credentials:
         raise CredentialsError(
             "cannot read credentials file " + path_str + ": " + (exc.strerror or "I/O error")
         )
-    entries = parse_credentials_text(text, path_str)
-    dev = _account(entries, PREFIX_DEV)
-    integration = _account(entries, PREFIX_INTEGRATION)
-    if dev.account_id == integration.account_id:
-        raise CredentialsError(
-            "the two account IDs must differ: "
-            + PREFIX_DEV + "_" + KEY_ACCOUNT_ID + " vs "
-            + PREFIX_INTEGRATION + "_" + KEY_ACCOUNT_ID
-        )
-    telegram_bot_token = entries[TELEGRAM_BOT_TOKEN_KEY]
-    telegram_chat_id = entries[TELEGRAM_CHAT_ID_KEY]
-    if telegram_bot_token == "":
-        raise CredentialsError(TELEGRAM_BOT_TOKEN_KEY + " must not be empty (Telegram values required)")
-    if telegram_chat_id == "":
-        raise CredentialsError(TELEGRAM_CHAT_ID_KEY + " must not be empty (Telegram values required)")
-    return Credentials(dev, integration, telegram_bot_token, telegram_chat_id)
+    env = get_environment(environment)
+    entries = parse_credentials_text(text, path_str, environment)
+    account = _account(entries, env.key_prefix)
+    integration: Optional[AccountCredentials] = None
+    if env.needs_integration_account:
+        integration_prefix = env.key_prefix + "_INTEGRATION"
+        integration = _account(entries, integration_prefix)
+        if account.account_id == integration.account_id:
+            raise CredentialsError(
+                "the two account IDs must differ: "
+                + env.key_prefix + "_" + KEY_ACCOUNT_ID + " vs "
+                + integration_prefix + "_" + KEY_ACCOUNT_ID
+            )
+    bot_key, chat_key = env.telegram_bot_token_key, env.telegram_chat_id_key
+    telegram_bot_token = entries.get(bot_key, "")
+    telegram_chat_id = entries.get(chat_key, "")
+    telegram_required = env.name == "dev"
+    if telegram_required or bot_key in entries or chat_key in entries:
+        if telegram_bot_token == "":
+            raise CredentialsError(bot_key + " must not be empty (Telegram values required)")
+        if telegram_chat_id == "":
+            raise CredentialsError(chat_key + " must not be empty (Telegram values required)")
+    return Credentials(account, integration, telegram_bot_token, telegram_chat_id)
 
 
 def _write_private(path: str, content: str) -> None:
@@ -209,9 +276,9 @@ def _write_private(path: str, content: str) -> None:
     os.chmod(path, 0o600)
 
 
-def _aws_config_text() -> str:
+def _aws_config_text(environment: str = "dev") -> str:
     lines: List[str] = []
-    for profile in PROFILES:
+    for profile in profiles_for(get_environment(environment)):
         lines.append("[profile " + profile + "]")
         lines.append("region = " + REGION)
         lines.append("output = json")
@@ -219,8 +286,11 @@ def _aws_config_text() -> str:
     return "\n".join(lines)
 
 
-def _aws_credentials_text(credentials: Credentials) -> str:
-    sections = ((DEV_PROFILE, credentials.dev), (INTEGRATION_PROFILE, credentials.integration))
+def _aws_credentials_text(credentials: Credentials, environment: str = "dev") -> str:
+    env = get_environment(environment)
+    sections = [(env.aws_profile, credentials.account)]
+    if env.needs_integration_account and credentials.integration is not None:
+        sections.append((INTEGRATION_PROFILE, credentials.integration))
     lines: List[str] = []
     for profile, account in sections:
         lines.append("[" + profile + "]")
@@ -330,8 +400,10 @@ def _preflight(
     account_id: str,
     emit: Reporter,
     is_dev: bool,
+    bucket_prefix: str = "sumak-dev",
 ) -> None:
-    # Read-only preflight. LabInstanceProfile must exist in BOTH accounts.
+    # Read-only preflight. LabInstanceProfile must exist in every account of the environment.
+    # is_dev: the environment's primary account (needs the Lab EKS roles); False: dev integration.
     if not _aws_ok(runner, env, profile,
                    ["iam", "get-instance-profile", "--instance-profile-name", LAB_INSTANCE_PROFILE]):
         raise CheckError(profile + ": " + LAB_INSTANCE_PROFILE + " instance profile not found")
@@ -361,7 +433,7 @@ def _preflight(
 
     # Informational only: tfstate bucket presence never fails the check.
     if is_dev:
-        bucket = "sumak-dev-tfstate-" + account_id + "-" + REGION
+        bucket = bucket_prefix + "-tfstate-" + account_id + "-" + REGION
     else:
         bucket = "sumak-dev-integration-tfstate-" + account_id + "-" + REGION
     exists = _aws_ok(runner, env, profile, ["s3api", "head-bucket", "--bucket", bucket])
@@ -376,13 +448,12 @@ def run_check(
     base_env: Optional[Dict[str, str]] = None,
     emit: Optional[Reporter] = None,
 ) -> int:
-    if environment != "dev":
-        raise CheckError("unknown environment: " + environment + " (only 'dev' is supported)")
+    env_def = get_environment(environment)
     if emit is None:
         def emit(message: str) -> None:  # type: ignore[misc]
             print(message)
 
-    credentials = load_credentials(credentials_path)
+    credentials = load_credentials(credentials_path, environment)
     secrets = credentials.secrets()
     source_env = dict(os.environ if base_env is None else base_env)
 
@@ -398,20 +469,23 @@ def run_check(
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
         shared_credentials_path = os.path.join(tmpdir, "credentials")
-        _write_private(config_path, _aws_config_text())
-        _write_private(shared_credentials_path, _aws_credentials_text(credentials))
+        _write_private(config_path, _aws_config_text(environment))
+        _write_private(shared_credentials_path, _aws_credentials_text(credentials, environment))
         env = _aws_env(config_path, shared_credentials_path, source_env)
 
         try:
-            # FIRST: verify BOTH accounts before any other call.
-            _verify_account(runner, env, DEV_PROFILE, credentials.dev.account_id, safe_emit)
-            _verify_account(runner, env, INTEGRATION_PROFILE,
-                            credentials.integration.account_id, safe_emit)
+            # FIRST: verify EVERY account of the environment before any other call.
+            _verify_account(runner, env, env_def.aws_profile, credentials.account.account_id, safe_emit)
+            if credentials.integration is not None:
+                _verify_account(runner, env, INTEGRATION_PROFILE,
+                                credentials.integration.account_id, safe_emit)
 
             # Then read-only preflight.
-            _preflight(runner, env, DEV_PROFILE, credentials.dev.account_id, safe_emit, is_dev=True)
-            _preflight(runner, env, INTEGRATION_PROFILE, credentials.integration.account_id,
-                       safe_emit, is_dev=False)
+            _preflight(runner, env, env_def.aws_profile, credentials.account.account_id, safe_emit,
+                       is_dev=True, bucket_prefix=env_def.state_bucket_prefix)
+            if credentials.integration is not None:
+                _preflight(runner, env, INTEGRATION_PROFILE, credentials.integration.account_id,
+                           safe_emit, is_dev=False)
         except CheckError as exc:
             raise CheckError(_redact(str(exc), secrets))
     finally:
@@ -441,11 +515,12 @@ def _load_terraform_module():
 
 
 def _run_terraform(command: str, environment: str, credentials_path: str, options) -> int:
-    """`sumak plan|apply dev`: run `check` first, then the ordered Terraform run."""
+    """`sumak plan|apply <env>`: run `check` first, then the ordered Terraform run."""
     tf = _load_terraform_module()
     tmpdir = None
     try:
-        credentials = load_credentials(credentials_path)
+        get_environment(environment)
+        credentials = load_credentials(credentials_path, environment)
         secrets = credentials.secrets()
         source_env = dict(os.environ)
 
@@ -456,8 +531,8 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
         shared_credentials_path = os.path.join(tmpdir, "credentials")
-        _write_private(config_path, _aws_config_text())
-        _write_private(shared_credentials_path, _aws_credentials_text(credentials))
+        _write_private(config_path, _aws_config_text(environment))
+        _write_private(shared_credentials_path, _aws_credentials_text(credentials, environment))
         env = _aws_env(config_path, shared_credentials_path, source_env)
 
         def emit(message: str) -> None:
@@ -466,8 +541,8 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
         return tf.run_terraform(
             command,
             environment,
-            dev_account_id=credentials.dev.account_id,
-            integration_account_id=credentials.integration.account_id,
+            account_id=credentials.account.account_id,
+            integration_account_id=credentials.integration.account_id if credentials.integration else "",
             env=env,
             runner=default_aws_runner,
             emit=emit,
@@ -488,7 +563,8 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
-        description="SUMAK operator CLI. Slice 1 implements only 'check dev'; 'up' is not implemented.",
+        description="SUMAK operator CLI: check|plan|apply <dev|qa|prod>; 'up' is not implemented. "
+        "Each environment reads only its own SUMAK_<ENV>_* credential keys.",
     )
     parser.add_argument(
         "--credentials",
@@ -498,20 +574,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     check = subparsers.add_parser("check", help="read-only environment verification")
-    check.add_argument("environment", help="environment to check (only 'dev')")
+    check.add_argument("environment", help="environment to check: dev, qa or prod")
 
-    up = subparsers.add_parser("up", help="NOT IMPLEMENTED in slice 1")
+    up = subparsers.add_parser("up", help="NOT IMPLEMENTED")
     up.add_argument("environment", nargs="?", default=None)
 
     plan = subparsers.add_parser(
         "plan", help="check first, then ordered read-only terraform plan (never applies; never writes state)")
-    plan.add_argument("environment", help="environment to plan (only 'dev')")
+    plan.add_argument("environment", help="environment to plan: dev, qa or prod")
 
     apply_p = subparsers.add_parser(
         "apply", help="check first, create state bucket if missing (BOTH accounts), ordered plan+apply")
-    apply_p.add_argument("environment", help="environment to apply (only 'dev')")
+    apply_p.add_argument("environment", help="environment to apply: dev, qa or prod")
     apply_p.add_argument("--confirm", default=None, metavar="ACCOUNT_ID",
-                         help="non-interactive confirmation; must equal the declared dev account id")
+                         help="non-interactive confirmation; must equal the declared account id of THE selected environment")
     apply_p.add_argument("--allow-destroy", action="store_true",
                          help="allow plans that destroy or replace resources (refused by default)")
 
