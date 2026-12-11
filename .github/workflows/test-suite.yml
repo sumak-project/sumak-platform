@@ -48,6 +48,7 @@ jobs:
             :libs:sumak-resilience:test \
             :services:identity-svc:test \
             :services:config-svc:test \
+            :services:notification-svc:test \
             :platform:api-gateway:test \
             :platform:bff-admin:test
       - name: Summarize
@@ -61,10 +62,12 @@ jobs:
           path: |
             services/identity-svc/build/test-results/test
             services/config-svc/build/test-results/test
+            services/notification-svc/build/test-results/test
             platform/api-gateway/build/test-results/test
             platform/bff-admin/build/test-results/test
             services/identity-svc/build/reports/tests/test
             services/config-svc/build/reports/tests/test
+            services/notification-svc/build/reports/tests/test
             platform/api-gateway/build/reports/tests/test
             platform/bff-admin/build/reports/tests/test
           if-no-files-found: error

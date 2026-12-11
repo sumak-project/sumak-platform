@@ -60,3 +60,15 @@ module "bff_admin_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "notification_svc_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/prod/notification-svc"
+
+  tags = {
+    Artifact    = "notification-svc"
+    Environment = "prod"
+    Project     = "SUMAK"
+  }
+}
