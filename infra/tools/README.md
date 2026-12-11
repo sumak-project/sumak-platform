@@ -95,6 +95,34 @@ Environments are defined in `scripts/sumak/environments.py` (names verified agai
 - `./sumak up dev` — **NOT IMPLEMENTED / NOT_RUN.** Slice 1 does not
   bring up any infrastructure; it exits non-zero.
 
+## `./sumak images <dev|qa|prod>` (SCRUM-287)
+
+Builds and pushes every deployable image BY DIGEST to `<account-id>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>`
+(repositories come from the `ecr` / `ecr-platform` Terraform roots) and writes `.sumak/digests-<env>.json`
+(`{name: "sha256:..."}`, merged across `--only` runs). Images: identity-svc, config-svc, citizen-profile-svc,
+notification-svc, bff-admin, api-gateway (bundles apps/admin-web, repo-root context), kafka, keycloak
+(`infra/images/*`, own context) and `rabbitmq` (pinned upstream mirror, `RABBITMQ_UPSTREAM` in
+`scripts/sumak/images.py`). Not included: n8n images, admin-desktop, mobile.
+
+- Flags: `--only a,b`, `--dry-run` (plan only; no docker/aws calls), `--skip-scan`, `--allow-vulnerable`,
+  `--allow-dirty`. Order: STS account check, ECR login (password via stdin, ephemeral `DOCKER_CONFIG`), then per
+  image build/pull, `trivy` HIGH,CRITICAL scan, push, digest from the push output.
+- Scan failure blocks the push. `--skip-scan` and `--allow-vulnerable` are OFF by default and log WARN.
+- Tag is `img-<first 12 of the image id>`: same content, same tag, same digest (idempotent re-runs).
+- Builds come from the working tree; the wrapper refuses a tree with modified tracked files unless `--allow-dirty`
+  (promote only images built from a clean checkout of the reviewed commit).
+- **Known open issue:** the `rabbitmq` mirror still has unresolved HIGH/CRITICAL findings, so its scan fails.
+  It needs `--allow-vulnerable` (or `--only` without it) until the pinned version is replaced or a waiver
+  (`WAIVED_WITH_ADR`) exists.
+- **Known gap:** the PROD `ecr` / `ecr-platform` roots only define identity-svc, config-svc, keycloak and kafka;
+  pushing the other images to PROD fails until those repositories are added.
+- Docker socket trade-off: the wrapper mounts `/var/run/docker.sock` (plus its group) ONLY for `images`.
+  Access to that socket is root-equivalent on the host, so the container could start any privileged container.
+  The CLI is stdlib code in this repository, mounted read-only, and other subcommands never see the socket.
+  Alternative (rootless/remote buildx builder) is not set up. Tool image adds the docker CLI + buildx plugin
+  and trivy 0.70.0 (pinned by tag and digest). Trivy cache lives in `.sumak/trivy-cache`.
+- Tests: `tests/test_sumak_images.py` (all mocked).
+
 ## `up` status
 
 `up` is **NOT_RUN** (not implemented yet); later slices will bring up

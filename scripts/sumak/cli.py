@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SUMAK operator CLI (SCRUM-178 slice 1; per-environment since SCRUM-182).
 
-`check|plan|apply <dev|qa|prod>`; `up` is not implemented. Environments live in environments.py.
+`check|plan|apply|images <dev|qa|prod>`; `up` is not implemented. Environments live in environments.py.
 It parses credentials.env as plain KEY=VALUE (never sourced/evaluated; unknown or duplicate keys
 are rejected). Each environment reads ONLY its own keys (SUMAK_DEV_*, SUMAK_QA_*, SUMAK_PROD_*);
 another environment's keys are ignored and never required, so a file holding only SUMAK_QA_* works
@@ -560,6 +560,54 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
             shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _load_images_module():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import images  # noqa: WPS433
+    return images
+
+
+def _run_images(environment: str, credentials_path: str, options, runner=None) -> int:
+    """`sumak images <env>`: verify the account, then build, scan and push every image by digest."""
+    im = _load_images_module()
+    tmpdir = None
+    secrets: List[str] = []
+    try:
+        env_def = get_environment(environment)
+        if options.dry_run:  # no docker/aws calls; credentials are read only for the account id
+            try:
+                account_id = load_credentials(credentials_path, environment).account.account_id
+            except CredentialsError:
+                account_id = "<account-id>"
+            return im.run_images(environment, account_id, env_def.aws_profile, {}, _repo_root(), only=options.only,
+                                 dry_run=True, skip_scan=options.skip_scan)
+        credentials = load_credentials(credentials_path, environment)
+        secrets = credentials.secrets()
+        source_env = dict(os.environ)
+        tmpdir = tempfile.mkdtemp(prefix="sumak-img-aws-")
+        os.chmod(tmpdir, 0o700)
+        config_path = os.path.join(tmpdir, "config")
+        shared_credentials_path = os.path.join(tmpdir, "credentials")
+        _write_private(config_path, _aws_config_text(environment))
+        _write_private(shared_credentials_path, _aws_credentials_text(credentials, environment))
+        env = _aws_env(config_path, shared_credentials_path, source_env)
+        _verify_account(default_aws_runner, env, env_def.aws_profile, credentials.account.account_id,
+                        lambda m: print(_redact(m, secrets)))
+        kwargs = {} if runner is None else {"runner": runner}
+        return im.run_images(
+            environment, credentials.account.account_id, env_def.aws_profile, env, _repo_root(),
+            only=options.only, skip_scan=options.skip_scan, allow_vulnerable=options.allow_vulnerable,
+            allow_dirty=options.allow_dirty, tree_dirty=os.environ.get("SUMAK_TREE_DIRTY") == "1",
+            emit=print, secrets=secrets, **kwargs)
+    except (CredentialsError, CheckError, im.ImagesError) as exc:
+        print(PROG + ": error: " + _redact(str(exc), secrets), file=sys.stderr)
+        return 1
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
@@ -591,6 +639,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     apply_p.add_argument("--allow-destroy", action="store_true",
                          help="allow plans that destroy or replace resources (refused by default)")
 
+    img = subparsers.add_parser(
+        "images", help="build, scan and push every deployable image by digest to the environment ECR")
+    img.add_argument("environment", help="environment: dev, qa or prod")
+    img.add_argument("--only", default=None, metavar="NAME[,NAME]", help="only these images")
+    img.add_argument("--dry-run", action="store_true", help="print the plan; no docker or aws calls")
+    img.add_argument("--skip-scan", action="store_true",
+                     help="DANGEROUS: do not scan images with trivy (off by default; warns loudly)")
+    img.add_argument("--allow-vulnerable", action="store_true",
+                     help="DANGEROUS: push even with HIGH/CRITICAL findings (off by default; logged as WARN)")
+    img.add_argument("--allow-dirty", action="store_true",
+                     help="build from a tree with uncommitted tracked changes (refused by default)")
+
     args = parser.parse_args(argv)
 
     if args.command == "up":
@@ -599,6 +659,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     credentials_path = args.credentials or _default_credentials_path()
 
+    if args.command == "images":
+        return _run_images(args.environment, credentials_path, args)
     if args.command in ("plan", "apply"):
         return _run_terraform(args.command, args.environment, credentials_path, args)
     try:

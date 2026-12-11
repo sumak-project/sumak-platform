@@ -17,6 +17,7 @@ usage() {
 usage: ./sumak check <dev|qa|prod>
        ./sumak plan <dev|qa|prod>
        ./sumak apply <dev|qa|prod> [--confirm <account-id>] [--allow-destroy]
+       ./sumak images <dev|qa|prod> [--only a,b] [--dry-run] [--skip-scan] [--allow-vulnerable] [--allow-dirty]
        ./sumak up <env>   (NOT IMPLEMENTED yet; exits non-zero)
 
 each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
@@ -37,6 +38,7 @@ is_env() {
 }
 
 command="${1:-}"
+NEEDS_DOCKER_SOCKET=0
 
 case "$command" in
   check)
@@ -62,6 +64,15 @@ case "$command" in
       exit 1
     fi
     PASS_ARGS=(apply "$2" "${@:3}")
+    ;;
+  images)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak images <dev|qa|prod> [--only a,b] [--dry-run] [--skip-scan] [--allow-vulnerable] [--allow-dirty]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(images "$2" "${@:3}")
+    NEEDS_DOCKER_SOCKET=1
     ;;
   up)
     echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2
@@ -102,8 +113,25 @@ if [[ -t 0 && -t 1 ]]; then
   TTY_ARGS=(-it)
 fi
 
+# SCRUM-287: ONLY `images` gets the host docker socket (it builds and pushes). Access to the socket is
+# root-equivalent on the host; see infra/tools/README.md. Other subcommands never see it.
+SOCKET_ARGS=()
+if [[ "$NEEDS_DOCKER_SOCKET" == "1" ]]; then
+  DOCKER_SOCK="${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
+  if [[ ! -S "$DOCKER_SOCK" ]]; then
+    echo "${PROG}: docker socket not found at ${DOCKER_SOCK}" >&2
+    exit 1
+  fi
+  SOCKET_ARGS=(--volume "${DOCKER_SOCK}:/var/run/docker.sock" --group-add "$(stat -c '%g' "$DOCKER_SOCK")")
+  # Images must come from a clean checkout: tell the CLI whether tracked files changed.
+  if [[ -n "$(git -C "${REPO_ROOT}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+    SOCKET_ARGS+=(--env SUMAK_TREE_DIRTY=1)
+  fi
+fi
+
 docker run --rm \
   ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} \
+  ${SOCKET_ARGS[@]+"${SOCKET_ARGS[@]}"} \
   --user "$(id -u):$(id -g)" \
   --volume "${REPO_ROOT}:/repo:ro" \
   --volume "${REPO_ROOT}/.sumak:/repo/.sumak:rw" \
