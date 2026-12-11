@@ -1,0 +1,66 @@
+# PROD api-gateway deployment values. The deployment script supplies the approved
+# ECR manifest digest with --set-string; the digest here is a placeholder.
+fullnameOverride: api-gateway
+
+image:
+  repository: 369879349549.dkr.ecr.us-east-1.amazonaws.com/sumak/prod/api-gateway
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# Fixed port for the load balancer target group. Nodes are private: the port is
+# not reachable from the internet.
+service:
+  type: NodePort
+  port: 8080
+  nodePort: 30445
+  annotations: {}
+
+# TLS with the per-environment self-signed certificate. The objects below are
+# created by the PROD first bring-up, which is not automated yet.
+tlsSecret: api-gateway-tls
+
+config:
+  existingConfigMap: api-gateway-env
+  existingSecret: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+probes:
+  liveness:
+    enabled: true
+    path: /health/live
+    port: http
+    scheme: HTTPS
+    initialDelaySeconds: 0
+    periodSeconds: 10
+    timeoutSeconds: 2
+    successThreshold: 1
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    path: /health/ready
+    port: http
+    scheme: HTTPS
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    timeoutSeconds: 2
+    successThreshold: 1
+    failureThreshold: 3
+  startup:
+    enabled: true
+    path: /health/startup
+    port: http
+    scheme: HTTPS
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    timeoutSeconds: 2
+    successThreshold: 1
+    failureThreshold: 30

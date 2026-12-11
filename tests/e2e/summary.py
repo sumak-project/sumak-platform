@@ -13,6 +13,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 COMPONENTS = (
     "services/identity-svc",
     "services/config-svc",
+    "platform/api-gateway",
 )
 
 
