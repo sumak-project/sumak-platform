@@ -759,6 +759,46 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
         return 1
 
 
+def _run_down(environment: str, credentials_path: str, options, runner=None, tf_destroy=None, **tunnel_kwargs) -> int:
+    """`sumak down <env> --confirm <account id>` (SCRUM-293): refuse before any AWS call unless --confirm matches."""
+    dn = _load_module("down")
+    tf = _load_terraform_module()
+    tmpdir = None
+    secrets: List[str] = []
+    try:
+        env_def = get_environment(environment)
+        if environment not in dn.SUPPORTED_ENVIRONMENTS:
+            raise CheckError("down supports only qa or prod")
+        if options.confirm is None and not options.dry_run:
+            raise CheckError("refusing to tear down " + environment + " without --confirm <account id>; nothing was changed")
+        credentials = load_credentials(credentials_path, environment)
+        secrets = credentials.secrets()
+        account_id = credentials.account.account_id
+        if options.confirm is not None and options.confirm != account_id:
+            raise CheckError("--confirm does not match the account id of " + environment + "; nothing was changed")
+        tmpdir = tempfile.mkdtemp(prefix="sumak-down-aws-")
+        os.chmod(tmpdir, 0o700)
+        config_path = os.path.join(tmpdir, "config")
+        shared_credentials_path = os.path.join(tmpdir, "credentials")
+        _write_private(config_path, _aws_config_text(environment))
+        _write_private(shared_credentials_path, _aws_credentials_text(credentials, environment))
+        env = _aws_env(config_path, shared_credentials_path, dict(os.environ))
+        _verify_account(default_aws_runner, env, env_def.aws_profile, account_id, lambda m: print(_redact(m, secrets)))
+        if tf_destroy is None:
+            ctx = tf.build_ctx(environment, account_id, env, runner=default_aws_runner,
+                               emit=lambda m: print(_redact(m, secrets)), repo_root=_repo_root(), secrets=secrets)
+            tf_destroy = lambda root: tf.run_destroy_root(ctx, root)  # noqa: E731
+        kwargs = {} if runner is None else {"runner": runner}
+        return dn.run_down(env_def, account_id, options.confirm, env, _repo_root(), dry_run=options.dry_run, tf_destroy=tf_destroy,
+                           emit=lambda m: print(_redact(m, secrets)), redact=lambda m: _redact(m, secrets), **kwargs, **tunnel_kwargs)
+    except (CredentialsError, CheckError, dn.DownError, tf.TerraformError) as exc:
+        print(PROG + ": error: " + _redact(str(exc), secrets), file=sys.stderr)
+        return 1
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
@@ -783,6 +823,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     up.add_argument("--only", default=None, metavar="PHASE", help="run just this phase")
     up.add_argument("--dry-run", action="store_true", help="print the phase plan; execute nothing")
     up.add_argument("--rotate-admin", action="store_true", help="DANGEROUS: new admin password (admin phase)")
+
+    down = subparsers.add_parser(
+        "down", help="tear an environment down (qa|prod): empty ECR/S3, lift deletion protection, destroy roots in reverse order")
+    down.add_argument("environment", help="environment: qa or prod")
+    down.add_argument("--confirm", default=None, metavar="ACCOUNT_ID",
+                      help="REQUIRED to change anything; must equal the live and declared account id of the environment")
+    down.add_argument("--dry-run", action="store_true", help="only list what would be removed (read-only)")
 
     plan = subparsers.add_parser(
         "plan", help="check first, then ordered read-only terraform plan (never applies; never writes state)")
@@ -832,6 +879,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.command == "up":
         return _run_up(args.environment, credentials_path, args)
+    if args.command == "down":
+        return _run_down(args.environment, credentials_path, args)
 
     if args.command in ("access", "db-bootstrap", "deploy"):
         return _run_private({"access": "access", "db-bootstrap": "db", "deploy": "deploy"}[args.command], args.environment, credentials_path, args)

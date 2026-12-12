@@ -223,3 +223,14 @@ cp credentials.example credentials.env   # then fill in values
 `check` validation evidence for this slice is `scripts/sumak/cli.py`
 unit tests (`tests/test_sumak_cli.py`, no network, fake AWS runner) and
 `docker build -f infra/tools/Dockerfile -t sumak-tools .`.
+
+## `./sumak down <qa|prod> --confirm <account-id> [--dry-run]` (SCRUM-293)
+
+Tears an environment down. Without a `--confirm` equal to the declared account id, the live STS account and
+`infra/accounts-map.yaml`, it refuses and changes nothing; `--dry-run` only lists what would be removed (needs no
+`--confirm`). dev is never torn down by the CLI. Order: delete Kubernetes LoadBalancer Services and PVCs through the SSM
+tunnel, lift ALB/RDS deletion protection, `terraform destroy` the roots in reverse order, then the AWS CLI removes what
+Terraform cannot (`prevent_destroy` on state-backend, network, ecr, ecr-platform): leftover load balancers, ENIs and
+security groups, ECR repositories (`--force`), `sumak/<env>/*` secrets (no recovery window), NAT/endpoints/VPC and the
+state bucket (all versions). It ends with a tagging-API scan (Project=SUMAK, Environment=<env>); leftovers give exit 1.
+KMS keys can only be scheduled for deletion by AWS and are not counted. Real run: NOT_RUN until approved; synthetic data only.
