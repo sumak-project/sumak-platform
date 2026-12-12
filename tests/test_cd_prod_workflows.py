@@ -44,6 +44,34 @@ class CdProdWorkflowTests(unittest.TestCase):
         self.assertIn("ready == 'true'", source)
         self.assertNotRegex(source, r"(?i)\b(terraform|pytest|unittest|gradle|docker build|helm upgrade|apply)\b")
 
+    def test_environment_probes_and_deployments_use_only_matching_aws_credentials(self):
+        workflows = (
+            (".github/workflows/cd-env.yml", "github.ref_name", ("qa", "prod")),
+            (".github/workflows/cd-deploy.yml", "inputs.environment", ("dev", "qa", "prod")),
+        )
+        suffixes = ("ACCESS_KEY_ID", "SECRET_ACCESS_KEY", "SESSION_TOKEN")
+        for path, selector, targets in workflows:
+            source = (ROOT / path).read_text(encoding="utf-8")
+            sections = (
+                source.split("  probe:", 1)[1].split("\n  deploy:", 1)[0],
+                source.split("  deploy:", 1)[1],
+            )
+            for section in sections:
+                for suffix in suffixes:
+                    conditions = " || ".join(
+                        f"({selector} == '{target}' && "
+                        f"secrets.SUMAK_{target.upper()}_AWS_{suffix})"
+                        for target in targets
+                    )
+                    expected = f"${{{{ {conditions} || '' }}}}"
+                    self.assertIn(expected, section, f"{path}: {suffix}")
+            self.assertNotRegex(
+                source,
+                r"secrets\.SUMAK_(?:DEV|QA|PROD)_AWS_"
+                r"(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)\s*\|\|",
+                path,
+            )
+
     def test_manual_only_from_prod_and_disabled_by_default(self):
         for source in (INFRA, IMAGES):
             self.assertIn("workflow_dispatch:", source)

@@ -156,7 +156,8 @@ Private parts of an environment, reachable from the CLI with no manual steps (`s
 
 On a promotion merge into `qa` or `prod`, `cd-env.yml` checks temporary repository
 secrets `SUMAK_<QA|PROD>_AWS_{ACCESS_KEY_ID,SECRET_ACCESS_KEY,SESSION_TOKEN}`
-against the corresponding `SUMAK_<QA|PROD>_AWS_ACCOUNT_ID` variable. Keep
+against the corresponding `SUMAK_<QA|PROD>_AWS_ACCOUNT_ID` variable. A missing
+field stays empty, even if another environment has a complete session. Keep
 `qa-promotion-approval` and `prod-promotion-approval` protected. PROD additionally
 requires `SUMAK_PROD_DEPLOY_ENABLED=true`.
 
