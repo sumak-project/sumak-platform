@@ -1,0 +1,86 @@
+name: CD environment
+
+on:
+  push:
+    branches: [qa, prod]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: cd-env-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/qa' || github.ref == 'refs/heads/prod'
+    uses: ./.github/workflows/cd-probe.yml
+    with:
+      target: ${{ github.ref_name }}
+    secrets:
+      access_key: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID || secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+      secret_key: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY || secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+      session_token: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN || secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+
+  deploy:
+    needs: probe
+    if: needs.probe.outputs.ready == 'true' && (github.ref_name == 'qa' || vars.SUMAK_PROD_DEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ github.ref_name == 'qa' && 'qa-promotion-approval' || 'prod-promotion-approval' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Bind the target revision to its merged promotion and reviewed image set
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')" = "$GITHUB_SHA"
+          source=dev
+          if [[ "$GITHUB_REF_NAME" == prod ]]; then source=qa; fi
+          head="$(gh api "$repo/commits/$GITHUB_SHA/pulls" |
+            jq -er --arg source "$source" '
+              [.[] | select(.merged_at and .merge_commit_sha == env.GITHUB_SHA
+                and .base.ref == env.GITHUB_REF_NAME and .head.ref == $source
+                and .head.repo.full_name == env.GITHUB_REPOSITORY)] |
+              select(length == 1) | .[0].head.sha | select(test("^[0-9a-f]{40}$"))')"
+          id="$(gh api "$repo/actions/artifacts?name=promotion-evidence-$head&per_page=100" |
+            jq -er --arg head "$head" '
+              [.artifacts[] | select(.expired == false and .workflow_run.head_sha == $head)] |
+              select(length == 1) | .[0].id')"
+          gh api "$repo/actions/artifacts/$id/zip" > "$RUNNER_TEMP/evidence.zip"
+          unzip -p "$RUNNER_TEMP/evidence.zip" promotion-evidence.json > "$RUNNER_TEMP/evidence.json"
+          python3 config/quality-gates/validate_promotion.py "$RUNNER_TEMP/evidence.json" \
+            --expected-commit "$head" --defer-manual-approval
+          mkdir -p .sumak
+          jq -e '.artifact_digests | select(type == "object" and length > 0)
+            | select(all(keys[]; test("^[a-z0-9-]+$")))' "$RUNNER_TEMP/evidence.json" \
+            > ".sumak/digests-$GITHUB_REF_NAME.json"
+      - name: Deploy the approved digests already in the target registry
+        env:
+          AWS_ACCESS_KEY_ID: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID || secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY || secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN || secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+          EXPECTED_AWS_ACCOUNT_ID: ${{ vars[format('SUMAK_{0}_AWS_ACCOUNT_ID', github.ref_name)] }}
+          TARGET_ENV: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Credentials can expire while a reviewer is deciding.
+          python3 scripts/ci/cd_probe.py
+          grep -qx 'ready=true' "$GITHUB_OUTPUT" || exit 0
+          export TMPDIR=/dev/shm
+          test "$(findmnt -n -o FSTYPE -T "$TMPDIR")" = tmpfs
+          components="$(jq -er 'keys | join(",")' ".sumak/digests-$TARGET_ENV.json")"
+          prefix="SUMAK_${TARGET_ENV^^}_AWS"
+          {
+            printf '%s_ACCOUNT_ID=%s\n' "$prefix" "$EXPECTED_AWS_ACCOUNT_ID"
+            printf '%s_ACCESS_KEY_ID=%s\n' "$prefix" "$AWS_ACCESS_KEY_ID"
+            printf '%s_SECRET_ACCESS_KEY=%s\n' "$prefix" "$AWS_SECRET_ACCESS_KEY"
+            printf '%s_SESSION_TOKEN=%s\n' "$prefix" "$AWS_SESSION_TOKEN"
+          } | SUMAK_DEPLOY_STDIN=1 ./sumak deploy "$TARGET_ENV" --only "$components"

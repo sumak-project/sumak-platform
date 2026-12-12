@@ -156,7 +156,7 @@ fi
 docker build \
   -f "${REPO_ROOT}/infra/tools/Dockerfile" \
   -t "${IMAGE}" \
-  "${REPO_ROOT}/infra/tools"
+  "${REPO_ROOT}/infra/tools" </dev/null
 
 TMPHOME="$(mktemp -d)"
 trap 'rm -rf "${TMPHOME}"' EXIT
@@ -165,7 +165,11 @@ trap 'rm -rf "${TMPHOME}"' EXIT
 mkdir -p "${REPO_ROOT}/.sumak"
 
 TTY_ARGS=()
-if [[ -t 0 && -t 1 ]]; then
+if [[ "$command" == deploy && "${SUMAK_DEPLOY_STDIN:-}" == 1 ]]; then
+  # CI pipes the selected account only. The CLI writes profiles under TMPHOME.
+  [[ "$(findmnt -n -o FSTYPE -T "$TMPHOME")" == tmpfs ]] || exit 1
+  TTY_ARGS=(-i --env SUMAK_CREDENTIALS_FILE=/dev/stdin)
+elif [[ -t 0 && -t 1 ]]; then
   TTY_ARGS=(-it)
 fi
 

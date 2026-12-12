@@ -19,9 +19,28 @@ env:
   AWS_REGION: us-east-1
 
 jobs:
-  promote:
-    name: Promote approved digests from QA to PROD
+  qa-probe:
     if: github.ref == 'refs/heads/prod' && vars.SUMAK_PROD_DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/cd-probe.yml
+    with:
+      target: qa
+    secrets:
+      access_key: ${{ secrets.SUMAK_QA_AWS_ACCESS_KEY_ID }}
+      secret_key: ${{ secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY }}
+      session_token: ${{ secrets.SUMAK_QA_AWS_SESSION_TOKEN }}
+  prod-probe:
+    if: github.ref == 'refs/heads/prod' && vars.SUMAK_PROD_DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/cd-probe.yml
+    with:
+      target: prod
+    secrets:
+      access_key: ${{ secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+      secret_key: ${{ secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+      session_token: ${{ secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+  promote:
+    needs: [qa-probe, prod-probe]
+    name: Promote approved digests from QA to PROD
+    if: needs.qa-probe.outputs.ready == 'true' && needs.prod-probe.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: prod-promotion-approval
@@ -54,8 +73,10 @@ jobs:
           PROD_ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/registry-auth.json"
-          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          test "$(findmnt -n -o FSTYPE -T /dev/shm)" = tmpfs
+          auth_dir="$(mktemp -d /dev/shm/sumak-auth.XXXXXXXX)"
+          export REGISTRY_AUTH_FILE="$auth_dir/registry-auth.json"
+          trap 'rm -rf "$auth_dir"' EXIT
           login() {
             local account="$4" registry="$4.dkr.ecr.$AWS_REGION.amazonaws.com"
             [[ "$(AWS_ACCESS_KEY_ID="$1" AWS_SECRET_ACCESS_KEY="$2" AWS_SESSION_TOKEN="$3" \

@@ -41,9 +41,19 @@ env:
   PLAN_KEY: ci-plans/${{ github.run_id }}/${{ inputs.root }}.tfplan
 
 jobs:
+  probe:
+    if: github.ref == 'refs/heads/prod' && vars.SUMAK_PROD_DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/cd-probe.yml
+    with:
+      target: prod
+    secrets:
+      access_key: ${{ secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+      secret_key: ${{ secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+      session_token: ${{ secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
   plan:
     name: Terraform plan
-    if: github.ref == 'refs/heads/prod' && vars.SUMAK_PROD_DEPLOY_ENABLED == 'true'
+    needs: probe
+    if: needs.probe.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -64,18 +74,14 @@ jobs:
           EXPECTED_ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          echo "AWS_SHARED_CREDENTIALS_FILE=$RUNNER_TEMP/aws-credentials" >> "$GITHUB_ENV"
-          export AWS_SHARED_CREDENTIALS_FILE="$RUNNER_TEMP/aws-credentials"
-          aws configure set aws_access_key_id "$KEY_ID" --profile "$AWS_PROFILE"
-          aws configure set aws_secret_access_key "$SECRET_KEY" --profile "$AWS_PROFILE"
-          aws configure set aws_session_token "$SESSION_TOKEN" --profile "$AWS_PROFILE"
-          [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_ACCOUNT" ]]
+          scripts/ci/cd_profile.sh
       - name: Plan and keep the plan in the private state bucket
         env:
           SUMAK_PROD_CERTIFICATE_ARN: ${{ vars.SUMAK_PROD_CERTIFICATE_ARN }}
           ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
         run: |
           set -euo pipefail
+          trap 'rm -f "$AWS_SHARED_CREDENTIALS_FILE"' EXIT
           scripts/prod/terraform_vars.sh "$ROOT" "$PROD_ROOTS"
           terraform -chdir="$PROD_ROOTS/$ROOT" init -lockfile=readonly
           terraform -chdir="$PROD_ROOTS/$ROOT" plan -out="$RUNNER_TEMP/plan.tfplan" |
@@ -110,18 +116,14 @@ jobs:
           EXPECTED_ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          echo "AWS_SHARED_CREDENTIALS_FILE=$RUNNER_TEMP/aws-credentials" >> "$GITHUB_ENV"
-          export AWS_SHARED_CREDENTIALS_FILE="$RUNNER_TEMP/aws-credentials"
-          aws configure set aws_access_key_id "$KEY_ID" --profile "$AWS_PROFILE"
-          aws configure set aws_secret_access_key "$SECRET_KEY" --profile "$AWS_PROFILE"
-          aws configure set aws_session_token "$SESSION_TOKEN" --profile "$AWS_PROFILE"
-          [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_ACCOUNT" ]]
+          scripts/ci/cd_profile.sh
       - name: Apply exactly the reviewed plan and remove it
         env:
           SUMAK_PROD_CERTIFICATE_ARN: ${{ vars.SUMAK_PROD_CERTIFICATE_ARN }}
           ACCOUNT: ${{ vars.SUMAK_PROD_AWS_ACCOUNT_ID }}
         run: |
           set -euo pipefail
+          trap 'rm -f "$AWS_SHARED_CREDENTIALS_FILE"' EXIT
           plan="s3://sumak-prod-tfstate-$ACCOUNT-$AWS_REGION/$PLAN_KEY"
           aws s3 cp "$plan" "$RUNNER_TEMP/plan.tfplan"
           scripts/prod/terraform_vars.sh "$ROOT" "$PROD_ROOTS"
