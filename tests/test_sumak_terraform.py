@@ -62,6 +62,8 @@ class Fake:
         cmd = next((x for x in a[1:] if not x.startswith("-")), "")
         if cmd in ("init", "apply"):
             return ok()
+        if cmd == "state":  # the state bucket is already imported (adoption is covered in test_sumak_up_infra)
+            return ok(tf.STATE_BUCKET_ADDRESS + "\n" + tf.STATE_POLICY_ADDRESS + "\n")
         if cmd == "plan":
             return ok(rc=self.plan_rc if any("-detailed-exitcode" in x for x in a) else 0)
         if cmd == "show":

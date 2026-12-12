@@ -674,13 +674,14 @@ def _git_commit() -> str:
 
 def _confirm_infra(environment: str, account_id: str, assume_yes: bool, isatty: Callable[[], bool],
                    ask: Callable[[str], str] = input) -> bool:
-    """The ONE confirmation before any apply. --yes skips it; without a TTY and without --yes nothing is applied."""
+    """The ONE confirmation before any plan+apply. --yes skips it; without a TTY and without --yes nothing is applied."""
     if assume_yes:
         return True
     if not isatty():
         raise CheckError("infra needs an operator confirmation but stdin is not a terminal: rerun with --yes to apply "
-                         "the plan above without a prompt")
-    answer = ask("Apply the plan above to " + environment + " (account " + account_id + ")? Type the environment name to continue: ")
+                         "the Terraform roots without a prompt")
+    answer = ask("Plan and apply every Terraform root of " + environment + " (account " + account_id + "), one by one? "
+                 "Destroy/replace is refused. Type the environment name to continue: ")
     return answer.strip() == environment
 
 
@@ -733,8 +734,13 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
                 shutil.rmtree(tmpdir, ignore_errors=True)
 
         def infra():
-            ns = argparse.Namespace(confirm=None, allow_destroy=False)
-            guard(lambda: _run_terraform("plan", environment, credentials_path, ns))()
+            # No up-front plan of all roots: on a first run there is no state bucket and dependent roots need their
+            # upstream applied. apply plans, shows and applies root by root.
+            tf = _load_terraform_module()
+            try:
+                tf.check_tfvars_overrides(_repo_root(), env_def, dict(os.environ))
+            except tf.TerraformError as exc:
+                raise up.PhaseFailed(str(exc))
             if not (confirm or _confirm_infra)(environment, account_id, options.yes, sys.stdin.isatty):
                 raise up.PhaseFailed("infra not confirmed; nothing was applied")
             # destroy/replace is never allowed from `up`

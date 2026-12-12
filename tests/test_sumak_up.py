@@ -198,7 +198,7 @@ class CliInfraConfirmTest(unittest.TestCase):
         finally:
             cli._run_terraform = orig
         self.assertEqual(rc, 1)
-        self.assertEqual(calls, ["plan"])  # plan ran, apply never
+        self.assertEqual(calls, [])  # nothing runs before the confirmation
 
 
 class FakeRunner:

@@ -7,10 +7,11 @@ under infra/accounts/<account>/us-east-1/<env>; n8n/n8n-connectivity/alb are a l
 -reconfigure -lockfile=readonly -backend-config=bucket=<derived>`; TF_DATA_DIR per account+root under
 <repo>/.sumak/tf; writable plugin cache in .sumak; TF_VAR_account_id (+TF_VAR_integration_account_id for dev only);
 required no-default vars wired from earlier-root outputs or read-only AWS lookups; no local
-*.auto.tfvars; no secrets printed/passed in argv. plan: `-lock=false -detailed-exitcode`, never
+tfvars may override a derived
+variable (apply refuses, naming the files); no secrets printed/passed in argv. plan: `-lock=false -detailed-exitcode`, never
 writes; missing bucket->stop; upstream-not-applied->BLOCKED. apply: state bucket for BOTH accounts
 (versioning, SSE-S3, public block, BucketOwnerEnforced, TLS-only; dev also its integration bucket);
-one `apply <that env's account-id>`/--confirm;
+one `apply <that env's account-id>`/--confirm; the bucket made here is imported into the state-backend root;
 `plan -out`+summary+saved-plan; refuses destroy/replace unless --allow-destroy; stops at first
 failure; plan files only under .sumak.
 """
@@ -18,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence
@@ -100,6 +102,55 @@ def _tls_only_policy(bucket: str) -> str:
     stmt = {"Sid": "DenyInsecureTransport", "Effect": "Deny", "Principal": "*", "Action": "s3:*",
             "Resource": [arn, arn + "/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
     return json.dumps({"Version": "2012-10-17", "Statement": [stmt]})
+DERIVED_VARS = {"bastion": ("existing_running_ec2_count", "existing_running_vcpu_count"),
+                "eks": ("cluster_role_arn", "node_role_arn", "private_subnet_ids", "availability_zones"),
+                "postgresql": ("vpc_id", "private_data_subnet_ids", "identity_service_security_group_id",
+                               "config_service_security_group_id", "admin_security_group_id")}
+def derived_vars(env_def: "envs.Environment", root: str, env_base: Dict[str, str]) -> set:
+    """Variables this run sets through TF_VAR_* for one root; a tfvars file would silently win over them."""
+    names = {"account_id", *DERIVED_VARS.get(root, ())}
+    if env_def.needs_integration_account:
+        names.add("integration_account_id")
+    if root == "alb" and (env_base.get(env_def.certificate_arn_key) or "").strip():
+        names.add("certificate_arn")
+    return names
+_TFVARS_NOISE = re.compile(r'<<-?(\w+)\n.*?\n[ \t]*\1\b|"(?:\\.|[^"\\\n])*"|/\*.*?\*/|(?:#|//)[^\n]*', re.S)
+_TFVARS_KEY = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_-]*)\s*=(?!=)")
+def _tfvars_keys(path: str) -> set:
+    """Top-level variable names assigned in a tfvars file (HCL or JSON); values are never returned."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
+        if path.endswith(".json"):
+            return set(json.loads(text))
+    except (OSError, ValueError, TypeError):
+        raise TerraformError("cannot read variable file " + path + "; fix it or move it out of the root")
+    keys, depth = set(), 0
+    for line in _TFVARS_NOISE.sub('""', text).splitlines():
+        match = _TFVARS_KEY.match(line) if depth == 0 else None
+        if match:
+            keys.add(match.group(1))
+        depth += sum(line.count(c) for c in "{[(") - sum(line.count(c) for c in "}])")
+    return keys
+def tfvars_overrides(repo_root: str, env_def: "envs.Environment", env_base: Dict[str, str]) -> List[str]:
+    """'<file> (<variables>)' for every auto-loaded tfvars file that overrides a derived variable."""
+    found: List[str] = []
+    for root in env_def.roots:
+        directory = os.path.join(repo_root, env_def.account_dir_rel, root)
+        for name in sorted(os.listdir(directory)) if os.path.isdir(directory) else ():
+            if name in ("terraform.tfvars", "terraform.tfvars.json") or name.endswith((".auto.tfvars", ".auto.tfvars.json")):
+                clash = _tfvars_keys(os.path.join(directory, name)) & derived_vars(env_def, root, env_base)
+                if clash:
+                    found.append(os.path.join(env_def.account_dir_rel, root, name) + " (" + ", ".join(sorted(clash)) + ")")
+    return found
+def check_tfvars_overrides(repo_root: str, env_def: "envs.Environment", env_base: Dict[str, str]) -> None:
+    found = tfvars_overrides(repo_root, env_def, env_base)
+    if found:
+        _log(logging.ERROR, "tfvars_check", "local tfvars override derived variables", environment=env_def.name,
+             error_code="tfvars_override", files=len(found))
+        raise TerraformError("refusing to apply: local variable files override values the CLI derives (Terraform "
+                             "prefers the file over TF_VAR_*): " + "; ".join(found) + ". Move those files out of the root "
+                             "or remove those variables, then rerun; nothing was changed")
 def ensure_state_bucket(ctx: Ctx, profile: str, bucket: str, create: bool) -> None:
     if _aws(ctx, profile, ["s3api", "head-bucket", "--bucket", bucket]).returncode == 0:
         return
@@ -287,11 +338,38 @@ def run_plan_root(ctx: Ctx, root: str) -> str:
     if res.returncode == 2:
         return CHANGES
     raise TerraformError("terraform plan failed: " + _detail(res, ctx.secrets))
+STATE_BACKEND_ROOT = "state-backend"
+STATE_BUCKET_ADDRESS = "module.state_backend.awscc_s3_bucket.this"
+STATE_POLICY_ADDRESS = "module.state_backend.aws_s3_bucket_policy.this"
+def adopt_state_bucket(ctx: Ctx, env: Dict[str, str]) -> None:
+    """Import the bucket made by ensure_state_bucket into the state-backend root, so apply does not create it again.
+    Idempotent: only addresses missing from the state are imported; the policy only when the bucket has one."""
+    listed = _tf(ctx, STATE_BACKEND_ROOT, ["state", "list"], env)
+    if listed.returncode != 0 and "No state file was found" not in listed.stderr:
+        _log(logging.ERROR, "adopt_state_bucket", "cannot list state", root=STATE_BACKEND_ROOT, error_code="state_list_failed")
+        raise TerraformError("terraform state list failed: " + _detail(listed, ctx.secrets))
+    managed = set(listed.stdout.split()) if listed.returncode == 0 else set()
+    wanted = [STATE_BUCKET_ADDRESS]
+    if STATE_POLICY_ADDRESS not in managed and _aws(ctx, ctx.environment.aws_profile,
+                                                    ["s3api", "get-bucket-policy", "--bucket", ctx.bucket]).returncode == 0:
+        wanted.append(STATE_POLICY_ADDRESS)
+    for address in wanted:
+        if address in managed:
+            _log(logging.DEBUG, "adopt_state_bucket", "already managed", address=address)
+            continue
+        res = _tf(ctx, STATE_BACKEND_ROOT, ["import", "-input=false", "-no-color", address, ctx.bucket], env)
+        if res.returncode != 0:
+            _log(logging.ERROR, "adopt_state_bucket", "import failed", address=address, error_code="import_failed")
+            raise TerraformError("terraform import of " + address + " failed: " + _detail(res, ctx.secrets))
+        _log(logging.INFO, "adopt_state_bucket", "imported into state", address=address)
+        ctx.emit("OK imported " + address + " into the " + STATE_BACKEND_ROOT + " state")
 def run_apply_root(ctx: Ctx, root: str, allow_destroy: bool) -> str:
     env = _tf_env(ctx, root, _wire_or_name(ctx, root))
     init = _init(ctx, root, env)
     if init.returncode != 0:
         raise TerraformError("terraform init failed: " + _detail(init, ctx.secrets))
+    if root == STATE_BACKEND_ROOT:
+        adopt_state_bucket(ctx, env)
     plandir = os.path.join(ctx.account_dir, root)
     os.makedirs(plandir, exist_ok=True)
     planfile = os.path.join(plandir, "sumak.tfplan")  # plan files only under .sumak
@@ -380,11 +458,15 @@ def run_terraform(command: str, environment: str, *, account_id: Optional[str] =
     if creating:
         if interactive is None:
             interactive = sys.stdin.isatty()
+        check_tfvars_overrides(root, env_def, ctx.env_base)  # before any prompt or write
         _confirm_apply(ctx, confirm, interactive)
         ensure_state_bucket(ctx, env_def.aws_profile, bucket, create=True)  # state bucket for EVERY account first
         if env_def.needs_integration_account:
             ensure_state_bucket(ctx, INTEGRATION_PROFILE, state_bucket_name("sumak-dev-integration", integration_account_id), create=True)
     else:
+        for item in tfvars_overrides(root, env_def, ctx.env_base):
+            _log(logging.WARN, "tfvars_check", "plan uses a file value over a derived variable", environment=environment)
+            _emit("WARN " + item + " overrides derived variables; apply will refuse")
         ensure_state_bucket(ctx, env_def.aws_profile, bucket, create=False)  # plan never writes
     results: List[str] = []
     for name in roots:
