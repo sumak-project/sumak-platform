@@ -1,0 +1,205 @@
+"""Unit tests for scripts/sumak/access.py (SCRUM-289). Everything mocked: no AWS, no tunnel, no network."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import logging
+import os
+import signal
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(REPO_ROOT / "scripts/sumak"))
+import access  # noqa: E402
+import environments  # noqa: E402
+
+QA = environments.ENVIRONMENTS["qa"]
+MASTER_ARN = "arn:aws:secretsmanager:us-east-1:111111111111:secret:rds!db-SECRETARN"
+
+
+class FakeProc:
+    def __init__(self, exits_immediately=False):
+        self.pid = 999999
+        self.returncode = 1 if exits_immediately else None
+        self.terminated = False
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.terminated = True
+        self.returncode = -15
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+    kill = terminate
+
+
+class FakePopen:
+    def __init__(self, procs=None):
+        self.argvs = []
+        self.procs = list(procs or [])
+        self.created = []
+
+    def __call__(self, argv, **kw):
+        self.argvs.append(list(argv))
+        p = self.procs.pop(0) if self.procs else FakeProc()
+        self.created.append(p)
+        return p
+
+
+def aws_runner(calls=None):
+    def run(argv, env, stdin_text=None):
+        if calls is not None:
+            calls.append(argv)
+        if "ec2" in argv:
+            return access.Result(0, json.dumps({"Reservations": [{"Instances": [{"InstanceId": "i-0abc"}]}]}), "")
+        if "eks" in argv:
+            return access.Result(0, json.dumps({"cluster": {"endpoint": "https://ABC.gr7.us-east-1.eks.amazonaws.com",
+                                                            "certificateAuthority": {"data": "Q0E="}}}), "")
+        if "rds" in argv:
+            return access.Result(0, json.dumps({"DBInstances": [{"Endpoint": {"Address": "db.example.rds", "Port": 5432},
+                                                                  "MasterUserSecret": {"SecretArn": MASTER_ARN}}]}), "")
+        return access.Result(1, "", "unexpected")
+    return run
+
+
+class AccessTests(unittest.TestCase):
+    def test_free_port_is_dynamic_and_bindable(self):
+        a = access.pick_free_port()
+        self.assertGreater(a, 0)
+        s = socket.socket()
+        s.bind(("127.0.0.1", a))  # still free right after selection
+        s.close()
+        ports = {access.pick_free_port() for _ in range(5)}
+        self.assertTrue(all(1024 <= p <= 65535 for p in ports))
+
+    def test_tunnel_uses_chosen_port_and_closes_on_normal_exit(self):
+        popen = FakePopen()
+        with access.ssm_tunnel("sumak-qa", {}, "i-0abc", "host.internal", 443, "eks", popen=popen,
+                               port_factory=lambda: 41234, probe=lambda p: True, sleep=lambda s: None) as port:
+            self.assertEqual(port, 41234)
+            self.assertFalse(popen.created[0].terminated)
+        argv = popen.argvs[0]
+        self.assertIn("host=host.internal,portNumber=443,localPortNumber=41234", argv)
+        self.assertIn("i-0abc", argv)
+        self.assertTrue(popen.created[0].terminated)
+
+    def test_tunnel_closed_on_exception(self):
+        popen = FakePopen()
+        with self.assertRaises(RuntimeError):
+            with access.ssm_tunnel("p", {}, "i-1", "h", 443, "x", popen=popen, port_factory=lambda: 4000,
+                                   probe=lambda p: True, sleep=lambda s: None):
+                raise RuntimeError("boom")
+        self.assertTrue(popen.created[0].terminated)
+
+    def test_tunnel_closed_on_keyboard_interrupt(self):
+        popen = FakePopen()
+        with self.assertRaises(KeyboardInterrupt):
+            with access.ssm_tunnel("p", {}, "i-1", "h", 443, "x", popen=popen, port_factory=lambda: 4000,
+                                   probe=lambda p: True, sleep=lambda s: None):
+                raise KeyboardInterrupt()
+        self.assertTrue(popen.created[0].terminated)
+
+    def test_retry_with_new_port_when_session_exits_early(self):
+        popen = FakePopen([FakeProc(exits_immediately=True), FakeProc()])
+        ports = iter([5001, 5002])
+        with access.ssm_tunnel("p", {}, "i-1", "h", 443, "x", popen=popen, port_factory=lambda: next(ports),
+                               probe=lambda p: True, sleep=lambda s: None) as port:
+            self.assertEqual(port, 5002)
+        self.assertEqual(len(popen.argvs), 2)
+
+    def test_gives_up_after_attempts_and_never_leaves_process(self):
+        popen = FakePopen([FakeProc(True), FakeProc(True), FakeProc(True)])
+        with self.assertRaises(access.AccessError):
+            with access.ssm_tunnel("p", {}, "i-1", "h", 443, "x", popen=popen, port_factory=lambda: 1, probe=lambda p: False,
+                                   sleep=lambda s: None):
+                pass
+        self.assertEqual(len(popen.argvs), 3)
+
+    def test_timeout_terminates_process(self):
+        popen = FakePopen([FakeProc()])
+        t = iter(range(0, 1000, 10))
+        with self.assertRaises(access.AccessError):
+            with access.ssm_tunnel("p", {}, "i-1", "h", 443, "x", popen=popen, port_factory=lambda: 1, probe=lambda p: False,
+                                   sleep=lambda s: None, clock=lambda: next(t), timeout=30, attempts=1):
+                pass
+        self.assertTrue(popen.created[0].terminated)
+
+    def test_bastion_looked_up_by_name_tag(self):
+        calls = []
+        iid = access.find_bastion(aws_runner(calls), {}, "sumak-qa", QA.bastion_name_tag)
+        self.assertEqual(iid, "i-0abc")
+        self.assertIn("Name=tag:Name,Values=sumak-qa-bastion", calls[0])
+
+    def test_bastion_ambiguous_is_error(self):
+        def run(argv, env):
+            return access.Result(0, json.dumps({"Reservations": []}), "")
+        with self.assertRaises(access.AccessError):
+            access.find_bastion(run, {}, "p", "x")
+
+    def test_kubeconfig_only_under_sumak_and_tls_server_name(self):
+        with tempfile.TemporaryDirectory() as root:
+            popen = FakePopen()
+            seen = {}
+            with access.eks_access(QA, root, {}, aws_runner(), popen=popen, port_factory=lambda: 43210,
+                                   probe=lambda p: True, sleep=lambda s: None) as info:
+                path = info["kubeconfig"]
+                self.assertEqual(path, os.path.join(root, ".sumak", "kube", "qa", "config"))
+                self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
+                cfg = json.loads(Path(path).read_text())
+                seen = cfg["clusters"][0]["cluster"]
+                self.assertEqual(info["endpoint"], "127.0.0.1:43210")
+                text = Path(path).read_text()
+                self.assertNotIn("token", text.replace("get-token", ""))
+            self.assertEqual(seen["server"], "https://127.0.0.1:43210")
+            self.assertEqual(seen["tls-server-name"], "ABC.gr7.us-east-1.eks.amazonaws.com")
+            self.assertFalse(os.path.exists(path))  # removed on exit: the port is dynamic
+            self.assertTrue(popen.created[0].terminated)
+
+    def test_run_access_prints_only_local_endpoint_and_closes_on_ctrl_c(self):
+        out = []
+        popen = FakePopen()
+
+        def wait():
+            raise KeyboardInterrupt()
+        with tempfile.TemporaryDirectory() as root:
+            rc = access.run_access(QA, "rds", root, {}, aws_runner(), emit=out.append, wait=wait, popen=popen,
+                                   port_factory=lambda: 45555, probe=lambda p: True, sleep=lambda s: None)
+        self.assertEqual(rc, 0)
+        text = "\n".join(out)
+        self.assertIn("127.0.0.1:45555", text)
+        self.assertNotIn("db.example.rds", text)
+        self.assertNotIn("SECRETARN", text)
+        self.assertTrue(popen.created[0].terminated)
+
+    def test_logs_are_json_without_secrets_or_hosts_of_secrets(self):
+        buf = io.StringIO()
+        h = logging.StreamHandler(buf)
+        access.LOG.addHandler(h)
+        access.LOG.setLevel(logging.DEBUG)
+        try:
+            with access.rds_access(QA, {}, aws_runner(), popen=FakePopen(), port_factory=lambda: 4100,
+                                   probe=lambda p: True, sleep=lambda s: None):
+                pass
+        finally:
+            access.LOG.removeHandler(h)
+        lines = [l for l in buf.getvalue().splitlines() if l]
+        self.assertTrue(lines)
+        for l in lines:
+            rec = json.loads(l)
+            self.assertIn(rec["level"], {"DEBUG", "INFO", "WARN", "ERROR"})
+            self.assertEqual(rec["service"], "sumak-cli")
+        self.assertNotIn("SECRETARN", buf.getvalue())
+        self.assertNotIn("secretsmanager", buf.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -608,6 +608,44 @@ def _run_images(environment: str, credentials_path: str, options, runner=None) -
             shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _load_module(name: str):
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    return __import__(name)
+
+
+def _run_private(kind: str, environment: str, credentials_path: str, options, runner=None) -> int:
+    """`sumak access <env> eks|rds` and `sumak db-bootstrap <env>` (SCRUM-289): verify the account, then use the SSM tunnel."""
+    acc = _load_module("access")
+    dbb = _load_module("db_bootstrap")
+    tmpdir = None
+    secrets: List[str] = []
+    try:
+        env_def = get_environment(environment)
+        credentials = load_credentials(credentials_path, environment)
+        secrets = credentials.secrets()
+        tmpdir = tempfile.mkdtemp(prefix="sumak-acc-aws-")
+        os.chmod(tmpdir, 0o700)
+        config_path = os.path.join(tmpdir, "config")
+        shared_credentials_path = os.path.join(tmpdir, "credentials")
+        _write_private(config_path, _aws_config_text(environment))
+        _write_private(shared_credentials_path, _aws_credentials_text(credentials, environment))
+        env = _aws_env(config_path, shared_credentials_path, dict(os.environ))
+        _verify_account(default_aws_runner, env, env_def.aws_profile, credentials.account.account_id,
+                        lambda m: print(_redact(m, secrets)))
+        kwargs = {} if runner is None else {"runner": runner}
+        if kind == "access":
+            return acc.run_access(env_def, options.target, _repo_root(), env, emit=print, **kwargs)
+        return dbb.run_db_bootstrap(env_def, env, _repo_root(), rotate=options.rotate, emit=print, **kwargs)
+    except (CredentialsError, CheckError, acc.AccessError, dbb.BootstrapError) as exc:
+        print(PROG + ": error: " + _redact(str(exc), secrets), file=sys.stderr)
+        return 1
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
@@ -651,6 +689,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     img.add_argument("--allow-dirty", action="store_true",
                      help="build from a tree with uncommitted tracked changes (refused by default)")
 
+    acc_p = subparsers.add_parser(
+        "access", help="open an SSM tunnel to the private EKS API or RDS on a free local port until Ctrl+C")
+    acc_p.add_argument("environment", help="environment: dev, qa or prod")
+    acc_p.add_argument("target", choices=("eks", "rds"))
+
+    dbb_p = subparsers.add_parser(
+        "db-bootstrap", help="idempotently create databases and least-privilege roles for the four services (qa|prod)")
+    dbb_p.add_argument("environment", help="environment: qa or prod")
+    dbb_p.add_argument("--rotate", action="store_true",
+                       help="DANGEROUS: also rotate the password of roles that already exist (off by default)")
+
     args = parser.parse_args(argv)
 
     if args.command == "up":
@@ -659,6 +708,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     credentials_path = args.credentials or _default_credentials_path()
 
+    if args.command in ("access", "db-bootstrap"):
+        return _run_private("access" if args.command == "access" else "db", args.environment, credentials_path, args)
     if args.command == "images":
         return _run_images(args.environment, credentials_path, args)
     if args.command in ("plan", "apply"):

@@ -18,6 +18,8 @@ usage: ./sumak check <dev|qa|prod>
        ./sumak plan <dev|qa|prod>
        ./sumak apply <dev|qa|prod> [--confirm <account-id>] [--allow-destroy]
        ./sumak images <dev|qa|prod> [--only a,b] [--dry-run] [--skip-scan] [--allow-vulnerable] [--allow-dirty]
+       ./sumak db-bootstrap <qa|prod> [--rotate]
+       ./sumak access <dev|qa|prod> <eks|rds>
        ./sumak up <env>   (NOT IMPLEMENTED yet; exits non-zero)
 
 each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
@@ -39,6 +41,7 @@ is_env() {
 
 command="${1:-}"
 NEEDS_DOCKER_SOCKET=0
+NETWORK_ARGS=()
 
 case "$command" in
   check)
@@ -73,6 +76,24 @@ case "$command" in
     fi
     PASS_ARGS=(images "$2" "${@:3}")
     NEEDS_DOCKER_SOCKET=1
+    ;;
+  db-bootstrap)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak db-bootstrap <qa|prod> [--rotate]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(db-bootstrap "$2" "${@:3}")
+    ;;
+  access)
+    if [[ "$#" -ne 3 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak access <dev|qa|prod> <eks|rds>" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(access "$2" "$3")
+    # the tunnel must be reachable from the host terminal that uses it
+    NETWORK_ARGS=(--network host)
     ;;
   up)
     echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2
@@ -132,6 +153,7 @@ fi
 docker run --rm \
   ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} \
   ${SOCKET_ARGS[@]+"${SOCKET_ARGS[@]}"} \
+  ${NETWORK_ARGS[@]+"${NETWORK_ARGS[@]}"} \
   --user "$(id -u):$(id -g)" \
   --volume "${REPO_ROOT}:/repo:ro" \
   --volume "${REPO_ROOT}/.sumak:/repo/.sumak:rw" \
