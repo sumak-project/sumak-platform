@@ -1,0 +1,25 @@
+# Headless Services so that bff-admin resolves every pod and balances
+# round_robin. Applied by `sumak deploy prod` (scripts/sumak/deploy.py).
+apiVersion: v1
+kind: Service
+metadata: {name: identity-svc-headless, namespace: sumak-prod}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: identity-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: config-svc-headless, namespace: sumak-prod}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: config-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: notification-svc-headless, namespace: sumak-prod}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: notification-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]

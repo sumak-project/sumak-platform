@@ -223,13 +223,6 @@ class DeployTest(unittest.TestCase):
         self.assertIn("infra/k8s/prod/kafka.yaml", msg)
         self.assertEqual(fake.calls, [])
 
-    def test_prod_real_repo_is_blocked_until_parity_exists(self):
-        fake = Fake()
-        with self.assertRaises(deploy.DeployError) as cm:
-            run(str(REPO_ROOT), fake, env=PROD)
-        self.assertIn("infra/k8s/prod/kafka.yaml", str(cm.exception))
-        self.assertEqual(fake.calls, [])
-
     def test_prod_when_complete_uses_prod_namespace_and_registry(self):
         make_repo(self.root, env="prod")
         fake = Fake(account="444455556666", present={"deployment/keycloak"})

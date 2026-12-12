@@ -4,7 +4,7 @@ fullnameOverride: config-svc
 
 image:
   repository: 369879349549.dkr.ecr.us-east-1.amazonaws.com/sumak/prod/config-svc
-  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # placeholder: always overridden by .sumak/digests-prod.json
   pullPolicy: IfNotPresent
 
 replicaCount: 1
@@ -13,7 +13,7 @@ extraPorts:
   - name: grpc
     port: 9090
 
-# Both objects are created by the PROD first bring-up, which is not automated yet.
+# Both objects are created by `sumak deploy prod`.
 config:
   existingConfigMap: config-svc-env
   existingSecret: config-svc-db
