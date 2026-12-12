@@ -309,6 +309,27 @@ def run_apply_root(ctx: Ctx, root: str, allow_destroy: bool) -> str:
     if applied.returncode != 0:
         raise TerraformError("terraform apply failed: " + _detail(applied, ctx.secrets))
     return APPLIED
+def run_destroy_root(ctx: Ctx, root: str) -> str:
+    """`terraform destroy` of ONE root for `sumak down` (SCRUM-293); the caller owns the account confirmation."""
+    env = _tf_env(ctx, root, _wire_or_name(ctx, root))
+    init = _init(ctx, root, env)
+    if init.returncode != 0:
+        raise TerraformError("terraform init failed: " + _detail(init, ctx.secrets))
+    res = _tf(ctx, root, ["destroy", "-auto-approve", "-input=false", "-no-color"], env)
+    if res.returncode != 0:
+        raise TerraformError("terraform destroy failed for '" + root + "': " + _detail(res, ctx.secrets))
+    return "destroyed"
+def build_ctx(environment: str, account_id: str, env: Dict[str, str], runner: Runner = default_runner,
+              emit: Optional[Reporter] = None, repo_root: Optional[str] = None, secrets: Sequence[str] = (),
+              integration_account_id: str = "") -> Ctx:
+    env_def = envs.get_environment(environment)
+    root = repo_root or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    account_dir = os.path.join(root, ".sumak", "tf", account_id)
+    plugin_cache_dir = os.path.join(root, ".sumak", "plugin-cache")
+    for d in (account_dir, plugin_cache_dir):
+        os.makedirs(d, exist_ok=True)
+    return Ctx(root, account_id, integration_account_id, account_dir, plugin_cache_dir, env_def.state_bucket(account_id),
+               dict(env), runner, emit or print, tuple(secrets), env_def)
 def _confirm_apply(ctx: Ctx, confirm: Optional[str], interactive: bool) -> None:
     """One `apply <account-id>` confirmation before any write."""
     expected = "apply " + ctx.account_id

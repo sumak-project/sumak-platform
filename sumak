@@ -21,6 +21,7 @@ usage: ./sumak check <dev|qa|prod>
        ./sumak db-bootstrap <qa|prod> [--rotate]
        ./sumak access <dev|qa|prod> <eks|rds>
        ./sumak deploy <qa|prod> [--only a,b] [--dry-run] [--skip-wait]
+       ./sumak down <qa|prod> --confirm <account-id> [--dry-run]
        ./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]
 
 each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
@@ -122,6 +123,16 @@ case "$command" in
     for var in NOTIFY_WEBHOOK_URL NOTIFY_AWS_PROFILE NOTIFY_AWS_ACCOUNT_ID NOTIFICATION_TELEGRAM_BOT_USERNAME; do
       if [[ -n "${!var:-}" ]]; then DEPLOY_ENV_ARGS+=(--env "$var"); fi
     done
+    ;;
+  down)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak down <qa|prod> --confirm <account-id> [--dry-run]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(down "$2" "${@:3}")
+    # the EKS tunnel (load balancer services, PVCs) must be reachable from inside the container
+    NETWORK_ARGS=(--network host)
     ;;
   ""|-h|--help|help)
     usage
