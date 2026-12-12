@@ -214,8 +214,14 @@ cluster call; digests and files are still validated), `--skip-wait`.
 
 ## `up` (SCRUM-292)
 
+Operator procedure for QA/PROD prerequisites, approvals, phase checkpoints,
+recovery, smoke evidence and destructive teardown: [QA runbook](../../scripts/qa/README.md),
+[PROD runbook](../../scripts/prod/README.md), linked from
+[account operator entry point](../accounts/README.md). These runbooks do not
+authorize AWS writes; live evidence remains NOT_RUN until an approved run.
+
 `./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]` brings an environment up
-from an empty account. `up dev` is not implemented (DEV runs locally). Phases, always in this order: `check`
+after the account-local n8n images and SSM parameters are ready. `up dev` is not implemented (DEV runs locally). Phases, always in this order: `check`
 (credentials/STS), `infra` (plan of every root, ONE confirmation, then apply; destroy is never allowed), `images`,
 `database` (db-bootstrap), `deploy`, `admin`, `smoke`, `notify`.
 
@@ -228,8 +234,7 @@ from an empty account. `up dev` is not implemented (DEV runs locally). Phases, a
   `sumak/<env>/admin-bootstrap` (kept on re-runs; `--rotate-admin` replaces it); it is never printed, logged or put in
   argv/state. The Keycloak user is created via `kubectl exec ... kcadm.sh create users -f -` and the identity-svc rows
   (`identity_account` STAFF/ACTIVE + `role_assignment` SUPER_ADMINISTRATOR) via psql on stdin, mirroring
-  `infra/k8s/qa/seed_demo_superadmin.sql`. Read it with
-  `aws secretsmanager get-secret-value --secret-id sumak/<env>/admin-bootstrap --query SecretString --output text`.
+  `infra/k8s/qa/seed_demo_superadmin.sql`. Retrieve it privately in the selected account's Secrets Manager console.
 - `smoke`: GET `https://<alb-dns>/health/ready` (self-signed certificate accepted for this call only, WARN logged),
   retries with backoff up to ~5 min, then prints `https://<alb-dns>/` and the admin secret name.
 - `notify` sends a signed synthetic `UP_COMPLETED` to the tagged instance's HTTPS `sslip.io` endpoint.

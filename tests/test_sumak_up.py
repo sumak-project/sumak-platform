@@ -95,6 +95,42 @@ class OrchestratorTest(Base):
         self.assertFalse(os.path.exists(up.state_path(self.root, "qa")))
         self.assertEqual(len([l for l in self.out if l.startswith("PLAN")]), len(up.PHASES))
 
+    def test_dry_run_only_notify_on_fresh_state(self):
+        self.assertEqual(self.go(only="notify", dry_run=True), 0)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(
+            self.out,
+            [
+                "PLAN up qa: check -> SKIP (not selected)",
+                "PLAN up qa: infra -> SKIP (not selected)",
+                "PLAN up qa: images -> SKIP (not selected)",
+                "PLAN up qa: database -> SKIP (not selected)",
+                "PLAN up qa: deploy -> SKIP (not selected)",
+                "PLAN up qa: admin -> SKIP (not selected)",
+                "PLAN up qa: smoke -> SKIP (not selected)",
+                "PLAN up qa: notify -> RUN",
+            ],
+        )
+        self.assertFalse(os.path.exists(up.state_path(self.root, "qa")))
+
+    def test_dry_run_from_deploy_on_fresh_state(self):
+        self.assertEqual(self.go(from_phase="deploy", dry_run=True), 0)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(
+            self.out,
+            [
+                "PLAN up qa: check -> SKIP (not selected)",
+                "PLAN up qa: infra -> SKIP (not selected)",
+                "PLAN up qa: images -> SKIP (not selected)",
+                "PLAN up qa: database -> SKIP (not selected)",
+                "PLAN up qa: deploy -> RUN",
+                "PLAN up qa: admin -> RUN",
+                "PLAN up qa: smoke -> RUN",
+                "PLAN up qa: notify -> RUN",
+            ],
+        )
+        self.assertFalse(os.path.exists(up.state_path(self.root, "qa")))
+
     def test_failure_stops_records_nothing_and_prints_resume(self):
         self.assertEqual(self.go(phases=self.phases(fail="images")), 1)
         self.assertEqual(self.calls, ["check", "infra", "images"])
