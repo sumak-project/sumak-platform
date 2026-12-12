@@ -20,6 +20,7 @@ usage: ./sumak check <dev|qa|prod>
        ./sumak images <dev|qa|prod> [--only a,b] [--dry-run] [--skip-scan] [--allow-vulnerable] [--allow-dirty]
        ./sumak db-bootstrap <qa|prod> [--rotate]
        ./sumak access <dev|qa|prod> <eks|rds>
+       ./sumak deploy <qa|prod> [--only a,b] [--dry-run] [--skip-wait]
        ./sumak up <env>   (NOT IMPLEMENTED yet; exits non-zero)
 
 each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
@@ -42,6 +43,7 @@ is_env() {
 command="${1:-}"
 NEEDS_DOCKER_SOCKET=0
 NETWORK_ARGS=()
+DEPLOY_ENV_ARGS=()
 
 case "$command" in
   check)
@@ -94,6 +96,18 @@ case "$command" in
     PASS_ARGS=(access "$2" "$3")
     # the tunnel must be reachable from the host terminal that uses it
     NETWORK_ARGS=(--network host)
+    ;;
+  deploy)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak deploy <qa|prod> [--only a,b] [--dry-run] [--skip-wait]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(deploy "$2" "${@:3}")
+    # Optional inputs are passed by NAME only (docker copies the value from the host environment; never in argv).
+    for var in NOTIFY_WEBHOOK_URL NOTIFY_AWS_PROFILE NOTIFY_AWS_ACCOUNT_ID NOTIFICATION_TELEGRAM_BOT_USERNAME; do
+      if [[ -n "${!var:-}" ]]; then DEPLOY_ENV_ARGS+=(--env "$var"); fi
+    done
     ;;
   up)
     echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2
@@ -154,6 +168,7 @@ docker run --rm \
   ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} \
   ${SOCKET_ARGS[@]+"${SOCKET_ARGS[@]}"} \
   ${NETWORK_ARGS[@]+"${NETWORK_ARGS[@]}"} \
+  ${DEPLOY_ENV_ARGS[@]+"${DEPLOY_ENV_ARGS[@]}"} \
   --user "$(id -u):$(id -g)" \
   --volume "${REPO_ROOT}:/repo:ro" \
   --volume "${REPO_ROOT}/.sumak:/repo/.sumak:rw" \

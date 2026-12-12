@@ -619,10 +619,18 @@ def _run_private(kind: str, environment: str, credentials_path: str, options, ru
     """`sumak access <env> eks|rds` and `sumak db-bootstrap <env>` (SCRUM-289): verify the account, then use the SSM tunnel."""
     acc = _load_module("access")
     dbb = _load_module("db_bootstrap")
+    dep = _load_module("deploy")
     tmpdir = None
     secrets: List[str] = []
     try:
         env_def = get_environment(environment)
+        if kind == "deploy" and options.dry_run:  # plan only: no AWS or cluster call; credentials only for the account id
+            try:
+                account_id = load_credentials(credentials_path, environment).account.account_id
+            except CredentialsError:
+                account_id = "<account-id>"
+            return dep.run_deploy(env_def, account_id, {}, _repo_root(), only=options.only, dry_run=True,
+                                  skip_wait=options.skip_wait, emit=print)
         credentials = load_credentials(credentials_path, environment)
         secrets = credentials.secrets()
         tmpdir = tempfile.mkdtemp(prefix="sumak-acc-aws-")
@@ -637,8 +645,11 @@ def _run_private(kind: str, environment: str, credentials_path: str, options, ru
         kwargs = {} if runner is None else {"runner": runner}
         if kind == "access":
             return acc.run_access(env_def, options.target, _repo_root(), env, emit=print, **kwargs)
+        if kind == "deploy":
+            return dep.run_deploy(env_def, credentials.account.account_id, env, _repo_root(), only=options.only,
+                                  skip_wait=options.skip_wait, emit=print, **kwargs)
         return dbb.run_db_bootstrap(env_def, env, _repo_root(), rotate=options.rotate, emit=print, **kwargs)
-    except (CredentialsError, CheckError, acc.AccessError, dbb.BootstrapError) as exc:
+    except (CredentialsError, CheckError, acc.AccessError, dbb.BootstrapError, dep.DeployError) as exc:
         print(PROG + ": error: " + _redact(str(exc), secrets), file=sys.stderr)
         return 1
     finally:
@@ -700,6 +711,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     dbb_p.add_argument("--rotate", action="store_true",
                        help="DANGEROUS: also rotate the password of roles that already exist (off by default)")
 
+    dep_p = subparsers.add_parser(
+        "deploy", help="roll out platform, services and edge from .sumak/digests-<env>.json through the SSM tunnel")
+    dep_p.add_argument("environment", help="environment: qa or prod (prod needs config/prod and infra/k8s/prod)")
+    dep_p.add_argument("--only", default=None, metavar="NAME[,NAME]", help="only these components")
+    dep_p.add_argument("--dry-run", action="store_true", help="print the plan; no AWS or cluster call")
+    dep_p.add_argument("--skip-wait", action="store_true", help="do not wait for helm/rollout readiness (jobs are still awaited)")
+
     args = parser.parse_args(argv)
 
     if args.command == "up":
@@ -708,8 +726,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     credentials_path = args.credentials or _default_credentials_path()
 
-    if args.command in ("access", "db-bootstrap"):
-        return _run_private("access" if args.command == "access" else "db", args.environment, credentials_path, args)
+    if args.command in ("access", "db-bootstrap", "deploy"):
+        return _run_private({"access": "access", "db-bootstrap": "db", "deploy": "deploy"}[args.command], args.environment, credentials_path, args)
     if args.command == "images":
         return _run_images(args.environment, credentials_path, args)
     if args.command in ("plan", "apply"):

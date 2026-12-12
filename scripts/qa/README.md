@@ -10,6 +10,9 @@ printed; nothing is copied from another environment.
 Note: `bootstrap_qa_database.sh` is superseded by `./sumak db-bootstrap qa` (tunnel, idempotent SQL, all four
 services); the script stays for reference.
 
+Note: `deploy_qa_platform.sh`, `deploy_qa_service.sh` and `deploy_qa_edge.sh` are superseded by `./sumak deploy qa`
+(SCRUM-290); the scripts stay for reference.
+
 Order:
 
 1. `bootstrap_qa_database.sh` (once): creates the four database owners and logins
