@@ -178,8 +178,13 @@ cluster call; digests and files are still validated), `--skip-wait`.
   never in argv, logs or files. The TLS key/cert come from `openssl req` stdout (added to the tools image).
 - **Optional n8n sender:** `NOTIFY_WEBHOOK_URL` (HTTPS), `NOTIFY_AWS_ACCOUNT_ID` and optionally `NOTIFY_AWS_PROFILE`
   (default `sumak-dev-integration`); absent -> skipped with INFO. The wrapper passes these by name only.
-- **PROD:** the code is environment-generic, but `config/prod` and `infra/k8s/prod` are incomplete, so
-  `deploy prod` stops before any AWS call listing the missing files. Creating them is a follow-up ticket.
+- **PROD (SCRUM-297):** `config/prod/*-values.yaml` (six components; the zero digest in each file is a placeholder that
+  `deploy.py` always overrides with `.sumak/digests-prod.json`) and `infra/k8s/prod/{kafka,rabbitmq,keycloak,grpc-headless}.yaml`
+  plus `sumak-prod-realm.json` mirror QA with namespace `sumak-prod`, repositories `sumak/prod/<name>` in the PROD
+  account and RabbitMQ vhost `prod`. The PROD realm has no demo users and no `seed_demo_superadmin.sql`; it keeps the
+  public `sumak-prod-cli` client and the two service-account clients whose secrets are `${...}` placeholders filled
+  from in-cluster generated secrets. First PROD users come from identity-svc. `tests/test_prod_deploy_parity.py` guards
+  parity and the absence of QA identifiers. No real run against PROD (NOT_RUN).
 - **Limits / NOT_RUN:** no real run against QA or PROD; `NOTIFY_AWS_PROFILE` must exist in the container AWS config,
   which `sumak` writes only for the selected environment, so the webhook secrets are not retrievable there yet.
 

@@ -1,0 +1,52 @@
+# PROD bff-admin deployment values. The deployment script supplies the approved
+# ECR manifest digest with --set-string; the digest here is a placeholder.
+fullnameOverride: bff-admin
+
+image:
+  repository: 369879349549.dkr.ecr.us-east-1.amazonaws.com/sumak/prod/bff-admin
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # placeholder: always overridden by .sumak/digests-prod.json
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# Created by `sumak deploy prod`.
+config:
+  existingConfigMap: bff-admin-env
+  existingSecret: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+probes:
+  liveness:
+    enabled: true
+    path: /health/live
+    port: http
+    initialDelaySeconds: 0
+    periodSeconds: 10
+    timeoutSeconds: 2
+    successThreshold: 1
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    path: /health/ready
+    port: http
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    timeoutSeconds: 2
+    successThreshold: 1
+    failureThreshold: 3
+  startup:
+    enabled: true
+    path: /health/startup
+    port: http
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    timeoutSeconds: 2
+    successThreshold: 1
+    failureThreshold: 30
