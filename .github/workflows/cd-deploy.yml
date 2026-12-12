@@ -43,7 +43,19 @@ env:
   AWS_REGION: us-east-1
 
 jobs:
+  probe:
+    if: github.ref == format('refs/heads/{0}', inputs.environment)
+    uses: ./.github/workflows/cd-probe.yml
+    with:
+      target: ${{ inputs.environment }}
+    secrets:
+      access_key: ${{ secrets[format('SUMAK_{0}_AWS_ACCESS_KEY_ID', inputs.environment)] }}
+      secret_key: ${{ secrets[format('SUMAK_{0}_AWS_SECRET_ACCESS_KEY', inputs.environment)] }}
+      session_token: ${{ secrets[format('SUMAK_{0}_AWS_SESSION_TOKEN', inputs.environment)] }}
+
   validate:
+    needs: probe
+    if: needs.probe.outputs.ready == 'true'
     name: Validate authorization and digest
     runs-on: ubuntu-latest
     timeout-minutes: 5

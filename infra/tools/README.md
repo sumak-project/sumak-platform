@@ -152,6 +152,29 @@ Private parts of an environment, reachable from the CLI with no manual steps (`s
 - **Limits:** TLS to RDS is `sslmode=require` (encrypted, certificate not verified; the path is the authenticated SSM
   tunnel). Real runs against QA/PROD are NOT_RUN.
 
+## Post-promotion CD and pending deployments (SCRUM-294)
+
+On a promotion merge into `qa` or `prod`, `cd-env.yml` checks temporary repository
+secrets `SUMAK_<QA|PROD>_AWS_{ACCESS_KEY_ID,SECRET_ACCESS_KEY,SESSION_TOKEN}`
+against the corresponding `SUMAK_<QA|PROD>_AWS_ACCOUNT_ID` variable. Keep
+`qa-promotion-approval` and `prod-promotion-approval` protected. PROD additionally
+requires `SUMAK_PROD_DEPLOY_ENABLED=true`.
+
+**SKIPPED and pending** means credentials were missing or rejected, not that the
+environment was deployed. Refresh all three secrets, then use **Actions → CD
+environment → Run workflow** (`workflow_dispatch`) on the exact target branch.
+This retries deployment only. A wrong account, unexpected STS failure, stale
+revision, missing evidence or failed rollout requires investigation.
+
+The branch tip must correspond to a merged promotion from `dev` to `qa` or `qa`
+to `prod`. Keep the source head's unique `promotion-evidence-<sha>` artifact
+available with `artifact_digests` keyed by CLI component. The workflow calls
+`./sumak deploy --only` for that set; digests must already exist in target ECR.
+It pipes credentials via stdin and keeps temporary CLI profiles in tmpfs.
+The manual `cd-deploy`, `cd-prod-infra` and `cd-prod-images` workflows also
+probe first; image promotion requires both QA and PROD sessions. Live deployment:
+`NOT_RUN`. See `tests/test_cd_deploy_workflow.py` and `RTO-DEV-07`.
+
 ## `./sumak deploy <qa|prod>` (SCRUM-290)
 
 Rolls the whole application out from `.sumak/digests-<env>.json` (written by `sumak images`) through the SSM

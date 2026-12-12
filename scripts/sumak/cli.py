@@ -238,8 +238,12 @@ def _account(entries: Dict[str, str], prefix: str) -> AccountCredentials:
 def load_credentials(path: os.PathLike, environment: str = "dev") -> Credentials:
     path_str = os.fspath(path)
     try:
-        with open(path_str, "r", encoding="utf-8") as handle:
-            text = handle.read()
+        if path_str == "/dev/stdin":
+            # Docker owns the pipe; reuse the open descriptor as the unprivileged CLI user.
+            text = sys.stdin.read()
+        else:
+            with open(path_str, "r", encoding="utf-8") as handle:
+                text = handle.read()
     except OSError as exc:
         raise CredentialsError(
             "cannot read credentials file " + path_str + ": " + (exc.strerror or "I/O error")
