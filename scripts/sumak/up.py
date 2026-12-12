@@ -108,7 +108,12 @@ def run_up(environment: str, phases: Mapping[str, Callable[[], Any]], repo_root:
     _log(logging.INFO, "up", "start", environment=environment, phases=",".join(todo), dry_run=dry_run)
     if dry_run:
         for p in PHASES:
-            status = ("RUN" if p in todo else "SKIP (done " + state["phases"][p].get("completed_at", "?") + ")")
+            if p in todo:
+                status = "RUN"
+            elif p in state["phases"]:
+                status = "SKIP (done " + state["phases"][p].get("completed_at", "?") + ")"
+            else:
+                status = "SKIP (not selected)"
             emit("PLAN up " + environment + ": " + p + " -> " + status)
         _log(logging.INFO, "up", "dry run complete; nothing executed", environment=environment)
         return 0
