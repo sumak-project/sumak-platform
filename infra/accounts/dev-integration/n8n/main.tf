@@ -1,10 +1,9 @@
 module "n8n" {
   source = "../../../modules/n8n-host"
 
-  environment             = "DEV"
-  name_prefix             = "sumak-dev-n8n"
-  additional_environments = ["QA"]
-  activate_service        = true
+  environment      = "DEV"
+  name_prefix      = "sumak-dev-n8n"
+  activate_service = true
 }
 
 moved {

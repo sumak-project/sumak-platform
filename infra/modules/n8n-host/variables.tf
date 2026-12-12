@@ -7,7 +7,10 @@ variable "aws_region" {
 variable "environment" {
   description = "Environment label used in resource names and n8n messages."
   type        = string
-  default     = "DEV"
+  validation {
+    condition     = contains(["DEV", "QA", "PROD"], var.environment)
+    error_message = "Choose one environment: DEV, QA or PROD."
+  }
 }
 
 variable "name_prefix" {
@@ -40,17 +43,6 @@ variable "instance_profile_name" {
   description = "Pre-existing Learner Lab instance profile that grants SSM and Parameter Store access."
   type        = string
   default     = "LabInstanceProfile"
-}
-
-variable "additional_environments" {
-  description = "Further non-production environments served by the same host, each with its own workflow and secrets."
-  type        = list(string)
-  default     = []
-
-  validation {
-    condition     = alltrue([for e in var.additional_environments : e == "QA"]) && (length(var.additional_environments) == 0 || var.environment == "DEV")
-    error_message = "Only the DEV host may also serve QA."
-  }
 }
 
 variable "activate_service" {

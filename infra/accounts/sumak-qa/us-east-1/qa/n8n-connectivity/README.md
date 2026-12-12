@@ -1,4 +1,9 @@
-# QA n8n connectivity
+# QA n8n connectivity (legacy; superseded)
+
+This root connected QA to the former shared non-production n8n host. That
+topology is superseded by ADR-0021. Do not apply or reuse this root for the
+dedicated QA host; retire it separately after the replacement private path is
+verified. Retirement and replacement are **NOT_RUN**.
 
 Private path from the QA application subnets (account `183172833766`) to the
 shared non-production n8n instance (account `772355916718`), which serves

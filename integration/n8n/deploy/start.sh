@@ -1,28 +1,26 @@
 #!/bin/sh
-# Imports the versioned workflow and credential on each n8n container start. A second
-# environment gets a derived copy of the workflow when its webhook secrets are set.
+# Load only after import: no Telegram credential record or secret in Docker metadata.
 set -eu
-
-credential_file=$(mktemp)
-trap 'rm -f "$credential_file"' EXIT
-node -e '
-  require("fs").writeFileSync(process.argv[1], JSON.stringify([{
-    id: "sumakTelegramBot1",
-    name: "SUMAK Telegram test bot",
-    type: "telegramApi",
-    data: { accessToken: process.env.TELEGRAM_BOT_TOKEN },
-  }]), { mode: 0o600 });
-' "$credential_file"
-
-source_export=/opt/sumak/workflows/sumak-notify-telegram.json
-n8n import:credentials --input="$credential_file"
-rm -f "$credential_file"
-n8n import:workflow --input="$source_export"
+case "$SUMAK_ENVIRONMENT" in DEV|QA|PROD) ;; *) exit 1 ;; esac
+log() {
+  printf '{"timestamp":"%s","level":"%s","service":"n8n","version":"1","environment":"%s","message":"%s","operation":"workflow_import","correlation_id":"%s","trace_id":null,"span_id":null}\n' \
+    "$(date -u +%FT%TZ)" "$1" "$SUMAK_ENVIRONMENT" "$2" "$correlation"
+}
+correlation=$(cat /proc/sys/kernel/random/uuid)
+trap 'log ERROR "workflow bootstrap failed"' EXIT
+log INFO "importing notification workflow"
+n8n import:workflow --input=/opt/sumak/workflows/sumak-notify-telegram.json
 n8n publish:workflow --id=sumakNotifyTg001
-if [ -n "${QA_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:-}" ]; then
-  node /opt/sumak/render-workflow.js "$source_export" QA /tmp/sumak-notify-telegram-qa.json
-  n8n import:workflow --input=/tmp/sumak-notify-telegram-qa.json
-  n8n publish:workflow --id=sumakNotifyTgQA
-fi
-# The workflow builds the Telegram address from the environment, so nothing is unset.
+SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(cat /run/notify/webhook-credential)
+SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(cat /run/notify/webhook-hmac-key)
+TELEGRAM_BOT_TOKEN=$(cat /run/notify/telegram-bot-token)
+SUMAK_TELEGRAM_TEST_CHAT_ID=$(cat /run/notify/telegram-test-chat-id)
+test -n "$SUMAK_NOTIFY_WEBHOOK_CREDENTIAL"
+test -n "$SUMAK_NOTIFY_WEBHOOK_HMAC_KEY"
+test "$SUMAK_NOTIFY_WEBHOOK_CREDENTIAL" != "$SUMAK_NOTIFY_WEBHOOK_HMAC_KEY"
+case "$TELEGRAM_BOT_TOKEN" in ""|__UNSET__) exit 1 ;; esac
+case "$SUMAK_TELEGRAM_TEST_CHAT_ID" in ""|__UNSET__) exit 1 ;; esac
+export SUMAK_NOTIFY_WEBHOOK_CREDENTIAL SUMAK_NOTIFY_WEBHOOK_HMAC_KEY
+export TELEGRAM_BOT_TOKEN SUMAK_TELEGRAM_TEST_CHAT_ID
+log INFO "starting notification workflow"
 exec n8n start

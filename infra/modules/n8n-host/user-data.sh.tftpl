@@ -32,38 +32,35 @@ if [ ! -s /opt/sumak/n8n/tls/n8n-edge.crt ]; then
 fi
 %{ endif ~}
 echo '${start_b64}' | base64 -d > /opt/sumak/n8n/start.sh
-echo '${render_b64}' | base64 -d > /opt/sumak/n8n/render-workflow.js
 echo '${workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-notify-telegram.json
-chmod 0644 /opt/sumak/n8n/start.sh /opt/sumak/n8n/render-workflow.js
+chmod 0644 /opt/sumak/n8n/start.sh
 
 cat > /usr/local/bin/sumak-n8n-secrets <<'EOF'
 #!/bin/bash
 set -euo pipefail
 parameter() {
-  aws ssm get-parameter --name "$1" --with-decryption --query Parameter.Value --output text --region ${aws_region}
+  aws ssm get-parameter --name "${parameter_prefix}/$1" --with-decryption --query Parameter.Value --output text --region ${aws_region}
 }
 umask 077
-cat > /opt/sumak/n8n/.env <<ENV
+test "$(findmnt -n -o FSTYPE -T /run)" = tmpfs
+test -z "$(swapon --noheadings --show=NAME)"
+install -d -m 0700 /run/sumak-n8n
+install -d -m 0700 -o 1000 /run/sumak-n8n/notify
+for name in webhook-credential webhook-hmac-key telegram-bot-token telegram-test-chat-id; do
+  parameter "$name" > "/run/sumak-n8n/$name"
+  chown 1000 "/run/sumak-n8n/$name"
+  mv "/run/sumak-n8n/$name" "/run/sumak-n8n/notify/$name"
+done
+password=$(parameter postgres-password)
+encryption=$(parameter encryption-key)
+cat > /run/sumak-n8n/compose.env <<ENV
 SUMAK_ENVIRONMENT=${environment}
 SUMAK_IMAGE_REGISTRY=${image_registry}
 N8N_PUBLIC_HOST=${public_host}
 N8N_NGINX_SITE=%{ if tls_mode == "selfsigned" }default.selfsigned.conf.template%{ else }default.conf.template%{ endif }
-POSTGRES_PASSWORD=$(parameter "${parameter_prefix}/postgres-password")
-N8N_ENCRYPTION_KEY=$(parameter "${parameter_prefix}/encryption-key")
-SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "${parameter_prefix}/webhook-credential")
-SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "${parameter_prefix}/webhook-hmac-key")
-TELEGRAM_BOT_TOKEN=$(parameter "${parameter_prefix}/telegram-bot-token")
-SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "${parameter_prefix}/telegram-test-chat-id")
+POSTGRES_PASSWORD=$password
+N8N_ENCRYPTION_KEY=$encryption
 ENV
-%{ for extra in additional_environments ~}
-cat >> /opt/sumak/n8n/.env <<ENV
-${extra}_SUMAK_ENVIRONMENT=${extra}
-${extra}_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL=$(parameter "/sumak/${lower(extra)}/n8n/webhook-credential")
-${extra}_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY=$(parameter "/sumak/${lower(extra)}/n8n/webhook-hmac-key")
-${extra}_TELEGRAM_BOT_TOKEN=$(parameter "/sumak/${lower(extra)}/n8n/telegram-bot-token")
-${extra}_SUMAK_TELEGRAM_TEST_CHAT_ID=$(parameter "/sumak/${lower(extra)}/n8n/telegram-test-chat-id")
-ENV
-%{ endfor ~}
 EOF
 chmod 0700 /usr/local/bin/sumak-n8n-secrets
 
@@ -83,12 +80,14 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
+Environment=DOCKER_CONFIG=/run/sumak-n8n/docker
+LimitCORE=0
 RemainAfterExit=yes
 WorkingDirectory=/opt/sumak/n8n
 ExecStartPre=/usr/local/bin/sumak-n8n-secrets
 ExecStartPre=/usr/local/bin/sumak-n8n-registry-login
-ExecStart=/usr/bin/docker compose up -d --remove-orphans
-ExecStop=/usr/bin/docker compose down --remove-orphans
+ExecStart=/usr/bin/docker compose --env-file /run/sumak-n8n/compose.env up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file /run/sumak-n8n/compose.env down --remove-orphans
 TimeoutStartSec=180
 
 [Install]

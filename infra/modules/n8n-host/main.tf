@@ -29,7 +29,6 @@ locals {
   deploy_dir       = "${path.module}/../../../integration/n8n/deploy"
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
     environment               = var.environment
-    additional_environments   = var.additional_environments
     activate_service          = var.activate_service
     aws_region                = var.aws_region
     public_host               = var.tls_mode == "selfsigned" ? aws_eip.n8n.public_ip : "${aws_eip.n8n.public_ip}.sslip.io"
@@ -41,7 +40,6 @@ locals {
     nginx_site_b64            = filebase64("${local.deploy_dir}/default.conf.template")
     nginx_site_selfsigned_b64 = filebase64("${local.deploy_dir}/default.selfsigned.conf.template")
     start_b64                 = filebase64("${local.deploy_dir}/start.sh")
-    render_b64                = filebase64("${local.deploy_dir}/render-workflow.js")
     workflow_gzip_b64         = base64gzip(file("${path.module}/../../../integration/n8n/workflows/sumak-notify-telegram.json"))
   })
 }

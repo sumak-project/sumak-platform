@@ -68,7 +68,8 @@ QA_ENVIRONMENT = {
     "QA_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY", "QA_SUMAK_TELEGRAM_TEST_CHAT_ID", "QA_TELEGRAM_BOT_TOKEN",
 }
 DEPLOYED_ENVIRONMENT = (
-    COMMON_ENVIRONMENT | set(OWN_DATABASE) | QA_ENVIRONMENT
+    (COMMON_ENVIRONMENT - {"TELEGRAM_BOT_TOKEN", "SUMAK_NOTIFY_WEBHOOK_CREDENTIAL",
+                           "SUMAK_NOTIFY_WEBHOOK_HMAC_KEY"}) | set(OWN_DATABASE) | QA_ENVIRONMENT
     | {"DB_POSTGRESDB_PASSWORD", "N8N_ENCRYPTION_KEY", "N8N_HOST", "N8N_PROTOCOL", "WEBHOOK_URL"}
 )
 SECRET_NAME = re.compile(r"(CREDENTIAL|HMAC_KEY|BOT_TOKEN|CHAT_ID|PASSWORD|ENCRYPTION_KEY)$")
@@ -216,6 +217,10 @@ def compose_violations(text, deployed):
     if set(services) != expected:
         return found + [f"unexpected services: {sorted(services)}"]
     environment = environment_of(services["n8n"])
+    all_environment = {
+        name: value for item in services.values()
+        for name, value in environment_of(item).items()
+    }
     allowed = DEPLOYED_ENVIRONMENT if deployed else COMMON_ENVIRONMENT
     found += [f"n8n setting not allowed: {name}" for name in sorted(set(environment) - allowed)]
     if deployed:
@@ -227,6 +232,12 @@ def compose_violations(text, deployed):
         telegram = "${TELEGRAM_API_BASE_URL:-" + telegram + "}"
     if environment.get("TELEGRAM_API_BASE_URL") != telegram:
         found.append("the outbound base address must be Telegram")
+    for name in (("TELEGRAM_BOT_TOKEN", "QA_TELEGRAM_BOT_TOKEN",
+                 "SUMAK_NOTIFY_WEBHOOK_CREDENTIAL", "SUMAK_NOTIFY_WEBHOOK_HMAC_KEY",
+                 "QA_SUMAK_NOTIFY_WEBHOOK_CREDENTIAL", "QA_SUMAK_NOTIFY_WEBHOOK_HMAC_KEY")
+                 if deployed else ()):
+        if name in all_environment:
+            found.append(f"raw bot/webhook environment is not allowed: {name}")
     for name, value in environment.items():
         own_url = name == "WEBHOOK_URL" and value == "https://${N8N_PUBLIC_HOST}/"
         if "://" in value and name != "TELEGRAM_API_BASE_URL" and not own_url:
@@ -238,12 +249,19 @@ def compose_violations(text, deployed):
     ):
         if environment.get(name) != expected_value:
             found.append(f"execution data may be saved: {name}")
-    for service in services.values():
+    for service_name, service in services.items():
         for name, value in environment_of(service).items():
             if SECRET_NAME.search(name) and not re.fullmatch(SECRET_REFERENCE, value):
                 found.append(f"secret must come from the environment: {name}")
         for volume in service.get("volumes", []):
             source = volume.removeprefix("- ").split(":")[0]
+            if volume == "- /run/sumak-n8n/notify:/run/notify:ro":
+                if not deployed or service_name != "n8n":
+                    found.append("notification tmpfs is allowed only on deployed n8n")
+                continue
+            if "/run/sumak-n8n/notify" in volume or "/run/notify" in volume:
+                found.append("notification mount must be the exact read-only tmpfs")
+                continue
             own = re.fullmatch(
                 r"[a-z0-9-]+|\./[A-Za-z0-9./_-]+|\.\./workflows"
                 r"|\./\$\{N8N_NGINX_SITE",  # the mode switch; the part after ":" is the default
@@ -594,8 +612,24 @@ class NegativeEvidenceTest(unittest.TestCase):
             ("N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}",
              "N8N_HOST: http://config-svc", "unlisted address"),
             ("ON_ERROR: none", "ON_ERROR: all", "execution data"),
-            ("TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing Parameter Store value}",
-             "TELEGRAM_BOT_TOKEN: literal", "secret must come"),
+            ("N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}",
+             "N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}\n      SUMAK_NOTIFY_WEBHOOK_CREDENTIAL: literal",
+             "raw bot/webhook"),
+            ("N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}",
+             "N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}\n      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing Parameter Store value}",
+             "raw bot/webhook"),
+            ("    volumes:\n      - n8n-data:/home/node/.n8n",
+             "    volumes:\n      - /run/sumak-n8n/other:/run/notify:ro\n      - n8n-data:/home/node/.n8n",
+             "exact read-only tmpfs"),
+            ("    volumes:\n      - n8n-data:/home/node/.n8n",
+             "    volumes:\n      - /run/sumak-n8n/notify:/run/notify\n      - n8n-data:/home/node/.n8n",
+             "exact read-only tmpfs"),
+            ("N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}",
+             "N8N_HOST: ${N8N_PUBLIC_HOST:?missing public hostname}\n      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?missing Parameter Store value}",
+             "raw bot/webhook"),
+            ("    volumes:\n      - n8n-data:/home/node/.n8n",
+             "    volumes:\n      - /run/sumak-n8n/other:/run/notify:ro\n      - n8n-data:/home/node/.n8n",
+             "exact read-only tmpfs"),
             ("- n8n-data:/home/node/.n8n", "- /var/run/docker.sock:/var/run/docker.sock",
              "volume not allowed"),
             ("    volumes:\n      - postgres-data",
