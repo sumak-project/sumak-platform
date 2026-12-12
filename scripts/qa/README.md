@@ -7,6 +7,9 @@ EKS API is private: open an SSM port forward through the bastion and use a
 `sumak/qa/*` ECR repositories. Secrets are generated or read in place and never
 printed; nothing is copied from another environment.
 
+Note: `bootstrap_qa_database.sh` is superseded by `./sumak db-bootstrap qa` (tunnel, idempotent SQL, all four
+services); the script stays for reference.
+
 Order:
 
 1. `bootstrap_qa_database.sh` (once): creates the four database owners and logins

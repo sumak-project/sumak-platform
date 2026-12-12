@@ -122,6 +122,36 @@ notification-svc, bff-admin, api-gateway (bundles apps/admin-web, repo-root cont
   and trivy 0.70.0 (pinned by tag and digest). Trivy cache lives in `.sumak/trivy-cache`.
 - Tests: `tests/test_sumak_images.py` (all mocked).
 
+## `./sumak db-bootstrap <qa|prod>` and `./sumak access <env> eks|rds` (SCRUM-289)
+
+Private parts of an environment, reachable from the CLI with no manual steps (`scripts/sumak/access.py`,
+`scripts/sumak/db_bootstrap.py`; tests `tests/test_sumak_access.py`, `tests/test_sumak_db_bootstrap.py`, all mocked).
+
+- **Tunnels:** `aws ssm start-session` (`AWS-StartPortForwardingSessionToRemoteHost`) through the bastion found by
+  the `Name` tag (`Environment.bastion_name_tag`, running, exactly one) to the EKS API host or the RDS instance
+  `rds-core-<env>`. The local port is chosen dynamically (kernel-assigned, retried up to 3 times); the CLI waits until
+  it answers and always closes the session (normal exit, exception, SIGINT/SIGTERM).
+- **kubeconfig:** written only to `.sumak/kube/<env>/config` (0600, no token: `aws eks get-token` exec plugin) with
+  `server=https://127.0.0.1:<port>` and `tls-server-name=<real API host>`; removed when the tunnel closes.
+- **`access <env> eks|rds`:** keeps the tunnel open until Ctrl+C and prints only `127.0.0.1:<port>` (and the
+  kubeconfig path). The wrapper runs this subcommand with `--network host` so the endpoint is reachable from the host.
+- **`db-bootstrap <qa|prod> [--rotate]`:** idempotently creates, for identity-svc, config-svc, citizen-profile-svc and
+  notification-svc, `<svc>_owner` (NOLOGIN), `<svc>_migration`, `<svc>_runtime` and database `sumak_<svc>` with the
+  grants of the former `bootstrap.sql` (guarded `\gexec` statements, no plain `CREATE ROLE/DATABASE`). Passwords are
+  generated per missing role and stored in Secrets Manager as `rds-core-<env>/<svc>-<migration|runtime>` (plain
+  string, same names the `scripts/<env>/deploy_*.sh` read; a missing placeholder secret is created with a WARN).
+  Existing roles keep their password; only `--rotate` changes them. The RDS master secret is read in memory and given to
+  psql via `PGPASSWORD`; generated passwords sit in a 0600 file under tmpfs, deleted afterwards; none appears in argv or
+  logs. New roles: secret stored first, then role created; rotation: database first, then secret. `dev` is refused
+  (DEV databases are not bootstrapped by this command).
+- **Tool image additions (SCRUM-289):** `kubectl` v1.31.4 and `helm` v3.16.4 (copied from official images, tag +
+  digest), `postgresql16` client from the Amazon Linux 2023 repositories (GPG-signed; the major version is pinned, the
+  minor is not) and `session-manager-plugin` 1.2.707.0 (RPM, sha256 verified at build time).
+- **Superseded:** `scripts/qa/bootstrap_qa_database.sh` and `scripts/prod/bootstrap_prod_database.sh` (manual
+  tunnel, non-idempotent SQL, PROD with two services only) are kept but superseded by `sumak db-bootstrap`.
+- **Limits:** TLS to RDS is `sslmode=require` (encrypted, certificate not verified; the path is the authenticated SSM
+  tunnel). Real runs against QA/PROD are NOT_RUN.
+
 ## `up` status
 
 `up` is **NOT_RUN** (not implemented yet); later slices will bring up
