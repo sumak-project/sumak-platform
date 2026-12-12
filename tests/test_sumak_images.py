@@ -86,10 +86,9 @@ class ImagesTest(unittest.TestCase):
         qa = tf_text("qa", "sumak-qa")
         for name in images.IMAGE_NAMES:
             self.assertIn('"' + images.repository_name("qa", name) + '"', qa, name)
-        # KNOWN GAP (reported in SCRUM-287): PROD ECR roots lack the other repositories; pushes to them fail
-        # until those roots are extended. The repositories that do exist must match the naming.
+        # PROD gap closed in SCRUM-296: every image has a PROD repository too.
         prod = tf_text("prod", "sumak-prod-core")
-        for name in ("identity-svc", "config-svc", "keycloak", "kafka"):
+        for name in images.IMAGE_NAMES:
             self.assertIn('"' + images.repository_name("prod", name) + '"', prod, name)
 
     def test_registry_name_per_env(self):

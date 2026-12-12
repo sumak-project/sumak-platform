@@ -114,8 +114,7 @@ notification-svc, bff-admin, api-gateway (bundles apps/admin-web, repo-root cont
 - **Known open issue:** the `rabbitmq` mirror still has unresolved HIGH/CRITICAL findings, so its scan fails.
   It needs `--allow-vulnerable` (or `--only` without it) until the pinned version is replaced or a waiver
   (`WAIVED_WITH_ADR`) exists.
-- **Known gap:** the PROD `ecr` / `ecr-platform` roots only define identity-svc, config-svc, keycloak and kafka;
-  pushing the other images to PROD fails until those repositories are added.
+- PROD repositories: the PROD `ecr` / `ecr-platform` roots declare all nine repositories (SCRUM-296), matching QA.
 - Docker socket trade-off: the wrapper mounts `/var/run/docker.sock` (plus its group) ONLY for `images`.
   Access to that socket is root-equivalent on the host, so the container could start any privileged container.
   The CLI is stdlib code in this repository, mounted read-only, and other subcommands never see the socket.
