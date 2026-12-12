@@ -1,5 +1,7 @@
 """Account-bound n8n provisioning; no plaintext in CLI arguments or files."""
 import json
+import pathlib
+import re
 import subprocess
 import uuid
 from contextlib import contextmanager, nullcontext
@@ -11,7 +13,28 @@ except ImportError:
     trace = None
 
 PROFILES = {"dev": "sumak-dev-integration", "qa": "sumak-qa", "prod": "sumak-prod-core"}
-ACCOUNTS = {"dev": "772355916718", "qa": "183172833766", "prod": "369879349549"}
+ACCOUNTS_MAP = pathlib.Path(__file__).resolve().parents[3] / "infra/accounts-map.yaml"
+
+
+def mapped_account(profile, path=ACCOUNTS_MAP):
+    """12-digit accountId of `profile` in infra/accounts-map.yaml; None when missing, pending or masked."""
+    current = None
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        found = re.match(r"\s*(?:-\s*)?(profile|accountId):\s*[\"']?([^\"'\s]+)", line)
+        if not found:
+            continue
+        if found[1] == "profile":
+            current = found[2]
+        elif current == profile:
+            return found[2] if re.fullmatch(r"\d{12}", found[2]) else None
+    return None
+
+
+ACCOUNTS = {environment: mapped_account(profile) for environment, profile in PROFILES.items()}
 
 
 def verify(environment, profile):

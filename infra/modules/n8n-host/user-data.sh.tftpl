@@ -88,7 +88,7 @@ ExecStartPre=/usr/local/bin/sumak-n8n-secrets
 ExecStartPre=/usr/local/bin/sumak-n8n-registry-login
 ExecStart=/usr/bin/docker compose --env-file /run/sumak-n8n/compose.env up -d --remove-orphans
 ExecStop=/usr/bin/docker compose --env-file /run/sumak-n8n/compose.env down --remove-orphans
-TimeoutStartSec=180
+TimeoutStartSec=600
 
 [Install]
 WantedBy=multi-user.target

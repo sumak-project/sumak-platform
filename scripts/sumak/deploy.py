@@ -140,6 +140,23 @@ def notify_settings(settings: Mapping[str, str], components: Sequence[str]) -> O
     return Notify(url, settings.get("NOTIFY_AWS_PROFILE", "sumak-dev-integration"), account)
 
 
+def n8n_webhook_url(dep_run, environment, account_id: str, env: Dict[str, str]) -> str:
+    """`webhook_url` output of this environment's n8n Terraform root, read from its remote state."""
+    source = "s3://" + environment.state_bucket(account_id) + "/" + environment.state_key_for("n8n")
+    hint = ("the n8n root of " + environment.name + " is not applied (no webhook_url in " + source + "); run: ./sumak apply "
+            + environment.name)
+    res = dep_run("n8n", ["aws", "--profile", environment.aws_profile, "--region", access.REGION, "s3", "cp", source, "-"],
+                  env, None, False, "read n8n state")
+    try:
+        url = json.loads(res.stdout)["outputs"]["webhook_url"]["value"] if res.returncode == 0 else ""
+    except (ValueError, KeyError, TypeError):
+        url = ""
+    if not isinstance(url, str) or not url:
+        _log(logging.ERROR, "deploy", "n8n webhook output not found", error_code="n8n_not_applied")
+        raise DeployError(hint)
+    return url
+
+
 # ---------------------------------------------------------------- manifests (built in Python, applied through stdin)
 
 def _meta(name: str, namespace: str) -> dict:
@@ -603,13 +620,22 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
     # Everything below is local: any failure here happens before an AWS or cluster call.
     check_files(repo_root, name, components)
     digests = load_digests(repo_root, name, components)
+    derive = False  # qa/prod without an explicit URL take it from the n8n Terraform output
     if name in ("qa", "prod"):
-        settings = {"NOTIFY_AWS_PROFILE": environment.aws_profile, **settings}
-    notify = notify_settings(settings, components)
-    if notify and name in ("qa", "prod") and (
-            notify.profile != environment.aws_profile or notify.account_id != account_id):
-        raise DeployError("n8n must use the deployment environment's own profile and account")
+        settings = {"NOTIFY_AWS_PROFILE": environment.aws_profile, "NOTIFY_AWS_ACCOUNT_ID": account_id, **settings}
+        derive = not settings.get("NOTIFY_WEBHOOK_URL") and any(c in NOTIFY_COMPONENTS for c in components)
+
+    def checked_notify() -> Optional[Notify]:
+        found = notify_settings(settings, components)
+        if found and name in ("qa", "prod") and (
+                found.profile != environment.aws_profile or found.account_id != account_id):
+            raise DeployError("n8n must use the deployment environment's own profile and account")
+        return found
+
+    notify = None if derive else checked_notify()
     if dry_run:
+        if derive:
+            emit("PLAN notify: webhook URL from the " + name + " n8n Terraform output")
         for line in plan_lines(name, account_id, components, skip_wait):
             emit(line)
         _log(logging.INFO, "deploy", "dry run complete; no AWS or cluster call", environment=name)
@@ -621,6 +647,9 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
                            "--query", "Account", "--output", "text"], env, None, True, "sts get-caller-identity").stdout.strip()
     if got != account_id:
         raise DeployError("not the " + name + " account: the credentials resolve to a different account than " + name)
+    if derive:
+        settings = {**settings, "NOTIFY_WEBHOOK_URL": n8n_webhook_url(dep._run, environment, account_id, env)}
+        notify = dep.notify = checked_notify()
     if notify:
         n_got = dep._run("sts", ["aws", "--profile", notify.profile, "--region", access.REGION, "sts", "get-caller-identity",
                                  "--query", "Account", "--output", "text"], env, None, True, "sts get-caller-identity (n8n)").stdout.strip()

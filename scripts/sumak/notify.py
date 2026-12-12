@@ -38,7 +38,32 @@ def _post(url, body, headers):
         connection.close()
 
 
-def send(environment, env, *, runner=access.default_runner, post=_post):
+def https_probe(host):
+    """True once the n8n workflow itself answers: an unsigned POST is rejected (400/401) and sends nothing."""
+    connection = http.client.HTTPSConnection(host, timeout=10)
+    try:
+        connection.request("POST", "/hooks/v1/notify-telegram", b"{}", {"Content-Type": "application/json"})
+        return connection.getresponse().status in (400, 401)
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def _wait_ready(host, probe, sleep, clock, timeout, environment):
+    """A first-boot host still installs Docker, pulls images and obtains its certificate."""
+    deadline = clock() + timeout
+    while not probe(host):
+        if clock() >= deadline:
+            access._log(logging.ERROR, "up.notify", "n8n not ready", environment=environment, error_code="n8n_not_ready")
+            raise RuntimeError(f"n8n did not answer over HTTPS within {int(timeout)}s; nothing was sent. Check "
+                               f"sumak-n8n.service on the host through SSM, then rerun: ./sumak up {environment} --only notify")
+        access._log(logging.DEBUG, "up.notify", "waiting for n8n", environment=environment)
+        sleep(15)
+
+
+def send(environment, env, *, runner=access.default_runner, post=_post, probe=None, sleep=time.sleep,
+         clock=time.monotonic, ready_timeout=900.0):
     name = environment.name
     if name not in ("qa", "prod"):
         raise RuntimeError("unsupported notification environment")
@@ -67,12 +92,20 @@ def send(environment, env, *, runner=access.default_runner, post=_post):
                       span_id=f"{context.span_id:016x}" if context and context.is_valid else None)
         access._log(logging.INFO, "up.notify", "starting notification", timestamp=_now(), **fields)
         sent = False
+        address = None
         try:
             hosts = aws("ec2", "describe-instances", "--filters", f"Name=tag:Name,Values=sumak-{name}-n8n",
                         "Name=instance-state-name,Values=running", "--query", "Reservations[].Instances[].PublicIpAddress")
             if not isinstance(hosts, list) or len(hosts) != 1:
                 raise ValueError("ambiguous host")
             address = ipaddress.IPv4Address(hosts[0])
+        except Exception:
+            address = None
+        if address is not None and probe is not None:
+            _wait_ready(f"{address}.sslip.io", probe, sleep, clock, ready_timeout, name)
+        try:
+            if address is None:
+                raise ValueError("no host")
             credential = parameter("webhook-credential")
             key = parameter("webhook-hmac-key")
             if credential == key:

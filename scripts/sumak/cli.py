@@ -518,6 +518,53 @@ def _load_terraform_module():
     return terraform
 
 
+IMAGES_RUNNER = None  # replaced by tests; None = the real docker/trivy runner of images.py
+
+
+def _secret_runner(argv: List[str], env: Dict[str, str], stdin: Optional[str] = None):
+    """AWS CLI runner that can feed a secret through stdin (never argv)."""
+    return _load_module("access").default_runner(argv, env, stdin)
+
+
+def _n8n_root_hook(env_def, account_id: str, env: Dict[str, str], credentials: Credentials, credentials_path: str,
+                   build_images: bool, emit: Reporter):
+    """Runs right before the n8n root: SSM parameters first, then the three images in this account's ECR."""
+    tf, n8n = _load_terraform_module(), _load_module("n8n")
+
+    def hook(root: str) -> None:
+        if root != "n8n" or env_def.name not in n8n.ENVIRONMENTS:
+            return
+        try:
+            n8n.ensure_parameters(env_def, env, credentials.telegram_bot_token, credentials.telegram_chat_id,
+                                  runner=_secret_runner, emit=emit)
+            if n8n.images_present(env_def, env, n8n.load_digests(_repo_root(), env_def.name), runner=_secret_runner):
+                return
+        except n8n.N8nError as exc:
+            raise tf.TerraformError(str(exc))
+        command = PROG + " images " + env_def.name + " --only " + n8n.IMAGES_ARGUMENT
+        if not build_images:
+            raise tf.TerraformError("the n8n images are not in the " + env_def.name + " ECR; run: ./" + command
+                                    + "  then: ./" + PROG + " apply " + env_def.name)
+        opts = argparse.Namespace(only=n8n.IMAGES_ARGUMENT, dry_run=False, skip_scan=False, allow_vulnerable=False,
+                                  allow_dirty=False)
+        if _run_images(env_def.name, credentials_path, opts, runner=IMAGES_RUNNER):
+            raise tf.TerraformError("building or pushing the n8n images failed (see above); fix it and rerun ./" + PROG
+                                    + " up " + env_def.name)
+
+    return hook
+
+
+def _n8n_preflight(env_def, env: Dict[str, str], credentials: Credentials) -> None:
+    """Read-only: fail before any apply when n8n cannot work (no Telegram values)."""
+    n8n = _load_module("n8n")
+    if env_def.name not in n8n.ENVIRONMENTS:
+        return
+    try:
+        n8n.preflight(env_def, env, credentials.telegram_bot_token, credentials.telegram_chat_id, runner=_secret_runner)
+    except n8n.N8nError as exc:
+        raise CheckError(str(exc))
+
+
 def _run_terraform(command: str, environment: str, credentials_path: str, options) -> int:
     """`sumak plan|apply <env>`: run `check` first, then the ordered Terraform run."""
     tf = _load_terraform_module()
@@ -542,6 +589,13 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
         def emit(message: str) -> None:
             print(_redact(message, secrets))
 
+        hooks = {}
+        if command == "apply":
+            env_def = get_environment(environment)
+            _n8n_preflight(env_def, env, credentials)
+            hooks["before_root"] = _n8n_root_hook(env_def, credentials.account.account_id, env, credentials,
+                                                  credentials_path, bool(getattr(options, "build_images", False)), emit)
+
         return tf.run_terraform(
             command,
             environment,
@@ -555,6 +609,7 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
             allow_destroy=bool(getattr(options, "allow_destroy", False)),
             confirm=getattr(options, "confirm", None),
             interactive=sys.stdin.isatty(),
+            **hooks,
         )
     except (CredentialsError, CheckError, tf.TerraformError) as exc:
         print(PROG + ": error: " + _redact(str(exc), locals().get("secrets", [])), file=sys.stderr)
@@ -704,6 +759,9 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
                 raise
             credentials = None
         account_id = credentials.account.account_id if credentials else "<account-id>"
+        # Bind the log handlers to the real stderr before any phase captures it.
+        acc.setup_logging()
+        _load_images_module()._setup_logging()
 
         def guard(fn):
             """Run an existing command wrapper that prints its own errors; turn rc!=0 into an exception with its text."""
@@ -741,23 +799,32 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
                 tf.check_tfvars_overrides(_repo_root(), env_def, dict(os.environ))
             except tf.TerraformError as exc:
                 raise up.PhaseFailed(str(exc))
+            if os.environ.get("SUMAK_TREE_DIRTY") == "1":  # images (n8n included) need a clean checkout
+                raise up.PhaseFailed("working tree has uncommitted tracked changes; commit or stash them (nothing was applied)")
             if not (confirm or _confirm_infra)(environment, account_id, options.yes, sys.stdin.isatty):
                 raise up.PhaseFailed("infra not confirmed; nothing was applied")
             # destroy/replace is never allowed from `up`
             guard(lambda: _run_terraform("apply", environment, credentials_path,
-                                         argparse.Namespace(confirm=account_id, allow_destroy=False)))()
+                                         argparse.Namespace(confirm=account_id, allow_destroy=False,
+                                                            build_images=True)))()
 
         img_opts = argparse.Namespace(only=None, dry_run=False, skip_scan=False, allow_vulnerable=False, allow_dirty=False)
+        def check():
+            run_check(environment, credentials_path)
+            session(lambda env: _n8n_preflight(env_def, env, credentials))
+            return 0
+
         def notify():
             sender = _load_module("notify")
-            up.register_notify_hook(lambda _name, _summary: session(lambda env: sender.send(env_def, env)))
+            up.register_notify_hook(lambda _name, _summary: session(
+                lambda env: sender.send(env_def, env, probe=sender.https_probe)))
             try:
                 return up.notify_phase(environment, {"environment": environment})
             finally:
                 up.register_notify_hook(None)
 
         phases = {
-            "check": guard(lambda: (run_check(environment, credentials_path), 0)[1]),
+            "check": guard(check),
             "infra": infra,
             "images": guard(lambda: _run_images(environment, credentials_path, img_opts)),
             "database": guard(lambda: _run_private("db", environment, credentials_path,

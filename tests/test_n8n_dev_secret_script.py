@@ -2,6 +2,7 @@ import importlib.util
 import json
 import pathlib
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -55,6 +56,17 @@ class SharedSsmTests(unittest.TestCase):
         result = mock.Mock(stdout=n8n_ssm.ACCOUNTS["qa"] + "\n")
         with mock.patch.object(n8n_ssm.subprocess, "run", return_value=result):
             n8n_ssm.verify("qa", n8n_ssm.PROFILES["qa"])
+
+    def test_accounts_come_from_the_accounts_map(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "accounts-map.yaml"
+            path.write_text('accounts:\n  - name: a\n    profile: sumak-qa\n    accountId: "000011112222"\n'
+                            '  - name: b\n    profile: sumak-prod-core\n    accountId: PENDING_ASSIGNMENT\n')
+            self.assertEqual(n8n_ssm.mapped_account("sumak-qa", path), "000011112222")
+            self.assertIsNone(n8n_ssm.mapped_account("sumak-prod-core", path))
+        self.assertTrue(all(n8n_ssm.ACCOUNTS.values()), n8n_ssm.ACCOUNTS)
+        source = (SCRIPTS / "n8n_ssm.py").read_text(encoding="utf-8")
+        self.assertNotRegex(source, r"\d{12}\"")
 
     def test_provisioning_helpers_use_shared_verification_and_put(self):
         for helper in (telegram, bootstrap):

@@ -19,21 +19,22 @@ changes before applying them. Never use real personal data.
    include these values in command arguments. The selected profile is
    `sumak-qa`. QA does not require DEV or PROD keys. Refresh expired temporary
    credentials only through the approved Learner Lab process. On first use,
-   run `umask 077` then `cp -n credentials.example credentials.env`; uncomment
-   only the four QA AWS keys and comment out the DEV block. Keep Telegram and
-   webhook values out of this file.
+   run `umask 077` then `cp -n credentials.example credentials.env`; uncomment only the
+   QA AWS and Telegram keys and comment out the DEV block. Keep webhook
+   values out of this file.
 3. Confirm the account ID and available credit with the operator; `check` will
    verify STS against the declared ID before further preflight calls.
-4. Before any host is provisioned, pre-stage the existing pinned n8n image
-   digests in QA's own ECR under `sumak/dev-integration/n8n*` (the repository
-   names are historical; the registry must be QA's). Prepare this
-   environment's SSM parameters using the existing helpers described in
-   [the n8n runbook](../../integration/n8n/RUNBOOK.md): four initial values
-   (PostgreSQL password, encryption key, webhook credential, HMAC key), then
-   Telegram token and the fixed synthetic test-chat alias. Test-chat ID is
-   `SecureString`. Do not copy DEV/PROD values; helpers do not display or
-   persist entered values. Confirm all six environment-specific values are
-   ready. No command here provisions or populates them.
+4. n8n and Telegram: `./sumak up qa` provisions everything itself; there is
+   nothing to pre-stage and no host AWS profile is needed. Provide the Telegram
+   bot token and the synthetic test-chat ID once, as two more lines of
+   `credentials.env`: `SUMAK_QA_TELEGRAM_BOT_TOKEN` and
+   `SUMAK_QA_TELEGRAM_CHAT_ID` (numeric, may start with `-`; both or neither).
+   They may be omitted once they are stored in SSM; a value given here replaces
+   the stored one. Do not copy another environment's bot or chat. Without them
+   the `check` phase stops, before anything is applied, naming the missing keys.
+   The host runs in a public subnet of the QA VPC; a Route 53 private zone
+   resolves its `sslip.io` name to the private address, because the application
+   subnets have no internet egress.
 5. The lab ALB defaults to a self-signed certificate. Its ARN override is
    optional; do not add a certificate key to `credentials.env`.
 
@@ -62,13 +63,36 @@ After explicit approval for QA infrastructure changes, run:
 The runner checks the selected credentials/account, asks for one confirmation
 (type `qa`), then plans and applies the environment's ordered infrastructure
 roots one by one, printing each root's change counts before applying it. It
-creates a missing state bucket and imports it into `state-backend`. It builds
+creates a missing state bucket and imports it into `state-backend`. Right
+before the last root (`n8n`) it creates the missing SSM parameters under
+`/sumak/qa/n8n/` (PostgreSQL password, encryption key, webhook credential and
+HMAC key are generated and never rotated; Telegram values come from
+`credentials.env`), then builds, scans and pushes `n8n`, `n8n-postgres` and
+`n8n-nginx` to `sumak/qa/*` (repositories from `ecr-platform`), so the host
+boots with its images present. Existing images are not rebuilt. Trivy
+HIGH/CRITICAL findings block the push, except the bundled libraries of `n8n`
+(temporary waiver, ADR-0020, review by 2026-12-31). The phase refuses a tree
+with uncommitted tracked changes. It then builds
 and pushes images by digest, bootstraps databases, deploys, provisions the
-synthetic `sumak-admin`, checks readiness, then sends the signed synthetic
+synthetic `sumak-admin`, checks readiness, then waits up to 15 minutes for n8n
+to answer over HTTPS and sends the signed synthetic
 `UP_COMPLETED` notification to the configured test-chat alias. Infrastructure
 apply does not permit resource destroy or replacement. Do not use `--yes`
 unless the run is already approved; it skips the
 interactive confirmation and is not an approval mechanism.
+
+## Application notifications
+
+`deploy` reads the `webhook_url` output of the QA `n8n` Terraform state
+and the account of the selected credentials, and configures config-svc,
+notification-svc and api-gateway with it and the webhook secrets from SSM.
+No `NOTIFY_*` variable is needed (`NOTIFY_WEBHOOK_URL` still overrides). If the
+`n8n` root is not applied, `deploy` stops before touching the cluster.
+`./sumak apply qa` alone never builds images: when they are missing it stops at
+the `n8n` root and prints `./sumak images qa --only n8n,n8n-postgres,n8n-nginx`.
+The host ignores first-boot script changes, so new n8n image digests do not
+reach an existing host (see the n8n deployment notes). Only the notification
+workflow is imported; the "Connect with Telegram" workflow is not deployed.
 
 ## Local variable files
 
@@ -82,6 +106,7 @@ QA root sets one of these:
 - `bastion`: `existing_running_ec2_count`, `existing_running_vcpu_count`;
 - `postgresql`: `vpc_id`, `private_data_subnet_ids`, `identity_service_security_group_id`,
   `config_service_security_group_id`, `admin_security_group_id`;
+- `n8n`: `vpc_id`, `subnet_id`, `n8n_image_digests`;
 - `alb`: `certificate_arn`, only when `SUMAK_QA_CERTIFICATE_ARN` is set.
 
 Other operator values (for example `operator_ingress_cidrs` in
