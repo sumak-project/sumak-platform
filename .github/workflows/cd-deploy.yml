@@ -49,9 +49,9 @@ jobs:
     with:
       target: ${{ inputs.environment }}
     secrets:
-      access_key: ${{ secrets[format('SUMAK_{0}_AWS_ACCESS_KEY_ID', inputs.environment)] }}
-      secret_key: ${{ secrets[format('SUMAK_{0}_AWS_SECRET_ACCESS_KEY', inputs.environment)] }}
-      session_token: ${{ secrets[format('SUMAK_{0}_AWS_SESSION_TOKEN', inputs.environment)] }}
+      access_key: ${{ inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID || secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
+      secret_key: ${{ inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY || secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
+      session_token: ${{ inputs.environment == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN || secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
 
   validate:
     needs: probe
