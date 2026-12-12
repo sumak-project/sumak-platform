@@ -59,15 +59,34 @@ After explicit approval for QA infrastructure changes, run:
 ./sumak up qa
 ```
 
-The runner checks the selected credentials/account, plans and applies the
-environment's ordered infrastructure roots after one confirmation (review
-the plan, then type `qa` at the prompt), builds
+The runner checks the selected credentials/account, asks for one confirmation
+(type `qa`), then plans and applies the environment's ordered infrastructure
+roots one by one, printing each root's change counts before applying it. It
+creates a missing state bucket and imports it into `state-backend`. It builds
 and pushes images by digest, bootstraps databases, deploys, provisions the
 synthetic `sumak-admin`, checks readiness, then sends the signed synthetic
 `UP_COMPLETED` notification to the configured test-chat alias. Infrastructure
 apply does not permit resource destroy or replacement. Do not use `--yes`
-unless the same approved plan is being run non-interactively; it skips the
+unless the run is already approved; it skips the
 interactive confirmation and is not an approval mechanism.
+
+## Local variable files
+
+The CLI passes some values as `TF_VAR_*`, and Terraform silently prefers a
+`terraform.tfvars` or `*.auto.tfvars[.json]` file over them. `./sumak up qa` and
+`./sumak apply qa` therefore refuse, naming the files, when such a file in a
+QA root sets one of these:
+
+- every root: `account_id`;
+- `eks`: `cluster_role_arn`, `node_role_arn`, `private_subnet_ids`, `availability_zones`;
+- `bastion`: `existing_running_ec2_count`, `existing_running_vcpu_count`;
+- `postgresql`: `vpc_id`, `private_data_subnet_ids`, `identity_service_security_group_id`,
+  `config_service_security_group_id`, `admin_security_group_id`;
+- `alb`: `certificate_arn`, only when `SUMAK_QA_CERTIFICATE_ARN` is set.
+
+Other operator values (for example `operator_ingress_cidrs` in
+`alb/operator.auto.tfvars`) are allowed. The CLI never moves or deletes a file:
+move it out of the root, or remove the listed variables, yourself.
 
 The admin password is kept in Secrets Manager at
 `sumak/qa/admin-bootstrap`; it is never printed by the CLI. To retrieve it,

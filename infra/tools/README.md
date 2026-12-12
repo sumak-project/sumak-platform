@@ -74,7 +74,8 @@ Environments are defined in `scripts/sumak/environments.py` (names verified agai
     -backend-config=bucket=<derived from declared account>`;
     `TF_DATA_DIR` per account+root under `/repo/.sumak/tf`; writable
     plugin cache `/repo/.sumak/plugin-cache`; **only `.sumak` is
-    writable, the repo stays read-only; no local `*.auto.tfvars`;**
+    writable, the repo stays read-only; `apply` refuses local tfvars that
+    override derived variables (see `scripts/qa/README.md`);**
   - `TF_VAR_account_id` / `TF_VAR_integration_account_id` exported;
     every required variable without default wired from outputs of
     earlier roots or read-only AWS lookups (LabEks `LabEksClusterRole`/
@@ -222,14 +223,15 @@ authorize AWS writes; live evidence remains NOT_RUN until an approved run.
 
 `./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]` brings an environment up
 after the account-local n8n images and SSM parameters are ready. `up dev` is not implemented (DEV runs locally). Phases, always in this order: `check`
-(credentials/STS), `infra` (plan of every root, ONE confirmation, then apply; destroy is never allowed), `images`,
+(credentials/STS), `infra` (ONE confirmation, then plan+apply root by root; destroy is never allowed), `images`,
 `database` (db-bootstrap), `deploy`, `admin`, `smoke`, `notify`.
 
 - State: `.sumak/state-<env>.json` records each completed phase (timestamp, commit). A re-run skips completed phases;
   `--from PHASE` redoes that phase and all later ones, `--only PHASE` runs just that one, `--dry-run` prints the plan.
 - A failed phase stops the run, records nothing and prints the resume command (`./sumak up <env>`). Expired AWS
   credentials: refresh `credentials.env`, then rerun `./sumak up <env>`; finished phases are kept.
-- `infra` asks you to type the environment name after the plan. Without a TTY it refuses unless `--yes` is given.
+- `infra` asks you to type the environment name once, before any plan or write. Without a TTY it refuses unless
+  `--yes` is given. It creates a missing state bucket and imports it (and its policy) into the `state-backend` root.
 - `admin`: first administrator `sumak-admin` (synthetic). The generated password lives only in Secrets Manager
   `sumak/<env>/admin-bootstrap` (kept on re-runs; `--rotate-admin` replaces it); it is never printed, logged or put in
   argv/state. The Keycloak user is created via `kubectl exec ... kcadm.sh create users -f -` and the identity-svc rows

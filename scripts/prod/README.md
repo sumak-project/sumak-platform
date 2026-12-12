@@ -60,13 +60,16 @@ Only after the necessary PROD infrastructure and release approvals, run:
 ./sumak up prod
 ```
 
-The CLI verifies account identity, plans and applies the ordered roots after
-one confirmation (review the plan, then type `prod` at the prompt),
+The CLI verifies account identity, asks for one confirmation (type `prod`),
+then plans and applies the ordered roots one by one, printing each root's change
+counts before applying it (a missing state bucket is created and imported into
+`state-backend`). Because this confirmation comes before the plans, review
+`./sumak plan prod` first when the state bucket already exists. It then
 builds/pushes images by digest, bootstraps databases,
 deploys, ensures the synthetic `sumak-admin`, probes readiness and sends a
 signed synthetic `UP_COMPLETED` notification. Apply refuses destroy/replace
 plans. `--yes` skips the interactive confirmation; it is not an approval
-substitute and must only be used for an already-approved plan.
+substitute and must only be used for an already-approved run.
 
 Retrieve the admin credential through the AWS Console: select the authorized
 PROD account and `us-east-1`, open Secrets Manager, select
@@ -80,6 +83,24 @@ The smoke checkpoint requires HTTP 200 at
 single call because the current certificate is self-signed. This does not
 establish production readiness. Notification requires a response matching
 the delivery ID with outcome `SENT`; reconcile unknown outcomes before retry.
+
+## Local variable files
+
+The CLI passes some values as `TF_VAR_*`, and Terraform silently prefers a
+`terraform.tfvars` or `*.auto.tfvars[.json]` file over them. `./sumak up prod` and
+`./sumak apply prod` therefore refuse, naming the files, when such a file in a
+PROD root sets one of these:
+
+- every root: `account_id`;
+- `eks`: `cluster_role_arn`, `node_role_arn`, `private_subnet_ids`, `availability_zones`;
+- `bastion`: `existing_running_ec2_count`, `existing_running_vcpu_count`;
+- `postgresql`: `vpc_id`, `private_data_subnet_ids`, `identity_service_security_group_id`,
+  `config_service_security_group_id`, `admin_security_group_id`;
+- `alb`: `certificate_arn`, only when `SUMAK_PROD_CERTIFICATE_ARN` is set.
+
+Other operator values (for example `operator_ingress_cidrs` in
+`alb/operator.auto.tfvars`) are allowed. The CLI never moves or deletes a file:
+move it out of the root, or remove the listed variables, yourself.
 
 ## Checkpoints and recovery
 
