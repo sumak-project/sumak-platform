@@ -738,6 +738,14 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
                                          argparse.Namespace(confirm=account_id, allow_destroy=False)))()
 
         img_opts = argparse.Namespace(only=None, dry_run=False, skip_scan=False, allow_vulnerable=False, allow_dirty=False)
+        def notify():
+            sender = _load_module("notify")
+            up.register_notify_hook(lambda _name, _summary: session(lambda env: sender.send(env_def, env)))
+            try:
+                return up.notify_phase(environment, {"environment": environment})
+            finally:
+                up.register_notify_hook(None)
+
         phases = {
             "check": guard(lambda: (run_check(environment, credentials_path), 0)[1]),
             "infra": infra,
@@ -749,7 +757,7 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
             "admin": lambda: session(lambda env: up.run_admin(env_def, env, _repo_root(),
                                                               rotate=bool(options.rotate_admin), emit=print)),
             "smoke": lambda: session(lambda env: up.run_smoke(env_def, env, emit=print)),
-            "notify": lambda: up.notify_phase(environment, {"environment": environment}),
+            "notify": notify,
         }
         phases.update(phase_overrides or {})
         return up.run_up(environment, phases, _repo_root(), from_phase=options.from_phase, only=options.only,
