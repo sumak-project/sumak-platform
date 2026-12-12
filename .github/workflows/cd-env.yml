@@ -21,9 +21,9 @@ jobs:
     with:
       target: ${{ github.ref_name }}
     secrets:
-      access_key: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID || secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
-      secret_key: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY || secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
-      session_token: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN || secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+      access_key: ${{ (github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (github.ref_name == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+      secret_key: ${{ (github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (github.ref_name == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+      session_token: ${{ (github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (github.ref_name == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
 
   deploy:
     needs: probe
@@ -64,9 +64,9 @@ jobs:
             > ".sumak/digests-$GITHUB_REF_NAME.json"
       - name: Deploy the approved digests already in the target registry
         env:
-          AWS_ACCESS_KEY_ID: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID || secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY || secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY }}
-          AWS_SESSION_TOKEN: ${{ github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN || secrets.SUMAK_PROD_AWS_SESSION_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ (github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_ACCESS_KEY_ID) || (github.ref_name == 'prod' && secrets.SUMAK_PROD_AWS_ACCESS_KEY_ID) || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ (github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY) || (github.ref_name == 'prod' && secrets.SUMAK_PROD_AWS_SECRET_ACCESS_KEY) || '' }}
+          AWS_SESSION_TOKEN: ${{ (github.ref_name == 'qa' && secrets.SUMAK_QA_AWS_SESSION_TOKEN) || (github.ref_name == 'prod' && secrets.SUMAK_PROD_AWS_SESSION_TOKEN) || '' }}
           EXPECTED_AWS_ACCOUNT_ID: ${{ vars[format('SUMAK_{0}_AWS_ACCOUNT_ID', github.ref_name)] }}
           TARGET_ENV: ${{ github.ref_name }}
         run: |
