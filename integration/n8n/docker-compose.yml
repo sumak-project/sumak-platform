@@ -1,5 +1,5 @@
 # Local n8n for the Sprint 1 notification flow. Plain HTTP on loopback only; synthetic data.
-# Values come from the ignored .env file created by scripts/init_env.py.
+# Only synthetic stub values injected by the test harness belong here.
 name: sumak-n8n
 
 services:
@@ -12,10 +12,10 @@ services:
       - "127.0.0.1:${N8N_PORT:-5679}:5678"
     environment:
       SUMAK_ENVIRONMENT: ${SUMAK_ENVIRONMENT:-LOCAL}
-      SUMAK_NOTIFY_WEBHOOK_CREDENTIAL: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:?run scripts/init_env.py}
-      SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?run scripts/init_env.py}
-      SUMAK_TELEGRAM_TEST_CHAT_ID: ${SUMAK_TELEGRAM_TEST_CHAT_ID:?set it in .env}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set it in .env}
+      SUMAK_NOTIFY_WEBHOOK_CREDENTIAL: ${SUMAK_NOTIFY_WEBHOOK_CREDENTIAL:?inject stub credential}
+      SUMAK_NOTIFY_WEBHOOK_HMAC_KEY: ${SUMAK_NOTIFY_WEBHOOK_HMAC_KEY:?inject stub key}
+      SUMAK_TELEGRAM_TEST_CHAT_ID: ${SUMAK_TELEGRAM_TEST_CHAT_ID:?inject stub chat}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?inject stub token}
       TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-https://api.telegram.org}
       # Serves the contract path /hooks/v1/notify-telegram.
       N8N_ENDPOINT_WEBHOOK: hooks

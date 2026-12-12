@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SUMAK notify-telegram webhook
-  version: 1.4.0
+  version: 1.5.0
   description: >-
     Signed machine-to-machine webhook from config-svc and api-gateway to n8n.
     Sprint 1 reduced flow with synthetic data only; not a business REST API.
@@ -12,12 +12,12 @@ info:
     environment label.
     1.4.0 (additive): template SESSION_REPLACED (variable occurredAt), sent when a
     session ends because the user signed in elsewhere.
+    1.5.0 (additive): UP_COMPLETED is a synthetic CLI test-chat notification.
     Signing, replay, idempotency and retry rules are in integration/n8n/README.md.
 servers:
   - url: https://n8n.invalid
     description: >-
-      Placeholder; the real URL is per-environment configuration. A shared
-      non-production instance serves one path per environment.
+      Placeholder; each environment owns its instance and HTTPS hostname.
 security:
   - webhookCredential: []
     webhookSignature: []
@@ -177,13 +177,13 @@ components:
         deliveryId:
           type: string
           format: uuid
-          description: Idempotency key; new for every login.
+          description: Idempotency key; new for every login or CLI completion.
         destinationRef:
           type: string
           enum: [SPRINT1_TEST_CHAT]
         templateCode:
           type: string
-          enum: [LOGIN_SUCCEEDED]
+          enum: [LOGIN_SUCCEEDED, UP_COMPLETED]
         variables:
           $ref: '#/components/schemas/LoginSucceededVariables'
         sentAt:

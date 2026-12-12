@@ -15,9 +15,8 @@ ROOTS = ("state-backend", "network", "network-boundaries", "ecr", "ecr-platform"
          "bastion", "eks", "admin-access", "postgresql")  # ordered; same for every environment
 EXCLUDED_ROOTS = ("n8n", "n8n-connectivity", "alb")  # dev: later slice
 # SCRUM-285: QA and PROD also plan the entry/automation roots, after the core roots (dependency order).
-# QA: alb (certificate_arn optional; self-signed when absent) and n8n-connectivity (defaults only; reads network remote state).
-# PROD: alb and n8n (no variables). PROD has no n8n-connectivity root; QA has no n8n root.
-ROOTS_QA = ROOTS + ("alb", "n8n-connectivity")
+# SCRUM-291: the legacy QA peering root is retired from orchestration.
+ROOTS_QA = ROOTS + ("alb", "n8n")
 ROOTS_PROD = ROOTS + ("alb", "n8n")
 
 
@@ -66,7 +65,7 @@ def _env(name: str, key_prefix: str, profile: str, bucket_prefix: str, account: 
 
 ENVIRONMENTS = {
     "dev": _env("dev", "SUMAK_DEV", "sumak-dev", "sumak-dev", "sumak-dev", "sumak-dev", integration=True, excluded=EXCLUDED_ROOTS),
-    "qa": _env("qa", "SUMAK_QA", "sumak-qa", "sumak-qa", "sumak-qa", "sumak-qa", roots=ROOTS_QA, excluded=("n8n",)),
+    "qa": _env("qa", "SUMAK_QA", "sumak-qa", "sumak-qa", "sumak-qa", "sumak-qa", roots=ROOTS_QA, excluded=("n8n-connectivity",)),
     "prod": _env("prod", "SUMAK_PROD", "sumak-prod-core", "sumak-prod", "sumak-prod-core", "sumak-prod", roots=ROOTS_PROD,
          excluded=("n8n-connectivity",)),
 }

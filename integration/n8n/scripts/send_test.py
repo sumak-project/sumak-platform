@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sign and post one synthetic notification to the local n8n webhook.
 
-Reads secrets from the environment or the ignored .env file and never prints them.
+Reads synthetic settings from the environment and never prints them.
 """
 
 from __future__ import annotations
@@ -10,28 +10,15 @@ import argparse
 import datetime as dt
 import hashlib
 import hmac
+import http.client
 import json
 import os
-import pathlib
 import secrets
 import sys
-import urllib.error
-import urllib.request
 import uuid
+from contextlib import nullcontext
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-
-
-def setting(name: str, default: str = "") -> str:
-    if os.environ.get(name):
-        return os.environ[name]
-    env_file = ROOT / ".env"
-    if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            key, separator, value = line.partition("=")
-            if separator and key.strip() == name and value.strip():
-                return value.strip()
-    return default
+from n8n_ssm import trace
 
 
 def now() -> str:
@@ -53,23 +40,19 @@ def notification(delivery_id: str, version: int) -> dict:
     }
 
 
-def post(url: str, body: bytes, credential: str, key: str) -> tuple[int, str]:
+def post(port: int, body: bytes, credential: str, key: str) -> tuple[int, str]:
     signature = "v1=" + hmac.new(key.encode(), body, hashlib.sha256).hexdigest()
-    request = urllib.request.Request(
-        url,
-        data=body,
-        method="POST",
-        headers={
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("POST", "/hooks/v1/notify-telegram", body, {
             "Content-Type": "application/json",
             "X-Sumak-Credential": credential,
             "X-Sumak-Signature": signature,
-        },
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status, response.read().decode()
-    except urllib.error.HTTPError as error:
-        return error.code, error.read().decode()
+        })
+        response = connection.getresponse()
+        return response.status, response.read(4096).decode()
+    finally:
+        connection.close()
 
 
 def main() -> int:
@@ -78,17 +61,30 @@ def main() -> int:
     parser.add_argument("--version", type=int, default=1, help="synthetic rule version")
     arguments = parser.parse_args()
 
-    credential = setting("SUMAK_NOTIFY_WEBHOOK_CREDENTIAL")
-    key = setting("SUMAK_NOTIFY_WEBHOOK_HMAC_KEY")
+    credential = os.getenv("SUMAK_NOTIFY_WEBHOOK_CREDENTIAL")
+    key = os.getenv("SUMAK_NOTIFY_WEBHOOK_HMAC_KEY")
     if not credential or not key:
-        print("webhook secrets are not set; run scripts/init_env.py", file=sys.stderr)
+        print("Inject synthetic webhook settings.", file=sys.stderr)
         return 2
-    url = f"http://127.0.0.1:{setting('N8N_PORT', '5679')}/hooks/v1/notify-telegram"
-    delivery_id = arguments.delivery_id or str(uuid.uuid4())
+    port = int(os.getenv("N8N_PORT", "5679"))
+    delivery_id = str(uuid.UUID(arguments.delivery_id)) if arguments.delivery_id else str(uuid.uuid4())
     body = json.dumps(notification(delivery_id, arguments.version)).encode()
-    status, response = post(url, body, credential, key)
-    print(status, response)
-    return 0 if status == 200 and '"outcome":"SENT"' in response else 1
+    span = trace.get_tracer("sumak.n8n").start_as_current_span("notify.test") if trace else nullcontext()
+    with span as active:
+        ctx = active.get_span_context() if active else None
+        try:
+            status, response = post(port, body, credential, key)
+            receipt = json.loads(response)
+            sent = status == 200 and receipt.get("deliveryId") == delivery_id and receipt.get("outcome") == "SENT"
+        except (OSError, ValueError, AttributeError, http.client.HTTPException):
+            sent = False
+        print(json.dumps(dict(timestamp=now(), level="INFO" if sent else "ERROR", service="sumak-n8n",
+                              version="1", environment="local", operation="notify.test",
+                              correlation_id=delivery_id, message="SENT" if sent else "Unconfirmed",
+                              duplicate=sent and receipt.get("duplicate") is True,
+                              trace_id=f"{ctx.trace_id:032x}" if ctx and ctx.is_valid else None,
+                              span_id=f"{ctx.span_id:016x}" if ctx and ctx.is_valid else None)))
+        return 0 if sent else 1
 
 
 if __name__ == "__main__":

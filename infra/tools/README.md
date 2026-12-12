@@ -55,8 +55,8 @@ Environments are defined in `scripts/sumak/environments.py` (names verified agai
     bastion, eks, admin-access, postgresql`; **`n8n`, `n8n-connectivity`
     and `alb` are NOT included (later slice);**
   - **QA and PROD (SCRUM-285)** run the same core roots plus, in order,
-    `alb` and `n8n-connectivity` (QA) or `alb` and `n8n` (PROD); QA has no
-    `n8n` root and PROD no `n8n-connectivity`. All variables are derived at run
+    `alb` and `n8n` for both QA and PROD. The legacy QA peering root
+    is excluded. All variables are derived at run
     time (remote state, read-only AWS lookups) and passed only as `TF_VAR_*`
     to the Terraform subprocess, never written to disk. `alb` needs
     `certificate_arn`: export `SUMAK_<QA|PROD>_CERTIFICATE_ARN`; if absent the
@@ -177,7 +177,8 @@ cluster call; digests and files are still validated), `--skip-wait`.
 - **Secrets:** built in memory and applied through stdin (`kubectl apply -f -`, `patch --patch-file /dev/stdin`);
   never in argv, logs or files. The TLS key/cert come from `openssl req` stdout (added to the tools image).
 - **Optional n8n sender:** `NOTIFY_WEBHOOK_URL` (HTTPS), `NOTIFY_AWS_ACCOUNT_ID` and optionally `NOTIFY_AWS_PROFILE`
-  (default `sumak-dev-integration`); absent -> skipped with INFO. The wrapper passes these by name only.
+  (QA/PROD require the selected account and default to its profile; DEV uses `sumak-dev-integration`).
+  Absent URL -> skipped with INFO. The wrapper passes these by name only.
 - **PROD (SCRUM-297):** `config/prod/*-values.yaml` (six components; the zero digest in each file is a placeholder that
   `deploy.py` always overrides with `.sumak/digests-prod.json`) and `infra/k8s/prod/{kafka,rabbitmq,keycloak,grpc-headless}.yaml`
   plus `sumak-prod-realm.json` mirror QA with namespace `sumak-prod`, repositories `sumak/prod/<name>` in the PROD
@@ -185,8 +186,7 @@ cluster call; digests and files are still validated), `--skip-wait`.
   public `sumak-prod-cli` client and the two service-account clients whose secrets are `${...}` placeholders filled
   from in-cluster generated secrets. First PROD users come from identity-svc. `tests/test_prod_deploy_parity.py` guards
   parity and the absence of QA identifiers. No real run against PROD (NOT_RUN).
-- **Limits / NOT_RUN:** no real run against QA or PROD; `NOTIFY_AWS_PROFILE` must exist in the container AWS config,
-  which `sumak` writes only for the selected environment, so the webhook secrets are not retrievable there yet.
+- **Limits / NOT_RUN:** no real run against QA or PROD.
 
 ## `up` (SCRUM-292)
 
@@ -208,7 +208,9 @@ from an empty account. `up dev` is not implemented (DEV runs locally). Phases, a
   `aws secretsmanager get-secret-value --secret-id sumak/<env>/admin-bootstrap --query SecretString --output text`.
 - `smoke`: GET `https://<alb-dns>/health/ready` (self-signed certificate accepted for this call only, WARN logged),
   retries with backoff up to ~5 min, then prints `https://<alb-dns>/` and the admin secret name.
-- `notify` is a placeholder (logs INFO "not configured"); SCRUM-291 replaces it with `up.register_notify_hook(fn)`.
+- `notify` sends a signed synthetic `UP_COMPLETED` to the tagged instance's HTTPS `sslip.io` endpoint.
+  Only n8n resolves the `SPRINT1_TEST_CHAT` alias. Require matching `SENT`; reconcile unknown outcomes before
+  `--only notify`. See the [n8n runbook](../../integration/n8n/RUNBOOK.md) for SSM and image prerequisites.
 - NOT_RUN: nothing here has run against real AWS, Keycloak or RDS. Full runbook: SCRUM-295.
 
 ## Host requirements

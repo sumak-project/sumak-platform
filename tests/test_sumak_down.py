@@ -165,7 +165,7 @@ class TeardownTest(unittest.TestCase):
     def test_full_order_and_actions(self):
         rc, runner, destroyed, out = run()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(destroyed, ["n8n-connectivity", "alb", "postgresql", "admin-access", "eks", "bastion", "network-boundaries"])
+        self.assertEqual(destroyed, ["n8n", "alb", "postgresql", "admin-access", "eks", "bastion", "network-boundaries"])
         j = runner.joined()
 
         def idx(s):
@@ -198,7 +198,7 @@ class TeardownTest(unittest.TestCase):
         rc, _r, destroyed, _o = run(runner=spy, tf_destroy=lambda root: order.append("tf:" + root))
         self.assertEqual(rc, 0)
         self.assertEqual(order[:2], ["kube:svc", "kube:pvc"])
-        self.assertEqual(order[2], "tf:n8n-connectivity")
+        self.assertEqual(order[2], "tf:n8n")
 
     def test_state_bucket_emptied_before_deleted(self):
         _rc, runner, _d, _o = run()
@@ -230,7 +230,7 @@ class TeardownTest(unittest.TestCase):
             raise RuntimeError("destroy exploded")
         with self.assertRaises(down.DownError) as ctx:
             run(runner=runner, tf_destroy=boom)
-        self.assertIn("'n8n-connectivity'", str(ctx.exception))
+        self.assertIn("'n8n'", str(ctx.exception))
         self.assertFalse(any("delete-repository" in j or "delete-bucket" in j for j in runner.joined()))
 
     def test_destroyable_roots_exclude_prevent_destroy_roots(self):

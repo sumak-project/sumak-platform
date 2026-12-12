@@ -179,7 +179,7 @@ class PerEnv(unittest.TestCase):
 
 class QaProdRoots(unittest.TestCase):
     """SCRUM-285: every QA/PROD root plans with zero manual variables."""
-    EXPECT = {"qa": ORDER + ("alb", "n8n-connectivity"), "prod": ORDER + ("alb", "n8n")}
+    EXPECT = {"qa": ORDER + ("alb", "n8n"), "prod": ORDER + ("alb", "n8n")}
 
     def tf_envs(self, env, runner):
         return {a[1].split("chdir=")[-1].rsplit("/", 1)[-1]: e for a, e in runner.calls if a[0] == "terraform"}
@@ -189,7 +189,7 @@ class QaProdRoots(unittest.TestCase):
             self.assertEqual(tf.envs.get_environment(env).roots, roots)
             for r in roots:
                 self.assertTrue((REPO_ROOT / tf.envs.get_environment(env).account_dir_rel / r).is_dir(), env + "/" + r)
-        self.assertEqual(tf.envs.get_environment("qa").excluded_roots, ("n8n",))
+        self.assertEqual(tf.envs.get_environment("qa").excluded_roots, ("n8n-connectivity",))
         self.assertEqual(tf.envs.get_environment("prod").excluded_roots, ("n8n-connectivity",))
 
     def test_variables_derived_for_qa_and_prod_without_files(self):

@@ -603,7 +603,12 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
     # Everything below is local: any failure here happens before an AWS or cluster call.
     check_files(repo_root, name, components)
     digests = load_digests(repo_root, name, components)
+    if name in ("qa", "prod"):
+        settings = {"NOTIFY_AWS_PROFILE": environment.aws_profile, **settings}
     notify = notify_settings(settings, components)
+    if notify and name in ("qa", "prod") and (
+            notify.profile != environment.aws_profile or notify.account_id != account_id):
+        raise DeployError("n8n must use the deployment environment's own profile and account")
     if dry_run:
         for line in plan_lines(name, account_id, components, skip_wait):
             emit(line)
