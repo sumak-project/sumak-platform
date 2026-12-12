@@ -64,6 +64,10 @@ IMAGES = (
     ImageSpec("rabbitmq", mirror_of=RABBITMQ_UPSTREAM),
 )
 IMAGE_NAMES = tuple(i.name for i in IMAGES)
+# n8n host images (SCRUM-300): only built when named; `up` builds them right before the n8n Terraform root.
+N8N_IMAGES = tuple(ImageSpec(n, "infra/images/" + n + "/Dockerfile", "infra/images/" + n)
+                   for n in ("n8n", "n8n-postgres", "n8n-nginx"))
+N8N_IMAGE_NAMES = tuple(i.name for i in N8N_IMAGES)
 
 
 def _log(level: int, operation: str, message: str, **fields) -> None:
@@ -102,10 +106,10 @@ def select_images(only: Optional[str]) -> List[ImageSpec]:
     if not only:
         return list(IMAGES)
     wanted = [n.strip() for n in only.split(",") if n.strip()]
-    unknown = [n for n in wanted if n not in IMAGE_NAMES]
+    unknown = [n for n in wanted if n not in IMAGE_NAMES + N8N_IMAGE_NAMES]
     if unknown or not wanted:
-        raise ImagesError("unknown image(s): " + ",".join(unknown or [only]) + " (known: " + ", ".join(IMAGE_NAMES) + ")")
-    return [i for i in IMAGES if i.name in wanted]
+        raise ImagesError("unknown image(s): " + ",".join(unknown or [only]) + " (known: " + ", ".join(IMAGE_NAMES + N8N_IMAGE_NAMES) + ")")
+    return [i for i in IMAGES + N8N_IMAGES if i.name in wanted]
 
 
 def digests_path(repo_root: str, environment: str) -> str:
@@ -194,7 +198,12 @@ def _scan(ctx: _Ctx, spec: ImageSpec) -> bool:
     if not ctx.scan:
         _log(logging.WARN, "scan", "vulnerability scan SKIPPED (--skip-scan)", image=spec.name, error_code="scan_skipped")
         return True
-    res = _run(ctx, ["trivy", "image", "--scanners", "vuln", "--severity", "HIGH,CRITICAL", "--exit-code", "1",
+    scope = []
+    if spec.name == "n8n":  # ADR-0020 (temporary waiver): only the libraries bundled by n8n do not block
+        _log(logging.WARN, "scan", "n8n library findings are waived (ADR-0020); only OS findings block", image=spec.name,
+             error_code="waived_with_adr")
+        scope = ["--pkg-types", "os"]
+    res = _run(ctx, ["trivy", "image", "--scanners", "vuln", *scope, "--severity", "HIGH,CRITICAL", "--exit-code", "1",
                      "--no-progress", "--quiet", _local_tag(spec)], "trivy")
     if res.returncode == 0:
         _log(logging.INFO, "scan", "no HIGH/CRITICAL findings", image=spec.name)

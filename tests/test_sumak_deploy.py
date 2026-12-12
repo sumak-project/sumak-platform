@@ -1,6 +1,7 @@
 """Unit tests for scripts/sumak/deploy.py (SCRUM-290). aws/kubectl/helm/openssl fully mocked; no cluster, no AWS."""
 from __future__ import annotations
 
+import base64
 import io
 import json
 import logging
@@ -59,6 +60,8 @@ class Fake:
         if tool == "aws":
             if "sts" in argv:
                 return access.Result(0, self.account + "\n", "")
+            if "s3" in argv:  # n8n remote state
+                return access.Result(0, json.dumps({"outputs": {"webhook_url": {"value": WEBHOOK}}}), "")
             if "ec2" in argv:
                 return access.Result(0, json.dumps({"Reservations": [{"Instances": [{"InstanceId": "i-1"}]}]}), "")
             if "eks" in argv:
@@ -312,10 +315,40 @@ class DeployTest(unittest.TestCase):
         with self.assertRaises(deploy.DeployError):
             run(self.root, fake, only="config-svc", settings={"NOTIFY_WEBHOOK_URL": "http://x", "NOTIFY_AWS_ACCOUNT_ID": ACCOUNT})
         self.assertEqual(fake.calls, [])
-        fake = Fake(present={"deployment/keycloak"})
-        run(self.root, fake, only="config-svc", settings={})
-        self.assertNotIn("ssm", [a for c in fake.calls for a in c[0]])
-        self.assertIn("NOTIFY_WEBHOOK_URL not set", self.log.getvalue())
+    def test_webhook_url_and_account_come_from_the_n8n_state(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="config-svc,notification-svc,api-gateway")
+        state = next(c[0] for c in fake.calls if "s3" in c[0])
+        self.assertIn("s3://sumak-qa-tfstate-" + ACCOUNT + "-us-east-1/us-east-1/qa/n8n/terraform.tfstate", state)
+        patches = [json.loads(c[1]) for c in fake.calls if c[0][:3] == ["kubectl", "patch", "secret"]]
+        keys = {k: v for p in patches for k, v in p.get("stringData", {}).items()}
+        self.assertEqual(keys["SUMAK_NOTIFY_WEBHOOK_URL"], WEBHOOK)
+        self.assertEqual(keys["NOTIFICATION_N8N_WEBHOOK_URL"], WEBHOOK)
+        gateway = next(json.loads(c[1]) for c in fake.calls if c[1] and '"api-gateway-notify"' in c[1]
+                       and c[0][:2] == ["kubectl", "apply"])
+        self.assertEqual(base64.b64decode(gateway["data"]["SUMAK_NOTIFY_WEBHOOK_URL"]).decode(), WEBHOOK)
+        self.assertNotIn(WEBHOOK, self.log.getvalue())
+
+    def test_missing_n8n_state_stops_before_the_cluster(self):
+        make_repo(self.root)
+
+        class NoState(Fake):
+            def __call__(self, argv, env, stdin_text=None):
+                if "s3" in argv:
+                    return access.Result(1, "", "NoSuchKey")
+                return super().__call__(argv, env, stdin_text)
+
+        fake = NoState()
+        with self.assertRaisesRegex(deploy.DeployError, "sumak apply qa"):
+            run(self.root, fake, only="config-svc")
+        self.assertEqual(fake.cluster_calls(), [])
+
+    def test_components_without_notifications_do_not_read_the_n8n_state(self):
+        make_repo(self.root)
+        fake = Fake()
+        run(self.root, fake, only="kafka")
+        self.assertNotIn("s3", [a for c in fake.calls for a in c[0]])
 
     def test_db_names_consistent_with_db_bootstrap(self):
         import db_bootstrap

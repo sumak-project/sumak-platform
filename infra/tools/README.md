@@ -103,7 +103,8 @@ Builds and pushes every deployable image BY DIGEST to `<account-id>.dkr.ecr.us-e
 (`{name: "sha256:..."}`, merged across `--only` runs). Images: identity-svc, config-svc, citizen-profile-svc,
 notification-svc, bff-admin, api-gateway (bundles apps/admin-web, repo-root context), kafka, keycloak
 (`infra/images/*`, own context) and `rabbitmq` (pinned upstream mirror, `RABBITMQ_UPSTREAM` in
-`scripts/sumak/images.py`). Not included: n8n images, admin-desktop, mobile.
+`scripts/sumak/images.py`). Not included by default: the n8n images (`--only n8n,n8n-postgres,n8n-nginx`; `up`
+builds them before the `n8n` root), admin-desktop, mobile.
 
 - Flags: `--only a,b`, `--dry-run` (plan only; no docker/aws calls), `--skip-scan`, `--allow-vulnerable`,
   `--allow-dirty`. Order: STS account check, ECR login (password via stdin, ephemeral `DOCKER_CONFIG`), then per
@@ -203,7 +204,8 @@ cluster call; digests and files are still validated), `--skip-wait`.
   never in argv, logs or files. The TLS key/cert come from `openssl req` stdout (added to the tools image).
 - **Optional n8n sender:** `NOTIFY_WEBHOOK_URL` (HTTPS), `NOTIFY_AWS_ACCOUNT_ID` and optionally `NOTIFY_AWS_PROFILE`
   (QA/PROD require the selected account and default to its profile; DEV uses `sumak-dev-integration`).
-  Absent URL -> skipped with INFO. The wrapper passes these by name only.
+  DEV: absent URL -> skipped with INFO. QA/PROD: an absent URL is read from the `n8n` root's `webhook_url` state output
+  and the account defaults to the selected one (no `n8n` state -> the deploy stops). The wrapper passes these by name only.
 - **PROD (SCRUM-297):** `config/prod/*-values.yaml` (six components; the zero digest in each file is a placeholder that
   `deploy.py` always overrides with `.sumak/digests-prod.json`) and `infra/k8s/prod/{kafka,rabbitmq,keycloak,grpc-headless}.yaml`
   plus `sumak-prod-realm.json` mirror QA with namespace `sumak-prod`, repositories `sumak/prod/<name>` in the PROD
@@ -222,7 +224,8 @@ recovery, smoke evidence and destructive teardown: [QA runbook](../../scripts/qa
 authorize AWS writes; live evidence remains NOT_RUN until an approved run.
 
 `./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]` brings an environment up
-after the account-local n8n images and SSM parameters are ready. `up dev` is not implemented (DEV runs locally). Phases, always in this order: `check`
+from `credentials.env` alone (n8n SSM parameters and images are created before the `n8n` root; Telegram keys are
+needed until stored in SSM). `up dev` is not implemented (DEV runs locally). Phases, always in this order: `check`
 (credentials/STS), `infra` (ONE confirmation, then plan+apply root by root; destroy is never allowed), `images`,
 `database` (db-bootstrap), `deploy`, `admin`, `smoke`, `notify`.
 
@@ -241,7 +244,7 @@ after the account-local n8n images and SSM parameters are ready. `up dev` is not
   retries with backoff up to ~5 min, then prints `https://<alb-dns>/` and the admin secret name.
 - `notify` sends a signed synthetic `UP_COMPLETED` to the tagged instance's HTTPS `sslip.io` endpoint.
   Only n8n resolves the `SPRINT1_TEST_CHAT` alias. Require matching `SENT`; reconcile unknown outcomes before
-  `--only notify`. See the [n8n runbook](../../integration/n8n/RUNBOOK.md) for SSM and image prerequisites.
+  `--only notify`. See the [n8n runbook](../../integration/n8n/RUNBOOK.md).
 - NOT_RUN: nothing here has run against real AWS, Keycloak or RDS. Full runbook: SCRUM-295.
 
 ## Host requirements

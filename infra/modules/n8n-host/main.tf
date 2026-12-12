@@ -27,6 +27,13 @@ locals {
   subnet_id        = var.subnet_id != null ? var.subnet_id : tolist(data.aws_subnets.default[0].ids)[0]
   parameter_prefix = "/sumak/${lower(var.environment)}/n8n"
   deploy_dir       = "${path.module}/../../../integration/n8n/deploy"
+  # The compose file pins the DEV integration repositories; with image_digests the same three services run the
+  # images of this account's own repositories (sumak/<env>/<name>) at the pushed digests.
+  compose_pinned = file("${local.deploy_dir}/docker-compose.yml")
+  compose = length(var.image_digests) == 0 ? local.compose_pinned : replace(replace(replace(local.compose_pinned,
+    "/sumak/dev-integration/n8n:[^@ ]+@sha256:[0-9a-f]{64}/", "sumak/${lower(var.environment)}/n8n@${lookup(var.image_digests, "n8n", "")}"),
+    "/sumak/dev-integration/n8n-postgres:[^@ ]+@sha256:[0-9a-f]{64}/", "sumak/${lower(var.environment)}/n8n-postgres@${lookup(var.image_digests, "n8n-postgres", "")}"),
+  "/sumak/dev-integration/n8n-nginx:[^@ ]+@sha256:[0-9a-f]{64}/", "sumak/${lower(var.environment)}/n8n-nginx@${lookup(var.image_digests, "n8n-nginx", "")}")
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
     environment               = var.environment
     activate_service          = var.activate_service
@@ -34,7 +41,7 @@ locals {
     public_host               = var.tls_mode == "selfsigned" ? aws_eip.n8n.public_ip : "${aws_eip.n8n.public_ip}.sslip.io"
     tls_mode                  = var.tls_mode
     parameter_prefix          = local.parameter_prefix
-    compose_b64               = filebase64("${local.deploy_dir}/docker-compose.yml")
+    compose_b64               = base64encode(local.compose)
     image_registry            = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com"
     nginx_conf_b64            = filebase64("${local.deploy_dir}/nginx.conf")
     nginx_site_b64            = filebase64("${local.deploy_dir}/default.conf.template")

@@ -13,7 +13,7 @@ DEV, INTEGRATION = "111111111111", "222222222222"
 BUCKET = "sumak-dev-tfstate-" + DEV + "-us-east-1"
 NET = {"vpc_id": {"value": "vpc-123"}, "subnet_ids_by_tier": {"value": {
     "application": {"a": "subnet-app-a", "b": "subnet-app-b", "c": "subnet-app-c"},
-    "data": {"a": "subnet-data-a", "b": "subnet-data-b"}, "public": {}}}}
+    "data": {"a": "subnet-data-a", "b": "subnet-data-b"}, "public": {"a": "subnet-pub-a"}}}}
 AZS = {"subnet-app-a": "us-east-1a", "subnet-app-b": "us-east-1b", "subnet-app-c": "us-east-1c"}
 ORDER = ("state-backend", "network", "network-boundaries", "ecr", "ecr-platform", "bastion", "eks", "admin-access", "postgresql")
 

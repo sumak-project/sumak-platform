@@ -16,6 +16,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO_ROOT / "scripts/sumak"))
 import cli  # noqa: E402
+import images  # noqa: E402
+import n8n  # noqa: E402
 import environments  # noqa: E402
 import terraform as tf  # noqa: E402
 
@@ -26,9 +28,13 @@ BUCKET_ADDRESS = "module.state_backend.awscc_s3_bucket.this"
 POLICY_ADDRESS = "module.state_backend.aws_s3_bucket_policy.this"
 OUTPUTS = {
     "network": {"vpc_id": {"value": "vpc-1"}, "subnet_ids_by_tier": {"value": {
+        "public": {"a": "subnet-pub-a", "b": "subnet-pub-b"},
         "application": {"a": "subnet-a", "b": "subnet-b", "c": "subnet-c"}, "data": {"a": "subnet-d"}}}},
     "bastion": {"bastion_security_group_id": {"value": "sg-bastion"}},
 }
+
+
+DIGEST = "sha256:" + "c" * 64
 
 
 def res(out="", rc=0, err=""):
@@ -45,11 +51,47 @@ class Account:
         self.log = []      # (kind, root or operation)
         self.writes = []   # everything that changes AWS or state
         self.env_by_root = {}
+        self.parameters = {}  # SSM SecureStrings
+        self.pushed = []      # image names pushed to ECR
+        self.scans = {}
+        self.argvs = []
 
-    def __call__(self, argv, env):
-        return self.aws(argv) if argv[0] == "aws" else self.terraform(argv, env)
+    def __call__(self, argv, env, stdin=None):
+        self.argvs.append(list(argv))
+        if argv[0] == "aws":
+            return self.aws(argv, stdin)
+        if argv[0] == "terraform":
+            return self.terraform(argv, env)
+        return self.docker(argv)
 
-    def aws(self, argv):
+    def docker(self, argv):
+        if argv[0] == "trivy":
+            self.scans[argv[-1].split("/")[1].split(":")[0]] = argv
+        if argv[:3] == ["docker", "image", "inspect"]:
+            return res("sha256:" + "d" * 64 + "\n")
+        if argv[:2] == ["docker", "push"]:
+            name = argv[2].split("/")[-1].split(":")[0]
+            self.pushed.append(name)
+            self.writes.append("push " + name)
+            return res("x: digest: " + DIGEST + " size: 1\n")
+        return res()
+
+    def aws(self, argv, stdin=None):
+        if "ssm" in argv:
+            if "put-parameter" in argv:
+                request = json.loads(stdin)
+                self.parameters[request["Name"]] = request["Value"]
+                self.writes.append("parameter " + request["Name"])
+                return res()
+            name = argv[argv.index("--name") + 1]
+            return res(self.parameters[name] + "\n") if name in self.parameters else res(rc=254, err="ParameterNotFound")
+        if "get-caller-identity" in argv:
+            return res(json.dumps({"Account": ACCOUNT}))
+        if "get-login-password" in argv:
+            return res("ecr-password\n")
+        if "describe-images" in argv:
+            repository = argv[argv.index("--repository-name") + 1]
+            return res() if repository.split("/")[-1] in self.pushed else res(rc=254, err="ImageNotFoundException")
         op, rest = " ".join(argv[7:9]), argv[9:]
         if op == "s3api head-bucket":
             return res(rc=0 if self.bucket else 254)
@@ -89,6 +131,8 @@ class Account:
         self.env_by_root[root] = env
         if not self.bucket:
             return res(rc=1, err="Error: Failed to get existing workspaces: S3 bucket does not exist.")
+        if cmd == "plan":
+            self.env_by_root[root] = dict(env)
         if cmd == "init":
             return res()
         if cmd == "state":
@@ -139,13 +183,21 @@ class Base(unittest.TestCase):
             fh.write(text)
         return path
 
-    def infra(self, account, confirmed=True, env=None, dry_run=False):
+    def infra(self, account, confirmed=True, env=None, dry_run=False, telegram=True):
+        if telegram:
+            with open(self.creds) as fh:
+                text = fh.read()
+            if "TELEGRAM" not in text:
+                with open(self.creds, "a") as fh:
+                    fh.write("SUMAK_QA_TELEGRAM_BOT_TOKEN=123:synthetic-bot\nSUMAK_QA_TELEGRAM_CHAT_ID=-4242\n")
         def confirm(*_args):
             self.prompts += 1
             return confirmed
         options = argparse.Namespace(yes=False, from_phase=None, only="infra", dry_run=dry_run, rotate_admin=False)
         out = io.StringIO()
         with mock.patch.object(cli, "default_aws_runner", account), \
+                mock.patch.object(cli, "_secret_runner", account), \
+                mock.patch.object(cli, "IMAGES_RUNNER", account), \
                 mock.patch.object(cli, "run_check", lambda *a, **k: 0), \
                 mock.patch.object(cli, "_repo_root", lambda: self.root), \
                 mock.patch.object(cli, "_git_commit", lambda: "abc"), \
@@ -264,6 +316,73 @@ class TfvarsOverrideTest(Base):
         for root in QA.roots:
             wired = {key[len("TF_VAR_"):] for key in tf.wire_vars(ctx, root)}
             self.assertEqual(wired | {"account_id"}, tf.derived_vars(QA, root, ctx.env_base), root)
+
+
+class N8nBeforeItsRootTest(Base):
+    """SCRUM-300: parameters and images exist before the n8n root boots its host."""
+
+    def test_parameters_and_images_are_ready_before_the_n8n_apply(self):
+        account = Account()
+        rc, out = self.infra(account)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(sorted(account.parameters), sorted("/sumak/qa/n8n/" + k for k in (
+            "postgres-password", "encryption-key", "webhook-credential", "webhook-hmac-key", "telegram-bot-token",
+            "telegram-test-chat-id")))
+        self.assertEqual(sorted(account.pushed), sorted(n8n.IMAGE_NAMES))
+        apply_n8n = account.writes.index("apply n8n")
+        self.assertTrue(all(account.writes.index(w) < apply_n8n for w in account.writes
+                            if w.startswith(("push ", "parameter "))))
+        self.assertGreater(account.writes.index("push n8n"), account.writes.index("apply ecr-platform"))
+        self.assertEqual(json.loads(account.env_by_root["n8n"]["TF_VAR_n8n_image_digests"]),
+                         {name: DIGEST for name in n8n.IMAGE_NAMES})
+        self.assertIn("--pkg-types", account.scans["n8n"])  # ADR-0020
+        self.assertNotIn("--pkg-types", account.scans["n8n-nginx"])
+        flat = " ".join(a for argv in account.argvs for a in argv)
+        for secret in ["123:synthetic-bot", "-4242", *account.parameters.values()]:
+            self.assertNotIn(secret, flat)
+            self.assertNotIn(secret, out)
+
+    def test_rerun_keeps_generated_values_and_does_not_rebuild(self):
+        account = Account()
+        self.assertEqual(self.infra(account)[0], 0)
+        before, pushes = dict(account.parameters), list(account.pushed)
+        rc, out = self.infra(account)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual((account.parameters, account.pushed), (before, pushes))
+
+    def test_missing_telegram_values_stop_before_any_apply(self):
+        account = Account()
+        rc, out = self.infra(account, telegram=False)
+        self.assertEqual(rc, 1)
+        self.assertIn("SUMAK_QA_TELEGRAM_BOT_TOKEN=<value>, SUMAK_QA_TELEGRAM_CHAT_ID=<value>", out)
+        self.assertEqual(account.writes, [])
+
+    def test_stored_telegram_values_are_enough(self):
+        account = Account()
+        account.parameters = {"/sumak/qa/n8n/telegram-bot-token": "stored", "/sumak/qa/n8n/telegram-test-chat-id": "7"}
+        rc, out = self.infra(account, telegram=False)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(account.parameters["/sumak/qa/n8n/telegram-bot-token"], "stored")
+
+    def test_host_goes_in_the_environment_vpc_public_subnet(self):
+        account = Account()
+        rc, out = self.infra(account)
+        self.assertEqual(rc, 0, out)
+        wired = account.env_by_root["n8n"]
+        self.assertEqual((wired["TF_VAR_vpc_id"], wired["TF_VAR_subnet_id"]), ("vpc-1", "subnet-pub-a"))
+
+    def test_plain_apply_names_the_images_command_instead_of_booting_the_host(self):
+        account = Account()
+        self.infra(account, dry_run=True)  # writes credentials only
+        options = argparse.Namespace(confirm=ACCOUNT, allow_destroy=False)
+        out = io.StringIO()
+        with mock.patch.object(cli, "default_aws_runner", account), mock.patch.object(cli, "_secret_runner", account), \
+                mock.patch.object(cli, "run_check", lambda *a, **k: 0), \
+                mock.patch.object(cli, "_repo_root", lambda: self.root), redirect_stdout(out), redirect_stderr(out):
+            rc = cli._run_terraform("apply", "qa", self.creds, options)
+        self.assertEqual(rc, 1)
+        self.assertIn("./sumak images qa --only n8n,n8n-postgres,n8n-nginx", out.getvalue())
+        self.assertNotIn("apply n8n", account.writes)
 
 
 if __name__ == "__main__":

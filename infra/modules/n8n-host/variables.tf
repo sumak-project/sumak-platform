@@ -61,3 +61,17 @@ variable "tls_mode" {
     error_message = "tls_mode must be acme or selfsigned."
   }
 }
+
+variable "image_digests" {
+  description = "Digests of n8n, n8n-postgres and n8n-nginx pushed to this account's sumak/<environment>/ repositories. Empty keeps the references of the compose file."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = length(var.image_digests) == 0 || (
+      length(setsubtract(["n8n", "n8n-postgres", "n8n-nginx"], keys(var.image_digests))) == 0 &&
+      alltrue([for d in values(var.image_digests) : can(regex("^sha256:[0-9a-f]{64}$", d))])
+    )
+    error_message = "image_digests must be empty or hold a sha256 digest for n8n, n8n-postgres and n8n-nginx."
+  }
+}

@@ -135,6 +135,29 @@ class NotifyTests(unittest.TestCase):
             notify.send(QA, AWS_ENV, runner=runner,
                         post=lambda *_: {"deliveryId": "id", "duplicate": True, "outcome": "FAILED"})
 
+    def test_waits_for_the_host_and_sends_once(self):
+        runner, _ = self.runner()
+        answers, probed, waits = [False, False, True], [], []
+        post = Mock(side_effect=lambda url, body, headers: {"deliveryId": json.loads(body)["deliveryId"], "outcome": "SENT"})
+
+        def probe(host):
+            probed.append(host)
+            return answers.pop(0)
+
+        notify.send(QA, AWS_ENV, runner=runner, post=post, probe=probe, sleep=waits.append, clock=lambda: 0.0)
+        self.assertEqual(probed, ["203.0.113.11.sslip.io"] * 3)
+        self.assertEqual(len(waits), 2)
+        post.assert_called_once()
+
+    def test_host_that_never_answers_sends_nothing_and_says_how_to_retry(self):
+        runner, _ = self.runner()
+        post = Mock()
+        ticks = iter(range(0, 10000, 500))
+        with self.assertRaisesRegex(RuntimeError, "nothing was sent.*--only notify"):
+            notify.send(QA, AWS_ENV, runner=runner, post=post, probe=lambda host: False, sleep=lambda s: None,
+                        clock=lambda: float(next(ticks)))
+        post.assert_not_called()
+
     def test_unsupported_environment_fails_without_aws_or_post(self):
         runner, calls = self.runner()
         with self.assertRaisesRegex(RuntimeError, "unsupported"):

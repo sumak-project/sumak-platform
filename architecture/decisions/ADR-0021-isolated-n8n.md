@@ -25,3 +25,12 @@ See the [runbook](../../integration/n8n/RUNBOOK.md) for migration and
 [webhook contract](../../contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml)
 for validation. Terraform activation is desired configuration. Applying it,
 retiring the old host and verifying live delivery are `NOT_RUN`.
+
+## Network placement (SCRUM-300, 2026-12-12)
+
+Application subnets have no NAT, so pods could not reach the public
+`<ip>.sslip.io` webhook. The QA/PROD host now sits in a public subnet of the
+environment VPC, and a Route 53 private zone resolves that name to the host's
+private address, so callers keep verifying the same public certificate.
+Public ingress is unchanged (80 and 443 only). The alternative, a NAT gateway,
+adds fixed cost. Not yet applied to AWS (`NOT_RUN`).

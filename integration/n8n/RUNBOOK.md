@@ -25,7 +25,9 @@ the tagged instance's Elastic IP over HTTPS `sslip.io`. Require matching
 AWS writes/apply and live delivery are **NOT_RUN**. No AWS operation is
 authorized by this runbook.
 
-Before creating a QA/PROD host, `bootstrap_dev_ssm_secrets.py --environment
+`./sumak up qa|prod` creates the parameters and pushes the images to
+`sumak/<env>/n8n*` by itself (SCRUM-300); the helpers below are only for manual
+rotation. `bootstrap_dev_ssm_secrets.py --environment
 qa|prod` creates the four environment-scoped initial parameters (PostgreSQL
 password, n8n encryption key, webhook credential, and webhook HMAC key), leaving
 existing values unchanged. Then

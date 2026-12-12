@@ -30,6 +30,7 @@ def _load_environments():
     import environments
     return environments
 envs = _load_environments()
+import n8n  # noqa: E402 - same directory, on sys.path after _load_environments
 REGION = envs.REGION
 PROG = "sumak"
 LOG = logging.getLogger("sumak.terraform")
@@ -45,7 +46,7 @@ DEV_DIR_REL = envs.ENVIRONMENTS["dev"].account_dir_rel
 ROOTS, EXCLUDED_ROOTS = envs.ROOTS, envs.EXCLUDED_ROOTS  # ordered; later slice
 STATE_KEY = envs.ENVIRONMENTS["dev"].state_key.replace("{env}", "dev")
 UPSTREAM = {"network-boundaries": ("network",), "bastion": ("network",), "eks": ("network",),
-            "alb": ("network-boundaries",), "n8n-connectivity": ("network",),
+            "alb": ("network-boundaries",), "n8n": ("network",), "n8n-connectivity": ("network",),
             "admin-access": ("eks", "bastion"), "postgresql": ("network", "eks", "bastion")}
 LAB_EKS_CLUSTER_ROLE, LAB_EKS_NODE_ROLE = "LabEksClusterRole", "LabEksNodeRole"
 BASTION_NAME_TAG, CLUSTER_NAME = envs.ENVIRONMENTS["dev"].bastion_name_tag, envs.ENVIRONMENTS["dev"].cluster_name
@@ -103,6 +104,7 @@ def _tls_only_policy(bucket: str) -> str:
             "Resource": [arn, arn + "/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
     return json.dumps({"Version": "2012-10-17", "Statement": [stmt]})
 DERIVED_VARS = {"bastion": ("existing_running_ec2_count", "existing_running_vcpu_count"),
+                "n8n": ("vpc_id", "subnet_id", "n8n_image_digests"),
                 "eks": ("cluster_role_arn", "node_role_arn", "private_subnet_ids", "availability_zones"),
                 "postgresql": ("vpc_id", "private_data_subnet_ids", "identity_service_security_group_id",
                                "config_service_security_group_id", "admin_security_group_id")}
@@ -245,7 +247,14 @@ def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
         else:  # SCRUM-286: the alb module generates and imports a self-signed certificate
             _log(logging.INFO, "wire_vars", "no certificate ARN; alb will use a self-signed certificate (browsers warn)",
                  root=root, certificate_source="self_signed", env_var=ctx.environment.certificate_arn_key)
-    if root == "bastion":
+    if root == "n8n":  # SCRUM-300: public subnet of the environment VPC; {} digests = pinned references of the module
+        net = upstream_outputs(ctx, "network")
+        public = _out(net, "subnet_ids_by_tier", "network").get("public") or {}
+        if not public:
+            raise Blocked("no public subnets in network outputs")
+        extra = {"TF_VAR_vpc_id": _out(net, "vpc_id", "network"), "TF_VAR_subnet_id": sorted(public.values())[0],
+                 "TF_VAR_n8n_image_digests": json.dumps(n8n.load_digests(ctx.repo_root, ctx.environment.name), sort_keys=True)}
+    elif root == "bastion":
         c = bastion_counts(ctx)
         extra = {"TF_VAR_existing_running_ec2_count": str(c["existing_running_ec2_count"]),
                  "TF_VAR_existing_running_vcpu_count": str(c["existing_running_vcpu_count"])}
@@ -268,7 +277,8 @@ def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
     return extra
 ROOT_VARS = {"bastion": "existing_running_ec2_count/existing_running_vcpu_count",
              "eks": "cluster_role_arn/node_role_arn/private_subnet_ids/availability_zones",
-             "postgresql": "vpc_id/private_data_subnet_ids/*_security_group_id", "alb": "certificate_arn (optional)"}
+             "postgresql": "vpc_id/private_data_subnet_ids/*_security_group_id", "alb": "certificate_arn (optional)",
+             "n8n": "vpc_id/subnet_id/n8n_image_digests"}
 def _wire_or_name(ctx: Ctx, root: str) -> Dict[str, str]:
     """wire_vars, but lookup failures name the root and its variables (SCRUM-285); Blocked stays Blocked."""
     try:
@@ -428,7 +438,9 @@ def run_terraform(command: str, environment: str, *, account_id: Optional[str] =
                   integration_account_id: str = "", dev_account_id: Optional[str] = None,
                   env: Dict[str, str], runner: Runner = default_runner, emit: Optional[Reporter] = None,
                   repo_root: Optional[str] = None, secrets: Sequence[str] = (), allow_destroy: bool = False,
-                  confirm: Optional[str] = None, interactive: Optional[bool] = None) -> int:
+                  confirm: Optional[str] = None, interactive: Optional[bool] = None,
+                  before_root: Optional[Callable[[str], None]] = None) -> int:
+    """`before_root(name)` runs before each root is applied and may raise TerraformError to stop the run."""
     if command not in ("plan", "apply"):
         raise TerraformError("unknown command: " + command)
     try:
@@ -471,6 +483,8 @@ def run_terraform(command: str, environment: str, *, account_id: Optional[str] =
     results: List[str] = []
     for name in roots:
         try:
+            if creating and before_root:
+                before_root(name)
             status = run_apply_root(ctx, name, allow_destroy=allow_destroy) if creating else run_plan_root(ctx, name)
             _emit("ROOT " + name + ": " + status)
             results.append(name + "=" + status)

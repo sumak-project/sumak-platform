@@ -17,3 +17,13 @@ output "bootstrap_script" {
   description = "First-boot script with the current files; it holds parameter names only, no secret."
   value       = local.user_data
 }
+
+output "public_ip" {
+  description = "Elastic IP of the host; it names the webhook certificate (<ip>.sslip.io)."
+  value       = aws_eip.n8n.public_ip
+}
+
+output "private_ip" {
+  description = "Private address of the host inside its VPC."
+  value       = aws_instance.n8n.private_ip
+}

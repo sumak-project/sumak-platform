@@ -10,12 +10,17 @@ credentials, webhook, and bot. PROD has activation configuration documented
 here, but actual AWS writes, Terraform apply, and live delivery remain
 **NOT_RUN** and require explicit user authorization.
 
-Before activation in any environment, ensure its account-local ECR contains
-the existing pinned `sumak/dev-integration/n8n*` repositories and the required
-image digests; pre-stage images before enabling the service. Runtime secrets
-come only from that environment's existing six SSM parameters, injected into
-`/run` tmpfs. Never persist values, create a deployment `.env`, or copy secrets
-between environments. Set the test chat ID as `SecureString` only.
+For QA and PROD, `./sumak up <env>` pushes `n8n`, `n8n-postgres` and
+`n8n-nginx` to that account's `sumak/<env>/*` repositories, creates the six SSM
+parameters and then applies the `n8n` root with the pushed digests (SCRUM-300).
+The QA and PROD host runs in a public subnet of the environment VPC, and a
+Route 53 private zone resolves its `sslip.io` name to the private address for
+the services (no NAT). A host created earlier in the default VPC is replaced,
+which `up` refuses: review `./sumak plan <env>`, then run
+`./sumak apply <env> --allow-destroy` once. DEV keeps the pinned `sumak/dev-integration/n8n*` references of the compose
+file. Runtime secrets come only from that environment's six SSM parameters,
+injected into `/run` tmpfs. Never persist values, create a deployment `.env`, or
+copy secrets between environments.
 
 `up <qa|prod>` notification is the final phase and must emit only signed
 synthetic `UP_COMPLETED` (`occurredAt`) to `SPRINT1_TEST_CHAT`. Discover the
@@ -23,11 +28,11 @@ environment instance's tagged Elastic IP and use its HTTPS `sslip.io` endpoint.
 Require a matching `SENT`; manually reconcile an `UNKNOWN` before running
 `--only notify`. See [RUNBOOK.md](RUNBOOK.md).
 
-### Pre-host secret bootstrap (QA/PROD)
+### Manual secret rotation (QA/PROD)
 
-Before the environment host exists, create its four initial SSM parameters
-(PostgreSQL password, n8n encryption key, webhook credential, and webhook HMAC
-key; existing parameters are left unchanged):
+`up` covers the first bring-up. To rotate by hand (needs a host AWS profile
+named as in `integration/n8n/scripts/n8n_ssm.py`; account IDs are read from
+`infra/accounts-map.yaml`), existing generated parameters are left unchanged by:
 
 ```sh
 python3 integration/n8n/scripts/bootstrap_dev_ssm_secrets.py --environment qa

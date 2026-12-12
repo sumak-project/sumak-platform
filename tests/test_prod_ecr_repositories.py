@@ -1,4 +1,4 @@
-"""SCRUM-296: QA and PROD ECR roots declare the same nine repositories as scripts/sumak/images.py."""
+"""SCRUM-296: QA and PROD ECR roots declare the repositories of scripts/sumak/images.py (app + n8n, SCRUM-300)."""
 import re
 import sys
 import unittest
@@ -20,9 +20,9 @@ def declared(env, account):
 
 
 class EcrRepositoriesTest(unittest.TestCase):
-    def test_nine_repositories_per_environment(self):
+    def test_app_and_n8n_repositories_per_environment(self):
         for env, account in ENVS.items():
-            self.assertEqual(declared(env, account), EXPECTED, env)
+            self.assertEqual(declared(env, account), EXPECTED | set(images.N8N_IMAGE_NAMES), env)
 
     def test_images_list_matches(self):
         self.assertEqual(set(images.IMAGE_NAMES), EXPECTED)

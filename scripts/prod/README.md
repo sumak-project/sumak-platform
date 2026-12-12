@@ -21,21 +21,23 @@ real personal data.
    Never print, commit, paste, or pass credential values in command arguments.
    Refresh expired sessions only through the approved Learner Lab process.
    On first use, run `umask 077` then `cp -n credentials.example credentials.env`;
-   uncomment only the four PROD AWS keys and comment out the DEV block. Keep
-   Telegram and webhook values out of this file.
+   uncomment only the
+   PROD AWS and Telegram keys and comment out the DEV block. Keep webhook
+   values out of this file.
 3. Independently confirm the target account, available credit, current
    promotion approval, and change window. `check` verifies STS against the
    declared account before proceeding.
-4. Before provisioning the host, pre-stage the existing pinned n8n image
-   digests in PROD's own ECR under `sumak/dev-integration/n8n*` (historical
-   repository names, never another environment's registry). Prepare
-   PROD's own SSM parameters using the existing helpers in
-   [the n8n runbook](../../integration/n8n/RUNBOOK.md): four initial
-   parameters (PostgreSQL password, encryption key, webhook credential, HMAC
-   key), plus Telegram token and fixed synthetic test-chat alias. Use
-   `SecureString` for the test-chat ID. Never copy values from QA or DEV.
-   Confirm the six environment-scoped values are ready; these steps do not
-   provision or populate parameters automatically.
+4. n8n and Telegram: `./sumak up prod` provisions everything itself; there is
+   nothing to pre-stage and no host AWS profile is needed. Provide the Telegram
+   bot token and the synthetic test-chat ID once, as two more lines of
+   `credentials.env`: `SUMAK_PROD_TELEGRAM_BOT_TOKEN` and
+   `SUMAK_PROD_TELEGRAM_CHAT_ID` (numeric, may start with `-`; both or neither).
+   They may be omitted once they are stored in SSM; a value given here replaces
+   the stored one. Do not copy another environment's bot or chat. Without them
+   the `check` phase stops, before anything is applied, naming the missing keys.
+   The host runs in a public subnet of the PROD VPC; a Route 53 private zone
+   resolves its `sslip.io` name to the private address, because the application
+   subnets have no internet egress.
 5. The lab ALB defaults to a self-signed certificate. Its ARN override is
    optional; do not add a certificate key to `credentials.env`.
 
@@ -64,10 +66,18 @@ The CLI verifies account identity, asks for one confirmation (type `prod`),
 then plans and applies the ordered roots one by one, printing each root's change
 counts before applying it (a missing state bucket is created and imported into
 `state-backend`). Because this confirmation comes before the plans, review
-`./sumak plan prod` first when the state bucket already exists. It then
+`./sumak plan prod` first when the state bucket already exists. Right before the
+last root (`n8n`) it creates the missing SSM parameters under `/sumak/prod/n8n/`
+(four generated values, never rotated; Telegram values from `credentials.env`),
+then builds, scans and pushes `n8n`, `n8n-postgres` and `n8n-nginx` to
+`sumak/prod/*`, so the host boots with its images present. Existing images are
+not rebuilt. Trivy HIGH/CRITICAL findings block the push, except the bundled
+libraries of `n8n` (temporary waiver, ADR-0020, review by 2026-12-31). The
+phase refuses a tree with uncommitted tracked changes. It then
 builds/pushes images by digest, bootstraps databases,
-deploys, ensures the synthetic `sumak-admin`, probes readiness and sends a
-signed synthetic `UP_COMPLETED` notification. Apply refuses destroy/replace
+deploys, ensures the synthetic `sumak-admin`, probes readiness, waits up to 15
+minutes for n8n to answer over HTTPS and sends a signed synthetic
+`UP_COMPLETED` notification. Apply refuses destroy/replace
 plans. `--yes` skips the interactive confirmation; it is not an approval
 substitute and must only be used for an already-approved run.
 
@@ -84,6 +94,19 @@ single call because the current certificate is self-signed. This does not
 establish production readiness. Notification requires a response matching
 the delivery ID with outcome `SENT`; reconcile unknown outcomes before retry.
 
+## Application notifications
+
+`deploy` reads the `webhook_url` output of the PROD `n8n` Terraform state
+and the account of the selected credentials, and configures config-svc,
+notification-svc and api-gateway with it and the webhook secrets from SSM.
+No `NOTIFY_*` variable is needed (`NOTIFY_WEBHOOK_URL` still overrides). If the
+`n8n` root is not applied, `deploy` stops before touching the cluster.
+`./sumak apply prod` alone never builds images: when they are missing it stops at
+the `n8n` root and prints `./sumak images prod --only n8n,n8n-postgres,n8n-nginx`.
+The host ignores first-boot script changes, so new n8n image digests do not
+reach an existing host (see the n8n deployment notes). Only the notification
+workflow is imported; the "Connect with Telegram" workflow is not deployed.
+
 ## Local variable files
 
 The CLI passes some values as `TF_VAR_*`, and Terraform silently prefers a
@@ -96,6 +119,7 @@ PROD root sets one of these:
 - `bastion`: `existing_running_ec2_count`, `existing_running_vcpu_count`;
 - `postgresql`: `vpc_id`, `private_data_subnet_ids`, `identity_service_security_group_id`,
   `config_service_security_group_id`, `admin_security_group_id`;
+- `n8n`: `vpc_id`, `subnet_id`, `n8n_image_digests`;
 - `alb`: `certificate_arn`, only when `SUMAK_PROD_CERTIFICATE_ARN` is set.
 
 Other operator values (for example `operator_ingress_cidrs` in
