@@ -1,5 +1,40 @@
 # n8n notification runbook
 
+## Current topology and safe migration (SCRUM-291 / ADR-0021)
+
+ADR-0021 supersedes SCRUM-154: no shared DEV/QA host. Each deployed
+environment owns a dedicated host/runtime, database, credentials, webhook,
+and bot. DEV uses the dedicated local stack or existing dev-integration host;
+QA/PROD are independent. Historical shared-host delivery evidence is
+superseded, not current validation.
+
+When migrating the former shared host, provision the dedicated environment
+first and pre-stage its account-local `sumak/dev-integration/n8n*` ECR
+repositories with the existing pinned digests. Never reuse old volumes.
+Rotate webhook/HMAC and bot credentials; place the environment test-chat ID
+in SSM `SecureString`. Inject all six existing SSM parameters only into `/run`
+tmpfs. Do not use a deployment `.env` or persist secret values. Retire the
+legacy shared QA `n8n-connectivity` root separately after migration; do not
+reuse it as the QA route.
+
+The CLI `up <qa|prod>` notification is the last phase: signed synthetic
+`UP_COMPLETED`, `occurredAt`, destination `SPRINT1_TEST_CHAT` only. Resolve
+the fixed alias using that environment's SSM test-chat parameter and send to
+the tagged instance's Elastic IP over HTTPS `sslip.io`. Require matching
+`SENT`; manually reconcile unknown outcomes before `--only notify`. Actual
+AWS writes/apply and live delivery are **NOT_RUN**. No AWS operation is
+authorized by this runbook.
+
+Before creating a QA/PROD host, `bootstrap_dev_ssm_secrets.py --environment
+qa|prod` creates the four environment-scoped initial parameters (PostgreSQL
+password, n8n encryption key, webhook credential, and webhook HMAC key), leaving
+existing values unchanged. Then
+`set_dev_telegram_secrets.py --environment qa|prod` reads the Telegram token
+and fixed test-chat alias through hidden stdin prompts and writes them directly
+to SSM. This can be done before the host exists. Add optional
+`--instance-id <id>` only after host creation to request a service restart.
+Values are never displayed or persisted locally.
+
 Scope: the reduced flow of [README.md](README.md). Synthetic data and the team
 test chat only. Resources and deployment: [DEPLOY_DEV.md](DEPLOY_DEV.md).
 
@@ -23,17 +58,20 @@ aws ssm send-command --profile sumak-dev-integration --region us-east-1 \
   --parameters 'commands=sudo systemctl restart sumak-n8n.service'
 ```
 
-Dedup and replay records are on the instance volume and survive a restart.
-Replacing the instance deletes them and changes its private address: apply the
-`n8n-connectivity` root again.
+The vendor PostgreSQL data mount (`postgres-data-volatile`) is tmpfs; its
+database is rebuilt on restart so vendor database headers are not persisted.
+Application-owned durable dedup and replay records remain separate and survive
+a restart.
+Replacing the instance deletes them and changes its private address. Only DEV
+uses the `n8n-connectivity` root; QA and PROD use their own HTTPS endpoints.
 
 ## Accounts per environment
 
 | Environment | n8n account | State |
 | --- | --- | --- |
-| DEV | `sumak-dev-integration` | deployed |
-| QA | `sumak-dev-integration`, same host as DEV ([exception](DEPLOY_DEV.md#dev-and-qa-on-one-instance-scrum-154-scoped-exception)) | deployed; Telegram delivery `NOT_RUN` |
-| PROD | documented as `sumak-prod-integration`, which is unavailable; `sumak-prod-core` as a recorded exception | host only; workflow not activated |
+| DEV | dedicated local runtime or `sumak-dev-integration` | dedicated; runtime evidence varies |
+| QA | account-local `sumak-qa` | dedicated activation configuration; current live evidence `NOT_RUN` |
+| PROD | account-local `sumak-prod-core` per ADR-0013 | activation configuration; actual activation `NOT_RUN` |
 
 ## Login notifications
 

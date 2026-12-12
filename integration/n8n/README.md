@@ -1,21 +1,40 @@
 # n8n notification workflow (Sprint 1 reduced flow)
 
+## Current environment topology (SCRUM-291 / ADR-0021)
+
+The shared DEV/QA host documented in earlier SCRUM-154 deployment evidence is
+superseded. Each deployed environment owns an independent n8n host/runtime,
+database, credentials, webhook, and Telegram bot. DEV uses its dedicated local
+stack or the existing dedicated dev-integration host; QA and PROD use their
+own account-local runtimes. PROD activation configuration is in scope, but no
+live AWS operation is authorized or evidenced here (`NOT_RUN`).
+
+The `up` CLI sends a signed synthetic `UP_COMPLETED`
+notification (`occurredAt`, destination alias `SPRINT1_TEST_CHAT`) as its
+final phase. The alias resolves to the environment's test-chat ID from SSM.
+The notification endpoint is the discovered Elastic IP of the instance tagged
+for that environment, addressed using HTTPS `sslip.io`. A `SENT` response
+must match the notification; reconcile any `UNKNOWN` manually before
+`--only notify`. Secrets are injected through `/run` tmpfs from the six
+environment SSM parameters and must not be persisted or placed in a deployment
+`.env` file. See [RUNBOOK.md](RUNBOOK.md) and [DEPLOY_DEV.md](DEPLOY_DEV.md).
+
 Design recorded by SCRUM-114. Contract:
 [`notify-telegram-v1.openapi.yaml`](../../contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml).
 The workflow export (SCRUM-150, SCRUM-106) is verified locally against a stub Telegram API.
-Deployment and delivery evidence is in [DEPLOY_DEV.md](DEPLOY_DEV.md): DEV delivers to Telegram,
-QA is deployed on the same host but waits for its Telegram values, and PROD is a host only
-(`NOT_RUN`). No credential is stored in the repository. The sender is SCRUM-151 in
+Historical delivery evidence is in [DEPLOY_DEV.md](DEPLOY_DEV.md).
+The configuration sender is SCRUM-151 in
 `services/config-svc`. Operations: [RUNBOOK.md](RUNBOOK.md).
 
 ## Run locally
 
 Requires Docker with Compose and Python 3. From `integration/n8n/`:
 
-1. `python3 scripts/init_env.py` creates the ignored `.env` with new webhook secrets.
-2. In `.env`, set `TELEGRAM_BOT_TOKEN` (create a test bot with `@BotFather`) and
-   `SUMAK_TELEGRAM_TEST_CHAT_ID`. Send the bot a message first; the chat id is `message.chat.id` in
-   the response of the Bot API method `getUpdates`. Use only a team-owned test chat.
+1. Use the local Compose harness with synthetic stub values only. Inject
+   `SUMAK_NOTIFY_WEBHOOK_CREDENTIAL` and `SUMAK_NOTIFY_WEBHOOK_HMAC_KEY` as distinct variables.
+2. Inject stub `TELEGRAM_BOT_TOKEN`, `SUMAK_TELEGRAM_TEST_CHAT_ID` and
+   `TELEGRAM_API_BASE_URL` for the test receiver. For actual delivery use the
+   SSM-backed deployment; never put bot or webhook secrets in `.env`.
 3. `docker compose up -d`, then wait until `docker compose logs n8n` shows `Editor is now
    accessible`.
 4. `python3 scripts/send_test.py` sends one synthetic notification. Expect `200` with
@@ -259,8 +278,7 @@ The link workflow has no credentials and no webhook:
 - QA and PROD have a public HTTPS n8n, so they can use the push variant instead: replace `Every 5 seconds`,
   `Next offset` and `Get updates` with a Telegram Trigger (or a Webhook node that checks the
   `X-Telegram-Bot-Api-Secret-Token` header registered with `setWebhook`), feed the update to the same
-  `Plan updates` logic and keep the rest. Not implemented in this slice; `deploy/start.sh` and
-  `render-workflow.js` do not import or derive the link workflow yet.
+  `Plan updates` logic and keep the rest. `deploy/start.sh` does not import the link workflow.
 
 Names (all secrets only from the environment): `SUMAK_TELEGRAM_LINK_URL` (notification-svc internal
 endpoint, port 8081), `SUMAK_TELEGRAM_LINK_CREDENTIAL`, `SUMAK_TELEGRAM_LINK_HMAC_KEY` (must differ; notification-svc

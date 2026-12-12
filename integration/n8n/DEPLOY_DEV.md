@@ -1,4 +1,51 @@
-# Non-production n8n deployment (DEV host)
+# n8n environment deployment notes
+
+## Current topology and activation boundary (SCRUM-291 / ADR-0021)
+
+The shared DEV/QA-host model and its operational evidence below are historical
+and superseded by ADR-0021. Never reuse the former shared host's volumes.
+DEV uses its dedicated local stack or its existing dedicated dev-integration
+host; QA and PROD each use an independent account-local host/runtime, database,
+credentials, webhook, and bot. PROD has activation configuration documented
+here, but actual AWS writes, Terraform apply, and live delivery remain
+**NOT_RUN** and require explicit user authorization.
+
+Before activation in any environment, ensure its account-local ECR contains
+the existing pinned `sumak/dev-integration/n8n*` repositories and the required
+image digests; pre-stage images before enabling the service. Runtime secrets
+come only from that environment's existing six SSM parameters, injected into
+`/run` tmpfs. Never persist values, create a deployment `.env`, or copy secrets
+between environments. Set the test chat ID as `SecureString` only.
+
+`up <qa|prod>` notification is the final phase and must emit only signed
+synthetic `UP_COMPLETED` (`occurredAt`) to `SPRINT1_TEST_CHAT`. Discover the
+environment instance's tagged Elastic IP and use its HTTPS `sslip.io` endpoint.
+Require a matching `SENT`; manually reconcile an `UNKNOWN` before running
+`--only notify`. See [RUNBOOK.md](RUNBOOK.md).
+
+### Pre-host secret bootstrap (QA/PROD)
+
+Before the environment host exists, create its four initial SSM parameters
+(PostgreSQL password, n8n encryption key, webhook credential, and webhook HMAC
+key; existing parameters are left unchanged):
+
+```sh
+python3 integration/n8n/scripts/bootstrap_dev_ssm_secrets.py --environment qa
+python3 integration/n8n/scripts/bootstrap_dev_ssm_secrets.py --environment prod
+```
+
+Set the Telegram token and fixed test-chat alias through hidden stdin prompts.
+This works before host creation and writes those values directly to that
+environment's SSM parameters. `--instance-id` is optional and requests a
+service restart after setting values, so use it only once the host exists:
+
+```sh
+python3 integration/n8n/scripts/set_dev_telegram_secrets.py --environment qa
+python3 integration/n8n/scripts/set_dev_telegram_secrets.py --environment prod --instance-id <instance-id>
+```
+
+The helpers do not print or persist secret values. Use synthetic test-chat
+credentials only.
 
 ## Scope
 
@@ -35,7 +82,11 @@ assets of n8n still bundle `markdown-it` 13 code, which the scanner no longer se
 reachable only through the SSM tunnel. A host in another account needs the same image digests in
 its own registry.
 
-## DEV and QA on one instance (SCRUM-154, scoped exception)
+## Historical shared DEV/QA instance (SCRUM-154 — SUPERSEDED)
+
+The following shared-host configuration and evidence are retained for
+historical context only. They do not describe the current topology and must not
+be used for new deployments.
 
 User-approved layout of 2026-11-30: this instance serves DEV and QA; PROD has its
 own host. It departs from the documented QA host account `sumak-qa` and from one
@@ -211,4 +262,5 @@ Synthetic data only. Times in UTC.
   CIDR set. To remove later: filtered egress (for example an allow-listing proxy or AWS Network
   Firewall plus VPC endpoints for SSM). Reviewer confirmation pending.
 - No database backup. The host name depends on the third-party `sslip.io` DNS service.
-- QA shares this host (exception above); PROD is not activated.
+- Historical note (superseded by ADR-0021): QA shared the former host. Current
+  QA/PROD dedicated activation and migration state is **NOT_RUN**.
