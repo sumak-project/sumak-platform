@@ -657,6 +657,108 @@ def _run_private(kind: str, environment: str, credentials_path: str, options, ru
             shutil.rmtree(tmpdir, ignore_errors=True)
 
 
+def _git_commit() -> str:
+    env_commit = os.environ.get("SUMAK_GIT_COMMIT", "").strip()
+    if env_commit:
+        return env_commit
+    try:
+        return subprocess.run(["git", "-C", _repo_root(), "rev-parse", "HEAD"], capture_output=True, text=True,
+                              timeout=10).stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def _confirm_infra(environment: str, account_id: str, assume_yes: bool, isatty: Callable[[], bool],
+                   ask: Callable[[str], str] = input) -> bool:
+    """The ONE confirmation before any apply. --yes skips it; without a TTY and without --yes nothing is applied."""
+    if assume_yes:
+        return True
+    if not isatty():
+        raise CheckError("infra needs an operator confirmation but stdin is not a terminal: rerun with --yes to apply "
+                         "the plan above without a prompt")
+    answer = ask("Apply the plan above to " + environment + " (account " + account_id + ")? Type the environment name to continue: ")
+    return answer.strip() == environment
+
+
+def _run_up(environment: str, credentials_path: str, options, phase_overrides=None, confirm=None) -> int:
+    """`sumak up <env>`: sequence the phases; each one reuses the existing command implementation."""
+    import io
+    from contextlib import redirect_stderr
+    up = _load_module("up")
+    acc = _load_module("access")
+    secrets: List[str] = []
+    try:
+        env_def = get_environment(environment)
+        if environment not in up.SUPPORTED_ENVIRONMENTS:
+            raise CheckError("up supports only qa or prod")
+        try:
+            credentials = load_credentials(credentials_path, environment)
+            secrets = credentials.secrets()
+        except CredentialsError:
+            if not options.dry_run:
+                raise
+            credentials = None
+        account_id = credentials.account.account_id if credentials else "<account-id>"
+
+        def guard(fn):
+            """Run an existing command wrapper that prints its own errors; turn rc!=0 into an exception with its text."""
+            def run():
+                buf = io.StringIO()
+                with redirect_stderr(buf):
+                    rc = fn()
+                text = buf.getvalue()
+                if text:
+                    print(text, file=sys.stderr, end="")
+                if rc:
+                    raise up.PhaseFailed(text.strip() or "exit status " + str(rc))
+                return 0
+            return run
+
+        def session(body):
+            tmpdir = tempfile.mkdtemp(prefix="sumak-up-aws-")
+            try:
+                os.chmod(tmpdir, 0o700)
+                config_path = os.path.join(tmpdir, "config")
+                shared = os.path.join(tmpdir, "credentials")
+                _write_private(config_path, _aws_config_text(environment))
+                _write_private(shared, _aws_credentials_text(credentials, environment))
+                env = _aws_env(config_path, shared, dict(os.environ))
+                _verify_account(default_aws_runner, env, env_def.aws_profile, account_id, lambda m: print(_redact(m, secrets)))
+                return body(env)
+            finally:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+
+        def infra():
+            ns = argparse.Namespace(confirm=None, allow_destroy=False)
+            guard(lambda: _run_terraform("plan", environment, credentials_path, ns))()
+            if not (confirm or _confirm_infra)(environment, account_id, options.yes, sys.stdin.isatty):
+                raise up.PhaseFailed("infra not confirmed; nothing was applied")
+            # destroy/replace is never allowed from `up`
+            guard(lambda: _run_terraform("apply", environment, credentials_path,
+                                         argparse.Namespace(confirm=account_id, allow_destroy=False)))()
+
+        img_opts = argparse.Namespace(only=None, dry_run=False, skip_scan=False, allow_vulnerable=False, allow_dirty=False)
+        phases = {
+            "check": guard(lambda: (run_check(environment, credentials_path), 0)[1]),
+            "infra": infra,
+            "images": guard(lambda: _run_images(environment, credentials_path, img_opts)),
+            "database": guard(lambda: _run_private("db", environment, credentials_path,
+                                                   argparse.Namespace(rotate=False))),
+            "deploy": guard(lambda: _run_private("deploy", environment, credentials_path,
+                                                 argparse.Namespace(only=None, dry_run=False, skip_wait=False))),
+            "admin": lambda: session(lambda env: up.run_admin(env_def, env, _repo_root(),
+                                                              rotate=bool(options.rotate_admin), emit=print)),
+            "smoke": lambda: session(lambda env: up.run_smoke(env_def, env, emit=print)),
+            "notify": lambda: up.notify_phase(environment, {"environment": environment}),
+        }
+        phases.update(phase_overrides or {})
+        return up.run_up(environment, phases, _repo_root(), from_phase=options.from_phase, only=options.only,
+                         dry_run=options.dry_run, commit=_git_commit(), redact=lambda m: _redact(m, secrets))
+    except (CredentialsError, CheckError, up.UpError) as exc:
+        print(PROG + ": error: " + _redact(str(exc), secrets), file=sys.stderr)
+        return 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
@@ -673,8 +775,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     check = subparsers.add_parser("check", help="read-only environment verification")
     check.add_argument("environment", help="environment to check: dev, qa or prod")
 
-    up = subparsers.add_parser("up", help="NOT IMPLEMENTED")
-    up.add_argument("environment", nargs="?", default=None)
+    up = subparsers.add_parser(
+        "up", help="bring a whole environment up: check, infra, images, database, deploy, admin, smoke, notify")
+    up.add_argument("environment", help="environment: qa or prod")
+    up.add_argument("--yes", action="store_true", help="skip the single infra confirmation (required without a TTY)")
+    up.add_argument("--from", dest="from_phase", default=None, metavar="PHASE", help="redo this phase and every later one")
+    up.add_argument("--only", default=None, metavar="PHASE", help="run just this phase")
+    up.add_argument("--dry-run", action="store_true", help="print the phase plan; execute nothing")
+    up.add_argument("--rotate-admin", action="store_true", help="DANGEROUS: new admin password (admin phase)")
 
     plan = subparsers.add_parser(
         "plan", help="check first, then ordered read-only terraform plan (never applies; never writes state)")
@@ -720,11 +828,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     args = parser.parse_args(argv)
 
-    if args.command == "up":
-        print(PROG + ": " + UP_NOT_IMPLEMENTED, file=sys.stderr)
-        return 1
-
     credentials_path = args.credentials or _default_credentials_path()
+
+    if args.command == "up":
+        return _run_up(args.environment, credentials_path, args)
 
     if args.command in ("access", "db-bootstrap", "deploy"):
         return _run_private({"access": "access", "db-bootstrap": "db", "deploy": "deploy"}[args.command], args.environment, credentials_path, args)

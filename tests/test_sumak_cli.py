@@ -706,15 +706,14 @@ class PerEnvironmentTest(SumakCliTestBase):
 
 
 class CliMainTest(SumakCliTestBase):
-    def test_up_not_implemented_nonzero(self):
-        for argv in (["up"], ["up", "dev"], ["up", "anything"]):
+    def test_up_rejects_dev_and_unknown_environment(self):
+        for argv in (["up", "dev"], ["up", "anything"]):
             with self.subTest(argv=argv):
                 stderr = io.StringIO()
-                stdout = io.StringIO()
-                with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(stdout):
+                with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
                     code = cli.main(argv)
                 self.assertNotEqual(code, 0)
-                self.assertIn("not implemented", stderr.getvalue().lower())
+                self.assertTrue("qa or prod" in stderr.getvalue() or "unknown environment" in stderr.getvalue())
 
     def test_unknown_command_nonzero(self):
         with contextlib.redirect_stderr(io.StringIO()):
@@ -756,14 +755,14 @@ class SumakWrapperTest(unittest.TestCase):
         mode = (REPO_ROOT / "sumak").stat().st_mode
         self.assertTrue(mode & stat.S_IXUSR, "sumak must be executable")
 
-    def test_sumak_up_not_implemented(self):
+    def test_sumak_up_requires_environment(self):
         import subprocess
         result = subprocess.run(
-            [str(REPO_ROOT / "sumak"), "up", "dev"],
+            [str(REPO_ROOT / "sumak"), "up"],
             capture_output=True, text=True, check=False,
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not implemented", result.stderr.lower())
+        self.assertIn("usage", result.stderr.lower())
 
     def test_sumak_requires_only_git_and_docker_and_readonly_repo(self):
         source = (REPO_ROOT / "sumak").read_text(encoding="utf-8")

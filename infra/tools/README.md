@@ -188,10 +188,28 @@ cluster call; digests and files are still validated), `--skip-wait`.
 - **Limits / NOT_RUN:** no real run against QA or PROD; `NOTIFY_AWS_PROFILE` must exist in the container AWS config,
   which `sumak` writes only for the selected environment, so the webhook secrets are not retrievable there yet.
 
-## `up` status
+## `up` (SCRUM-292)
 
-`up` is **NOT_RUN** (not implemented yet); later slices will bring up
-the whole DEV infrastructure from a fresh clone.
+`./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]` brings an environment up
+from an empty account. `up dev` is not implemented (DEV runs locally). Phases, always in this order: `check`
+(credentials/STS), `infra` (plan of every root, ONE confirmation, then apply; destroy is never allowed), `images`,
+`database` (db-bootstrap), `deploy`, `admin`, `smoke`, `notify`.
+
+- State: `.sumak/state-<env>.json` records each completed phase (timestamp, commit). A re-run skips completed phases;
+  `--from PHASE` redoes that phase and all later ones, `--only PHASE` runs just that one, `--dry-run` prints the plan.
+- A failed phase stops the run, records nothing and prints the resume command (`./sumak up <env>`). Expired AWS
+  credentials: refresh `credentials.env`, then rerun `./sumak up <env>`; finished phases are kept.
+- `infra` asks you to type the environment name after the plan. Without a TTY it refuses unless `--yes` is given.
+- `admin`: first administrator `sumak-admin` (synthetic). The generated password lives only in Secrets Manager
+  `sumak/<env>/admin-bootstrap` (kept on re-runs; `--rotate-admin` replaces it); it is never printed, logged or put in
+  argv/state. The Keycloak user is created via `kubectl exec ... kcadm.sh create users -f -` and the identity-svc rows
+  (`identity_account` STAFF/ACTIVE + `role_assignment` SUPER_ADMINISTRATOR) via psql on stdin, mirroring
+  `infra/k8s/qa/seed_demo_superadmin.sql`. Read it with
+  `aws secretsmanager get-secret-value --secret-id sumak/<env>/admin-bootstrap --query SecretString --output text`.
+- `smoke`: GET `https://<alb-dns>/health/ready` (self-signed certificate accepted for this call only, WARN logged),
+  retries with backoff up to ~5 min, then prints `https://<alb-dns>/` and the admin secret name.
+- `notify` is a placeholder (logs INFO "not configured"); SCRUM-291 replaces it with `up.register_notify_hook(fn)`.
+- NOT_RUN: nothing here has run against real AWS, Keycloak or RDS. Full runbook: SCRUM-295.
 
 ## Host requirements
 
