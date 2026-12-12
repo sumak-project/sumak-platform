@@ -21,7 +21,7 @@ usage: ./sumak check <dev|qa|prod>
        ./sumak db-bootstrap <qa|prod> [--rotate]
        ./sumak access <dev|qa|prod> <eks|rds>
        ./sumak deploy <qa|prod> [--only a,b] [--dry-run] [--skip-wait]
-       ./sumak up <env>   (NOT IMPLEMENTED yet; exits non-zero)
+       ./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]
 
 each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
 (dev also SUMAK_DEV_INTEGRATION_*; qa and prod have no integration account).
@@ -110,8 +110,18 @@ case "$command" in
     done
     ;;
   up)
-    echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2
-    exit 1
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(up "$2" "${@:3}")
+    # up runs images (docker socket), SSM tunnels (host network) and deploy (optional inputs by NAME only).
+    NEEDS_DOCKER_SOCKET=1
+    NETWORK_ARGS=(--network host)
+    for var in NOTIFY_WEBHOOK_URL NOTIFY_AWS_PROFILE NOTIFY_AWS_ACCOUNT_ID NOTIFICATION_TELEGRAM_BOT_USERNAME; do
+      if [[ -n "${!var:-}" ]]; then DEPLOY_ENV_ARGS+=(--env "$var"); fi
+    done
     ;;
   ""|-h|--help|help)
     usage
@@ -158,6 +168,8 @@ if [[ "$NEEDS_DOCKER_SOCKET" == "1" ]]; then
     exit 1
   fi
   SOCKET_ARGS=(--volume "${DOCKER_SOCK}:/var/run/docker.sock" --group-add "$(stat -c '%g' "$DOCKER_SOCK")")
+  # Phase state records the commit being deployed (git is not in the tool image).
+  SOCKET_ARGS+=(--env "SUMAK_GIT_COMMIT=$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)")
   # Images must come from a clean checkout: tell the CLI whether tracked files changed.
   if [[ -n "$(git -C "${REPO_ROOT}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
     SOCKET_ARGS+=(--env SUMAK_TREE_DIRTY=1)

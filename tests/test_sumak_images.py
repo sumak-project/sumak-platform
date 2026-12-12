@@ -180,9 +180,9 @@ class ImagesTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("sumak/prod/kafka", buf.getvalue())
 
-    def test_wrapper_mounts_socket_only_for_images(self):
+    def test_wrapper_mounts_socket_only_for_images_and_up(self):
         text = (REPO_ROOT / "sumak").read_text()
-        self.assertEqual(text.count("NEEDS_DOCKER_SOCKET=1"), 1)
+        self.assertEqual(text.count("NEEDS_DOCKER_SOCKET=1"), 2)  # images and up (up runs the images phase)
         self.assertIn("images)", text)
 
 

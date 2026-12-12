@@ -1,0 +1,293 @@
+"""Unit tests for scripts/sumak/up.py (SCRUM-292). Every phase and every aws/kubectl/psql call is mocked."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(REPO_ROOT / "scripts/sumak"))
+sys.path.insert(0, str(REPO_ROOT / "tests"))
+import access  # noqa: E402
+import cli  # noqa: E402
+import environments  # noqa: E402
+import up  # noqa: E402
+from test_sumak_access import FakePopen  # noqa: E402
+
+QA = environments.ENVIRONMENTS["qa"]
+PROD = environments.ENVIRONMENTS["prod"]
+TUNNEL = dict(popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        self.calls = []
+        self.out, self.err = [], []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def phases(self, fail=None, exc=None):
+        def make(name):
+            def run():
+                self.calls.append(name)
+                if name == fail:
+                    raise exc or RuntimeError("boom")
+                return 0
+            return run
+        return {p: make(p) for p in up.PHASES}
+
+    def go(self, env="qa", phases=None, **kw):
+        return up.run_up(env, phases or self.phases(), self.root, emit=self.out.append, err=self.err.append,
+                         commit="abc123", **kw)
+
+    def state(self, env="qa"):
+        return json.load(open(up.state_path(self.root, env)))
+
+
+class OrchestratorTest(Base):
+    def test_order_and_state_written(self):
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.calls, list(up.PHASES))
+        st = self.state()
+        self.assertEqual(sorted(st["phases"]), sorted(up.PHASES))
+        self.assertEqual(st["phases"]["infra"]["commit"], "abc123")
+        self.assertIn("completed_at", st["phases"]["check"])
+
+    def test_rerun_skips_completed(self):
+        self.go()
+        self.calls.clear()
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.calls, [])
+
+    def test_from_redoes_that_phase_and_later(self):
+        self.go()
+        self.calls.clear()
+        self.go(from_phase="deploy")
+        self.assertEqual(self.calls, ["deploy", "admin", "smoke", "notify"])
+
+    def test_only_runs_one_phase(self):
+        self.go(only="smoke")
+        self.assertEqual(self.calls, ["smoke"])
+        self.assertEqual(list(self.state()["phases"]), ["smoke"])
+
+    def test_unknown_phase_and_conflict(self):
+        with self.assertRaises(up.UpError):
+            self.go(only="nope")
+        with self.assertRaises(up.UpError):
+            self.go(from_phase="check", only="infra")
+
+    def test_dev_and_unknown_env_rejected(self):
+        with self.assertRaises(up.UpError):
+            self.go(env="dev")
+
+    def test_dry_run_executes_and_writes_nothing(self):
+        self.assertEqual(self.go(dry_run=True), 0)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(os.path.exists(up.state_path(self.root, "qa")))
+        self.assertEqual(len([l for l in self.out if l.startswith("PLAN")]), len(up.PHASES))
+
+    def test_failure_stops_records_nothing_and_prints_resume(self):
+        self.assertEqual(self.go(phases=self.phases(fail="images")), 1)
+        self.assertEqual(self.calls, ["check", "infra", "images"])
+        self.assertEqual(sorted(self.state()["phases"]), ["check", "infra"])
+        text = "\n".join(self.err)
+        self.assertIn("'images'", text)
+        self.assertIn("./sumak up qa", text)
+
+    def test_resume_after_failure_continues_at_failed_phase(self):
+        self.go(phases=self.phases(fail="database"))
+        self.calls.clear()
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.calls, ["database", "deploy", "admin", "smoke", "notify"])
+
+    def test_nonzero_return_is_failure(self):
+        ph = self.phases()
+        ph["check"] = lambda: 3
+        self.assertEqual(self.go(phases=ph), 1)
+        self.assertEqual(self.state()["phases"] if os.path.exists(up.state_path(self.root, "qa")) else {}, {})
+
+    def test_expired_credentials_message_keeps_state(self):
+        ph = self.phases(fail="deploy", exc=RuntimeError("An error occurred (ExpiredToken) when calling STS"))
+        self.assertEqual(self.go(phases=ph), 1)
+        text = "\n".join(self.err)
+        self.assertIn("Refresh credentials.env then rerun: ./sumak up qa", text)
+        self.assertEqual(sorted(self.state()["phases"]), ["check", "database", "images", "infra"])
+
+    def test_notify_hook_replaceable(self):
+        seen = []
+        up.register_notify_hook(lambda env, summary: seen.append((env, dict(summary))))
+        try:
+            self.assertEqual(up.notify_phase("qa", {"k": "v"}), 0)
+        finally:
+            up.register_notify_hook(None)
+        self.assertEqual(seen, [("qa", {"k": "v"})])
+
+    def test_default_notify_succeeds(self):
+        up.register_notify_hook(None)
+        self.assertEqual(up.notify_phase("qa"), 0)
+
+
+class CliInfraConfirmTest(unittest.TestCase):
+    def test_no_tty_without_yes_refuses(self):
+        with self.assertRaises(cli.CheckError):
+            cli._confirm_infra("qa", "1", False, lambda: False, ask=lambda p: self.fail("must not prompt"))
+
+    def test_yes_skips_prompt(self):
+        self.assertTrue(cli._confirm_infra("qa", "1", True, lambda: False, ask=lambda p: self.fail("no prompt")))
+
+    def test_tty_prompt_requires_environment_name(self):
+        self.assertTrue(cli._confirm_infra("qa", "1", False, lambda: True, ask=lambda p: "qa"))
+        self.assertFalse(cli._confirm_infra("qa", "1", False, lambda: True, ask=lambda p: "yes"))
+
+    def test_no_apply_without_confirmation(self):
+        calls = []
+        orig = cli._run_terraform
+        cli._run_terraform = lambda command, *a, **k: calls.append(command) or 0
+        creds = Path(tempfile.mkdtemp()) / "credentials.env"
+        creds.write_text("SUMAK_QA_AWS_ACCOUNT_ID=111122223333\nSUMAK_QA_AWS_ACCESS_KEY_ID=AKIAXXXX\n"
+                         "SUMAK_QA_AWS_SECRET_ACCESS_KEY=s3cret\nSUMAK_QA_AWS_SESSION_TOKEN=tok\n")
+        try:
+            ns = type("O", (), dict(yes=False, from_phase=None, only="infra", dry_run=False, rotate_admin=False))()
+            with redirect_stderr(io.StringIO()):
+                rc = cli._run_up("qa", str(creds), ns, confirm=lambda *a: False)
+        finally:
+            cli._run_terraform = orig
+        self.assertEqual(rc, 1)
+        self.assertEqual(calls, ["plan"])  # plan ran, apply never
+
+
+class FakeRunner:
+    def __init__(self, secret_exists=False, stored_password="stored-PW-xyz"):
+        self.calls = []
+        self.secret_exists, self.stored = secret_exists, stored_password
+
+    def __call__(self, argv, env, stdin=None):
+        self.calls.append((list(argv), dict(env), stdin))
+        a = " ".join(argv)
+        if "get-secret-value" in a and "admin-bootstrap" in a:
+            if self.secret_exists:
+                return access.Result(0, json.dumps({"username": "sumak-admin", "password": self.stored}), "")
+            return access.Result(254, "", "An error occurred (ResourceNotFoundException)")
+        if "get-secret-value" in a:  # RDS master
+            return access.Result(0, json.dumps({"username": "master", "password": "MASTER-PW"}), "")
+        if "describe-instances" in a:
+            return access.Result(0, json.dumps({"Reservations": [{"Instances": [{"InstanceId": "i-0abc"}]}]}), "")
+        if "describe-cluster" in a:
+            return access.Result(0, json.dumps({"cluster": {"endpoint": "https://ABC.eks.amazonaws.com",
+                                                            "certificateAuthority": {"data": "Q0E="}}}), "")
+        if "describe-db-instances" in a:
+            return access.Result(0, json.dumps({"DBInstances": [{"Endpoint": {"Address": "db.local", "Port": 5432},
+                                                                 "MasterUserSecret": {"SecretArn": "arn:master"}}]}), "")
+        if argv[0] == "kubectl":
+            return access.Result(0, "ADMIN_CREATED\n", "")
+        return access.Result(0, "", "")
+
+
+class AdminTest(Base):
+    def run_admin(self, env=QA, runner=None, rotate=False):
+        runner = runner or FakeRunner()
+        try:
+            rc = up.run_admin(env, {"AWS_CONFIG_FILE": "/x"}, self.root, rotate=rotate, runner=runner,
+                              emit=self.out.append, **TUNNEL)
+        except Exception as exc:  # surface helper-shape mismatches clearly
+            self.fail("run_admin raised " + repr(exc))
+        return rc, runner
+
+    def test_creates_secret_user_and_rows_for_qa_and_prod(self):
+        for env in (QA, PROD):
+            rc, r = self.run_admin(env)
+            self.assertEqual(rc, 0)
+            joined = [" ".join(c[0]) for c in r.calls]
+            self.assertTrue(any("create-secret" in j for j in joined))
+            self.assertTrue(any(c[0][0] == "kubectl" and "sumak-" + env.name in c[0] for c in r.calls))
+            psql = [c for c in r.calls if c[0][0] == "psql"][0]
+            self.assertIn("sumak_identity", psql[0])
+            self.assertIn("realms/sumak-" + env.name, psql[2])
+            self.assertIn("SUPER_ADMINISTRATOR", psql[2])
+
+    def test_password_only_on_stdin_never_argv_output_or_state(self):
+        rc, r = self.run_admin()
+        pw = json.loads([c for c in r.calls if "create-secret" in " ".join(c[0])][0][2]).get("SecretString")
+        password = json.loads(pw)["password"]
+        for argv, env, stdin in r.calls:
+            self.assertNotIn(password, " ".join(argv))
+            self.assertFalse(any(password in v for v in env.values()))
+        kc = [c for c in r.calls if c[0][0] == "kubectl"][0]
+        self.assertIn(password, kc[2])
+        self.assertNotIn(password, "\n".join(self.out))
+        psql = [c for c in r.calls if c[0][0] == "psql"][0]
+        self.assertNotIn(password, psql[2])
+        self.assertEqual(psql[1].get("PGPASSWORD"), "MASTER-PW")
+        for root, _d, files in os.walk(self.root):
+            for f in files:
+                self.assertNotIn(password, open(os.path.join(root, f), errors="ignore").read())
+        self.assertIn("sumak/qa/admin-bootstrap", "\n".join(self.out))
+
+    def test_existing_secret_is_kept(self):
+        rc, r = self.run_admin(runner=FakeRunner(secret_exists=True))
+        joined = " ".join(" ".join(c[0]) for c in r.calls)
+        self.assertNotIn("create-secret", joined)
+        self.assertNotIn("put-secret-value", joined)
+        kc = [c for c in r.calls if c[0][0] == "kubectl"][0]
+        self.assertIn("stored-PW-xyz", kc[2])
+
+    def test_rotate_writes_new_version_and_recreates_user(self):
+        rc, r = self.run_admin(runner=FakeRunner(secret_exists=True), rotate=True)
+        joined = " ".join(" ".join(c[0]) for c in r.calls)
+        self.assertIn("put-secret-value", joined)
+        kc = [c for c in r.calls if c[0][0] == "kubectl"][0]
+        self.assertNotIn("stored-PW-xyz", kc[2])
+        self.assertIn('if [ "1" = "1" ]', kc[0][-1])
+
+    def test_ids_are_deterministic_per_env(self):
+        self.assertEqual(up.admin_ids("qa"), up.admin_ids("qa"))
+        self.assertNotEqual(up.admin_ids("qa")["user"], up.admin_ids("prod")["user"])
+
+
+class SmokeTest(Base):
+    def runner(self):
+        return lambda argv, env, stdin=None: access.Result(0, "sumak-qa-123.elb.amazonaws.com\n", "")
+
+    def test_success_prints_url_and_secret(self):
+        rc = up.run_smoke(QA, {}, runner=self.runner(), fetch=lambda u: 200, sleep=lambda s: None, emit=self.out.append)
+        self.assertEqual(rc, 0)
+        text = "\n".join(self.out)
+        self.assertIn("https://sumak-qa-123.elb.amazonaws.com/", text)
+        self.assertIn("sumak/qa/admin-bootstrap", text)
+
+    def test_retries_then_succeeds(self):
+        codes = iter([0, 503, 200])
+        sleeps = []
+        rc = up.run_smoke(QA, {}, runner=self.runner(), fetch=lambda u: next(codes), sleep=sleeps.append, emit=self.out.append)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(sleeps), 2)
+
+    def test_fails_nonzero_after_timeout(self):
+        now = [0.0]
+
+        def sleep(s):
+            now[0] += s
+        with self.assertRaises(up.UpError) as ctx:
+            up.run_smoke(QA, {}, runner=self.runner(), fetch=lambda u: 503, sleep=sleep, clock=lambda: now[0], timeout=60)
+        self.assertIn("smoke failed", str(ctx.exception))
+
+    def test_failure_through_orchestrator_is_exit_1(self):
+        ph = {p: (lambda: 0) for p in up.PHASES}
+
+        def bad():
+            raise up.UpError("smoke failed: x")
+        ph["smoke"] = bad
+        self.assertEqual(self.go(phases=ph), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
