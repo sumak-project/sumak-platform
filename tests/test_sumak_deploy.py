@@ -1,0 +1,341 @@
+"""Unit tests for scripts/sumak/deploy.py (SCRUM-290). aws/kubectl/helm/openssl fully mocked; no cluster, no AWS."""
+from __future__ import annotations
+
+import io
+import json
+import logging
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(REPO_ROOT / "scripts/sumak"))
+sys.path.insert(0, str(REPO_ROOT / "tests"))
+import access  # noqa: E402
+import deploy  # noqa: E402
+import environments  # noqa: E402
+from test_sumak_access import FakePopen  # noqa: E402
+
+QA = environments.ENVIRONMENTS["qa"]
+PROD = environments.ENVIRONMENTS["prod"]
+ACCOUNT = "111122223333"
+DIGEST = {n: "sha256:" + ("%02x" % (i + 1)) * 32 for i, n in enumerate(deploy.NEEDS_DIGEST)}
+RUNTIME_PW, MIGRATION_PW, WEBHOOK = "runtime-PW-1", "migration-PW-2", "https://n8n.example/hook/secret-path"
+TUNNEL = dict(popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None)
+PEM = ("-----BEGIN PRIVATE KEY-----\nS0VZ\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nQ0VSVA==\n-----END CERTIFICATE-----\n")
+
+
+def make_repo(root: str, env: str = "qa", digests=None, skip=()):
+    r = Path(root)
+    files = [("infra/helm/service/Chart.yaml", "name: service\n")]
+    for c in ("kafka", "rabbitmq", "keycloak", "grpc-headless"):
+        files.append(("infra/k8s/%s/%s.yaml" % (env, c), ("image: %s_IMAGE\n" % c.upper()) if c != "grpc-headless" else "kind: Service\n"))
+    files.append(("infra/k8s/%s/sumak-%s-realm.json" % (env, env), '{"realm": "sumak-%s"}' % env))
+    for c in deploy.SERVICES + deploy.EDGE:
+        files.append(("config/%s/%s-values.yaml" % (env, c), "fullnameOverride: %s\n" % c))
+    for rel, text in files:
+        if rel in skip:
+            continue
+        (r / rel).parent.mkdir(parents=True, exist_ok=True)
+        (r / rel).write_text(text)
+    if digests is not False:
+        (r / ".sumak").mkdir(exist_ok=True)
+        (r / ".sumak" / ("digests-%s.json" % env)).write_text(json.dumps(DIGEST if digests is None else digests))
+
+
+class Fake:
+    """Records (argv, stdin); kubectl `get` answers from `present`, rollouts/waits can be made to fail."""
+
+    def __init__(self, account=ACCOUNT, present=(), fail=None):
+        self.calls, self.present, self.fail, self.account = [], set(present), fail, account
+
+    def __call__(self, argv, env, stdin_text=None):
+        self.calls.append((list(argv), stdin_text, dict(env)))
+        tool = argv[0]
+        if tool == "aws":
+            if "sts" in argv:
+                return access.Result(0, self.account + "\n", "")
+            if "ec2" in argv:
+                return access.Result(0, json.dumps({"Reservations": [{"Instances": [{"InstanceId": "i-1"}]}]}), "")
+            if "eks" in argv:
+                return access.Result(0, json.dumps({"cluster": {"endpoint": "https://API.eks", "certificateAuthority": {"data": "Q0E="}}}), "")
+            if "rds" in argv:
+                return access.Result(0, json.dumps({"DBInstances": [{"Endpoint": {"Address": "db.rds", "Port": 5432},
+                                                                      "MasterUserSecret": {"SecretArn": "arn:x"}}]}), "")
+            if "secretsmanager" in argv:
+                sid = argv[argv.index("--secret-id") + 1]
+                return access.Result(0, (MIGRATION_PW if sid.endswith("-migration") else RUNTIME_PW) + "\n", "")
+            if "ssm" in argv:
+                return access.Result(0, "ssm-value-" + argv[argv.index("--name") + 1].rsplit("/", 1)[1] + "\n", "")
+            return access.Result(0, "", "")
+        if tool == "openssl":
+            return access.Result(0, PEM, "")
+        if self.fail and self.fail(argv):
+            return access.Result(1, "", "boom from tool")
+        if tool == "kubectl" and argv[1] == "get":
+            kind_name = argv[2] + "/" + argv[3]
+            if kind_name in self.present:
+                body = {"data": {"EXISTING": "eA==", "NOTIFICATION_GRPC_SERVICE_TOKEN": "dG9r", "CITIZEN_GRPC_SERVICE_TOKEN": "dG9r",
+                                 "RABBITMQ_DEFAULT_USER": "dQ==", "RABBITMQ_DEFAULT_PASS": "cA==",
+                                 "NOTIFICATION_KEYCLOAK_CLIENT_SECRET": "Yw==", "NOTIFICATION_KEYCLOAK_USER_PASSWORD": "dQ==",
+                                 "IDENTITY_ADMIN_CLIENT_SECRET": "YQ=="}}
+                return access.Result(0, json.dumps(body), "")
+            return access.Result(1, "", "NotFound")
+        return access.Result(0, "", "")
+
+    def tools(self):
+        return [c[0][0] for c in self.calls]
+
+    def cluster_calls(self):
+        return [c for c in self.calls if c[0][0] in ("kubectl", "helm")]
+
+
+def run(root, fake, env=QA, account=ACCOUNT, **kw):
+    out = []
+    kw.setdefault("settings", {})
+    rc = deploy.run_deploy(env, account, {"AWS_CONFIG_FILE": "/x"}, root, runner=fake, emit=out.append,
+                           popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None, **kw)
+    return rc, out
+
+
+class DeployTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = self.tmp.name
+        self.addCleanup(self.tmp.cleanup)
+        self.log = io.StringIO()
+        access.setup_logging()
+        self.handler = logging.StreamHandler(self.log)
+        self.handler.setFormatter(logging.Formatter("%(message)s"))
+        access.LOG.addHandler(self.handler)
+        access.LOG.setLevel(logging.DEBUG)
+        self.addCleanup(access.LOG.removeHandler, self.handler)
+
+    # -- ordering and digest-only references
+    def test_full_order_platform_services_edge(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "deployment/rabbitmq", "secret/keycloak-secrets",
+                             "secret/grpc-service-tokens", "secret/rabbitmq-secrets"})
+        rc, out = run(self.root, fake)
+        self.assertEqual(rc, 0)
+        helm = [c[0][2] for c in fake.calls if c[0][0] == "helm"]
+        self.assertEqual(helm, list(deploy.SERVICES + deploy.EDGE))
+        rollouts = [c[0][3].split("/")[1] for c in fake.calls if c[0][:3] == ["kubectl", "rollout", "status"]]
+        self.assertEqual(rollouts, ["kafka", "rabbitmq", "keycloak"] + list(deploy.SERVICES + deploy.EDGE))
+        # platform before first helm; services before edge; helm --wait and atomic; KUBECONFIG injected
+        first_helm = next(i for i, c in enumerate(fake.calls) if c[0][0] == "helm")
+        self.assertTrue(any(c[0][:2] == ["kubectl", "rollout"] and "keycloak" in c[0][3] for c in fake.calls[:first_helm]))
+        h = next(c for c in fake.calls if c[0][0] == "helm")
+        self.assertIn("--wait", h[0])
+        self.assertIn("--atomic", h[0])
+        self.assertTrue(h[2]["KUBECONFIG"].endswith("/.sumak/kube/qa/config"))
+        # sts guard is the first call, before any kubectl
+        self.assertIn("sts", fake.calls[0][0])
+        self.assertLess(fake.tools().index("aws"), fake.tools().index("kubectl"))
+
+    def test_images_are_digest_only(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake)
+        reg = "%s.dkr.ecr.us-east-1.amazonaws.com/sumak/qa" % ACCOUNT
+        for argv, stdin, _e in fake.calls:
+            if argv[0] == "helm":
+                comp = argv[2]
+                self.assertIn("image.repository=%s/%s" % (reg, comp), argv)
+                self.assertIn("image.digest=" + DIGEST[comp], argv)
+        text = "\n".join((c[1] or "") for c in fake.calls)
+        for img in re.findall(r'"image": "([^"]+)"|image: (\S+)', text):
+            ref = img[0] or img[1]
+            self.assertRegex(ref, r"^%s/[a-z-]+@sha256:[0-9a-f]{64}$" % re.escape(reg))
+        self.assertIn("kafka@" + DIGEST["kafka"], text)
+        self.assertNotRegex(text, r"image: \S+:(latest|[a-z0-9.]+)$")
+
+    # -- digest / files abort before any call
+    def test_missing_digest_aborts_with_no_calls(self):
+        d = dict(DIGEST)
+        del d["config-svc"]
+        make_repo(self.root, digests=d)
+        fake = Fake()
+        with self.assertRaises(deploy.DeployError) as cm:
+            run(self.root, fake)
+        self.assertIn("config-svc", str(cm.exception))
+        self.assertEqual(fake.calls, [])
+
+    def test_malformed_digest_aborts_with_no_calls(self):
+        for bad in ("sha256:abc", "latest", "sha256:" + "G" * 64, "SHA256:" + "a" * 64):
+            d = dict(DIGEST, **{"api-gateway": bad})
+            make_repo(self.root, digests=d)
+            fake = Fake()
+            with self.assertRaises(deploy.DeployError) as cm:
+                run(self.root, fake)
+            self.assertIn("api-gateway", str(cm.exception))
+            self.assertEqual(fake.calls, [])
+
+    def test_missing_digest_file(self):
+        make_repo(self.root, digests=False)
+        fake = Fake()
+        with self.assertRaises(deploy.DeployError) as cm:
+            run(self.root, fake)
+        self.assertIn("sumak images qa", str(cm.exception))
+        self.assertEqual(fake.calls, [])
+
+    # -- failures
+    def test_rollout_failure_stops_and_names_component(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak"},
+                    fail=lambda a: a[:3] == ["kubectl", "rollout", "status"] and a[3] == "deployment/config-svc")
+        with self.assertRaises(deploy.DeployError) as cm:
+            run(self.root, fake)
+        self.assertIn("config-svc", str(cm.exception))
+        self.assertIn("identity-svc", str(cm.exception))  # reported as completed
+        helm = [c[0][2] for c in fake.calls if c[0][0] == "helm"]
+        self.assertEqual(helm, ["identity-svc", "config-svc"])  # nothing after the failure
+        self.assertNotIn("api-gateway", "".join(c[0][2] for c in fake.calls if c[0][0] == "helm"))
+
+    def test_helm_failure_names_component(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak"}, fail=lambda a: a[0] == "helm" and a[2] == "bff-admin")
+        with self.assertRaises(deploy.DeployError) as cm:
+            run(self.root, fake, only="bff-admin,api-gateway")
+        self.assertIn("bff-admin", str(cm.exception))
+        self.assertNotIn("api-gateway", [c[0][2] for c in fake.calls if c[0][0] == "helm"])
+
+    def test_wrong_account_stops_before_cluster(self):
+        make_repo(self.root)
+        fake = Fake(account="999999999999")
+        with self.assertRaises(deploy.DeployError):
+            run(self.root, fake)
+        self.assertEqual(fake.cluster_calls(), [])
+        self.assertNotIn("ssm", [a for c in fake.calls for a in c[0]])
+
+    # -- prod
+    def test_prod_fails_fast_listing_missing_files(self):
+        make_repo(self.root, env="prod", skip=("config/prod/api-gateway-values.yaml", "infra/k8s/prod/kafka.yaml"))
+        fake = Fake()
+        with self.assertRaises(deploy.DeployError) as cm:
+            run(self.root, fake, env=PROD)
+        msg = str(cm.exception)
+        self.assertIn("config/prod/api-gateway-values.yaml", msg)
+        self.assertIn("infra/k8s/prod/kafka.yaml", msg)
+        self.assertEqual(fake.calls, [])
+
+    def test_prod_real_repo_is_blocked_until_parity_exists(self):
+        fake = Fake()
+        with self.assertRaises(deploy.DeployError) as cm:
+            run(str(REPO_ROOT), fake, env=PROD)
+        self.assertIn("infra/k8s/prod/kafka.yaml", str(cm.exception))
+        self.assertEqual(fake.calls, [])
+
+    def test_prod_when_complete_uses_prod_namespace_and_registry(self):
+        make_repo(self.root, env="prod")
+        fake = Fake(account="444455556666", present={"deployment/keycloak"})
+        rc, _ = run(self.root, fake, env=PROD, account="444455556666", only="api-gateway")
+        self.assertEqual(rc, 0)
+        helm = next(c[0] for c in fake.calls if c[0][0] == "helm")
+        self.assertIn("sumak-prod", helm)
+        self.assertIn("image.repository=444455556666.dkr.ecr.us-east-1.amazonaws.com/sumak/prod/api-gateway", helm)
+
+    # -- --only / --dry-run / --skip-wait
+    def test_only_selects_and_keeps_fixed_order(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak"})
+        run(self.root, fake, only="api-gateway,config-svc")
+        self.assertEqual([c[0][2] for c in fake.calls if c[0][0] == "helm"], ["config-svc", "api-gateway"])
+        self.assertEqual([c for c in fake.calls if c[0][:2] == ["kubectl", "rollout"] and "kafka" in " ".join(c[0])], [])
+        with self.assertRaises(deploy.DeployError):
+            run(self.root, Fake(), only="nope")
+
+    def test_dry_run_makes_no_calls(self):
+        make_repo(self.root)
+        fake = Fake()
+        rc, out = run(self.root, fake, dry_run=True)
+        self.assertEqual(rc, 0)
+        self.assertEqual(fake.calls, [])
+        self.assertTrue(any("PLAN edge: api-gateway" in l for l in out))
+
+    def test_dry_run_still_validates_digests(self):
+        make_repo(self.root, digests={})
+        with self.assertRaises(deploy.DeployError):
+            run(self.root, Fake(), dry_run=True)
+
+    def test_skip_wait_drops_helm_wait_and_rollout_status(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak"})
+        run(self.root, fake, only="identity-svc", skip_wait=True)
+        h = next(c[0] for c in fake.calls if c[0][0] == "helm")
+        self.assertNotIn("--wait", h)
+        self.assertNotIn("--atomic", h)
+        self.assertEqual([c for c in fake.calls if c[0][:3] == ["kubectl", "rollout", "status"]], [])
+        self.assertTrue(any(c[0][:2] == ["kubectl", "wait"] for c in fake.calls))  # the migration is still awaited
+
+    # -- secrets
+    def test_no_secret_in_argv_or_logs(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "deployment/rabbitmq", "secret/keycloak-secrets",
+                             "secret/grpc-service-tokens", "secret/rabbitmq-secrets"})
+        settings = {"NOTIFY_WEBHOOK_URL": WEBHOOK, "NOTIFY_AWS_ACCOUNT_ID": ACCOUNT}
+        run(self.root, fake, settings=settings)
+        bad = [RUNTIME_PW, MIGRATION_PW, WEBHOOK, "ssm-value-", "S0VZ", "BEGIN PRIVATE KEY"]
+        for argv, _stdin, _env in fake.calls:
+            blob = " ".join(argv)
+            for s in bad:
+                self.assertNotIn(s, blob)
+        for s in bad:
+            self.assertNotIn(s, self.log.getvalue())
+        stdins = "\n".join((c[1] or "") for c in fake.calls)
+        self.assertIn(RUNTIME_PW, stdins)  # secrets do travel, but only on stdin
+        self.assertIn(WEBHOOK, stdins)
+        for c in fake.calls:
+            if c[0][:2] == ["kubectl", "patch"]:
+                self.assertEqual(c[0][-2:], ["--patch-file", "/dev/stdin"])
+
+    def test_generated_secrets_only_add_missing_keys(self):
+        make_repo(self.root)
+        fake = Fake(present={"secret/rabbitmq-secrets", "secret/keycloak-secrets", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="kafka,rabbitmq,keycloak")
+        # all keys exist in the fake except none of ours named EXISTING -> still, existing real keys are not re-patched
+        patches = [json.loads(c[1]) for c in fake.calls if c[0][:2] == ["kubectl", "patch"] and "rabbitmq-secrets" in c[0]]
+        self.assertEqual(patches, [])  # RABBITMQ_DEFAULT_USER/PASS already present: no rotation
+
+    def test_gateway_tls_created_once_from_stdout(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak"})
+        run(self.root, fake, only="api-gateway")
+        self.assertIn("openssl", fake.tools())
+        applied = [json.loads(c[1]) for c in fake.calls if c[1] and '"kubernetes.io/tls"' in c[1]]
+        self.assertEqual(len(applied), 1)
+        self.assertEqual(sorted(applied[0]["data"]), ["tls.crt", "tls.key"])
+        fake2 = Fake(present={"deployment/keycloak", "secret/api-gateway-tls"})
+        run(self.root, fake2, only="api-gateway")
+        self.assertNotIn("openssl", fake2.tools())
+
+    def test_webhook_must_be_https_and_absent_is_skipped(self):
+        make_repo(self.root)
+        fake = Fake()
+        with self.assertRaises(deploy.DeployError):
+            run(self.root, fake, only="config-svc", settings={"NOTIFY_WEBHOOK_URL": "http://x", "NOTIFY_AWS_ACCOUNT_ID": ACCOUNT})
+        self.assertEqual(fake.calls, [])
+        fake = Fake(present={"deployment/keycloak"})
+        run(self.root, fake, only="config-svc", settings={})
+        self.assertNotIn("ssm", [a for c in fake.calls for a in c[0]])
+        self.assertIn("NOTIFY_WEBHOOK_URL not set", self.log.getvalue())
+
+    def test_db_names_consistent_with_db_bootstrap(self):
+        import db_bootstrap
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="identity-svc,config-svc,citizen-profile-svc,notification-svc")
+        ids = [c[0][c[0].index("--secret-id") + 1] for c in fake.calls if "secretsmanager" in c[0]]
+        for p, _d, s in db_bootstrap.SERVICES:
+            self.assertIn("rds-core-qa/%s-runtime" % p, ids)
+            self.assertIn("rds-core-qa/%s-migration" % p, ids)
+        cm = [json.loads(c[1]) for c in fake.calls if c[1] and '"kind": "ConfigMap"' in c[1] and "identity-svc-env" in c[1]][0]
+        self.assertEqual(cm["data"]["IDENTITY_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_identity?sslmode=require")
+
+
+if __name__ == "__main__":
+    unittest.main()

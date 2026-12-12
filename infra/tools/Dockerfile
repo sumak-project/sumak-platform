@@ -18,11 +18,11 @@ COPY --from=alpine/helm:3.16.4@sha256:9b25e60ae264940b276e32866d37e3088e70c4e2d1
 # psql from the Amazon Linux 2023 repositories (GPG-signed; client only, major version 16 to match RDS) and the
 # AWS Session Manager plugin RPM (version pinned, sha256 verified before install). Needs root only for this layer.
 USER root
-RUN dnf install -y postgresql16 && dnf clean all \
+RUN dnf install -y postgresql16 openssl && dnf clean all \
  && curl -sSfL -o /tmp/ssm-plugin.rpm https://s3.amazonaws.com/session-manager-downloads/plugin/1.2.707.0/linux_64bit/session-manager-plugin.rpm \
  && echo "955f44f71abda099f5177a98680c92f290594de32f08353db9dd0c5f23559a1d  /tmp/ssm-plugin.rpm" | sha256sum -c - \
  && rpm -i /tmp/ssm-plugin.rpm && rm -f /tmp/ssm-plugin.rpm \
- && psql --version && session-manager-plugin --version
+ && psql --version && openssl version && session-manager-plugin --version
 
 # Python 3 is provided by the base image; the CLI is stdlib-only.
 # Non-root by default; ./sumak overrides this with the host uid.

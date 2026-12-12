@@ -1,0 +1,653 @@
+#!/usr/bin/env python3
+"""`sumak deploy <env>` (SCRUM-290): whole application rollout from .sumak/digests-<env>.json; stdlib only.
+
+Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.sh to Python, parameterised by
+environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
+config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
+secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc: secrets
+from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+
+Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
+missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
+for readiness (job wait, helm --wait, rollout status) unless --skip-wait and the first failure stops the run naming the
+component; re-runs are idempotent; secrets travel only through stdin (kubectl apply/patch -f/--patch-file /dev/stdin),
+never through argv, logs or disk. Kubernetes is reached through the SSM tunnel and kubeconfig of access.py.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+import re
+import secrets as _secrets
+from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
+
+import access
+from access import AccessError, Result, _log
+from db_bootstrap import secret_name
+
+DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc")
+EDGE = ("bff-admin", "api-gateway")
+ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
+NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
+SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
+               "notification-svc": "notification"}
+NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
+CHART = os.path.join("infra", "helm", "service")
+GRPC_TOKEN_SECRET = "grpc-service-tokens"
+KEYCLOAK_SECRET = "keycloak-secrets"
+
+
+class DeployError(Exception):
+    """Fatal deploy error (message names the component whenever one is involved)."""
+
+
+def digests_path(repo_root: str, environment: str) -> str:
+    return os.path.join(repo_root, ".sumak", "digests-" + environment + ".json")
+
+
+def namespace_for(environment: str) -> str:
+    return "sumak-" + environment
+
+
+def registry_for(account_id: str, environment: str) -> str:
+    return account_id + ".dkr.ecr.us-east-1.amazonaws.com/sumak/" + environment
+
+
+def select_components(only: Optional[str]) -> List[str]:
+    if not only:
+        return list(ALL_COMPONENTS)
+    wanted = [n.strip() for n in only.split(",") if n.strip()]
+    unknown = [n for n in wanted if n not in ALL_COMPONENTS]
+    if unknown or not wanted:
+        raise DeployError("unknown component(s): " + ", ".join(unknown or ["<none>"]) + " (known: " + ", ".join(ALL_COMPONENTS) + ")")
+    return [c for c in ALL_COMPONENTS if c in wanted]  # always the fixed order, whatever the user typed
+
+
+def required_files(environment: str, components: Sequence[str]) -> List[str]:
+    """Repo-relative files each selected component needs for this environment."""
+    k8s = os.path.join("infra", "k8s", environment)
+    cfg = os.path.join("config", environment)
+    files: List[str] = []
+    for c in components:
+        if c in ("kafka", "rabbitmq", "keycloak", "grpc-headless"):
+            files.append(os.path.join(k8s, c + ".yaml"))
+            if c == "keycloak":
+                files.append(os.path.join(k8s, "sumak-" + environment + "-realm.json"))
+        else:
+            files.append(os.path.join(cfg, c + "-values.yaml"))
+    return files
+
+
+def check_files(repo_root: str, environment: str, components: Sequence[str]) -> None:
+    missing = [f for f in required_files(environment, components) if not os.path.isfile(os.path.join(repo_root, f))]
+    if not os.path.isfile(os.path.join(repo_root, CHART, "Chart.yaml")):
+        missing.append(os.path.join(CHART, "Chart.yaml"))
+    if missing:
+        _log(logging.ERROR, "deploy", "required files missing", environment=environment, error_code="files_missing",
+             missing=len(missing))
+        raise DeployError("cannot deploy " + environment + ": required file(s) missing (no AWS or cluster call was made):\n  "
+                          + "\n  ".join(missing))
+
+
+def load_digests(repo_root: str, environment: str, components: Sequence[str]) -> Dict[str, str]:
+    path = digests_path(repo_root, environment)
+    rel = os.path.relpath(path, repo_root)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except OSError:
+        raise DeployError("digest file " + rel + " not found; run ./sumak images " + environment + " first")
+    except ValueError:
+        raise DeployError("digest file " + rel + " is not valid JSON")
+    if not isinstance(data, dict):
+        raise DeployError("digest file " + rel + " must be a JSON object {name: sha256}")
+    digests: Dict[str, str] = {}
+    for c in components:
+        if c not in NEEDS_DIGEST:
+            continue
+        value = data.get(c)
+        if not isinstance(value, str) or not value:
+            raise DeployError("missing digest for " + c + " in " + rel + "; run ./sumak images " + environment + " --only " + c)
+        if not DIGEST_VALUE_RE.match(value):
+            raise DeployError("malformed digest for " + c + " in " + rel + " (expected sha256:<64 lowercase hex>)")
+        digests[c] = value
+    return digests
+
+
+class Notify(NamedTuple):
+    url: str          # sensitive
+    profile: str
+    account_id: str
+
+
+def notify_settings(settings: Mapping[str, str], components: Sequence[str]) -> Optional[Notify]:
+    """NOTIFY_WEBHOOK_URL (+ NOTIFY_AWS_PROFILE, NOTIFY_AWS_ACCOUNT_ID) enable the n8n sender; absent -> skipped."""
+    if not any(c in NOTIFY_COMPONENTS for c in components):
+        return None
+    url = settings.get("NOTIFY_WEBHOOK_URL", "")
+    if not url:
+        _log(logging.INFO, "deploy", "NOTIFY_WEBHOOK_URL not set; n8n notification sender skipped")
+        return None
+    if not url.startswith("https://"):
+        raise DeployError("NOTIFY_WEBHOOK_URL must be HTTPS")
+    account = settings.get("NOTIFY_AWS_ACCOUNT_ID", "")
+    if not re.match(r"^[0-9]{12}$", account):
+        raise DeployError("NOTIFY_AWS_ACCOUNT_ID (12 digits, the account holding the n8n SSM parameters) is required with NOTIFY_WEBHOOK_URL")
+    return Notify(url, settings.get("NOTIFY_AWS_PROFILE", "sumak-dev-integration"), account)
+
+
+# ---------------------------------------------------------------- manifests (built in Python, applied through stdin)
+
+def _meta(name: str, namespace: str) -> dict:
+    return {"name": name, "namespace": namespace}
+
+
+def configmap(name: str, namespace: str, data: Mapping[str, str]) -> dict:
+    return {"apiVersion": "v1", "kind": "ConfigMap", "metadata": _meta(name, namespace), "data": dict(data)}
+
+
+def secret(name: str, namespace: str, string_data: Optional[Mapping[str, str]] = None,
+           data: Optional[Mapping[str, str]] = None, type_: str = "Opaque") -> dict:
+    m = {"apiVersion": "v1", "kind": "Secret", "metadata": _meta(name, namespace), "type": type_}
+    if string_data:
+        m["stringData"] = dict(string_data)
+    if data:
+        m["data"] = dict(data)
+    return m
+
+
+def b64(text: str) -> str:
+    return base64.b64encode(text.encode("utf-8")).decode("ascii")
+
+
+_SECURITY = {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}}
+_TMP = {"volumeMounts": [{"name": "tmp", "mountPath": "/tmp"}]}
+_TMP_VOLUME = [{"name": "tmp", "emptyDir": {"sizeLimit": "64Mi"}}]
+
+
+def migration_job(name: str, namespace: str, image: str, release: str, env_list: List[dict]) -> dict:
+    container = {
+        "name": "migration", "image": image,
+        "securityContext": dict(_SECURITY, runAsUser=10001),
+        "envFrom": [{"configMapRef": {"name": release + "-env"}}, {"secretRef": {"name": release + "-db"}},
+                    {"secretRef": {"name": release + "-db-migration"}}],
+        "env": env_list, **_TMP,
+        "resources": {"requests": {"cpu": "100m", "memory": "384Mi"}, "limits": {"cpu": "1", "memory": "768Mi"}},
+    }
+    return {"apiVersion": "batch/v1", "kind": "Job", "metadata": _meta(name, namespace),
+            "spec": {"backoffLimit": 0, "activeDeadlineSeconds": 300,
+                     "template": {"spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
+                                           "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
+                                           "containers": [container], "volumes": _TMP_VOLUME}}}}
+
+
+EVENTS_SCRIPT = """set -e
+K=/opt/keycloak/bin/kcadm.sh
+export HOME=/tmp
+$K config credentials --server http://keycloak.__NS__.svc.cluster.local:8080 --realm master \\
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"
+$K create users -r master -s username=notification-events -s enabled=true 2>/dev/null || true
+$K set-password -r master --username notification-events --new-password "$NOTIFICATION_KEYCLOAK_USER_PASSWORD"
+$K add-roles -r master --uusername notification-events --cclientid __CLIENT__ \\
+  --rolename view-events --rolename view-users
+echo "keycloak events user ready"
+"""
+
+
+def events_job(namespace: str, image: str, realm_client: str) -> dict:
+    container = {
+        "name": "events-init", "image": image, "command": ["/bin/bash", "-c"],
+        "args": [EVENTS_SCRIPT.replace("__NS__", namespace).replace("__CLIENT__", realm_client)],
+        "envFrom": [{"secretRef": {"name": KEYCLOAK_SECRET}}], "securityContext": dict(_SECURITY), **_TMP,
+        "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "512Mi"}},
+    }
+    return {"apiVersion": "batch/v1", "kind": "Job", "metadata": _meta("keycloak-events-init", namespace),
+            "spec": {"backoffLimit": 2, "activeDeadlineSeconds": 300,
+                     "template": {"spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
+                                           "securityContext": {"runAsNonRoot": True, "runAsUser": 10001,
+                                                               "seccompProfile": {"type": "RuntimeDefault"}},
+                                           "containers": [container], "volumes": _TMP_VOLUME}}}}
+
+
+_PEM_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----\n?", re.S)
+_PEM_CERT = re.compile(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----\n?", re.S)
+
+
+# ---------------------------------------------------------------- deployer
+
+class Deployer:
+    def __init__(self, environment, account_id: str, env: Dict[str, str], repo_root: str, runner,
+                 digests: Dict[str, str], notify: Optional[Notify], skip_wait: bool, emit: Callable[[str], None],
+                 settings: Optional[Mapping[str, str]] = None):
+        self.settings = os.environ if settings is None else settings
+        self.environment, self.account_id, self.repo_root = environment, account_id, repo_root
+        self.name = environment.name
+        self.profile = environment.aws_profile
+        self.ns = namespace_for(self.name)
+        self.domain = self.ns + ".svc.cluster.local"
+        self.registry = registry_for(account_id, self.name)
+        self.runner, self.digests, self.notify, self.skip_wait, self.emit = runner, digests, notify, skip_wait, emit
+        self.env = env            # AWS environment of the temporary profile
+        self.kenv = dict(env)     # + KUBECONFIG once the tunnel is up
+        self.leaked: List[str] = []
+        self.realm = "sumak-" + self.name
+        self.keycloak_url = "http://keycloak." + self.domain + ":8080"
+        self.realm_url = self.keycloak_url + "/realms/" + self.realm
+        self.jwks = self.realm_url + "/protocol/openid-connect/certs"
+
+    # -- low level
+    def image(self, name: str) -> str:
+        return self.registry + "/" + name + "@" + self.digests[name]
+
+    def redact(self, text: str) -> str:
+        for s in self.leaked:
+            if s:
+                text = text.replace(s, "[REDACTED]")
+        return text
+
+    def _run(self, component: str, argv: List[str], env: Dict[str, str], stdin: Optional[str], check: bool, what: str) -> Result:
+        try:
+            res = self.runner(argv, dict(env), stdin)
+        except Exception:
+            raise DeployError(component + ": failed to execute " + argv[0] + " (" + what + ")")
+        if check and res.returncode != 0:
+            _log(logging.ERROR, "deploy", what + " failed", component=component, error_code="command_failed", status=res.returncode)
+            raise DeployError(component + ": " + what + " failed (status " + str(res.returncode) + "): "
+                              + self.redact((res.stderr or "").strip()[-300:]))
+        return res
+
+    def kube(self, component: str, args: List[str], stdin: Optional[str] = None, check: bool = True) -> Result:
+        return self._run(component, ["kubectl", *args], self.kenv, stdin, check, "kubectl " + args[0])
+
+    def apply(self, component: str, manifest: dict, server_side: bool = False) -> None:
+        args = ["apply"] + (["--server-side", "--force-conflicts"] if server_side else []) + ["-f", "-"]
+        self.kube(component, args, json.dumps(manifest))
+
+    def apply_text(self, component: str, text: str) -> None:
+        self.kube(component, ["apply", "-f", "-"], text)
+
+    def patch_secret(self, component: str, name: str, patch: dict) -> None:
+        self.kube(component, ["patch", "secret", name, "--namespace", self.ns, "--patch-file", "/dev/stdin"], json.dumps(patch))
+
+    def exists(self, kind: str, name: str) -> bool:
+        return self.kube("probe", ["get", kind, name, "--namespace", self.ns], check=False).returncode == 0
+
+    def aws(self, component: str, args: List[str], profile: Optional[str] = None, what: str = "aws") -> str:
+        argv = ["aws", "--profile", profile or self.profile, "--region", access.REGION, *args]
+        return self._run(component, argv, self.env, None, True, what).stdout
+
+    def secret_value(self, component: str, secret_id: str) -> str:
+        out = self.aws(component, ["secretsmanager", "get-secret-value", "--secret-id", secret_id, "--query", "SecretString",
+                                   "--output", "text"], what="secretsmanager get-secret-value").rstrip("\n")
+        if not out:
+            raise DeployError(component + ": empty credential in Secrets Manager (was db-bootstrap run?)")
+        self.leaked.append(out)
+        return out
+
+    def wait_rollout(self, component: str, timeout: str = "5m") -> None:
+        if self.skip_wait:
+            _log(logging.INFO, "deploy", "rollout wait skipped (--skip-wait)", component=component)
+            return
+        self.kube(component, ["rollout", "status", "deployment/" + component, "--namespace", self.ns, "--timeout=" + timeout])
+
+    def wait_job(self, component: str, job: str, timeout_s: int, tail: int) -> None:
+        res = self.kube(component, ["wait", "--namespace", self.ns, "--for=condition=complete", "job/" + job,
+                                    "--timeout=" + str(timeout_s) + "s"], check=False)
+        if res.returncode != 0:
+            logs = self.kube(component, ["logs", "--namespace", self.ns, "job/" + job, "--tail=" + str(tail)], check=False)
+            self.emit(self.redact(logs.stdout + logs.stderr))
+            _log(logging.ERROR, "deploy", "job did not complete", component=component, job=job, error_code="job_failed")
+            raise DeployError(component + ": job " + job + " did not complete within " + str(timeout_s) + "s")
+
+    def ensure_namespace(self) -> None:
+        self.apply("namespace", {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": self.ns}})
+
+    def ensure_secret(self, component: str, name: str, entries: Sequence[str]) -> None:
+        """Create the Secret and add only missing keys (KEY random 48 hex, or KEY=literal): never rotates."""
+        res = self.kube(component, ["get", "secret", name, "--namespace", self.ns, "-o", "json"], check=False)
+        existing: List[str] = []
+        if res.returncode == 0:
+            try:
+                existing = list((json.loads(res.stdout).get("data") or {}).keys())
+            except ValueError:
+                raise DeployError(component + ": unreadable secret " + name)
+        else:
+            self.kube(component, ["create", "secret", "generic", name, "--namespace", self.ns])
+            _log(logging.INFO, "deploy", "secret created", component=component, secret=name)
+        add: Dict[str, str] = {}
+        for entry in entries:
+            key, sep, value = entry.partition("=")
+            if key in existing:
+                continue
+            add[key] = value if sep else _secrets.token_hex(24)
+            if not sep:
+                self.leaked.append(add[key])
+        if add:
+            self.patch_secret(component, name, {"stringData": add})
+            _log(logging.INFO, "deploy", "secret keys added", component=component, secret=name, keys=",".join(sorted(add)))
+
+    def copy_keys(self, component: str, target: str, specs: Sequence[Tuple[str, str, str]]) -> None:
+        """Copy keys between Secrets of this cluster (source secret, source key, destination key), base64 as stored."""
+        for source, skey, dkey in specs:
+            res = self.kube(component, ["get", "secret", source, "--namespace", self.ns, "-o", "json"], check=False)
+            if res.returncode != 0:
+                raise DeployError(component + ": secret " + source + " not found in " + self.ns + "; deploy the platform first")
+            try:
+                value = (json.loads(res.stdout).get("data") or {})[skey]
+            except (ValueError, KeyError):
+                raise DeployError(component + ": key " + skey + " missing in secret " + source)
+            self.patch_secret(component, target, {"data": {dkey: value}})
+
+    def webhook_values(self, component: str) -> Dict[str, str]:
+        assert self.notify
+        out: Dict[str, str] = {"url": self.notify.url}
+        self.leaked.append(self.notify.url)
+        for key, param in (("credential", "webhook-credential"), ("hmac", "webhook-hmac-key")):
+            val = self.aws(component, ["ssm", "get-parameter", "--name", "/sumak/" + self.name + "/n8n/" + param,
+                                       "--with-decryption", "--query", "Parameter.Value", "--output", "text"],
+                           profile=self.notify.profile, what="ssm get-parameter").rstrip("\n")
+            if not val:
+                raise DeployError(component + ": empty webhook setting " + param)
+            self.leaked.append(val)
+            out[key] = val
+        return out
+
+    def helm(self, component: str, values_file: str, extra: Sequence[str] = ()) -> None:
+        argv = ["upgrade", component, os.path.join(self.repo_root, CHART), "--install", "--namespace", self.ns,
+                "--values", os.path.join(self.repo_root, "config", self.name, values_file),
+                "--set-string", "image.repository=" + self.registry + "/" + component,
+                "--set-string", "image.digest=" + self.digests[component], *extra]
+        if self.skip_wait:
+            argv += ["--cleanup-on-fail", "--history-max", "5"]
+        else:
+            argv += ["--atomic", "--cleanup-on-fail", "--wait", "--timeout", "10m", "--history-max", "5"]
+        self._run(component, ["helm", *argv], self.kenv, None, True, "helm upgrade")
+
+    def restart_and_wait(self, component: str) -> None:
+        # Pods read the ConfigMap, Secrets and certificate only at start.
+        self.kube(component, ["rollout", "restart", "deployment/" + component, "--namespace", self.ns])
+        self.wait_rollout(component)
+
+    # -- platform
+    def platform(self, selected: Sequence[str]) -> None:
+        names = [c for c in PLATFORM if c in selected]
+        if not names:
+            return
+        _log(logging.INFO, "deploy_platform", "start", components=",".join(names), environment=self.name)
+        self.ensure_namespace()
+        self.ensure_secret("keycloak", KEYCLOAK_SECRET, [
+            "IDENTITY_ADMIN_CLIENT_SECRET", "DEMO_USER_PASSWORD", "NOTIFICATION_KEYCLOAK_CLIENT_SECRET",
+            "NOTIFICATION_KEYCLOAK_USER_PASSWORD", "KC_BOOTSTRAP_ADMIN_USERNAME=sumak-" + self.name + "-admin",
+            "KC_BOOTSTRAP_ADMIN_PASSWORD"])
+        self.ensure_secret("rabbitmq", "rabbitmq-secrets", ["RABBITMQ_DEFAULT_USER=sumak", "RABBITMQ_DEFAULT_PASS"])
+        self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, ["CITIZEN_GRPC_SERVICE_TOKEN", "NOTIFICATION_GRPC_SERVICE_TOKEN"])
+        k8s = os.path.join(self.repo_root, "infra", "k8s", self.name)
+        if "keycloak" in names:
+            realm_file = "sumak-" + self.name + "-realm.json"
+            with open(os.path.join(k8s, realm_file), "r", encoding="utf-8") as fh:
+                self.apply("keycloak", configmap("keycloak-realm", self.ns, {realm_file: fh.read()}))
+        for comp in ("kafka", "rabbitmq", "keycloak"):  # same apply order as the QA script
+            if comp in names:
+                with open(os.path.join(k8s, comp + ".yaml"), "r", encoding="utf-8") as fh:
+                    text = fh.read().replace(comp.upper() + "_IMAGE", self.image(comp))
+                self.apply_text(comp, text)
+        if "grpc-headless" in names:
+            with open(os.path.join(k8s, "grpc-headless.yaml"), "r", encoding="utf-8") as fh:
+                self.apply_text("grpc-headless", fh.read())
+        for comp, timeout in (("kafka", "5m"), ("rabbitmq", "5m"), ("keycloak", "7m")):
+            if comp in names:
+                self.wait_rollout(comp, timeout)
+        # Topics are not pre-created: the broker auto-creates them on first use (see the QA script comment).
+        if "keycloak" in names:
+            # notification-svc reads login/logout events with a master-realm user (Keycloak 26 answers 401 to
+            # service-account tokens on the admin events API); the Job is idempotent.
+            self.kube("keycloak", ["delete", "job", "keycloak-events-init", "--namespace", self.ns, "--ignore-not-found", "--wait"])
+            self.apply("keycloak", events_job(self.ns, self.image("keycloak"), self.realm + "-realm"))
+            self.wait_job("keycloak", "keycloak-events-init", 240, 40)
+        _log(logging.INFO, "deploy_platform", "done", components=",".join(names), environment=self.name)
+
+    # -- services
+    def service_config(self, component: str, key: str, db_host: str, db_port: int) -> dict:
+        """ConfigMap data, keys to copy from in-cluster Secrets and the migration Job setup (port of the QA script)."""
+        prefix, n = key.upper(), self.name
+        data: Dict[str, str] = {
+            prefix + "_DB_URL": "jdbc:postgresql://" + db_host + ":" + str(db_port) + "/sumak_" + key + "?sslmode=require",
+            "SUMAK_ENVIRONMENT": n, "SUMAK_ENV": n, "AWS_REGION": access.REGION}
+        copy: List[Tuple[str, str, str]] = []
+        kafka_up = self.exists("deployment", "kafka")
+        flags = [("SPRING_PROFILES_ACTIVE", "migration")]
+        user_key, pass_key = prefix + "_DB_MIGRATION_USERNAME", prefix + "_DB_MIGRATION_PASSWORD"
+        if key == "identity":
+            data["SPRING_FLYWAY_ENABLED"] = "false"  # runs without DDL rights; the migration Job owns the schema
+            user_key, pass_key = "SPRING_FLYWAY_USER", "SPRING_FLYWAY_PASSWORD"
+            flags = [("SPRING_FLYWAY_ENABLED", "true"), ("SPRING_FLYWAY_INIT_SQLS", "SET ROLE identity_owner"),
+                     ("SPRING_MAIN_WEB_APPLICATION_TYPE", "none"), ("IDENTITY_GRPC_ENABLED", "false"),
+                     ("IDENTITY_OUTBOX_RELAY_ENABLED", "false")]
+        elif key == "config":
+            flags += [("CONFIG_OUTBOX_RELAY_ENABLED", "false")]  # a running relay would keep the migration alive
+        elif key == "citizen":
+            flags += [("CITIZEN_OUTBOX_RELAY_ENABLED", "false"), ("CITIZEN_KAFKA_ENABLED", "false"), ("CITIZEN_GRPC_ENABLED", "false")]
+            copy.append((GRPC_TOKEN_SECRET, "CITIZEN_GRPC_SERVICE_TOKEN", "CITIZEN_GRPC_SERVICE_TOKEN"))
+            if kafka_up:
+                data["CITIZEN_KAFKA_ENABLED"] = "true"
+        else:
+            flags += [("NOTIFICATION_GRPC_ENABLED", "false"), ("NOTIFICATION_KAFKA_ENABLED", "false"),
+                      ("NOTIFICATION_OUTBOX_RELAY_ENABLED", "false"), ("NOTIFICATION_RABBIT_CONSUMER_ENABLED", "false"),
+                      ("NOTIFICATION_KEYCLOAK_BASE_URL", ""), ("NOTIFICATION_N8N_WEBHOOK_URL", "")]
+            copy.append((GRPC_TOKEN_SECRET, "NOTIFICATION_GRPC_SERVICE_TOKEN", "NOTIFICATION_GRPC_SERVICE_TOKEN"))
+            if self.exists("deployment", "rabbitmq"):
+                data["NOTIFICATION_RABBIT_HOST"] = "rabbitmq." + self.domain
+                data["NOTIFICATION_RABBIT_VHOST"] = n
+                copy += [("rabbitmq-secrets", "RABBITMQ_DEFAULT_USER", "NOTIFICATION_RABBIT_USER"),
+                         ("rabbitmq-secrets", "RABBITMQ_DEFAULT_PASS", "NOTIFICATION_RABBIT_PASSWORD")]
+            if self.exists("secret", KEYCLOAK_SECRET):
+                data.update({"NOTIFICATION_KEYCLOAK_BASE_URL": self.keycloak_url, "NOTIFICATION_KEYCLOAK_REALM": self.realm,
+                             "NOTIFICATION_KEYCLOAK_CLIENT_ID": "notification-svc-events",
+                             "NOTIFICATION_KEYCLOAK_ALLOW_HTTP": "true", "NOTIFICATION_KEYCLOAK_USER_NAME": "notification-events",
+                             "NOTIFICATION_KEYCLOAK_USER_REALM": "master"})
+                copy += [(KEYCLOAK_SECRET, "NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_CLIENT_SECRET"),
+                         (KEYCLOAK_SECRET, "NOTIFICATION_KEYCLOAK_USER_PASSWORD", "NOTIFICATION_KEYCLOAK_USER_PASSWORD")]
+            # Topics carry the environment prefix; config-svc publishes without one.
+            data["NOTIFICATION_KAFKA_TOPICS"] = ",".join([n + ".sumak.identity.restricted.v1", n + ".sumak.citizen_profile.restricted.v1",
+                                                          "sumak.config.configuration-rule-published.v1"])
+            data["NOTIFICATION_KAFKA_DLQ_TOPIC"] = n + ".sumak.notification.dlq.v1"
+            data["NOTIFICATION_OUTBOX_TOPIC"] = n + ".sumak.notification.restricted.v1"
+            data["NOTIFICATION_TELEGRAM_BOT_USERNAME"] = self.settings.get("NOTIFICATION_TELEGRAM_BOT_USERNAME", "")
+        if kafka_up:  # without the platform broker the relay and consumers stay off
+            data[prefix + "_OUTBOX_RELAY_ENABLED"] = "true"
+            data[prefix + "_KAFKA_BOOTSTRAP_SERVERS"] = "kafka." + self.domain + ":9092"
+        elif key == "notification":
+            data["NOTIFICATION_KAFKA_ENABLED"] = "false"
+        if key == "config":
+            data.update({"CONFIG_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
+                         "CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true",
+                         "CONFIG_AGE_DEMO_MIN": "1", "CONFIG_AGE_DEMO_MAX": "120"})
+        oidc = key == "identity" and self.exists("secret", KEYCLOAK_SECRET)
+        if oidc:
+            admin = "http://keycloak." + self.domain + ":8080/admin/realms/" + self.realm
+            data.update({"IDENTITY_OIDC_ISSUER": self.realm_url, "IDENTITY_OIDC_AUDIENCE": "identity-svc",
+                         "IDENTITY_OIDC_JWKS_URI": self.jwks, "IDENTITY_OIDC_ALLOW_HTTP_JWKS": "true",
+                         "IDENTITY_OIDC_ADMIN_REALM_URL": admin,
+                         "IDENTITY_OIDC_ADMIN_TOKEN_URI": self.realm_url + "/protocol/openid-connect/token",
+                         "IDENTITY_OIDC_ADMIN_CLIENT_ID": "identity-svc-admin", "IDENTITY_OIDC_ADMIN_ALLOW_HTTP": "true"})
+            copy.append((KEYCLOAK_SECRET, "IDENTITY_ADMIN_CLIENT_SECRET", "IDENTITY_OIDC_ADMIN_CLIENT_SECRET"))
+        return {"data": data, "copy": copy, "flags": flags, "user_key": user_key, "pass_key": pass_key}
+
+    def service(self, component: str, db_host: str, db_port: int) -> None:
+        key = SERVICE_KEY[component]
+        _log(logging.INFO, "deploy_service", "start", component=component, environment=self.name)
+        self.ensure_namespace()
+        prefix = key.upper()
+        runtime_pw = self.secret_value(component, secret_name(self.name, key + "_runtime"))
+        self.apply(component, secret(component + "-db", self.ns, {prefix + "_DB_USERNAME": key + "_runtime",
+                                                                   prefix + "_DB_PASSWORD": runtime_pw}), server_side=True)
+        cfg = self.service_config(component, key, db_host, db_port)
+        webhook_keys: List[str] = []
+        if self.notify and component in ("config-svc", "notification-svc"):
+            if key == "config":
+                cfg["data"]["SUMAK_NOTIFY_WEBHOOK_ENABLED"] = "true"
+                webhook_keys = ["SUMAK_NOTIFY_WEBHOOK_URL", "SUMAK_NOTIFY_WEBHOOK_CREDENTIAL", "SUMAK_NOTIFY_WEBHOOK_HMAC_KEY"]
+            else:
+                webhook_keys = ["NOTIFICATION_N8N_WEBHOOK_URL", "NOTIFICATION_N8N_WEBHOOK_CREDENTIAL", "NOTIFICATION_N8N_WEBHOOK_HMAC_KEY"]
+        self.apply(component, configmap(component + "-env", self.ns, cfg["data"]))
+        if webhook_keys:
+            w = self.webhook_values(component)
+            self.patch_secret(component, component + "-db", {"stringData": dict(zip(webhook_keys, (w["url"], w["credential"], w["hmac"])))})
+            _log(logging.INFO, "deploy_service", "webhook settings applied", component=component)
+        self.copy_keys(component, component + "-db", cfg["copy"])
+
+        migration_pw = self.secret_value(component, secret_name(self.name, key + "_migration"))
+        mig_secret = component + "-db-migration"
+        self.apply(component, secret(mig_secret, self.ns, {cfg["user_key"]: key + "_migration", cfg["pass_key"]: migration_pw}),
+                   server_side=True)
+        job = component + "-migration"
+        self.kube(component, ["delete", "job", job, "--namespace", self.ns, "--ignore-not-found", "--wait"])
+        self.apply(component, migration_job(job, self.ns, self.image(component), component,
+                                            [{"name": k, "value": v} for k, v in cfg["flags"]]))
+        try:
+            self.wait_job(component, job, 300, 80)
+        finally:
+            # The migration credentials are not needed after the Job finishes (or fails).
+            self.kube(component, ["delete", "secret", mig_secret, "--namespace", self.ns, "--ignore-not-found"], check=False)
+        self.helm(component, component + "-values.yaml")
+        self.restart_and_wait(component)
+        _log(logging.INFO, "deploy_service", "done", component=component)
+
+    # -- edge
+    def edge(self, component: str) -> None:
+        _log(logging.INFO, "deploy_edge", "start", component=component, environment=self.name)
+        if not self.exists("deployment", "keycloak"):
+            raise DeployError(component + ": deployment keycloak not found in " + self.ns + "; deploy the platform first")
+        n, extra = self.name, []
+        if component == "bff-admin":
+            env = {"BFF_ADMIN_OIDC_ISSUER": self.realm_url, "BFF_ADMIN_OIDC_AUDIENCE": "identity-svc",
+                   "BFF_ADMIN_OIDC_JWKS_URI": self.jwks, "BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS": "true",
+                   "BFF_ADMIN_IDENTITY_GRPC_TARGET": "dns:///identity-svc-headless." + self.domain + ":9090",
+                   "BFF_ADMIN_CONFIG_GRPC_TARGET": "dns:///config-svc-headless." + self.domain + ":9090",
+                   "BFF_ADMIN_NOTIFICATION_GRPC_TARGET": "dns:///notification-svc-headless." + self.domain + ":9090",
+                   "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n, "AWS_REGION": access.REGION}
+            # The notification gRPC token is copied from the in-cluster Secret; it never reaches a command line.
+            if self.exists("secret", GRPC_TOKEN_SECRET):
+                res = self.kube(component, ["get", "secret", GRPC_TOKEN_SECRET, "--namespace", self.ns, "-o", "json"])
+                try:
+                    token = json.loads(res.stdout)["data"]["NOTIFICATION_GRPC_SERVICE_TOKEN"]
+                except (ValueError, KeyError):
+                    raise DeployError(component + ": NOTIFICATION_GRPC_SERVICE_TOKEN missing in " + GRPC_TOKEN_SECRET)
+                self.apply(component, secret("bff-admin-secrets", self.ns, data={"BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN": token}),
+                           server_side=True)
+                extra = ["--set-string", "config.existingSecret=bff-admin-secrets"]
+        else:
+            env = {"GATEWAY_BFF_ADMIN_URI": "http://bff-admin." + self.domain + ":8080", "GATEWAY_KEYCLOAK_URI": self.keycloak_url,
+                   "GATEWAY_KEYCLOAK_REALM": self.realm, "GATEWAY_OIDC_ISSUER": self.realm_url,
+                   "GATEWAY_OIDC_AUDIENCE": "identity-svc", "GATEWAY_OIDC_JWKS_URI": self.jwks,
+                   "GATEWAY_OIDC_ALLOW_HTTP_JWKS": "true", "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n,
+                   "SERVER_SSL_CERTIFICATE": "file:/etc/tls/tls.crt", "SERVER_SSL_CERTIFICATE_PRIVATE_KEY": "file:/etc/tls/tls.key"}
+            self.ensure_gateway_tls()
+            if self.notify:
+                w = self.webhook_values(component)
+                self.apply(component, secret("api-gateway-notify", self.ns, data={
+                    "SUMAK_NOTIFY_WEBHOOK_URL": b64(w["url"]), "SUMAK_NOTIFY_WEBHOOK_CREDENTIAL": b64(w["credential"]),
+                    "SUMAK_NOTIFY_WEBHOOK_HMAC_KEY": b64(w["hmac"])}), server_side=True)
+                _log(logging.INFO, "deploy_edge", "webhook settings applied", component=component)
+            if self.exists("secret", "api-gateway-notify"):
+                extra = ["--set-string", "config.existingSecret=api-gateway-notify"]
+        self.apply(component, configmap(component + "-env", self.ns, env))
+        self.helm(component, component + "-values.yaml", extra)
+        self.restart_and_wait(component)
+        _log(logging.INFO, "deploy_edge", "done", component=component)
+
+    def ensure_gateway_tls(self) -> None:
+        """Self-signed certificate for the load balancer hop, generated once; delete the Secret to renew it."""
+        if self.exists("secret", "api-gateway-tls"):
+            _log(logging.INFO, "deploy_edge", "api-gateway-tls already present; kept", component="api-gateway")
+            return
+        host = "api-gateway." + self.domain
+        # Key and certificate come back on stdout and go straight to kubectl's stdin: nothing touches the disk.
+        res = self._run("api-gateway", ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "365",
+                                        "-subj", "/CN=" + host, "-addext", "subjectAltName=DNS:" + host + ",DNS:localhost",
+                                        "-keyout", "/dev/stdout"], self.env, None, True, "openssl req")
+        key, cert = _PEM_KEY.search(res.stdout), _PEM_CERT.search(res.stdout)
+        if not key or not cert:
+            raise DeployError("api-gateway: openssl did not return a certificate and key")
+        self.leaked.append(key.group(0))
+        self.apply("api-gateway", secret("api-gateway-tls", self.ns, data={"tls.crt": b64(cert.group(0)), "tls.key": b64(key.group(0))},
+                                         type_="kubernetes.io/tls"))
+        _log(logging.INFO, "deploy_edge", "api-gateway-tls created", component="api-gateway")
+
+
+# ---------------------------------------------------------------- orchestration
+
+def plan_lines(environment: str, account_id: str, components: Sequence[str], skip_wait: bool) -> List[str]:
+    reg = registry_for(account_id, environment)
+    lines = ["PLAN deploy " + environment + " -> namespace " + namespace_for(environment) + (" (--skip-wait)" if skip_wait else "")]
+    for stage, group in (("platform", PLATFORM), ("services", SERVICES), ("edge", EDGE)):
+        for c in group:
+            if c in components:
+                suffix = "" if c == "grpc-headless" else "  image " + reg + "/" + c + "@<digest from .sumak/digests-" + environment + ".json>"
+                lines.append("PLAN " + stage + ": " + c + suffix)
+    return lines
+
+
+def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str, only: Optional[str] = None,
+               dry_run: bool = False, skip_wait: bool = False, runner=access.default_runner,
+               emit: Callable[[str], None] = print, settings: Optional[Mapping[str, str]] = None, **tunnel_kwargs) -> int:
+    access.setup_logging()
+    name = environment.name
+    settings = os.environ if settings is None else settings
+    components = select_components(only)
+    _log(logging.INFO, "deploy", "start", environment=name, components=",".join(components), dry_run=dry_run, skip_wait=skip_wait)
+    # Everything below is local: any failure here happens before an AWS or cluster call.
+    check_files(repo_root, name, components)
+    digests = load_digests(repo_root, name, components)
+    notify = notify_settings(settings, components)
+    if dry_run:
+        for line in plan_lines(name, account_id, components, skip_wait):
+            emit(line)
+        _log(logging.INFO, "deploy", "dry run complete; no AWS or cluster call", environment=name)
+        return 0
+
+    dep = Deployer(environment, account_id, env, repo_root, runner, digests, notify, skip_wait, emit, settings)
+    # Account guard (STS) and image existence: still before any cluster change.
+    got = dep._run("sts", ["aws", "--profile", environment.aws_profile, "--region", access.REGION, "sts", "get-caller-identity",
+                           "--query", "Account", "--output", "text"], env, None, True, "sts get-caller-identity").stdout.strip()
+    if got != account_id:
+        raise DeployError("not the " + name + " account: the credentials resolve to a different account than " + name)
+    if notify:
+        n_got = dep._run("sts", ["aws", "--profile", notify.profile, "--region", access.REGION, "sts", "get-caller-identity",
+                                 "--query", "Account", "--output", "text"], env, None, True, "sts get-caller-identity (n8n)").stdout.strip()
+        if n_got != notify.account_id:
+            raise DeployError("NOTIFY_AWS_PROFILE does not resolve to NOTIFY_AWS_ACCOUNT_ID (not the n8n account)")
+    for c in components:
+        if c in digests:
+            dep.aws(c, ["ecr", "describe-images", "--repository-name", "sumak/" + name + "/" + c, "--image-ids",
+                        "imageDigest=" + digests[c], "--query", "imageDetails[0].imageDigest", "--output", "text"],
+                    what="ecr describe-images")
+    done: List[str] = []
+    try:
+        with access.terminate_on_signals(), access.eks_access(environment, repo_root, env, runner, **tunnel_kwargs) as eks:
+            dep.kenv["KUBECONFIG"] = eks["kubeconfig"]
+            dep.platform(components)
+            done += [c for c in PLATFORM if c in components]
+            svc = [c for c in SERVICES if c in components]
+            if svc:
+                info = access.find_rds(runner, env, environment.aws_profile, access.rds_identifier(environment))
+                for c in svc:
+                    dep.service(c, info.host, info.port)
+                    done.append(c)
+            for c in EDGE:
+                if c in components:
+                    dep.edge(c)
+                    done.append(c)
+    except AccessError as exc:
+        _log(logging.ERROR, "deploy", "access failed", environment=name, error_code="access_failed")
+        raise DeployError(dep.redact(str(exc)))
+    except DeployError as exc:
+        _log(logging.ERROR, "deploy", "deploy stopped", environment=name, error_code="deploy_failed", completed=",".join(done))
+        raise DeployError(dep.redact(str(exc)) + " (completed before the failure: " + (", ".join(done) or "none") + ")")
+    _log(logging.INFO, "deploy", "done", environment=name, components=",".join(components))
+    emit("deploy " + name + ": " + ", ".join(components) + " rolled out" + (" (rollout waits skipped)" if skip_wait else ""))
+    return 0

@@ -152,6 +152,37 @@ Private parts of an environment, reachable from the CLI with no manual steps (`s
 - **Limits:** TLS to RDS is `sslmode=require` (encrypted, certificate not verified; the path is the authenticated SSM
   tunnel). Real runs against QA/PROD are NOT_RUN.
 
+## `./sumak deploy <qa|prod>` (SCRUM-290)
+
+Rolls the whole application out from `.sumak/digests-<env>.json` (written by `sumak images`) through the SSM
+tunnel and kubeconfig of `access.py` (`scripts/sumak/deploy.py`; tests `tests/test_sumak_deploy.py`, all mocked).
+It ports `scripts/qa/deploy_qa_{platform,service,edge}.sh` to Python, parameterised by environment (namespace
+`sumak-<env>`, registry `<account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>`, `config/<env>`,
+`infra/k8s/<env>`). Flags: `--only a,b` (always applied in the fixed order), `--dry-run` (plan only, no AWS or
+cluster call; digests and files are still validated), `--skip-wait`.
+
+- **Order:** platform (`kafka`, `rabbitmq`, `keycloak`, `grpc-headless`: in-cluster secrets that only add missing
+  keys, realm ConfigMap, manifests, rollouts, Keycloak events-user Job) -> services (`identity-svc`, `config-svc`,
+  `citizen-profile-svc`, `notification-svc`: runtime/migration credentials from Secrets Manager
+  `rds-core-<env>/<svc>-<runtime|migration>` as written by `db-bootstrap`, ConfigMap, migration Job, chart, restart,
+  rollout) -> edge (`bff-admin`, `api-gateway` with the self-signed `api-gateway-tls`; the admin web ships inside
+  the api-gateway image). The DB host is read from `rds-core-<env>`.
+- **Guards before any cluster change:** required files exist (`infra/k8s/<env>/{kafka,rabbitmq,keycloak,grpc-headless}.yaml`,
+  `sumak-<env>-realm.json`, `config/<env>/<component>-values.yaml`), every selected digest matches
+  `^sha256:[0-9a-f]{64}$` (otherwise the component is named), STS account equals the credentials account, each image
+  digest exists in ECR. References are always `repository@sha256:...` (chart: `image.repository` + `image.digest`).
+- **Waits:** `helm --atomic --wait --timeout 10m`, `kubectl rollout status` (5m, Keycloak 7m), Jobs (migration 300s,
+  events 240s). The first failure stops the run and names the component plus what had completed. `--skip-wait` drops
+  helm wait/atomic and rollout status; Jobs are still awaited because the schema must exist.
+- **Secrets:** built in memory and applied through stdin (`kubectl apply -f -`, `patch --patch-file /dev/stdin`);
+  never in argv, logs or files. The TLS key/cert come from `openssl req` stdout (added to the tools image).
+- **Optional n8n sender:** `NOTIFY_WEBHOOK_URL` (HTTPS), `NOTIFY_AWS_ACCOUNT_ID` and optionally `NOTIFY_AWS_PROFILE`
+  (default `sumak-dev-integration`); absent -> skipped with INFO. The wrapper passes these by name only.
+- **PROD:** the code is environment-generic, but `config/prod` and `infra/k8s/prod` are incomplete, so
+  `deploy prod` stops before any AWS call listing the missing files. Creating them is a follow-up ticket.
+- **Limits / NOT_RUN:** no real run against QA or PROD; `NOTIFY_AWS_PROFILE` must exist in the container AWS config,
+  which `sumak` writes only for the selected environment, so the webhook secrets are not retrievable there yet.
+
 ## `up` status
 
 `up` is **NOT_RUN** (not implemented yet); later slices will bring up
