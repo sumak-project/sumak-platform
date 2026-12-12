@@ -1,32 +1,149 @@
-# QA scripts (account 183172833766)
+# QA environment operator runbook (SCRUM-295)
 
-Run with `AWS_CONFIG_FILE`/`AWS_SHARED_CREDENTIALS_FILE` pointing to the Claude
-profiles and `AWS_PROFILE=sumak-qa`; each script refuses any other account. The
-EKS API is private: open an SSM port forward through the bastion and use a
-`KUBECONFIG` that targets it. Images are deployed only by `sha256` digest from
-`sumak/qa/*` ECR repositories. Secrets are generated or read in place and never
-printed; nothing is copied from another environment.
+This runbook covers only the synthetic QA environment in its own AWS account
+(`sumak-qa`, `us-east-1`). It is an operator procedure, not authorization to
+write AWS resources. Obtain explicit approval for the planned infrastructure
+changes before applying them. Never use real personal data.
 
-Note: `bootstrap_qa_database.sh` is superseded by `./sumak db-bootstrap qa` (tunnel, idempotent SQL, all four
-services); the script stays for reference.
+## Before starting
 
-Note: `deploy_qa_platform.sh`, `deploy_qa_service.sh` and `deploy_qa_edge.sh` are superseded by `./sumak deploy qa`
-(SCRUM-290); the scripts stay for reference.
+1. From the repository root, use Git and Docker on Linux with access to the
+   Docker socket. Use a clean checkout of the approved QA revision. Promotion
+   requires the `dev` → `qa` PR, passing gates and QA approval. `up` builds
+   images for initial provisioning; use [CD](../../infra/tools/README.md#post-promotion-cd-and-pending-deployments-scrum-294)
+   for an approved digest rollout to an existing environment.
+2. Populate root `credentials.env` privately with the temporary QA Learner Lab
+   values required by `credentials.example`: `SUMAK_QA_AWS_ACCOUNT_ID`,
+   `SUMAK_QA_AWS_ACCESS_KEY_ID`, `SUMAK_QA_AWS_SECRET_ACCESS_KEY`, and
+   `SUMAK_QA_AWS_SESSION_TOKEN`. Never commit, print, paste into tickets, or
+   include these values in command arguments. The selected profile is
+   `sumak-qa`. QA does not require DEV or PROD keys. Refresh expired temporary
+   credentials only through the approved Learner Lab process. On first use,
+   run `umask 077` then `cp -n credentials.example credentials.env`; uncomment
+   only the four QA AWS keys and comment out the DEV block. Keep Telegram and
+   webhook values out of this file.
+3. Confirm the account ID and available credit with the operator; `check` will
+   verify STS against the declared ID before further preflight calls.
+4. Before any host is provisioned, pre-stage the existing pinned n8n image
+   digests in QA's own ECR under `sumak/dev-integration/n8n*` (the repository
+   names are historical; the registry must be QA's). Prepare this
+   environment's SSM parameters using the existing helpers described in
+   [the n8n runbook](../../integration/n8n/RUNBOOK.md): four initial values
+   (PostgreSQL password, encryption key, webhook credential, HMAC key), then
+   Telegram token and the fixed synthetic test-chat alias. Test-chat ID is
+   `SecureString`. Do not copy DEV/PROD values; helpers do not display or
+   persist entered values. Confirm all six environment-specific values are
+   ready. No command here provisions or populates them.
+5. The lab ALB defaults to a self-signed certificate. Its ARN override is
+   optional; do not add a certificate key to `credentials.env`.
 
-Order:
+## Dry-run checkpoint
 
-1. `bootstrap_qa_database.sh` (once): creates the four database owners and logins
-   (identity, config, citizen, notification) and stores their passwords in Secrets
-   Manager. Needs an SSM tunnel to RDS (`DB_HOST`, `DB_LOCAL_PORT`, `RDS_CA`,
-   `MASTER_SECRET_ARN`).
-2. `deploy_qa_platform.sh <kafka> <keycloak> <rabbitmq>`: Kafka (topics auto-created with the
-   `qa.` prefix), RabbitMQ, Keycloak with the synthetic realm, the Keycloak events
-   user for notification-svc, and the in-cluster Secrets (`keycloak-secrets`,
-   `rabbitmq-secrets`, `grpc-service-tokens`).
-3. `deploy_qa_service.sh identity|config|citizen|notification <digest>`: runtime
-   Secrets, migration Job, Helm release. `DB_HOST` is the RDS endpoint. Optional
-   `NOTIFY_WEBHOOK_URL` (config, notification) enables the n8n sender.
-4. `deploy_qa_edge.sh bff-admin|api-gateway <digest>`: bff-admin first.
+Preview the phase selection without AWS credentials or calls:
 
-Smoke: `kubectl -n sumak-qa get pods`, then each service answers
-`/health/ready` through `kubectl port-forward`.
+```sh
+./sumak up qa --dry-run
+```
+
+On a fresh local phase state the output lists all eight phases in order,
+`check`, `infra`, `images`, `database`, `deploy`, `admin`, `smoke`, `notify`,
+as `RUN`. This command only plans; it is not proof that any phase or AWS
+operation passed. Previously completed phases are shown as skipped. Stop if
+the output differs from the reviewed plan.
+
+## Approved bring-up
+
+After explicit approval for QA infrastructure changes, run:
+
+```sh
+./sumak up qa
+```
+
+The runner checks the selected credentials/account, plans and applies the
+environment's ordered infrastructure roots after one confirmation (review
+the plan, then type `qa` at the prompt), builds
+and pushes images by digest, bootstraps databases, deploys, provisions the
+synthetic `sumak-admin`, checks readiness, then sends the signed synthetic
+`UP_COMPLETED` notification to the configured test-chat alias. Infrastructure
+apply does not permit resource destroy or replacement. Do not use `--yes`
+unless the same approved plan is being run non-interactively; it skips the
+interactive confirmation and is not an approval mechanism.
+
+The admin password is kept in Secrets Manager at
+`sumak/qa/admin-bootstrap`; it is never printed by the CLI. To retrieve it,
+use the AWS Console with the authorized QA identity: open Secrets Manager in
+`us-east-1`, select `sumak/qa/admin-bootstrap`, and use **Retrieve secret
+value**. Do not copy the secret into shell history, logs, Jira, or a file.
+Keep access restricted and follow the organization's credential-handling
+policy. `--rotate-admin` changes this credential and must not be used as a
+recovery shortcut.
+
+Smoke success means the CLI received HTTP 200 from
+`https://<qa-alb-dns>/health/ready`; certificate verification is disabled for
+that smoke call only because the current certificate is self-signed. A
+successful smoke phase is not evidence of broader acceptance or production
+readiness. The notify phase is successful only when its response matches the
+delivery ID and `SENT`; reconcile an unknown result before retrying.
+
+## Checkpoints and recovery
+
+The runner records each completed phase and commit in
+`.sumak/state-qa.json`. A failed phase stops the run and is not recorded.
+Default rerun skips completed phases. Use `--from PHASE` to redo that phase
+and all later phases, or `--only PHASE` to run a single phase, only after
+checking actual environment state and identifying side effects. For expired
+AWS credentials, refresh the temporary QA credentials and rerun:
+
+```sh
+./sumak up qa
+```
+
+For example, a reviewed plan-only inspection of a phase selection is:
+
+```sh
+./sumak up qa --from deploy --dry-run
+```
+
+Do not blindly replay `notify`: inspect the sender's delivery result and
+reconcile unknown outcomes first. `UNKNOWN` is not proof that nothing was
+sent. Do not delete the local phase state to force a rerun.
+
+## Teardown
+
+Teardown permanently deletes QA resources and secrets, including ECR images,
+all state-bucket object versions, and Secrets Manager values with no recovery
+window. It can consume the environment's remaining Learner Lab credit. Require
+explicit teardown approval, confirm the target account independently, and
+inspect the removal plan first:
+
+```sh
+./sumak down qa --dry-run
+```
+
+This CLI also requires valid QA credentials for `--dry-run`; it then uses
+read-only discovery to construct the plan. Without credentials it exits before
+planning.
+
+Only after approval, provide the exact declared QA account ID:
+
+```sh
+./sumak down qa --confirm 'REPLACE_WITH_QA_ACCOUNT_ID'
+```
+
+The CLI also checks live STS and `infra/accounts-map.yaml` when that file
+contains a full account ID. `dev` is not a valid teardown target. Stop and
+investigate any account mismatch or post-teardown tagged-resource leftovers.
+After verified teardown, use a fresh checkout or `./sumak up qa --from check`
+for the next approved build. Old local checkpoints do not prove resources exist.
+
+Legacy `bootstrap_qa_database.sh` and `deploy_qa_*.sh` are reference scripts;
+`up` uses `db-bootstrap` and `deploy` instead and manages its own SSM tunnels.
+
+## Evidence and limits
+
+Local dry-run output is planning evidence only. Keep the actual approved run's
+workflow/output evidence in the associated review; do not claim a live pass
+from this document. AWS apply, deployment, Keycloak/RDS operations, smoke, and
+notification against live QA remain **NOT_RUN** until an approved run produces
+verifiable evidence. See [the operator tools overview](../../infra/tools/README.md)
+and [n8n runbook](../../integration/n8n/RUNBOOK.md).
