@@ -53,6 +53,7 @@ locals {
     nginx_site_selfsigned_b64 = filebase64("${local.deploy_dir}/default.selfsigned.conf.template")
     start_b64                 = filebase64("${local.deploy_dir}/start.sh")
     workflow_gzip_b64         = base64gzip(file("${path.module}/../../../integration/n8n/workflows/sumak-notify-telegram.json"))
+    link_workflow_gzip_b64    = base64gzip(file("${path.module}/../../../integration/n8n/workflows/sumak-telegram-link.json"))
   })
 }
 
@@ -86,6 +87,18 @@ resource "aws_security_group" "n8n" {
     # endpoints publish no stable CIDR set. Follow-up: filtered egress; see DEPLOY_DEV.md.
     #trivy:ignore:AVD-AWS-0104
     cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  dynamic "egress" {
+    for_each = var.private_egress
+
+    content {
+      description     = egress.value.description
+      from_port       = egress.value.port
+      to_port         = egress.value.port
+      protocol        = "tcp"
+      security_groups = [egress.value.security_group_id]
+    }
   }
 }
 

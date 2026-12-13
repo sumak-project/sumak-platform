@@ -75,3 +75,13 @@ variable "image_digests" {
     error_message = "image_digests must be empty or hold a sha256 digest for n8n, n8n-postgres and n8n-nginx."
   }
 }
+
+variable "private_egress" {
+  description = "Extra TCP egress of the host toward private security groups (for example the Telegram link path)."
+  type = list(object({
+    description       = string
+    port              = number
+    security_group_id = string
+  }))
+  default = []
+}

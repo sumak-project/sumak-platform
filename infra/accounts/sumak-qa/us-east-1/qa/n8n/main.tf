@@ -23,6 +23,40 @@ module "n8n" {
   image_digests    = var.n8n_image_digests
   vpc_id           = var.vpc_id
   subnet_id        = var.subnet_id
+
+  private_egress = [{
+    description       = "Signed Telegram link completion to notification-svc."
+    port              = 8081
+    security_group_id = module.telegram_link.security_group_id
+  }]
+}
+
+# "Connect with Telegram" (SCRUM-305): private path from the host to notification-svc; never public.
+data "aws_eks_cluster" "this" {
+  name = "sumak-qa"
+}
+
+data "aws_eks_node_group" "general" {
+  cluster_name    = "sumak-qa"
+  node_group_name = "sumak-qa-general"
+}
+
+module "telegram_link" {
+  source = "../../../../../modules/n8n-link-path"
+
+  name                     = "sumak-qa"
+  vpc_id                   = var.vpc_id
+  subnet_ids               = data.aws_eks_node_group.general.subnet_ids
+  client_security_group_id = module.n8n.security_group_id
+  node_security_group_id   = data.aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
+  autoscaling_group_name   = data.aws_eks_node_group.general.resources[0].autoscaling_groups[0].name
+}
+
+# Read by the host at start and by `sumak deploy`; its presence enables the link completion.
+resource "aws_ssm_parameter" "telegram_link_url" {
+  name  = "/sumak/qa/n8n/telegram-link-url"
+  type  = "String"
+  value = module.telegram_link.url
 }
 
 # The bastion root owns the endpoints. Private DNS also directs the n8n agent there.

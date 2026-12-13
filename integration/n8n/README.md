@@ -278,7 +278,29 @@ The link workflow has no credentials and no webhook:
 - QA and PROD have a public HTTPS n8n, so they can use the push variant instead: replace `Every 5 seconds`,
   `Next offset` and `Get updates` with a Telegram Trigger (or a Webhook node that checks the
   `X-Telegram-Bot-Api-Secret-Token` header registered with `setWebhook`), feed the update to the same
-  `Plan updates` logic and keep the rest. `deploy/start.sh` does not import the link workflow.
+  `Plan updates` logic and keep the rest.
+
+### QA path (SCRUM-305)
+
+QA uses the same polling workflow. `deploy/start.sh` publishes it only when the host has
+`/sumak/qa/n8n/telegram-link-url`, which the QA n8n Terraform root creates together with an internal NLB
+([n8n-link-path](../../infra/modules/n8n-link-path/main.tf)): n8n security group -> NLB `8081` -> NodePort
+`30481` -> notification-svc. Nothing is public; the request is plain HTTP inside the VPC, authenticated by
+credential and HMAC signature. `./sumak apply qa` generates `telegram-link-credential` and
+`telegram-link-hmac-key` in SSM; `./sumak deploy qa` injects them and needs
+`NOTIFICATION_TELEGRAM_BOT_USERNAME` (public bot username of that environment). The bot must have no webhook
+and no other poller (a local stack in real mode, for example), or `getUpdates` answers `409` or loses updates.
+PROD and DEV have no link path.
+
+A running host is updated in place (instance, database and proxy are kept):
+
+```bash
+aws s3 cp s3://<state-bucket>/us-east-1/qa/n8n/terraform.tfstate - \
+  | jq -r .outputs.bootstrap_script.value \
+  | python3 scripts/qa/n8n_link_update.py > host-update.sh
+aws ssm send-command --instance-ids <n8n-instance-id> --document-name AWS-RunShellScript \
+  --parameters "$(jq -n --arg c "echo $(base64 -w0 host-update.sh) | base64 -d | bash" '{commands:[$c]}')"
+```
 
 Names (all secrets only from the environment): `SUMAK_TELEGRAM_LINK_URL` (notification-svc internal
 endpoint, port 8081), `SUMAK_TELEGRAM_LINK_CREDENTIAL`, `SUMAK_TELEGRAM_LINK_HMAC_KEY` (must differ; notification-svc
