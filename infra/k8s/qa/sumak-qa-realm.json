@@ -1,4 +1,5 @@
 {
+  "loginTheme": "sumak",
   "realm": "sumak-qa",
   "attributes": {"frontendUrl": "${SUMAK_QA_WEB_ORIGIN}"},
   "enabled": true,

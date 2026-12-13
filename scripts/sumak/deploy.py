@@ -290,6 +290,28 @@ _PEM_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRI
 _PEM_CERT = re.compile(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----\n?", re.S)
 
 
+def session_flow_job(namespace: str, image: str, realm: str, client: str, script: str) -> dict:
+    """SCRUM-313: one admin session per administrator (apply-flow.sh) plus the SUMAK login theme. Idempotent."""
+    theme = ('\n"$K" update "realms/$SESSION_REALM" -s loginTheme=sumak -s internationalizationEnabled=true '
+             '-s \'supportedLocales=["es"]\' -s defaultLocale=es\n')
+    url = "http://keycloak." + namespace + ".svc.cluster.local:8080"
+    container = {
+        "name": "session-flow", "image": image, "command": ["/bin/bash", "-c"],
+        "args": ['export HOME=/tmp\nexport KC_ADMIN_USER="$KC_BOOTSTRAP_ADMIN_USERNAME" '
+                 'KC_ADMIN_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD"\nK=/opt/keycloak/bin/kcadm.sh\n' + script + theme],
+        "env": [{"name": "KEYCLOAK_URL", "value": url}, {"name": "SESSION_REALM", "value": realm},
+                {"name": "SESSION_PROTECTED_CLIENT_ID", "value": client}],
+        "envFrom": [{"secretRef": {"name": KEYCLOAK_SECRET}}], "securityContext": dict(_SECURITY), **_TMP,
+        "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "512Mi"}},
+    }
+    return {"apiVersion": "batch/v1", "kind": "Job", "metadata": _meta("keycloak-session-flow", namespace),
+            "spec": {"backoffLimit": 2, "activeDeadlineSeconds": 300,
+                     "template": {"spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
+                                           "securityContext": {"runAsNonRoot": True, "runAsUser": 10001,
+                                                               "seccompProfile": {"type": "RuntimeDefault"}},
+                                           "containers": [container], "volumes": _TMP_VOLUME}}}}
+
+
 # ---------------------------------------------------------------- deployer
 
 class Deployer:
@@ -555,6 +577,13 @@ class Deployer:
             self.kube("keycloak", ["delete", "job", "keycloak-events-init", "--namespace", self.ns, "--ignore-not-found", "--wait"])
             self.apply("keycloak", events_job(self.ns, self.image("keycloak"), self.realm + "-realm"))
             self.wait_job("keycloak", "keycloak-events-init", 240, 40)
+        if "keycloak" in names and self.name == "qa":
+            flow = os.path.join(self.repo_root, "infra", "keycloak", "session-spi", "scripts", "apply-flow.sh")
+            with open(flow, "r", encoding="utf-8") as fh:
+                script = fh.read()
+            self.kube("keycloak", ["delete", "job", "keycloak-session-flow", "--namespace", self.ns, "--ignore-not-found", "--wait"])
+            self.apply("keycloak", session_flow_job(self.ns, self.image("keycloak"), self.realm, self.realm + "-web", script))
+            self.wait_job("keycloak", "keycloak-session-flow", 240, 40)
         _log(logging.INFO, "deploy_platform", "done", components=",".join(names), environment=self.name)
 
     # -- services

@@ -40,6 +40,7 @@ def make_repo(root: str, env: str = "qa", digests=None, skip=()):
     files.append(("infra/k8s/%s/sumak-%s-realm.json" % (env, env), '{"realm": "sumak-%s"}' % env))
     for c in services + deploy.EDGE:
         files.append(("config/%s/%s-values.yaml" % (env, c), "fullnameOverride: %s\n" % c))
+    files.append(("infra/keycloak/session-spi/scripts/apply-flow.sh", "echo flow\n"))
     for rel, text in files:
         if rel in skip:
             continue
@@ -387,6 +388,19 @@ class DeployTest(unittest.TestCase):
                 if existing:
                     self.assertFalse(any("NOTIFICATION_GRPC_SERVICE_TOKEN" in (stdin or "")
                                          for _argv, stdin, _env in fake.calls))
+
+    def test_single_session_flow_is_applied_to_the_qa_web_client_only(self):
+        for env, account, expected in ((None, None, True), (PROD, "444455556666", False)):
+            with self.subTest(expected=expected):
+                make_repo(self.root, env="prod" if env else "qa")
+                present = {"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"}
+                fake = Fake(present=present, **({"account": account} if account else {}))
+                run(self.root, fake, only="keycloak", **({"env": env, "account": account} if env else {}))
+                rendered = "\n".join((stdin or "") for _argv, stdin, _env in fake.calls)
+                self.assertEqual("keycloak-session-flow" in rendered, expected)
+                if expected:
+                    self.assertIn('"value": "sumak-qa-web"', rendered)
+                    self.assertIn("loginTheme=sumak", rendered)
 
     def test_prod_wrong_sts_account_stops_before_cluster(self):
         make_repo(self.root, env="prod")
