@@ -61,18 +61,6 @@ module "bff_admin_ecr" {
   }
 }
 
-module "rabbitmq_ecr" {
-  source = "../../../../../modules/ecr-repository"
-
-  repository_name = "sumak/prod/rabbitmq"
-
-  tags = {
-    Artifact    = "rabbitmq"
-    Environment = "prod"
-    Project     = "SUMAK"
-  }
-}
-
 module "n8n_ecr" {
   source = "../../../../../modules/ecr-repository"
 

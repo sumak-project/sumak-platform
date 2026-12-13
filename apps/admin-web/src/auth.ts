@@ -30,7 +30,6 @@ interface Stored {
   idToken?: string;
 }
 
-const clientId = (cfg: RuntimeConfig) => __SUMAK_CLIENT_ID__ || `${cfg.realm}-cli`;
 const realmPath = (cfg: RuntimeConfig) => `/realms/${encodeURIComponent(cfg.realm)}/protocol/openid-connect`;
 const redirectUri = () => `${window.location.origin}/`;
 
@@ -80,7 +79,7 @@ export async function beginLogin(cfg: RuntimeConfig): Promise<void> {
   sessionStorage.setItem(FLOW, JSON.stringify({ verifier, state }));
   const query = new URLSearchParams({
     response_type: 'code',
-    client_id: clientId(cfg),
+    client_id: cfg.clientId,
     redirect_uri: redirectUri(),
     scope: 'openid',
     state,
@@ -115,7 +114,7 @@ async function tokenRequest(cfg: RuntimeConfig, body: Record<string, string>): P
     response = await fetch(`${realmPath(cfg)}/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: clientId(cfg), ...body }),
+      body: new URLSearchParams({ client_id: cfg.clientId, ...body }),
       signal: controller.signal,
     });
   } catch {
@@ -175,7 +174,7 @@ export function logout(cfg: RuntimeConfig): void {
   const idToken = readStored()?.idToken;
   clearStored();
   clearRedirectAttempt();
-  const query = new URLSearchParams({ client_id: clientId(cfg), post_logout_redirect_uri: redirectUri() });
+  const query = new URLSearchParams({ client_id: cfg.clientId, post_logout_redirect_uri: redirectUri() });
   if (idToken) query.set('id_token_hint', idToken);
   window.location.assign(`${cfg.authUrl}${realmPath(cfg)}/logout?${query}`);
 }

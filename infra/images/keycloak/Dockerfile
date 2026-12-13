@@ -12,7 +12,7 @@ COPY --from=dist --chown=10001:0 /opt/keycloak /opt/keycloak
 # Same file name keeps the Quarkus classpath index valid; content is 33.7.2
 # (CVE-2026-102554).
 ADD --chown=10001:0 --chmod=0644 --checksum=sha256:b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c \
-    https://repo1.maven.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar \
+    https://repo.maven.apache.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar \
     /opt/keycloak/lib/lib/main/com.google.guava.guava-33.6.0-jre.jar
 USER 10001:0
 RUN /opt/keycloak/bin/kc.sh build --db=dev-file --cache=local --health-enabled=true

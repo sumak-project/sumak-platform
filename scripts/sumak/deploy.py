@@ -26,6 +26,7 @@ from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence
 import access
 from access import AccessError, Result, _log
 from db_bootstrap import secret_name
+from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
@@ -57,14 +58,19 @@ def registry_for(account_id: str, environment: str) -> str:
     return account_id + ".dkr.ecr.us-east-1.amazonaws.com/sumak/" + environment
 
 
-def select_components(only: Optional[str]) -> List[str]:
+def select_components(only: Optional[str], environment: str = "qa") -> List[str]:
+    try:
+        allowed = release_names(environment)
+    except ImagesError as exc:
+        raise DeployError(str(exc)) from exc
+    components = [c for c in ALL_COMPONENTS if c == "grpc-headless" or c in allowed]
     if not only:
-        return list(ALL_COMPONENTS)
+        return components
     wanted = [n.strip() for n in only.split(",") if n.strip()]
-    unknown = [n for n in wanted if n not in ALL_COMPONENTS]
+    unknown = [n for n in wanted if n not in components]
     if unknown or not wanted:
-        raise DeployError("unknown component(s): " + ", ".join(unknown or ["<none>"]) + " (known: " + ", ".join(ALL_COMPONENTS) + ")")
-    return [c for c in ALL_COMPONENTS if c in wanted]  # always the fixed order, whatever the user typed
+        raise DeployError("unknown component(s): " + ", ".join(unknown or ["<none>"]) + " (known: " + ", ".join(components) + ")")
+    return [c for c in components if c in wanted]
 
 
 def required_files(environment: str, components: Sequence[str]) -> List[str]:
@@ -255,6 +261,10 @@ class Deployer:
         self.keycloak_url = "http://keycloak." + self.domain + ":8080"
         self.realm_url = self.keycloak_url + "/realms/" + self.realm
         self.jwks = self.realm_url + "/protocol/openid-connect/certs"
+        self.web_origin = env.get("SUMAK_QA_WEB_ORIGIN", "") if self.name == "qa" else ""
+        if self.web_origin and not access.valid_qa_origin(self.web_origin):
+            raise DeployError("Invalid SUMAK_QA_WEB_ORIGIN: expected an HTTPS origin without path")
+        self.issuer = (self.web_origin or self.keycloak_url) + "/realms/" + self.realm
 
     # -- low level
     def image(self, name: str) -> str:
@@ -396,17 +406,24 @@ class Deployer:
             return
         _log(logging.INFO, "deploy_platform", "start", components=",".join(names), environment=self.name)
         self.ensure_namespace()
-        self.ensure_secret("keycloak", KEYCLOAK_SECRET, [
-            "IDENTITY_ADMIN_CLIENT_SECRET", "DEMO_USER_PASSWORD", "NOTIFICATION_KEYCLOAK_CLIENT_SECRET",
-            "NOTIFICATION_KEYCLOAK_USER_PASSWORD", "KC_BOOTSTRAP_ADMIN_USERNAME=sumak-" + self.name + "-admin",
-            "KC_BOOTSTRAP_ADMIN_PASSWORD"])
-        self.ensure_secret("rabbitmq", "rabbitmq-secrets", ["RABBITMQ_DEFAULT_USER=sumak", "RABBITMQ_DEFAULT_PASS"])
-        self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, ["CITIZEN_GRPC_SERVICE_TOKEN", "NOTIFICATION_GRPC_SERVICE_TOKEN"])
+        keycloak_keys = ["IDENTITY_ADMIN_CLIENT_SECRET", "DEMO_USER_PASSWORD",
+                         "KC_BOOTSTRAP_ADMIN_USERNAME=sumak-" + self.name + "-admin", "KC_BOOTSTRAP_ADMIN_PASSWORD"]
+        grpc_keys = ["CITIZEN_GRPC_SERVICE_TOKEN"]
+        if self.name != "prod":
+            keycloak_keys += ["NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_USER_PASSWORD"]
+            grpc_keys.append("NOTIFICATION_GRPC_SERVICE_TOKEN")
+            self.ensure_secret("rabbitmq", "rabbitmq-secrets", ["RABBITMQ_DEFAULT_USER=sumak", "RABBITMQ_DEFAULT_PASS"])
+        self.ensure_secret("keycloak", KEYCLOAK_SECRET, keycloak_keys)
+        self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, grpc_keys)
         k8s = os.path.join(self.repo_root, "infra", "k8s", self.name)
         if "keycloak" in names:
             realm_file = "sumak-" + self.name + "-realm.json"
             with open(os.path.join(k8s, realm_file), "r", encoding="utf-8") as fh:
-                self.apply("keycloak", configmap("keycloak-realm", self.ns, {realm_file: fh.read()}))
+                template = fh.read()
+                if "${SUMAK_QA_WEB_ORIGIN}" in template and not self.web_origin:
+                    raise DeployError("Set SUMAK_QA_WEB_ORIGIN before importing the QA realm")
+                rendered = template.replace("${SUMAK_QA_WEB_ORIGIN}", self.web_origin)
+                self.apply("keycloak", configmap("keycloak-realm", self.ns, {realm_file: rendered}))
         for comp in ("kafka", "rabbitmq", "keycloak"):  # same apply order as the QA script
             if comp in names:
                 with open(os.path.join(k8s, comp + ".yaml"), "r", encoding="utf-8") as fh:
@@ -419,7 +436,7 @@ class Deployer:
             if comp in names:
                 self.wait_rollout(comp, timeout)
         # Topics are not pre-created: the broker auto-creates them on first use (see the QA script comment).
-        if "keycloak" in names:
+        if "keycloak" in names and self.name != "prod":
             # notification-svc reads login/logout events with a master-realm user (Keycloak 26 answers 401 to
             # service-account tokens on the admin events API); the Job is idempotent.
             self.kube("keycloak", ["delete", "job", "keycloak-events-init", "--namespace", self.ns, "--ignore-not-found", "--wait"])
@@ -486,7 +503,7 @@ class Deployer:
         oidc = key == "identity" and self.exists("secret", KEYCLOAK_SECRET)
         if oidc:
             admin = "http://keycloak." + self.domain + ":8080/admin/realms/" + self.realm
-            data.update({"IDENTITY_OIDC_ISSUER": self.realm_url, "IDENTITY_OIDC_AUDIENCE": "identity-svc",
+            data.update({"IDENTITY_OIDC_ISSUER": self.issuer, "IDENTITY_OIDC_AUDIENCE": "identity-svc",
                          "IDENTITY_OIDC_JWKS_URI": self.jwks, "IDENTITY_OIDC_ALLOW_HTTP_JWKS": "true",
                          "IDENTITY_OIDC_ADMIN_REALM_URL": admin,
                          "IDENTITY_OIDC_ADMIN_TOKEN_URI": self.realm_url + "/protocol/openid-connect/token",
@@ -541,14 +558,15 @@ class Deployer:
             raise DeployError(component + ": deployment keycloak not found in " + self.ns + "; deploy the platform first")
         n, extra = self.name, []
         if component == "bff-admin":
-            env = {"BFF_ADMIN_OIDC_ISSUER": self.realm_url, "BFF_ADMIN_OIDC_AUDIENCE": "identity-svc",
+            env = {"BFF_ADMIN_OIDC_ISSUER": self.issuer, "BFF_ADMIN_OIDC_AUDIENCE": "identity-svc",
                    "BFF_ADMIN_OIDC_JWKS_URI": self.jwks, "BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS": "true",
                    "BFF_ADMIN_IDENTITY_GRPC_TARGET": "dns:///identity-svc-headless." + self.domain + ":9090",
                    "BFF_ADMIN_CONFIG_GRPC_TARGET": "dns:///config-svc-headless." + self.domain + ":9090",
-                   "BFF_ADMIN_NOTIFICATION_GRPC_TARGET": "dns:///notification-svc-headless." + self.domain + ":9090",
                    "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n, "AWS_REGION": access.REGION}
+            if n != "prod":
+                env["BFF_ADMIN_NOTIFICATION_GRPC_TARGET"] = "dns:///notification-svc-headless." + self.domain + ":9090"
             # The notification gRPC token is copied from the in-cluster Secret; it never reaches a command line.
-            if self.exists("secret", GRPC_TOKEN_SECRET):
+            if n != "prod" and self.exists("secret", GRPC_TOKEN_SECRET):
                 res = self.kube(component, ["get", "secret", GRPC_TOKEN_SECRET, "--namespace", self.ns, "-o", "json"])
                 try:
                     token = json.loads(res.stdout)["data"]["NOTIFICATION_GRPC_SERVICE_TOKEN"]
@@ -559,7 +577,7 @@ class Deployer:
                 extra = ["--set-string", "config.existingSecret=bff-admin-secrets"]
         else:
             env = {"GATEWAY_BFF_ADMIN_URI": "http://bff-admin." + self.domain + ":8080", "GATEWAY_KEYCLOAK_URI": self.keycloak_url,
-                   "GATEWAY_KEYCLOAK_REALM": self.realm, "GATEWAY_OIDC_ISSUER": self.realm_url,
+                   "GATEWAY_KEYCLOAK_REALM": self.realm, "GATEWAY_OIDC_ISSUER": self.issuer,
                    "GATEWAY_OIDC_AUDIENCE": "identity-svc", "GATEWAY_OIDC_JWKS_URI": self.jwks,
                    "GATEWAY_OIDC_ALLOW_HTTP_JWKS": "true", "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n,
                    "SERVER_SSL_CERTIFICATE": "file:/etc/tls/tls.crt", "SERVER_SSL_CERTIFICATE_PRIVATE_KEY": "file:/etc/tls/tls.key"}
@@ -615,7 +633,7 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
     access.setup_logging()
     name = environment.name
     settings = os.environ if settings is None else settings
-    components = select_components(only)
+    components = select_components(only, name)
     _log(logging.INFO, "deploy", "start", environment=name, components=",".join(components), dry_run=dry_run, skip_wait=skip_wait)
     # Everything below is local: any failure here happens before an AWS or cluster call.
     check_files(repo_root, name, components)
@@ -642,6 +660,8 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
         return 0
 
     dep = Deployer(environment, account_id, env, repo_root, runner, digests, notify, skip_wait, emit, settings)
+    if name == "qa" and not dep.web_origin and set(components).intersection(("keycloak", "identity-svc", *EDGE)):
+        raise DeployError("Set SUMAK_QA_WEB_ORIGIN before deploying QA OIDC components")
     # Account guard (STS) and image existence: still before any cluster change.
     got = dep._run("sts", ["aws", "--profile", environment.aws_profile, "--region", access.REGION, "sts", "get-caller-identity",
                            "--query", "Account", "--output", "text"], env, None, True, "sts get-caller-identity").stdout.strip()

@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Sequence
 
 LOG = logging.getLogger("sumak.images")
@@ -102,13 +103,30 @@ def repository_name(environment: str, name: str) -> str:
     return "sumak/" + environment + "/" + name
 
 
-def select_images(only: Optional[str]) -> List[ImageSpec]:
+def release_names(environment: str) -> Sequence[str]:
+    if environment != "prod":
+        return IMAGE_NAMES
+    path = Path(__file__).resolve().parents[2] / "config/release/prod-images.json"
+    try:
+        names = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ImagesError("cannot read PROD image inventory") from exc
+    if (not isinstance(names, list) or len(names) != 7
+            or any(n not in IMAGE_NAMES or n in ("notification-svc", "rabbitmq") for n in names)
+            or len(set(names)) != len(names)):
+        raise ImagesError("invalid PROD image inventory")
+    return tuple(names)
+
+
+def select_images(only: Optional[str], environment: str = "qa") -> List[ImageSpec]:
+    allowed = release_names(environment)
     if not only:
-        return list(IMAGES)
+        return [i for i in IMAGES if i.name in allowed]
+    known = tuple(allowed) + N8N_IMAGE_NAMES
     wanted = [n.strip() for n in only.split(",") if n.strip()]
-    unknown = [n for n in wanted if n not in IMAGE_NAMES + N8N_IMAGE_NAMES]
+    unknown = [n for n in wanted if n not in known]
     if unknown or not wanted:
-        raise ImagesError("unknown image(s): " + ",".join(unknown or [only]) + " (known: " + ", ".join(IMAGE_NAMES + N8N_IMAGE_NAMES) + ")")
+        raise ImagesError("unknown image(s): " + ",".join(unknown or [only]) + " (known: " + ", ".join(known) + ")")
     return [i for i in IMAGES + N8N_IMAGES if i.name in wanted]
 
 
@@ -258,6 +276,9 @@ def _write_digests(repo_root: str, environment: str, new: Dict[str, str]) -> str
         except (OSError, ValueError):
             _log(logging.WARN, "digests", "existing digest file unreadable; rewriting", error_code="digests_unreadable")
     current.update(new)
+    if environment == "prod":
+        current.pop("notification-svc", None)
+        current.pop("rabbitmq", None)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(current, fh, indent=2, sort_keys=True)
@@ -273,7 +294,7 @@ def run_images(environment: str, account_id: str, aws_profile: str, aws_env: Dic
     _setup_logging()
     if environment not in ENVIRONMENTS:
         raise ImagesError("unknown environment: " + environment)
-    specs = select_images(only)
+    specs = select_images(only, environment)
     secret_list: List[str] = list(secrets)
     _log(logging.INFO, "images", "start", environment=environment, images=",".join(s.name for s in specs),
          dry_run=dry_run)

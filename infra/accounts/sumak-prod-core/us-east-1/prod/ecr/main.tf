@@ -37,18 +37,6 @@ module "config_ecr" {
   }
 }
 
-module "notification_ecr" {
-  source = "../../../../../modules/ecr-repository"
-
-  repository_name = "sumak/prod/notification-svc"
-
-  tags = {
-    Artifact    = "notification-svc"
-    Environment = "prod"
-    Project     = "SUMAK"
-  }
-}
-
 module "citizen_profile_ecr" {
   source = "../../../../../modules/ecr-repository"
 

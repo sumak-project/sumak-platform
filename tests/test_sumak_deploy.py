@@ -33,10 +33,12 @@ PEM = ("-----BEGIN PRIVATE KEY-----\nS0VZ\n-----END PRIVATE KEY-----\n-----BEGIN
 def make_repo(root: str, env: str = "qa", digests=None, skip=()):
     r = Path(root)
     files = [("infra/helm/service/Chart.yaml", "name: service\n")]
-    for c in ("kafka", "rabbitmq", "keycloak", "grpc-headless"):
+    platform = ("kafka", "keycloak", "grpc-headless") if env == "prod" else ("kafka", "rabbitmq", "keycloak", "grpc-headless")
+    services = ("identity-svc", "config-svc", "citizen-profile-svc") if env == "prod" else deploy.SERVICES
+    for c in platform:
         files.append(("infra/k8s/%s/%s.yaml" % (env, c), ("image: %s_IMAGE\n" % c.upper()) if c != "grpc-headless" else "kind: Service\n"))
     files.append(("infra/k8s/%s/sumak-%s-realm.json" % (env, env), '{"realm": "sumak-%s"}' % env))
-    for c in deploy.SERVICES + deploy.EDGE:
+    for c in services + deploy.EDGE:
         files.append(("config/%s/%s-values.yaml" % (env, c), "fullnameOverride: %s\n" % c))
     for rel, text in files:
         if rel in skip:
@@ -100,8 +102,13 @@ class Fake:
 def run(root, fake, env=QA, account=ACCOUNT, **kw):
     out = []
     kw.setdefault("settings", {})
-    rc = deploy.run_deploy(env, account, {"AWS_CONFIG_FILE": "/x"}, root, runner=fake, emit=out.append,
-                           popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None, **kw)
+    injected = kw.pop("env_vars", {})
+    injected = dict(injected)
+    if env.name == "qa":
+        injected.setdefault("SUMAK_QA_WEB_ORIGIN", "https://qa.synthetic.example")
+    rc = deploy.run_deploy(env, account, {"AWS_CONFIG_FILE": "/x", **injected}, root, runner=fake, emit=out.append,
+                           popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None,
+                           **kw)
     return rc, out
 
 
@@ -139,6 +146,52 @@ class DeployTest(unittest.TestCase):
         # sts guard is the first call, before any kubectl
         self.assertIn("sts", fake.calls[0][0])
         self.assertLess(fake.tools().index("aws"), fake.tools().index("kubectl"))
+
+    def test_qa_injects_issuer_and_internal_jwks_from_actual_placeholder_template(self):
+        make_repo(self.root)
+        realm_path = Path(self.root) / "infra/k8s/qa/sumak-qa-realm.json"
+        realm_path.write_text((REPO_ROOT / "infra/k8s/qa/sumak-qa-realm.json").read_text())
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "deployment/rabbitmq",
+                             "secret/keycloak-secrets", "secret/grpc-service-tokens", "secret/rabbitmq-secrets"})
+        deploy.run_deploy(QA, ACCOUNT, {"SUMAK_QA_WEB_ORIGIN": "https://qa.example.com"}, self.root,
+                          runner=fake, emit=lambda s: None, settings={}, **TUNNEL)
+        calls = str(fake.calls)
+        self.assertIn("https://qa.example.com/realms/sumak-qa", calls)
+        self.assertIn(
+            "http://keycloak.sumak-qa.svc.cluster.local:8080/realms/sumak-qa/protocol/openid-connect/certs",
+            calls,
+        )
+        self.assertNotIn("${SUMAK_QA_WEB_ORIGIN}", calls)
+        self.assertIn("${IDENTITY_ADMIN_CLIENT_SECRET}", calls)
+
+    def test_qa_origin_missing_or_invalid_is_rejected_without_external_calls(self):
+        make_repo(self.root)
+        for origin in (None, "", "http://qa.example.com", "https://example.com", "not a URL"):
+            with self.subTest(origin=origin):
+                fake = Fake()
+                realm_path = Path(self.root) / "infra/k8s/qa/sumak-qa-realm.json"
+                realm_path.write_text((REPO_ROOT / "infra/k8s/qa/sumak-qa-realm.json").read_text())
+                env = {"SUMAK_QA_WEB_ORIGIN": "https://qa.synthetic.example"}
+                if origin is None:
+                    env.pop("SUMAK_QA_WEB_ORIGIN")
+                else:
+                    env["SUMAK_QA_WEB_ORIGIN"] = origin
+                with self.assertRaises(deploy.DeployError):
+                    deploy.run_deploy(QA, ACCOUNT, env, self.root, runner=fake, emit=lambda s: None,
+                                      settings={}, **TUNNEL)
+                self.assertEqual(fake.calls, [])
+
+    def test_qa_origin_is_required_for_edge_only_deploy_without_external_calls(self):
+        make_repo(self.root)
+        for component in ("keycloak", "identity-svc", "bff-admin", "api-gateway"):
+            with self.subTest(component=component):
+                fake = Fake()
+                with self.assertRaises(deploy.DeployError):
+                    deploy.run_deploy(
+                        QA, ACCOUNT, {"AWS_CONFIG_FILE": "/x"}, self.root, only=component,
+                        runner=fake, emit=lambda s: None, settings={}, **TUNNEL
+                    )
+                self.assertEqual(fake.calls, [])
 
     def test_images_are_digest_only(self):
         make_repo(self.root)
@@ -225,6 +278,45 @@ class DeployTest(unittest.TestCase):
         self.assertIn("config/prod/api-gateway-values.yaml", msg)
         self.assertIn("infra/k8s/prod/kafka.yaml", msg)
         self.assertEqual(fake.calls, [])
+
+    def test_prod_inventory_excludes_forbidden_explicit_components(self):
+        for component in ("notification-svc", "rabbitmq"):
+            with self.subTest(component=component):
+                with self.assertRaises(deploy.DeployError):
+                    deploy.select_components(component, "prod")
+
+    def test_prod_full_components_are_seven_images_and_headless(self):
+        expected = ["kafka", "keycloak", "grpc-headless", "identity-svc", "config-svc",
+                    "citizen-profile-svc", "bff-admin", "api-gateway"]
+        self.assertEqual(deploy.select_components(None, "prod"), expected)
+        self.assertEqual(deploy.select_components(None, "qa"), list(deploy.ALL_COMPONENTS))
+
+    def test_prod_rollout_does_not_create_notification_rabbit_or_events_job(self):
+        for existing in (False, True):
+            with self.subTest(existing_secret=existing):
+                make_repo(self.root, env="prod")
+                present = {"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"}
+                if existing:
+                    present.add("secret/keycloak-secrets")
+                fake = Fake(account="444455556666", present=present)
+                rc, _ = run(self.root, fake, env=PROD, account="444455556666")
+                self.assertEqual(rc, 0)
+                rendered = "\n".join((stdin or "") for _argv, stdin, _env in fake.calls)
+                self.assertNotIn("notification-svc", rendered)
+                self.assertNotIn("rabbitmq", rendered)
+                self.assertNotIn("keycloak-events-init", rendered)
+                self.assertNotIn("NOTIFICATION_GRPC_SERVICE_TOKEN", rendered)
+                self.assertNotIn("notification-svc", " ".join(a for call, _s, _e in fake.calls for a in call))
+                if existing:
+                    self.assertFalse(any("NOTIFICATION_GRPC_SERVICE_TOKEN" in (stdin or "")
+                                         for _argv, stdin, _env in fake.calls))
+
+    def test_prod_wrong_sts_account_stops_before_cluster(self):
+        make_repo(self.root, env="prod")
+        fake = Fake(account="999999999999")
+        with self.assertRaises(deploy.DeployError):
+            run(self.root, fake, env=PROD, account="444455556666")
+        self.assertEqual(fake.cluster_calls(), [])
 
     def test_prod_when_complete_uses_prod_namespace_and_registry(self):
         make_repo(self.root, env="prod")
