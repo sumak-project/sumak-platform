@@ -91,7 +91,19 @@ class DbBootstrapTests(unittest.TestCase):
                 self.assertIn("CREATE ROLE %s_%s" % (svc, kind) if False else "'%s_%s'" % (svc, kind), f.sql)
             self.assertIn("CREATE DATABASE sumak_" + svc, f.sql)
             self.assertIn(svc + "_owner", f.sql)
-        self.assertEqual(len(f.stored), 8)
+        self.assertEqual(len(f.stored), 9)
+
+    def test_qa_bootstraps_keycloak_runtime_without_migration_role(self):
+        f = Fake()
+        rc, _ = run(f)
+        self.assertEqual(rc, 0)
+        self.assertIn("rds-core-qa/keycloak-runtime", f.stored)
+        self.assertNotIn("rds-core-qa/keycloak-migration", f.stored)
+        self.assertIn("CREATE ROLE keycloak_owner NOLOGIN", f.sql)
+        self.assertIn("'keycloak_runtime'", f.sql)
+        self.assertNotIn("'keycloak_migration'", f.sql)
+        self.assertIn("CREATE DATABASE sumak_keycloak OWNER keycloak_owner", f.sql)
+        self.assertIn("GRANT USAGE, CREATE ON SCHEMA public TO keycloak_runtime", f.sql)
 
     def test_prod_bootstraps_only_its_three_owned_databases(self):
         prod = environments.ENVIRONMENTS["prod"]
@@ -272,14 +284,14 @@ class DbBootstrapTests(unittest.TestCase):
         f = Fake(existing=["identity_migration", "identity_runtime"])
         run(f)
         self.assertNotIn("rds-core-qa/identity-migration", f.stored)
-        self.assertEqual(len(f.stored), 6)
+        self.assertEqual(len(f.stored), 7)
 
     def test_rotate_only_when_requested(self):
         existing = dbb.role_names()
         f = Fake(existing=existing)
         run(f, rotate=True)
-        self.assertEqual(len(f.stored), 8)
-        self.assertEqual(f.sql.count("ALTER ROLE"), 8)
+        self.assertEqual(len(f.stored), 9)
+        self.assertEqual(f.sql.count("ALTER ROLE"), 9)
         f2 = Fake(existing=existing)
         run(f2, rotate=False)
         self.assertEqual(f2.stored, {})
@@ -342,7 +354,7 @@ class DbBootstrapTests(unittest.TestCase):
         f = Fake(missing_secret=True)
         rc, _ = run(f)
         self.assertEqual(rc, 0)
-        self.assertEqual(len(f.stored), 8)
+        self.assertEqual(len(f.stored), 9)
 
     def test_dev_is_refused(self):
         with self.assertRaises(dbb.BootstrapError):

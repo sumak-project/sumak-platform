@@ -203,7 +203,9 @@ def _prepare(ctx: _Ctx, spec: ImageSpec) -> None:
             res = _run(ctx, ["docker", "tag", spec.mirror_of, local], "docker tag")
     else:
         _log(logging.INFO, "build", "building image", image=spec.name, dockerfile=spec.dockerfile)
-        res = _run(ctx, ["docker", "buildx", "build", "--load", "--platform", PLATFORM, "--file",
+        # Optimized Keycloak fixes its database provider at build time.
+        args = ["--build-arg", "KC_DB=postgres"] if ctx.environment == "qa" and spec.name == "keycloak" else []
+        res = _run(ctx, ["docker", "buildx", "build", "--load", "--platform", PLATFORM, *args, "--file",
                          os.path.join(ctx.repo_root, spec.dockerfile), "--tag", local,
                          os.path.join(ctx.repo_root, spec.context)], "docker build")
     if res.returncode != 0:

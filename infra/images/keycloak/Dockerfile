@@ -15,6 +15,7 @@ ADD --chown=10001:0 --chmod=0644 --checksum=sha256:b530942257fb935f8b2cfaa5f8eb5
     https://repo.maven.apache.org/maven2/com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar \
     /opt/keycloak/lib/lib/main/com.google.guava.guava-33.6.0-jre.jar
 USER 10001:0
-RUN /opt/keycloak/bin/kc.sh build --db=dev-file --cache=local --health-enabled=true
+ARG KC_DB=dev-file
+RUN /opt/keycloak/bin/kc.sh build --db="${KC_DB}" --cache=local --health-enabled=true
 EXPOSE 8080 9000
 ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
