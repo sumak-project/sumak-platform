@@ -126,6 +126,12 @@ Local credentials come from `infra/local/.env.example` (`CITIZEN_MIGRATION_PASSW
 
 ## Local run
 
+CI runs `:services:citizen-profile-svc:test` (including ArchUnit) alongside the
+three shared libraries. The separate `:services:citizen-profile-svc:integrationTest`
+task needs Docker for PostgreSQL and Kafka. Test Suite uploads JUnit XML and HTML
+reports; missing or empty component results and skipped integration tests block
+the gate even when Gradle exits successfully.
+
 ```bash
 ./gradlew :services:citizen-profile-svc:check          # unit, ArchUnit, logging, security, Testcontainers
 ./gradlew :services:citizen-profile-svc:bootJar

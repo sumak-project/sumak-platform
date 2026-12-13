@@ -13,11 +13,9 @@ concurrency:
 
 jobs:
   integration:
-    name: Identity and Config integration evidence
+    name: Identity, Config and Citizen Profile integration evidence
     runs-on: ubuntu-latest
-    env:
-      # Identity command retained explicitly: :services:identity-svc:integrationTest --no-daemon
-      INTEGRATION_COMMAND: "./gradlew :services:identity-svc:integrationTest :services:config-svc:integrationTest --no-daemon"
+    timeout-minutes: 45
     steps:
       - name: Check out the exact source commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -47,6 +45,20 @@ jobs:
           path: |
             ${{ runner.temp }}/integration-evidence-${{ github.sha }}.json
             ${{ runner.temp }}/*-integration-${{ github.sha }}.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload integration reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: integration-reports-${{ github.sha }}
+          path: |
+            services/identity-svc/build/test-results/integrationTest
+            services/config-svc/build/test-results/integrationTest
+            services/citizen-profile-svc/build/test-results/integrationTest
+            services/identity-svc/build/reports/tests/integrationTest
+            services/config-svc/build/reports/tests/integrationTest
+            services/citizen-profile-svc/build/reports/tests/integrationTest
           if-no-files-found: error
           retention-days: 14
       - name: Enforce integration result
