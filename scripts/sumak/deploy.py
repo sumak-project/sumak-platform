@@ -40,6 +40,10 @@ NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
 CHART = os.path.join("infra", "helm", "service")
 GRPC_TOKEN_SECRET = "grpc-service-tokens"
 KEYCLOAK_SECRET = "keycloak-secrets"
+# "Connect with Telegram" inbound path: internal NLB of the n8n root -> this NodePort -> notification-svc listener.
+# The NodePort must match `node_port` of infra/modules/n8n-link-path.
+TELEGRAM_LINK_PORT = 8081
+TELEGRAM_LINK_NODE_PORT = 30481
 
 
 class DeployError(Exception):
@@ -181,6 +185,14 @@ def secret(name: str, namespace: str, string_data: Optional[Mapping[str, str]] =
     if data:
         m["data"] = dict(data)
     return m
+
+
+def telegram_link_service(namespace: str) -> dict:
+    """NodePort of the signed link listener; only the internal load balancer's security group may reach it."""
+    return {"apiVersion": "v1", "kind": "Service", "metadata": _meta("notification-svc-link", namespace),
+            "spec": {"type": "NodePort", "selector": {"app.kubernetes.io/instance": "notification-svc"},
+                     "ports": [{"name": "link", "protocol": "TCP", "port": TELEGRAM_LINK_PORT,
+                                "targetPort": TELEGRAM_LINK_PORT, "nodePort": TELEGRAM_LINK_NODE_PORT}]}}
 
 
 def b64(text: str) -> str:
@@ -383,6 +395,39 @@ class Deployer:
             out[key] = val
         return out
 
+    def optional_parameter(self, component: str, key: str) -> str:
+        """Value of /sumak/<env>/n8n/<key>, or "" only when the parameter does not exist."""
+        assert self.notify
+        res = self._run(component, ["aws", "--profile", self.notify.profile, "--region", access.REGION, "ssm", "get-parameter",
+                                    "--name", "/sumak/" + self.name + "/n8n/" + key, "--with-decryption",
+                                    "--query", "Parameter.Value", "--output", "text"], self.env, None, False, "ssm get-parameter")
+        if res.returncode == 0:
+            return res.stdout.rstrip("\n")
+        if "ParameterNotFound" in (res.stderr or ""):
+            return ""
+        _log(logging.ERROR, "deploy", "ssm get-parameter failed", component=component, error_code="command_failed",
+             status=res.returncode)
+        raise DeployError(component + ": cannot read the n8n parameter " + key + " (status " + str(res.returncode) + ")")
+
+    def telegram_link(self, component: str) -> None:
+        """Inbound secrets and private NodePort, only where the n8n root created the path (its URL parameter)."""
+        if not self.optional_parameter(component, "telegram-link-url"):
+            _log(logging.WARNING, "deploy_service", "no Telegram link path; completion stays disabled",
+                 component=component, error_code="telegram_link_absent")
+            self.emit("WARN " + component + ": Telegram account linking disabled (no n8n link path; run ./sumak apply "
+                      + self.name + ")")
+            return
+        values: Dict[str, str] = {}
+        for target, key in (("NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL", "telegram-link-credential"),
+                            ("NOTIFICATION_TELEGRAM_INBOUND_SECRET", "telegram-link-hmac-key")):
+            values[target] = self.optional_parameter(component, key)
+            if not values[target] or values[target] == "__UNSET__":
+                raise DeployError(component + ": n8n parameter " + key + " is missing; run ./sumak apply " + self.name)
+            self.leaked.append(values[target])
+        self.patch_secret(component, component + "-db", {"stringData": values})
+        self.apply(component, telegram_link_service(self.ns))
+        _log(logging.INFO, "deploy_service", "Telegram link path configured", component=component)
+
     def helm(self, component: str, values_file: str, extra: Sequence[str] = ()) -> None:
         argv = ["upgrade", component, os.path.join(self.repo_root, CHART), "--install", "--namespace", self.ns,
                 "--values", os.path.join(self.repo_root, "config", self.name, values_file),
@@ -532,6 +577,14 @@ class Deployer:
             w = self.webhook_values(component)
             self.patch_secret(component, component + "-db", {"stringData": dict(zip(webhook_keys, (w["url"], w["credential"], w["hmac"])))})
             _log(logging.INFO, "deploy_service", "webhook settings applied", component=component)
+        if component == "notification-svc":
+            if not cfg["data"]["NOTIFICATION_TELEGRAM_BOT_USERNAME"]:
+                _log(logging.WARNING, "deploy_service", "NOTIFICATION_TELEGRAM_BOT_USERNAME not set",
+                     component=component, error_code="bot_not_configured")
+                self.emit("WARN " + component + ": NOTIFICATION_TELEGRAM_BOT_USERNAME is not set; "
+                          '"Connect with Telegram" will answer UNAVAILABLE')
+            if self.notify:
+                self.telegram_link(component)
         self.copy_keys(component, component + "-db", cfg["copy"])
 
         migration_pw = self.secret_value(component, secret_name(self.name, key + "_migration"))

@@ -33,6 +33,7 @@ fi
 %{ endif ~}
 echo '${start_b64}' | base64 -d > /opt/sumak/n8n/start.sh
 echo '${workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-notify-telegram.json
+echo '${link_workflow_gzip_b64}' | base64 -d | gzip -d > /opt/sumak/workflows/sumak-telegram-link.json
 chmod 0644 /opt/sumak/n8n/start.sh
 
 cat > /usr/local/bin/sumak-n8n-secrets <<'EOF'
@@ -51,6 +52,17 @@ for name in webhook-credential webhook-hmac-key telegram-bot-token telegram-test
   chown 1000 "/run/sumak-n8n/$name"
   mv "/run/sumak-n8n/$name" "/run/sumak-n8n/notify/$name"
 done
+# The link URL exists only where Terraform created the private path to notification-svc.
+polling=false
+link_url=$(parameter telegram-link-url 2>/dev/null) || link_url=""
+if [ -n "$link_url" ]; then
+  for name in telegram-link-credential telegram-link-hmac-key; do
+    parameter "$name" > "/run/sumak-n8n/$name"
+    chown 1000 "/run/sumak-n8n/$name"
+    mv "/run/sumak-n8n/$name" "/run/sumak-n8n/notify/$name"
+  done
+  polling=true
+fi
 password=$(parameter postgres-password)
 encryption=$(parameter encryption-key)
 cat > /run/sumak-n8n/compose.env <<ENV
@@ -60,6 +72,8 @@ N8N_PUBLIC_HOST=${public_host}
 N8N_NGINX_SITE=%{ if tls_mode == "selfsigned" }default.selfsigned.conf.template%{ else }default.conf.template%{ endif }
 POSTGRES_PASSWORD=$password
 N8N_ENCRYPTION_KEY=$encryption
+SUMAK_TELEGRAM_POLLING=$polling
+SUMAK_TELEGRAM_LINK_URL=$link_url
 ENV
 EOF
 chmod 0700 /usr/local/bin/sumak-n8n-secrets

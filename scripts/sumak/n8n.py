@@ -1,6 +1,6 @@
 """n8n prerequisites of `up`/`apply` (SCRUM-300): SSM parameters and images before the n8n Terraform root; stdlib only.
 
-The host reads six SecureStrings under /sumak/<env>/n8n/ at first boot. Four are generated here (never rotated);
+The host reads SecureStrings under /sumak/<env>/n8n/ at first boot. Six are generated here (never rotated);
 the Telegram bot token and test chat ID come from credentials.env (SUMAK_<ENV>_TELEGRAM_*), unless already stored.
 Values travel only through stdin and captured output: never argv, logs or disk.
 """
@@ -26,6 +26,9 @@ GENERATED: Dict[str, Callable[[], str]] = {
     "encryption-key": lambda: secrets.token_urlsafe(48),
     "webhook-credential": lambda: secrets.token_hex(32),
     "webhook-hmac-key": lambda: secrets.token_hex(32),
+    # "Connect with Telegram": the n8n host signs, notification-svc verifies (different values).
+    "telegram-link-credential": lambda: secrets.token_hex(32),
+    "telegram-link-hmac-key": lambda: secrets.token_hex(32),
 }
 
 

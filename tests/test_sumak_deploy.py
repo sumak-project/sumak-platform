@@ -442,6 +442,33 @@ class DeployTest(unittest.TestCase):
         run(self.root, fake, only="kafka")
         self.assertNotIn("s3", [a for c in fake.calls for a in c[0]])
 
+    # -- SCRUM-305: "Connect with Telegram"
+    def test_telegram_link_secrets_and_private_node_port(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="notification-svc", settings={"NOTIFICATION_TELEGRAM_BOT_USERNAME": "synthetic_bot"})
+        stdin = [c[1] for c in fake.cluster_calls() if c[1]]
+        self.assertTrue(any('"NOTIFICATION_TELEGRAM_BOT_USERNAME": "synthetic_bot"' in s for s in stdin))
+        secrets_patch = [s for s in stdin if "NOTIFICATION_TELEGRAM_INBOUND_SECRET" in s]
+        self.assertIn("ssm-value-telegram-link-hmac-key", secrets_patch[0])
+        service = [json.loads(s) for s in stdin if "notification-svc-link" in s]
+        self.assertEqual(service[0]["spec"]["ports"][0]["nodePort"], deploy.TELEGRAM_LINK_NODE_PORT)
+        self.assertNotIn("ssm-value-telegram-link", " ".join(" ".join(c[0]) for c in fake.calls) + self.log.getvalue())
+
+    def test_telegram_link_is_skipped_without_the_path_and_warns_without_a_bot(self):
+        class NoPath(Fake):
+            def __call__(self, argv, env, stdin_text=None):
+                if "/sumak/qa/n8n/telegram-link-url" in argv:
+                    return access.Result(255, "", "ParameterNotFound")
+                return super().__call__(argv, env, stdin_text)
+
+        make_repo(self.root)
+        fake = NoPath(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        _, out = run(self.root, fake, only="notification-svc")
+        self.assertFalse(any("NOTIFICATION_TELEGRAM_INBOUND" in (c[1] or "") for c in fake.calls))
+        self.assertIn("NOTIFICATION_TELEGRAM_BOT_USERNAME is not set", "\n".join(out))
+        self.assertIn("linking disabled", "\n".join(out))
+
     def test_db_names_consistent_with_db_bootstrap(self):
         import db_bootstrap
         make_repo(self.root)
