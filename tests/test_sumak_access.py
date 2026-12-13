@@ -120,6 +120,51 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(captured["command"], argv)
         self.assertEqual(captured["input"], '{"synthetic": true}')
 
+    def test_prod_runner_uses_private_tmpfs_regular_file_and_cleans_after_success(self):
+        argv = ["aws", "--profile", "sumak-prod-core", "--cli-input-json", access.STDIN_URI]
+        captured = {}
+
+        def run(command, **kwargs):
+            path = command[-1].removeprefix("file://")
+            captured.update(path=path, mode=os.stat(path).st_mode & 0o777,
+                            regular=Path(path).is_file(), content=Path(path).read_text())
+            return access.subprocess.CompletedProcess(command, 0, "ok", "")
+
+        with mock.patch.object(access, "production_tmpfs", return_value="/dev/shm"), \
+                mock.patch.object(access.subprocess, "run", side_effect=run):
+            result = access.default_runner(argv, {}, '{"synthetic": true}')
+
+        self.assertEqual(result, access.Result(0, "ok", ""))
+        self.assertTrue(captured["path"].startswith("/dev/shm/"))
+        self.assertTrue(captured["regular"])
+        self.assertEqual(captured["mode"], 0o600)
+        self.assertEqual(captured["content"], '{"synthetic": true}')
+        self.assertFalse(os.path.exists(captured["path"]))
+
+    def test_prod_runner_cleans_tmpfs_file_when_subprocess_raises(self):
+        argv = ["aws", "--profile", "sumak-prod-core", "--cli-input-json", access.STDIN_URI]
+        captured = {}
+
+        def fail(command, **kwargs):
+            captured["path"] = command[-1].removeprefix("file://")
+            raise OSError("synthetic subprocess failure")
+
+        with mock.patch.object(access, "production_tmpfs", return_value="/dev/shm"), \
+                mock.patch.object(access.subprocess, "run", side_effect=fail):
+            with self.assertRaisesRegex(OSError, "synthetic subprocess failure"):
+                access.default_runner(argv, {}, '{"synthetic": true}')
+
+        self.assertTrue(captured["path"].startswith("/dev/shm/"))
+        self.assertFalse(os.path.exists(captured["path"]))
+
+    def test_prod_runner_propagates_tmpfs_access_error_without_running_subprocess(self):
+        argv = ["aws", "--profile", "sumak-prod-core", "--cli-input-json", access.STDIN_URI]
+        with mock.patch.object(access, "production_tmpfs", side_effect=access.AccessError("tmpfs unavailable")), \
+                mock.patch.object(access.subprocess, "run") as subprocess_run:
+            with self.assertRaisesRegex(access.AccessError, "tmpfs unavailable"):
+                access.default_runner(argv, {}, '{"synthetic": true}')
+        subprocess_run.assert_not_called()
+
     def test_free_port_is_dynamic_and_bindable(self):
         a = access.pick_free_port()
         self.assertGreater(a, 0)

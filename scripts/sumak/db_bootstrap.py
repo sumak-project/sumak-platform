@@ -100,8 +100,14 @@ def _redact(msg: str, secret_values: Sequence[str]) -> str:
     return msg
 
 
-def _workdir() -> str:
-    base = "/dev/shm" if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK) else None
+def _workdir(environment: str) -> str:
+    if environment == "prod":
+        try:
+            base = access.production_tmpfs()
+        except AccessError as exc:
+            raise BootstrapError(str(exc)) from None
+    else:
+        base = "/dev/shm" if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK) else None
     d = tempfile.mkdtemp(prefix="sumak-db.", dir=base)
     os.chmod(d, 0o700)
     return d
@@ -191,7 +197,7 @@ def run_db_bootstrap(environment, env: Dict[str, str], repo_root: str, rotate: b
     services = [s for _p, _d, s in database_services(name)]
     wanted = role_names(name)
     _log(logging.INFO, "db_bootstrap", "start", environment=name, rotate=rotate, services=",".join(services))
-    work = _workdir()
+    work = _workdir(name)
     leaked: List[str] = []
     try:
         with access.terminate_on_signals(), access.rds_access(environment, env, runner, **tunnel_kwargs) as rds:

@@ -288,6 +288,8 @@ def run_admin(environment, env: Dict[str, str], repo_root: str, rotate: bool = F
             payload = {"Name": sname, "SecretString": body, "Description": "SUMAK " + name + " first administrator (synthetic)"}
         st = _run(runner, argv, env, json.dumps(payload), "store admin secret")
         if st.returncode != 0:  # secret first: a later failure never loses the password
+            if name == "prod":
+                raise UpError("cannot store the admin secret (AWS CLI status " + str(st.returncode) + ")")
             raise UpError("cannot store the admin secret (AWS CLI status " + str(st.returncode) + "): "
                           + redact((st.stderr or "").strip()[-200:]))
         _log(logging.INFO, "admin", "admin secret stored", environment=name, rotated=rotate)

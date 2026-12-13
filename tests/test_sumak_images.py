@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -212,6 +213,65 @@ class ImagesTest(unittest.TestCase):
         text = (REPO_ROOT / "sumak").read_text()
         self.assertEqual(text.count("NEEDS_DOCKER_SOCKET=1"), 2)  # images and up (up runs the images phase)
         self.assertIn("images)", text)
+
+    def test_prod_up_persists_credentials_in_tmpfs_and_does_not_pipe_to_docker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            record, stdin_record, home_record = root / "args", root / "stdin", root / "home"
+            docker = bin_dir / "docker"
+            docker.write_text(
+                "#!/bin/sh\n"
+                "if [ \"$1\" = build ]; then exit 0; fi\n"
+                "printf '%s\\n' \"$@\" > \"$DOCKER_ARGS_RECORD\"\n"
+                "if [ \"$1\" = run ]; then cat > \"$DOCKER_STDIN_RECORD\"; fi\n"
+                "HOST_HOME=$(printf '%s\\n' \"$@\" | sed -n 's#^\\([^:]*\\):/home/sumak:rw$#\\1#p')\n"
+                "printf '%s\\n' \"$HOST_HOME\" > \"$DOCKER_HOME_RECORD\"\n"
+                "if [ -f \"$HOST_HOME/session.env\" ]; then\n"
+                "  stat -c '%a' \"$HOST_HOME/session.env\" >> \"$DOCKER_HOME_RECORD\"\n"
+                "  grep -Fxq 'SUMAK_PROD_ADMIN_USERNAME=synthetic' \"$HOST_HOME/session.env\" && "
+                "grep -Fxq 'SUMAK_PROD_ADMIN_PASSWORD=synthetic-secret' \"$HOST_HOME/session.env\"\n"
+                "  printf 'content-match=%s\\n' \"$?\" >> \"$DOCKER_HOME_RECORD\"\n"
+                "fi\n"
+                "exit 0\n"
+            )
+            docker.chmod(0o755)
+            (bin_dir / "findmnt").write_text("#!/bin/sh\nprintf 'tmpfs\\n'\n")
+            (bin_dir / "findmnt").chmod(0o755)
+            sock_path = root / "docker.sock"
+            import socket
+            sock = socket.socket(socket.AF_UNIX)
+            try:
+                sock.bind(str(sock_path))
+                env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
+                           DOCKER_SOCKET_PATH=str(sock_path), DOCKER_ARGS_RECORD=str(record),
+                           DOCKER_STDIN_RECORD=str(stdin_record), DOCKER_HOME_RECORD=str(home_record),
+                           SUMAK_DEPLOY_STDIN="1")
+                credentials = "SUMAK_PROD_ADMIN_USERNAME=synthetic\nSUMAK_PROD_ADMIN_PASSWORD=synthetic-secret\n"
+                result = subprocess.run(
+                    [str(REPO_ROOT / "sumak"), "up", "prod", "--dry-run"],
+                    input=credentials, text=True, capture_output=True, env=env, cwd=REPO_ROOT,
+                )
+            finally:
+                sock.close()
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = record.read_text().splitlines()
+            self.assertIn("SUMAK_CREDENTIALS_FILE=/home/sumak/session.env", args)
+            self.assertNotIn("-i", args)
+            self.assertNotIn(credentials, "\n".join(args))
+            self.assertEqual(stdin_record.read_text(), "")
+            observed = home_record.read_text()
+            host_home, *details = observed.splitlines()
+            self.assertTrue(host_home.startswith("/dev/shm/sumak."))
+            self.assertEqual(details[0], "600")
+            self.assertEqual(details[1], "content-match=0")
+            self.assertNotIn("synthetic-secret", observed)
+            session_file = Path(host_home) / "session.env"
+            # The wrapper's EXIT trap removes TMPHOME immediately after docker returns.
+            self.assertFalse(session_file.exists())
+            self.assertFalse(Path(host_home).exists())
 
 
 if __name__ == "__main__":

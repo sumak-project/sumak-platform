@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -205,6 +206,50 @@ class DbBootstrapTests(unittest.TestCase):
                              if argv[0] == "psql" and "-c" in argv
                              and "SELECT current_user" in argv[argv.index("-c") + 1]), 1)
 
+    def test_prod_tmpfs_access_error_is_converted_and_prevents_persistent_fallback(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        calls = []
+
+        def fail_runner(argv, env, stdin_text=None):
+            calls.append(list(argv))
+            raise access.AccessError("production tmpfs unavailable")
+
+        with mock.patch.object(access, "production_tmpfs",
+                               side_effect=access.AccessError("production tmpfs unavailable")):
+            with self.assertRaisesRegex(dbb.BootstrapError, "production tmpfs unavailable"):
+                dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), runner=fail_runner,
+                                     emit=lambda _: None, **dict(TUNNEL, popen=FakePopen()))
+
+        self.assertEqual(calls, [])
+        self.assertFalse(any(Path(p).name in {"session.env", "credentials.env"}
+                             for p in (REPO_ROOT / ".sumak").rglob("*")))
+
+    def test_fresh_and_rotated_production_secrets_are_redacted_from_logs_output_and_argv(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        for rotate, existing in ((False, ()), (True, dbb.role_names("prod"))):
+            with self.subTest(rotate=rotate):
+                buf = io.StringIO()
+                handler = logging.StreamHandler(buf)
+                access.LOG.addHandler(handler)
+                access.LOG.setLevel(logging.DEBUG)
+                roles = dbb.role_names("prod")
+                fake = Fake(existing=existing,
+                            secret_values={dbb.secret_name("prod", role): "existing-" + role
+                                           for role in roles})
+                output = []
+                try:
+                    kwargs = dict(TUNNEL, popen=FakePopen())
+                    self.assertEqual(dbb.run_db_bootstrap(
+                        prod, {}, str(REPO_ROOT), rotate=rotate, runner=fake,
+                        emit=output.append, **kwargs), 0)
+                finally:
+                    access.LOG.removeHandler(handler)
+
+                serialized_argv = json.dumps([argv for argv, _ in fake.calls])
+                combined = buf.getvalue() + "\n".join(output) + serialized_argv
+                for secret in [MASTER_PW, *fake.stored.values()]:
+                    self.assertNotIn(secret, combined)
+
     def test_sql_is_idempotent(self):
         sql = dbb.build_sql(dbb.role_names(), [])
         for stmt in re.findall(r"^SELECT .*?\\gexec$", sql, re.M):
@@ -267,8 +312,8 @@ class DbBootstrapTests(unittest.TestCase):
         seen = {}
         orig = dbb._workdir
 
-        def spy():
-            d = orig()
+        def spy(*args):
+            d = orig(*args)
             seen["d"] = d
             return d
         dbb._workdir = spy
