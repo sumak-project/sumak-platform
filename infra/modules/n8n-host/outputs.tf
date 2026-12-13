@@ -1,3 +1,8 @@
+output "security_group_id" {
+  description = "Source group for private endpoint access from the n8n host."
+  value       = aws_security_group.n8n.id
+}
+
 output "instance_id" {
   description = "SSM-managed n8n instance ID."
   value       = aws_instance.n8n.id

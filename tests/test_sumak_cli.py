@@ -315,6 +315,34 @@ class CredentialsValidationTest(SumakCliTestBase):
 
 
 class AwsWiringTest(SumakCliTestBase):
+    def test_qa_instance_profile_failure_is_sanitized_and_non_qa_diagnostic_unchanged(self):
+        qa = "qa-secret-marker"
+        cases = (
+            ("(AccessDenied) " + qa, "AccessDenied"),
+            ("(NoSuchEntity) " + qa, "instance profile not found"),
+            ("freeform failure: " + qa, "unable to verify"),
+        )
+        for stderr, expected in cases:
+            with self.subTest(stderr=stderr):
+                runner = lambda *_: cli.AwsResult(1, "", stderr)
+                emitted = []
+                with self.assertRaises(cli.CheckError) as ctx:
+                    cli._preflight(runner, {}, "sumak-qa", QA_ACCOUNT, emitted.append, is_dev=False)
+                output = str(ctx.exception) + "\n".join(emitted)
+                self.assertIn(expected, output)
+                self.assertNotIn(stderr, output)
+                self.assertNotIn(qa, output)
+
+        for profile, account in (("sumak-dev", DEV_ACCOUNT), ("sumak-prod-core", PROD_ACCOUNT)):
+            with self.subTest(profile=profile):
+                stderr = "non-QA synthetic detail " + qa
+                with self.assertRaises(cli.CheckError) as ctx:
+                    cli._preflight(lambda *_: cli.AwsResult(1, "", stderr), {}, profile, account,
+                                   lambda _: None, is_dev=False)
+                self.assertIn("instance profile not found", str(ctx.exception))
+                self.assertNotIn(stderr, str(ctx.exception))
+                self.assertNotIn(qa, str(ctx.exception))
+
     def test_full_check_success_order_and_read_only(self):
         runner = FakeAws()
         emitted = []

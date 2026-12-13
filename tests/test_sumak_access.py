@@ -11,6 +11,7 @@ import socket
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +73,53 @@ def aws_runner(calls=None):
 
 
 class AccessTests(unittest.TestCase):
+    def test_default_runner_uses_private_qa_input_file_and_cleans_it_up(self):
+        argv = ["aws", "--profile", "sumak-qa", "--cli-input-json", access.STDIN_URI]
+        seen = {}
+
+        def run(command, **kwargs):
+            path = command[-1].removeprefix("file://")
+            seen.update(path=path, mode=os.stat(path).st_mode & 0o777, content=Path(path).read_text())
+            return access.subprocess.CompletedProcess(command, 0, "ok", "")
+
+        with mock.patch.object(access.subprocess, "run", side_effect=run):
+            result = access.default_runner(argv, {}, '{"synthetic": true}')
+
+        self.assertEqual(result, access.Result(0, "ok", ""))
+        self.assertEqual(seen["mode"], 0o600)
+        self.assertEqual(seen["content"], '{"synthetic": true}')
+        self.assertFalse(os.path.exists(seen["path"]))
+
+    def test_default_runner_cleans_private_input_file_when_subprocess_raises(self):
+        argv = ["aws", "--profile", "sumak-qa", "--cli-input-json", access.STDIN_URI]
+        captured = {}
+
+        def fail(command, **kwargs):
+            captured["path"] = command[-1].removeprefix("file://")
+            raise OSError("synthetic subprocess failure")
+
+        with mock.patch.object(access.subprocess, "run", side_effect=fail):
+            with self.assertRaisesRegex(OSError, "synthetic subprocess failure"):
+                access.default_runner(argv, {}, '{"synthetic": true}')
+
+        self.assertTrue(captured["path"])
+        self.assertFalse(os.path.exists(captured["path"]))
+
+    def test_default_runner_non_qa_does_not_use_temporary_input_file(self):
+        argv = ["aws", "--profile", "sumak-dev", "--cli-input-json", access.STDIN_URI]
+        captured = {}
+
+        def run(command, **kwargs):
+            captured.update(command=list(command), **kwargs)
+            return access.subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(access.subprocess, "run", side_effect=run):
+            result = access.default_runner(argv, {}, '{"synthetic": true}')
+
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(captured["command"], argv)
+        self.assertEqual(captured["input"], '{"synthetic": true}')
+
     def test_free_port_is_dynamic_and_bindable(self):
         a = access.pick_free_port()
         self.assertGreater(a, 0)

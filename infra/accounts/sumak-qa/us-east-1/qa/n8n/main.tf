@@ -25,6 +25,21 @@ module "n8n" {
   subnet_id        = var.subnet_id
 }
 
+# The bastion root owns the endpoints. Private DNS also directs the n8n agent there.
+data "aws_security_group" "ssm_endpoints" {
+  vpc_id = var.vpc_id
+  name   = "sumak-qa-ssm-endpoints"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "ssm_from_n8n" {
+  security_group_id            = data.aws_security_group.ssm_endpoints.id
+  referenced_security_group_id = module.n8n.security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+  description                  = "Allow the QA n8n agent to reach private SSM endpoints."
+}
+
 output "webhook_url" {
   value = module.n8n.webhook_url
 }

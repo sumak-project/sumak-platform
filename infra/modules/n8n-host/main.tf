@@ -29,7 +29,12 @@ locals {
   deploy_dir       = "${path.module}/../../../integration/n8n/deploy"
   # The compose file pins the DEV integration repositories; with image_digests the same three services run the
   # images of this account's own repositories (sumak/<env>/<name>) at the pushed digests.
-  compose_pinned = file("${local.deploy_dir}/docker-compose.yml")
+  compose_source = file("${local.deploy_dir}/docker-compose.yml")
+  # The QA PostgreSQL Alpine image runs as postgres (70:70), not root.
+  tmpfs_options = "o: size=384m,nosuid,nodev"
+  compose_pinned = var.environment == "QA" ? replace(
+    local.compose_source, local.tmpfs_options, "${local.tmpfs_options},uid=70,gid=70,mode=0700"
+  ) : local.compose_source
   compose = length(var.image_digests) == 0 ? local.compose_pinned : replace(replace(replace(local.compose_pinned,
     "/sumak/dev-integration/n8n:[^@ ]+@sha256:[0-9a-f]{64}/", "sumak/${lower(var.environment)}/n8n@${lookup(var.image_digests, "n8n", "")}"),
     "/sumak/dev-integration/n8n-postgres:[^@ ]+@sha256:[0-9a-f]{64}/", "sumak/${lower(var.environment)}/n8n-postgres@${lookup(var.image_digests, "n8n-postgres", "")}"),
