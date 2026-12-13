@@ -485,7 +485,7 @@ def run_check(
 
     safe_emit(PROG + " check " + environment + ": region " + REGION)
 
-    tmpdir = tempfile.mkdtemp(prefix="sumak-aws-")
+    tmpdir = _profile_dir(environment, "sumak-aws-")
     try:
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
@@ -518,6 +518,16 @@ def run_check(
 
 def _repo_root() -> str:
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _profile_dir(environment: str, prefix: str) -> str:
+    if environment != "prod":
+        return tempfile.mkdtemp(prefix=prefix)
+    access = _load_module("access")
+    try:
+        return tempfile.mkdtemp(prefix=prefix, dir=access.production_tmpfs())
+    except (access.AccessError, OSError):
+        raise CheckError("Cannot create private PROD profile on verified tmpfs") from None
 
 
 def _default_credentials_path() -> str:
@@ -595,7 +605,7 @@ def _run_terraform(command: str, environment: str, credentials_path: str, option
         # Both commands run the existing check first and abort on failure.
         run_check(environment, credentials_path, base_env=source_env)
 
-        tmpdir = tempfile.mkdtemp(prefix="sumak-tf-aws-")
+        tmpdir = _profile_dir(environment, "sumak-tf-aws-")
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
         shared_credentials_path = os.path.join(tmpdir, "credentials")
@@ -661,7 +671,7 @@ def _run_images(environment: str, credentials_path: str, options, runner=None) -
         credentials = load_credentials(credentials_path, environment)
         secrets = credentials.secrets()
         source_env = dict(os.environ)
-        tmpdir = tempfile.mkdtemp(prefix="sumak-img-aws-")
+        tmpdir = _profile_dir(environment, "sumak-img-aws-")
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
         shared_credentials_path = os.path.join(tmpdir, "credentials")
@@ -709,7 +719,7 @@ def _run_private(kind: str, environment: str, credentials_path: str, options, ru
                                   skip_wait=options.skip_wait, emit=print)
         credentials = load_credentials(credentials_path, environment)
         secrets = credentials.secrets()
-        tmpdir = tempfile.mkdtemp(prefix="sumak-acc-aws-")
+        tmpdir = _profile_dir(environment, "sumak-acc-aws-")
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
         shared_credentials_path = os.path.join(tmpdir, "credentials")
@@ -795,7 +805,7 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
             return run
 
         def session(body):
-            tmpdir = tempfile.mkdtemp(prefix="sumak-up-aws-")
+            tmpdir = _profile_dir(environment, "sumak-up-aws-")
             try:
                 os.chmod(tmpdir, 0o700)
                 config_path = os.path.join(tmpdir, "config")
@@ -878,7 +888,7 @@ def _run_down(environment: str, credentials_path: str, options, runner=None, tf_
         account_id = credentials.account.account_id
         if options.confirm is not None and options.confirm != account_id:
             raise CheckError("--confirm does not match the account id of " + environment + "; nothing was changed")
-        tmpdir = tempfile.mkdtemp(prefix="sumak-down-aws-")
+        tmpdir = _profile_dir(environment, "sumak-down-aws-")
         os.chmod(tmpdir, 0o700)
         config_path = os.path.join(tmpdir, "config")
         shared_credentials_path = os.path.join(tmpdir, "credentials")

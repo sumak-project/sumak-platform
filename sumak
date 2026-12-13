@@ -181,14 +181,34 @@ docker build \
   -t "${IMAGE}" \
   "${REPO_ROOT}/infra/tools" </dev/null
 
-TMPHOME="$(mktemp -d)"
+if [[ "$2" == prod ]]; then
+  umask 077
+  [[ "$(findmnt -n -o FSTYPE -T /dev/shm)" == tmpfs ]] || {
+    echo "${PROG}: PROD requires a writable tmpfs at /dev/shm" >&2
+    exit 1
+  }
+  TMPHOME="$(mktemp -d /dev/shm/sumak.XXXXXXXX)"
+else
+  TMPHOME="$(mktemp -d)"
+fi
 trap 'rm -rf "${TMPHOME}"' EXIT
 
 # Only .sumak is writable; the repo stays read-only.
 mkdir -p "${REPO_ROOT}/.sumak"
 
 TTY_ARGS=()
-if [[ "$command" == deploy && "${SUMAK_DEPLOY_STDIN:-}" == 1 ]]; then
+if [[ "$2" == prod ]]; then
+  # Each phase reopens the same private file. Never fall back to credentials.env.
+  if [[ "${SUMAK_DEPLOY_STDIN:-}" == 1 ]]; then
+    cat > "$TMPHOME/session.env"
+    [[ -s "$TMPHOME/session.env" ]] || exit 1
+  elif [[ " $* " != *" --dry-run "* ]]; then
+    echo "${PROG}: pipe PROD credentials with SUMAK_DEPLOY_STDIN=1" >&2
+    exit 1
+  fi
+  TTY_ARGS=(--env SUMAK_CREDENTIALS_FILE=/home/sumak/session.env)
+  exec </dev/null
+elif [[ "$command" == deploy && "${SUMAK_DEPLOY_STDIN:-}" == 1 ]]; then
   # CI pipes the selected account only. The CLI writes profiles under TMPHOME.
   [[ "$(findmnt -n -o FSTYPE -T "$TMPHOME")" == tmpfs ]] || exit 1
   TTY_ARGS=(-i --env SUMAK_CREDENTIALS_FILE=/dev/stdin)
