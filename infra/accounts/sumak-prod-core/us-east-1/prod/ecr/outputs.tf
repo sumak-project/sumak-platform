@@ -18,16 +18,6 @@ output "config_repository_url" {
   value       = module.config_ecr.repository_url
 }
 
-output "notification_repository_arn" {
-  description = "PROD notification-svc ECR repository ARN."
-  value       = module.notification_ecr.repository_arn
-}
-
-output "notification_repository_url" {
-  description = "PROD notification-svc ECR repository URL."
-  value       = module.notification_ecr.repository_url
-}
-
 output "citizen_profile_repository_arn" {
   description = "PROD citizen-profile-svc ECR repository ARN."
   value       = module.citizen_profile_ecr.repository_arn

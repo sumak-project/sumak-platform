@@ -42,16 +42,6 @@
         "roles",
         "kc-admin-api"
       ]
-    },
-    {
-      "clientId": "notification-svc-events",
-      "name": "notification-svc login/logout events poller",
-      "enabled": true,
-      "publicClient": false,
-      "secret": "${NOTIFICATION_KEYCLOAK_CLIENT_SECRET}",
-      "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": true
     }
   ],
   "users": [
@@ -62,17 +52,6 @@
       "clientRoles": {
         "realm-management": [
           "manage-users"
-        ]
-      }
-    },
-    {
-      "username": "service-account-notification-svc-events",
-      "enabled": true,
-      "serviceAccountClientId": "notification-svc-events",
-      "clientRoles": {
-        "realm-management": [
-          "view-events",
-          "view-users"
         ]
       }
     }

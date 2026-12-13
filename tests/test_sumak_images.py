@@ -63,6 +63,16 @@ def run(root, runner, **kw):
     return code, out
 
 
+def run_prod(root, runner, **kw):
+    out = []
+    kw.setdefault("emit", out.append)
+    code = images.run_images(
+        "prod", ACCOUNT, "sumak-prod-core", {"PATH": os.environ.get("PATH", "")},
+        str(root), runner=runner, **kw
+    )
+    return code, out
+
+
 class ImagesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -86,9 +96,9 @@ class ImagesTest(unittest.TestCase):
         qa = tf_text("qa", "sumak-qa")
         for name in images.IMAGE_NAMES:
             self.assertIn('"' + images.repository_name("qa", name) + '"', qa, name)
-        # PROD gap closed in SCRUM-296: every image has a PROD repository too.
+        inventory = set(json.loads((REPO_ROOT / "config/release/prod-images.json").read_text()))
         prod = tf_text("prod", "sumak-prod-core")
-        for name in images.IMAGE_NAMES:
+        for name in inventory:
             self.assertIn('"' + images.repository_name("prod", name) + '"', prod, name)
 
     def test_registry_name_per_env(self):
@@ -106,9 +116,8 @@ class ImagesTest(unittest.TestCase):
         self.assertNotIn(PASSWORD, " ".join(login))
         self.assertIn("--password-stdin", login)
         self.assertIn(PASSWORD, [s for s in r.stdin if s][0])
-        # --only keeps the other entries
-        code, _ = run(self.root, FakeRunner(), only="kafka", skip_scan=True)
-        self.assertEqual(sorted(json.loads((self.root / ".sumak/digests-qa.json").read_text())), sorted(images.IMAGE_NAMES))
+        # QA publishes the complete image set in one invocation.
+        self.assertEqual(sorted(data), sorted(images.IMAGE_NAMES))
 
     def test_dry_run_makes_no_calls(self):
         r = FakeRunner()
@@ -173,12 +182,31 @@ class ImagesTest(unittest.TestCase):
                 self.assertTrue({"level", "service", "operation", "message"} <= set(rec))
                 self.assertIn(rec["level"], {"DEBUG", "INFO", "WARN", "ERROR"})
 
+    def test_prod_inventory_and_qa_full_release(self):
+        inventory = json.loads((REPO_ROOT / "config/release/prod-images.json").read_text())
+        self.assertEqual(set(inventory), {"identity-svc", "config-svc", "citizen-profile-svc", "bff-admin", "api-gateway", "keycloak", "kafka"})
+
+    def test_prod_rejects_qa_only_images_and_preserves_existing_digests(self):
+        digest_file = self.root / ".sumak/digests-prod.json"
+        digest_file.parent.mkdir()
+        retained = {"identity-svc": DIGEST, "api-gateway": "sha256:" + "c" * 64}
+        digest_file.write_text(json.dumps(retained))
+
+        for selection in ("notification-svc", "rabbitmq", "kafka,notification-svc,rabbitmq"):
+            with self.subTest(selection=selection):
+                runner = FakeRunner()
+                with self.assertRaises(images.ImagesError):
+                    run_prod(self.root, runner, only=selection)
+                self.assertEqual(runner.calls, [])
+                self.assertEqual(json.loads(digest_file.read_text()), retained)
+
     def test_cli_dry_run_subcommand_no_credentials_needed(self):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = cli.main(["--credentials", str(self.root / "missing.env"), "images", "prod", "--dry-run", "--only", "kafka"])
+            code = cli.main(["--credentials", str(self.root / "missing.env"), "images", "prod", "--dry-run"])
         self.assertEqual(code, 0)
         self.assertIn("sumak/prod/kafka", buf.getvalue())
+        self.assertIn("sumak/prod/api-gateway", buf.getvalue())
 
     def test_wrapper_mounts_socket_only_for_images_and_up(self):
         text = (REPO_ROOT / "sumak").read_text()
