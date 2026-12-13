@@ -397,6 +397,27 @@ def _verify_account(
     emit("OK " + profile + ": identity verified, account matches declared ID")
 
 
+def _check_instance_profile(runner: AwsRunner, env: Dict[str, str], profile: str) -> None:
+    args = ["iam", "get-instance-profile", "--instance-profile-name", LAB_INSTANCE_PROFILE]
+    if profile != "sumak-qa":
+        if not _aws_ok(runner, env, profile, args):
+            raise CheckError(profile + ": " + LAB_INSTANCE_PROFILE + " instance profile not found")
+        return
+    failure = profile + ": unable to verify " + LAB_INSTANCE_PROFILE + " via iam:GetInstanceProfile"
+    try:
+        result = runner(_aws_argv(profile, args), dict(env))
+    except Exception:
+        raise CheckError(failure) from None
+    if result.returncode != 0:
+        # AWS error text can contain principal details. Report only known error codes.
+        if "(NoSuchEntity)" in result.stderr:
+            raise CheckError(profile + ": " + LAB_INSTANCE_PROFILE + " instance profile not found")
+        for code in ("AccessDenied", "AccessDeniedException", "ExpiredToken", "InvalidClientTokenId"):
+            if "(" + code + ")" in result.stderr:
+                raise CheckError(failure + ": " + code)
+        raise CheckError(failure)
+
+
 def _preflight(
     runner: AwsRunner,
     env: Dict[str, str],
@@ -406,11 +427,7 @@ def _preflight(
     is_dev: bool,
     bucket_prefix: str = "sumak-dev",
 ) -> None:
-    # Read-only preflight. LabInstanceProfile must exist in every account of the environment.
-    # is_dev: the environment's primary account (needs the Lab EKS roles); False: dev integration.
-    if not _aws_ok(runner, env, profile,
-                   ["iam", "get-instance-profile", "--instance-profile-name", LAB_INSTANCE_PROFILE]):
-        raise CheckError(profile + ": " + LAB_INSTANCE_PROFILE + " instance profile not found")
+    _check_instance_profile(runner, env, profile)
     emit("OK " + profile + ": " + LAB_INSTANCE_PROFILE + " exists")
 
     if is_dev:

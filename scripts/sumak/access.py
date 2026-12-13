@@ -20,6 +20,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence
 
@@ -61,7 +62,21 @@ class Result(NamedTuple):
 Runner = Callable[..., Result]
 
 
+STDIN_URI = "file:///dev/stdin"
+
+
 def default_runner(argv: List[str], env: Dict[str, str], stdin_text: Optional[str] = None) -> Result:
+    if argv[:3] == ["aws", "--profile", "sumak-qa"] and stdin_text is not None and "--cli-input-json" in argv:
+        index = argv.index("--cli-input-json") + 1
+        if argv[index:index + 1] == [STDIN_URI]:
+            # AWS CLI rejects non-regular files for JSON input. Never put the payload in argv.
+            _log(logging.DEBUG, "aws_input", "using private QA CLI input")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as handle:
+                handle.write(stdin_text)
+                handle.flush()
+                args = list(argv)
+                args[index] = "file://" + handle.name
+                return default_runner(args, env)
     c = subprocess.run(argv, env=env, input=stdin_text, stdin=None if stdin_text is not None else subprocess.DEVNULL,
                        capture_output=True, text=True, check=False)
     return Result(c.returncode, c.stdout or "", c.stderr or "")
