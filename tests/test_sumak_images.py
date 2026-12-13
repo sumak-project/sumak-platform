@@ -175,6 +175,29 @@ class ImagesTest(unittest.TestCase):
         self.assertEqual(images.select_images("rabbitmq", "qa")[0].mirror_of, images.RABBITMQ_UPSTREAM)
         self.assertEqual(images.select_images("rabbitmq", "dev")[0].mirror_of, images.DEV_RABBITMQ_UPSTREAM)
 
+    def test_otel_collector_is_explicit_qa_only_pinned_mirror(self):
+        selected = images.select_images("otel-collector", "qa")
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0].name, "otel-collector")
+        self.assertEqual(
+            selected[0].mirror_of,
+            "otel/opentelemetry-collector-contrib:0.167.0@"
+            "sha256:cdae41ea60d3fda9039c190dfa63a520258087b16cfaef4aae5e4777ba739a5f",
+        )
+        self.assertNotIn("otel-collector", [s.name for s in images.select_images(None, "qa")])
+        for environment in ("dev", "prod"):
+            with self.subTest(environment=environment):
+                with self.assertRaises(images.ImagesError):
+                    images.select_images("otel-collector", environment)
+
+    def test_qa_otel_collector_rejects_scan_bypasses_before_any_runner_call(self):
+        for options in ({"skip_scan": True}, {"allow_vulnerable": True}):
+            with self.subTest(options=options):
+                runner = FakeRunner()
+                with self.assertRaisesRegex(images.ImagesError, "clean HIGH/CRITICAL scan"):
+                    run(self.root, runner, only="otel-collector", **options)
+                self.assertEqual(runner.calls, [])
+
     def test_dirty_tree_refused_unless_allowed(self):
         r = FakeRunner()
         with self.assertRaises(images.ImagesError):

@@ -70,6 +70,9 @@ IMAGE_NAMES = tuple(i.name for i in IMAGES)
 N8N_IMAGES = tuple(ImageSpec(n, "infra/images/" + n + "/Dockerfile", "infra/images/" + n)
                    for n in ("n8n", "n8n-postgres", "n8n-nginx"))
 N8N_IMAGE_NAMES = tuple(i.name for i in N8N_IMAGES)
+QA_COLLECTOR = ImageSpec("otel-collector", mirror_of=(
+    "otel/opentelemetry-collector-contrib:0.167.0@"
+    "sha256:cdae41ea60d3fda9039c190dfa63a520258087b16cfaef4aae5e4777ba739a5f"))
 
 
 def _log(level: int, operation: str, message: str, **fields) -> None:
@@ -126,12 +129,13 @@ def select_images(only: Optional[str], environment: str = "qa") -> List[ImageSpe
         inventory = tuple(i._replace(mirror_of=DEV_RABBITMQ_UPSTREAM) if i.name == "rabbitmq" else i for i in IMAGES)
     if not only:
         return [i for i in inventory if i.name in allowed]
-    known = tuple(allowed) + N8N_IMAGE_NAMES
+    extras = N8N_IMAGES + ((QA_COLLECTOR,) if environment == "qa" else ())
+    known = tuple(allowed) + tuple(i.name for i in extras)
     wanted = [n.strip() for n in only.split(",") if n.strip()]
     unknown = [n for n in wanted if n not in known]
     if unknown or not wanted:
         raise ImagesError("unknown image(s): " + ",".join(unknown or [only]) + " (known: " + ", ".join(known) + ")")
-    return [i for i in inventory + N8N_IMAGES if i.name in wanted]
+    return [i for i in inventory + extras if i.name in wanted]
 
 
 def digests_path(repo_root: str, environment: str) -> str:
@@ -301,6 +305,8 @@ def run_images(environment: str, account_id: str, aws_profile: str, aws_env: Dic
     if environment not in ENVIRONMENTS:
         raise ImagesError("unknown environment: " + environment)
     specs = select_images(only, environment)
+    if QA_COLLECTOR in specs and (skip_scan or allow_vulnerable):
+        raise ImagesError("QA collector requires a clean HIGH/CRITICAL scan")
     secret_list: List[str] = list(secrets)
     _log(logging.INFO, "images", "start", environment=environment, images=",".join(s.name for s in specs),
          dry_run=dry_run)

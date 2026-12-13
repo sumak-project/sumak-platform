@@ -13,6 +13,24 @@ provider "aws" {
   }
 }
 
+module "otel_collector_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/otel-collector"
+
+  tags = {
+    Artifact    = "otel-collector"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "otel" {
+  for_each          = toset(["logs", "emf"])
+  name              = "/sumak/qa/otel/${each.key}"
+  retention_in_days = 7
+}
+
 module "keycloak_ecr" {
   source = "../../../../../modules/ecr-repository"
 

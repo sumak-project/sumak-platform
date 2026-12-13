@@ -1,0 +1,5 @@
+apiVersion: v2
+name: qa-otel
+description: Private SUMAK QA OTLP gateway
+version: 0.1.0
+appVersion: "0.167.0"
