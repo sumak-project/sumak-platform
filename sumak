@@ -45,6 +45,9 @@ command="${1:-}"
 NEEDS_DOCKER_SOCKET=0
 NETWORK_ARGS=()
 DEPLOY_ENV_ARGS=()
+if [[ ( "$command" == deploy || "$command" == up ) && "${2:-}" == qa && -n "${SUMAK_QA_WEB_ORIGIN:-}" ]]; then
+  DEPLOY_ENV_ARGS+=(--env SUMAK_QA_WEB_ORIGIN)
+fi
 
 case "$command" in
   check)

@@ -108,6 +108,9 @@ class RequestLoggingFilter implements WebFilter {
     if (routes.isToken(exchange)) {
       return "token_exchange";
     }
+    if (routes.isBrowserOidc(exchange)) {
+      return "browser_oidc";
+    }
     var method = exchange.getRequest().getMethod();
     String path = exchange.getRequest().getPath().value();
     if (path.equals("/version") || path.equals("/health") || path.startsWith("/health/")) {

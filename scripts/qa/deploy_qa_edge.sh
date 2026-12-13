@@ -19,14 +19,15 @@ aws ecr describe-images --region us-east-1 --repository-name "sumak/qa/$componen
   --image-ids "imageDigest=$digest" --query 'imageDetails[0].imageDigest' --output text >/dev/null
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+python3 "$root/scripts/qa/browser_edge.py" --check-origin
 namespace=sumak-qa
 domain="$namespace.svc.cluster.local"
 kubectl get deployment keycloak --namespace "$namespace" >/dev/null
 
-# The issuer is the fixed Keycloak host name. Plain HTTP stays inside the cluster.
+# Only issuer validation uses the browser origin; JWKS stays inside the cluster.
 keycloak="http://keycloak.$domain:8080"
-realm="$keycloak/realms/sumak-qa"
-jwks="$realm/protocol/openid-connect/certs"
+realm="$SUMAK_QA_WEB_ORIGIN/realms/sumak-qa"
+jwks="$keycloak/realms/sumak-qa/protocol/openid-connect/certs"
 
 notify_args=()
 if [[ "$component" == bff-admin ]]; then

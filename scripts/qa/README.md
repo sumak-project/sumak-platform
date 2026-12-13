@@ -191,3 +191,56 @@ from this document. AWS apply, deployment, Keycloak/RDS operations, smoke, and
 notification against live QA remain **NOT_RUN** until an approved run produces
 verifiable evidence. See [the operator tools overview](../../infra/tools/README.md)
 and [n8n runbook](../../integration/n8n/RUNBOOK.md).
+
+## SCRUM-302: QA browser OIDC recovery
+
+The browser edge renderer is a **render-only** helper:
+
+```text
+python3 scripts/qa/browser_edge.py <QA-HTTPS-origin> <webhook-host> <ALB-DNS> <ACM-certificate-name>
+```
+
+It validates the supplied QA endpoint values and prints a shell payload; it does
+not discover infrastructure, call AWS, connect to a host, or apply the rendered
+configuration. Treat rendered output as a proposed operational change: review
+it before any separately authorized execution. Never place credentials or
+tokens in arguments or output. Use read-only sources to obtain both hosts, ALB DNS
+name, and certificate name; do not hard-code environment-specific values in
+tracked files.
+
+`SUMAK_QA_WEB_ORIGIN` must be injected through the private QA deployment
+environment and used only when `SUMAK_ENV=qa` and the target is `sumak-qa`.
+It identifies the browser callback/origin; it is distinct from the webhook
+host. `scripts/sumak/access.py` validates it as a public HTTPS issuer origin;
+OIDC issuer validation uses that public origin while JWKS retrieval remains
+private at the in-cluster Keycloak URL. Do not log tokens, cookies, passwords,
+or credentials.
+
+The QA realm may be absent or stale because its current storage is ephemeral.
+Do not assume the desired OIDC client exists merely because a realm file or
+seed definition is present. Verify the existing QA realm/client state through
+the approved private QA workflow before relying on it; any realm reseed or
+infrastructure operation requires its own authorization and is outside this
+render-only helper.
+
+The legacy `deploy_qa_platform.sh`, `deploy_qa_service.sh` (identity only),
+and `deploy_qa_edge.sh` paths require `SUMAK_QA_WEB_ORIGIN` in their environment.
+They validate it before configuring OIDC; the newer `./sumak` QA workflow
+passes the variable only to QA `up`/`deploy` execution. For administrator
+recovery, the private bootstrap checks successful password authentication via
+the existing QA CLI client before binding the generated Keycloak subject to
+the privileged identity account; it does not read or log the token. The
+browser client uses Authorization Code with PKCE S256 only. Use the public
+origin `https://qa.<domain>` without a trailing slash. Browser administrator
+rotation is not supported by this recovery path; do not use `--rotate-admin`
+with `SUMAK_QA_WEB_ORIGIN`.
+
+Relevant tracked sources: [`access.py`](../sumak/access.py),
+[`up.py`](../sumak/up.py), [`deploy.py`](../sumak/deploy.py),
+[`sumak`](../../sumak), the [QA realm seed](../../infra/k8s/qa/sumak-qa-realm.json),
+and the [browser edge renderer](browser_edge.py). Validation references:
+[`test_sumak_up.py`](../../tests/test_sumak_up.py),
+[`test_sumak_deploy.py`](../../tests/test_sumak_deploy.py), and
+[`test_qa_browser_edge.py`](../../tests/test_qa_browser_edge.py). Local checks
+and PR CI results must be recorded with their actual command output; no live QA
+recovery is claimed by this operational note.

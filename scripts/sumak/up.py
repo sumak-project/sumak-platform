@@ -24,6 +24,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -186,14 +187,28 @@ def admin_ids(environment: str) -> Dict[str, str]:
             "role": str(uuid.uuid5(base, "role_assignment"))}
 
 
-def admin_sql(environment: str) -> str:
+def admin_sql(environment: str, origin: str = "", subject: str = "") -> str:
     """Same rows as infra/k8s/qa/seed_demo_superadmin.sql, for this environment's realm. No secrets in it."""
     ids = admin_ids(environment)
     issuer = "http://keycloak.sumak-" + environment + ".svc.cluster.local:8080/realms/sumak-" + environment
+    conflict = "ON CONFLICT DO NOTHING;"
+    if origin:
+        if environment != "qa" or not access.valid_qa_origin(origin):
+            raise UpError("Invalid QA browser origin")
+        issuer = origin + "/realms/sumak-qa"
+        ids["user"] = str(uuid.UUID(subject))
+        conflict = ("ON CONFLICT (id) DO UPDATE SET issuer=EXCLUDED.issuer, subject=EXCLUDED.subject, "
+                    "row_version=identity_account.row_version+1 WHERE identity_account.channel='STAFF' "
+                    "AND (identity_account.issuer,identity_account.subject) IS DISTINCT FROM "
+                    "(EXCLUDED.issuer,EXCLUDED.subject);\n"
+                    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM identity_account WHERE id='" + ids["account"] +
+                    "' AND channel='STAFF' AND status='ACTIVE' AND issuer='" + issuer +
+                    "' AND subject='" + ids["user"] + "') THEN RAISE EXCEPTION 'QA account mismatch'; "
+                    "END IF; END $$;")
     return ("BEGIN;\nSET LOCAL ROLE identity_owner;\n"
             "INSERT INTO identity_account (id, issuer, subject, channel, status, row_version)\n"
             "VALUES ('" + ids["account"] + "', '" + issuer + "', '" + ids["user"] + "', 'STAFF', 'ACTIVE', 1)\n"
-            "ON CONFLICT DO NOTHING;\n"
+            + conflict + "\n"
             "INSERT INTO role_assignment (id, account_id, role_code, scope_type, scope_ref, valid_from, granted_by_ref)\n"
             "VALUES ('" + ids["role"] + "', '" + ids["account"] + "', 'SUPER_ADMINISTRATOR', 'GLOBAL', 'GLOBAL',\n"
             "        CURRENT_TIMESTAMP, 'sumak-up')\nON CONFLICT DO NOTHING;\nCOMMIT;\n")
@@ -231,6 +246,12 @@ def run_admin(environment, env: Dict[str, str], repo_root: str, rotate: bool = F
     if name not in SUPPORTED_ENVIRONMENTS:
         raise UpError("admin supports only " + "/".join(SUPPORTED_ENVIRONMENTS))
     profile, sname = environment.aws_profile, admin_secret_name(name)
+    origin = env.get("SUMAK_QA_WEB_ORIGIN", "") if name == "qa" else ""
+    subject = ""
+    if origin and not access.valid_qa_origin(origin):
+        raise UpError("Invalid QA browser origin")
+    if origin and rotate:
+        raise UpError("Rotate the QA browser administrator through a separate credential change")
     aws = ["aws", "--profile", profile, "--region", access.REGION]
     leaked: List[str] = []
 
@@ -275,11 +296,54 @@ def run_admin(environment, env: Dict[str, str], repo_root: str, rotate: bool = F
             kenv = dict(env, KUBECONFIG=eks["kubeconfig"])
             script = (KCADM_SCRIPT.replace("__ROTATE__", "1" if (rotate and fresh) else "0")
                       .replace("__ID__", admin_ids(name)["user"]).replace("__REALM__", "sumak-" + name))
+            payload = keycloak_user_json(name, password)
+            if origin:
+                # Keycloak generates the subject. Verify control before binding a privileged
+                # account, even when the username already exists after a partial recovery.
+                script = """set -eu
+K=/opt/keycloak/bin/kcadm.sh
+export HOME=/tmp/bootstrap-$$
+mkdir -m 700 "$HOME"
+trap 'rm -rf "$HOME"' EXIT
+IFS= read -r grant
+$K config credentials --config "$HOME/kcadm.config" --server http://localhost:8080 --realm master \\
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
+lookup() { $K get users --config "$HOME/kcadm.config" -r sumak-qa -q username=sumak-admin -q exact=true --fields id; }
+existing=$(lookup)
+if [[ $existing == *'"id"'* ]]; then
+  echo ADMIN_EXISTS
+else
+  $K create users --config "$HOME/kcadm.config" -r sumak-qa -f - >/dev/null
+  echo ADMIN_CREATED
+fi
+candidate=$(lookup)
+exec 3<>/dev/tcp/127.0.0.1/8080
+printf 'POST /realms/sumak-qa/protocol/openid-connect/token HTTP/1.1\\r\\nHost: localhost:8080\\r\\nConnection: close\\r\\nContent-Type: application/x-www-form-urlencoded\\r\\nContent-Length: %d\\r\\n\\r\\n%s' "${#grant}" "$grant" >&3
+IFS= read -r -t 15 status <&3
+[[ "$status" == "HTTP/1.1 200 "* ]]
+exec 3>&-
+[[ "$candidate" == "$(lookup)" ]]
+printf '%s\\n' "$candidate"
+"""
+                grant = urllib.parse.urlencode(dict(client_id="sumak-qa-cli", grant_type="password",
+                                                    username=ADMIN_USERNAME, password=password))
+                payload = grant + "\n" + payload
             kc = _run(runner, ["kubectl", "exec", "-i", "--namespace", "sumak-" + name, "deploy/keycloak", "--",
-                               "bash", "-c", script], kenv, keycloak_user_json(name, password), "keycloak user")
+                               "bash", "-c", script], kenv, payload, "keycloak user")
             if kc.returncode != 0:
+                if origin:
+                    raise UpError("QA administrator verification failed")
                 raise UpError("keycloak admin user failed (kubectl status " + str(kc.returncode) + "): "
                               + redact((kc.stderr or "").strip()[-300:]))
+            if origin:
+                try:
+                    marker, result = kc.stdout.strip().split("\n", 1)
+                    if marker not in ("ADMIN_EXISTS", "ADMIN_CREATED"):
+                        raise ValueError
+                    [user] = json.loads(result)
+                    subject = str(uuid.UUID(user["id"]))
+                except (IndexError, ValueError, TypeError, KeyError, AttributeError):
+                    raise UpError("Could not verify a unique QA administrator subject") from None
             _log(logging.INFO, "admin", "keycloak user ensured", environment=name,
                  created="ADMIN_CREATED" in kc.stdout)
         with access.terminate_on_signals(), access.rds_access(environment, env, runner, **tunnel_kwargs) as rds:
@@ -290,8 +354,10 @@ def run_admin(environment, env: Dict[str, str], repo_root: str, rotate: bool = F
             leaked.append(master_pw)
             psql_env = dict(env, PGPASSWORD=master_pw, PGSSLMODE="require", PGCONNECT_TIMEOUT="15")
             ps = _run(runner, psql_argv(port, user, database="sumak_identity", extra=["-f", "-"]), psql_env,
-                      admin_sql(name), "identity rows")
+                      admin_sql(name, origin, subject), "identity rows")
             if ps.returncode != 0:
+                if origin:
+                    raise UpError("QA administrator account binding failed")
                 raise UpError("identity-svc rows failed (psql status " + str(ps.returncode) + "): "
                               + redact((ps.stderr or "").strip()[:300]))
     except (AccessError, BootstrapError) as exc:

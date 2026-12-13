@@ -25,6 +25,9 @@ esac
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [[ "$service" == identity ]]; then
+  python3 "$root/scripts/qa/browser_edge.py" --check-origin
+fi
 namespace=sumak-qa
 prefix="${service^^}"
 image="183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/$release@$digest"
@@ -138,7 +141,7 @@ if [[ "$service" == identity ]] &&
   oidc=true
   keycloak="http://keycloak.$namespace.svc.cluster.local:8080"
   realm="$keycloak/realms/sumak-qa"
-  env_args+=(--from-literal="IDENTITY_OIDC_ISSUER=$realm"
+  env_args+=(--from-literal="IDENTITY_OIDC_ISSUER=$SUMAK_QA_WEB_ORIGIN/realms/sumak-qa"
     --from-literal=IDENTITY_OIDC_AUDIENCE=identity-svc
     --from-literal="IDENTITY_OIDC_JWKS_URI=$realm/protocol/openid-connect/certs"
     --from-literal=IDENTITY_OIDC_ALLOW_HTTP_JWKS=true
