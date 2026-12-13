@@ -62,7 +62,7 @@ IMAGES = (
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
     ImageSpec("kafka", "infra/images/kafka/Dockerfile", "infra/images/kafka"),
-    ImageSpec("keycloak", "infra/images/keycloak/Dockerfile", "infra/images/keycloak"),
+    ImageSpec("keycloak", "infra/images/keycloak/Dockerfile"),
     ImageSpec("rabbitmq", mirror_of=RABBITMQ_UPSTREAM),
 )
 IMAGE_NAMES = tuple(i.name for i in IMAGES)
