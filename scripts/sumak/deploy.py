@@ -497,7 +497,7 @@ class Deployer:
         self.wait_rollout(component)
 
     # -- platform
-    def platform(self, selected: Sequence[str]) -> None:
+    def platform(self, selected: Sequence[str], rds: Optional[access.RdsInfo] = None) -> None:
         names = [c for c in PLATFORM if c in selected]
         if not names:
             return
@@ -514,6 +514,15 @@ class Deployer:
         self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, grpc_keys)
         k8s = os.path.join(self.repo_root, "infra", "k8s", self.name)
         if "keycloak" in names:
+            if self.name == "qa":
+                if rds is None:
+                    raise DeployError("keycloak: QA requires the RDS endpoint")
+                role = "keycloak_runtime"
+                self.apply("keycloak", secret("keycloak-db", self.ns, {
+                    "KC_DB_URL": f"jdbc:postgresql://{rds.host}:{rds.port}/sumak_keycloak?sslmode=require",
+                    "KC_DB_USERNAME": role,
+                    "KC_DB_PASSWORD": self.secret_value("keycloak", secret_name(self.name, role)),
+                }), server_side=True)
             realm_file = "sumak-" + self.name + "-realm.json"
             with open(os.path.join(k8s, realm_file), "r", encoding="utf-8") as fh:
                 template = fh.read()
@@ -800,14 +809,15 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
     try:
         with access.terminate_on_signals(), access.eks_access(environment, repo_root, env, runner, **tunnel_kwargs) as eks:
             dep.kenv["KUBECONFIG"] = eks["kubeconfig"]
-            dep.platform(components)
-            done += [c for c in PLATFORM if c in components]
             svc = [c for c in SERVICES if c in components]
-            if svc:
+            info = None
+            if svc or (name == "qa" and "keycloak" in components):
                 info = access.find_rds(runner, env, environment.aws_profile, access.rds_identifier(environment))
-                for c in svc:
-                    dep.service(c, info.host, info.port)
-                    done.append(c)
+            dep.platform(components, info)
+            done += [c for c in PLATFORM if c in components]
+            for c in svc:
+                dep.service(c, info.host, info.port)
+                done.append(c)
             for c in EDGE:
                 if c in components:
                     dep.edge(c)

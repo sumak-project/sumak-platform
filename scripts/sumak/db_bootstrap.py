@@ -6,7 +6,7 @@ For identity-svc, config-svc, citizen-profile-svc and (QA only) notification-svc
 database sumak_<svc> owned by the owner role, and the grants/default privileges of the former
 infra/accounts/*/postgresql/bootstrap.sql. Passwords (32 random bytes, hex) are stored in Secrets Manager
 under the names the deploy scripts read (`rds-core-<env>/<svc>-<migration|runtime>`, plain string value);
-the Kubernetes Secrets are still built from them by scripts/<env>/deploy_*.sh.
+deploy.py builds Kubernetes Secrets from them. QA Keycloak runs its own schema upgrades with one login.
 
 Safe to re-run: an existing role keeps its password and its secret is not touched unless --rotate.
 The RDS master secret is read from Secrets Manager into memory and handed to psql only through the
@@ -48,11 +48,18 @@ def database_services(environment: str) -> List[Tuple[str, str, str]]:
         allowed = release_names(environment)
     except ImagesError as exc:
         raise BootstrapError(str(exc)) from exc
-    return [service for service in SERVICES if service[2] in allowed]
+    services = [service for service in SERVICES if service[2] in allowed]
+    if environment == "qa" and "keycloak" in allowed:
+        services.append(("keycloak", "keycloak", "keycloak"))
+    return services
+
+
+def login_kinds(prefix: str) -> Tuple[str, ...]:
+    return ("runtime",) if prefix == "keycloak" else KINDS
 
 
 def role_names(environment: str = "qa") -> List[str]:
-    return [p + "_" + k for p, _d, _s in database_services(environment) for k in KINDS]
+    return [p + "_" + k for p, _d, _s in database_services(environment) for k in login_kinds(p)]
 
 
 def secret_name(environment: str, role: str) -> str:
@@ -71,7 +78,7 @@ def build_sql(pending: Sequence[str], rotate: Sequence[str], environment: str = 
             "SELECT 'CREATE ROLE " + owner + " NOLOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '" + owner + "') \\gexec",
             "GRANT " + owner + " TO CURRENT_USER WITH INHERIT TRUE, SET TRUE;",
         ]
-        for k in KINDS:
+        for k in login_kinds(p):
             role = p + "_" + k
             if role in pending:
                 lines.append("SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', '"
@@ -84,6 +91,16 @@ def build_sql(pending: Sequence[str], rotate: Sequence[str], environment: str = 
             + db + "') \\gexec",
             "\\connect " + db,
             "REVOKE CONNECT, TEMPORARY ON DATABASE " + db + " FROM PUBLIC;",
+        ]
+        if p == "keycloak":
+            # Liquibase creates and upgrades its own objects, without database ownership.
+            lines += [
+                "GRANT CONNECT ON DATABASE sumak_keycloak TO keycloak_runtime;",
+                "GRANT USAGE, CREATE ON SCHEMA public TO keycloak_runtime;",
+                "",
+            ]
+            continue
+        lines += [
             "GRANT CONNECT ON DATABASE " + db + " TO " + p + "_migration, " + p + "_runtime;",
             "GRANT " + owner + " TO " + p + "_migration;",
             "ALTER DEFAULT PRIVILEGES FOR ROLE " + owner + " IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO " + p + "_runtime;",

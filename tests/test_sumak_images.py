@@ -154,6 +154,18 @@ class ImagesTest(unittest.TestCase):
         run(self.root, r, only="keycloak", skip_scan=True)
         self.assertEqual(len(r.names(["docker", "push"])), 1)
 
+    def test_keycloak_database_build_arg_is_qa_only(self):
+        qa = FakeRunner()
+        run(self.root, qa, only="keycloak", skip_scan=True)
+        qa_build = next(c for c in qa.names(["docker", "buildx", "build"]))
+        self.assertIn("--build-arg", qa_build)
+        self.assertIn("KC_DB=postgres", qa_build)
+
+        prod = FakeRunner()
+        run_prod(self.root, prod, only="keycloak", skip_scan=True)
+        prod_build = next(c for c in prod.names(["docker", "buildx", "build"]))
+        self.assertFalse(any(arg == "KC_DB=postgres" for arg in prod_build))
+
     def test_mirror_pulls_pinned_reference(self):
         r = FakeRunner()
         run(self.root, r, only="rabbitmq", skip_scan=True)

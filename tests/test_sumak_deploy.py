@@ -164,6 +164,34 @@ class DeployTest(unittest.TestCase):
         self.assertNotIn("${SUMAK_QA_WEB_ORIGIN}", calls)
         self.assertIn("${IDENTITY_ADMIN_CLIENT_SECRET}", calls)
 
+    def test_qa_keycloak_database_credentials_are_loaded_from_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake()
+        run(self.root, fake, only="keycloak")
+
+        self.assertIn("rds-core-qa/keycloak-runtime",
+                      [c[0][c[0].index("--secret-id") + 1] for c in fake.calls
+                       if c[0][0] == "aws" and "secretsmanager" in c[0]])
+        manifest = next(json.loads(stdin) for argv, stdin, _env in fake.calls
+                        if argv[:3] == ["kubectl", "apply", "--server-side"] and stdin
+                        and '"kind": "Secret"' in stdin and '"keycloak-db"' in stdin)
+        self.assertEqual(manifest["stringData"], {
+            "KC_DB_URL": "jdbc:postgresql://db.rds:5432/sumak_keycloak?sslmode=require",
+            "KC_DB_USERNAME": "keycloak_runtime",
+            "KC_DB_PASSWORD": RUNTIME_PW,
+        })
+        self.assertNotIn(MIGRATION_PW, json.dumps(manifest))
+
+    def test_prod_keycloak_does_not_read_or_create_qa_database_secret(self):
+        make_repo(self.root, env="prod")
+        fake = Fake(account="444455556666")
+        run(self.root, fake, env=PROD, account="444455556666", only="keycloak")
+        self.assertFalse(any("rds-core-prod/keycloak-runtime" in " ".join(argv)
+                             or "rds-core-qa/keycloak-runtime" in " ".join(argv)
+                             for argv, _stdin, _env in fake.calls))
+        self.assertFalse(any(stdin and '"keycloak-db"' in stdin
+                             for _argv, stdin, _env in fake.calls))
+
     def test_qa_origin_missing_or_invalid_is_rejected_without_external_calls(self):
         make_repo(self.root)
         for origin in (None, "", "http://qa.example.com", "https://example.com", "not a URL"):
