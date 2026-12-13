@@ -39,6 +39,9 @@ services:
       WEBHOOK_URL: https://${N8N_PUBLIC_HOST}/
       SUMAK_ENVIRONMENT: ${SUMAK_ENVIRONMENT:?missing environment}
       TELEGRAM_API_BASE_URL: https://api.telegram.org
+      # "Connect with Telegram": getUpdates polling and the signed call to notification-svc (private path).
+      SUMAK_TELEGRAM_POLLING: ${SUMAK_TELEGRAM_POLLING:-false}
+      SUMAK_TELEGRAM_LINK_URL: ${SUMAK_TELEGRAM_LINK_URL:-}
       N8N_ENDPOINT_WEBHOOK: hooks
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: crypto,fs

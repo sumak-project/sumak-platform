@@ -46,7 +46,7 @@ DEV_DIR_REL = envs.ENVIRONMENTS["dev"].account_dir_rel
 ROOTS, EXCLUDED_ROOTS = envs.ROOTS, envs.EXCLUDED_ROOTS  # ordered; later slice
 STATE_KEY = envs.ENVIRONMENTS["dev"].state_key.replace("{env}", "dev")
 UPSTREAM = {"network-boundaries": ("network",), "bastion": ("network",), "eks": ("network",),
-            "alb": ("network-boundaries",), "n8n": ("network",), "n8n-connectivity": ("network",),
+            "alb": ("network-boundaries",), "n8n": ("network", "eks"), "n8n-connectivity": ("network",),
             "admin-access": ("eks", "bastion"), "postgresql": ("network", "eks", "bastion")}
 LAB_EKS_CLUSTER_ROLE, LAB_EKS_NODE_ROLE = "LabEksClusterRole", "LabEksNodeRole"
 BASTION_NAME_TAG, CLUSTER_NAME = envs.ENVIRONMENTS["dev"].bastion_name_tag, envs.ENVIRONMENTS["dev"].cluster_name

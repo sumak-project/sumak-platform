@@ -22,5 +22,22 @@ case "$TELEGRAM_BOT_TOKEN" in ""|__UNSET__) exit 1 ;; esac
 case "$SUMAK_TELEGRAM_TEST_CHAT_ID" in ""|__UNSET__) exit 1 ;; esac
 export SUMAK_NOTIFY_WEBHOOK_CREDENTIAL SUMAK_NOTIFY_WEBHOOK_HMAC_KEY
 export TELEGRAM_BOT_TOKEN SUMAK_TELEGRAM_TEST_CHAT_ID
+# "Connect with Telegram": only where the environment has a private path to notification-svc.
+if [ "${SUMAK_TELEGRAM_POLLING:-false}" = "true" ]; then
+  test -n "${SUMAK_TELEGRAM_LINK_URL:-}"
+  SUMAK_TELEGRAM_LINK_CREDENTIAL=$(cat /run/notify/telegram-link-credential)
+  SUMAK_TELEGRAM_LINK_HMAC_KEY=$(cat /run/notify/telegram-link-hmac-key)
+  test -n "$SUMAK_TELEGRAM_LINK_CREDENTIAL"
+  test -n "$SUMAK_TELEGRAM_LINK_HMAC_KEY"
+  test "$SUMAK_TELEGRAM_LINK_CREDENTIAL" != "$SUMAK_TELEGRAM_LINK_HMAC_KEY"
+  export SUMAK_TELEGRAM_LINK_CREDENTIAL SUMAK_TELEGRAM_LINK_HMAC_KEY
+  log INFO "importing Telegram link workflow"
+  n8n import:workflow --input=/opt/sumak/workflows/sumak-telegram-link.json
+  n8n publish:workflow --id=sumakTelegramLink001
+else
+  log DEBUG "Telegram link polling disabled"
+  # An earlier run may have left it published.
+  n8n unpublish:workflow --id=sumakTelegramLink001 >/dev/null 2>&1 || true
+fi
 log INFO "starting notification workflow"
 exec n8n start

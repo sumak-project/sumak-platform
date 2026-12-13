@@ -40,6 +40,16 @@ NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
 CHART = os.path.join("infra", "helm", "service")
 GRPC_TOKEN_SECRET = "grpc-service-tokens"
 KEYCLOAK_SECRET = "keycloak-secrets"
+# "Connect with Telegram" inbound path: internal NLB of the n8n root -> this NodePort -> notification-svc listener.
+# The NodePort must match `node_port` of infra/modules/n8n-link-path.
+TELEGRAM_LINK_PORT = 8081
+TELEGRAM_LINK_NODE_PORT = 30481
+# Public Firebase web identifiers: SUMAK_FIREBASE_<NAME> (as in apps/admin-web) -> GATEWAY_FIREBASE_<NAME>.
+FIREBASE_NAMES = ("API_KEY", "AUTH_DOMAIN", "PROJECT_ID", "MESSAGING_SENDER_ID", "APP_ID", "VAPID_KEY")
+# FCM service account: the operator gives a file path; it only travels through kubectl's stdin.
+FCM_FILE_SETTING = "NOTIFICATION_FCM_CREDENTIAL_HOST_FILE"
+FCM_SECRET = "notification-fcm"
+FCM_MOUNT = "/etc/sumak/fcm"
 
 
 class DeployError(Exception):
@@ -124,6 +134,37 @@ def load_digests(repo_root: str, environment: str, components: Sequence[str]) ->
     return digests
 
 
+def firebase_settings(settings: Mapping[str, str], components: Sequence[str]) -> Dict[str, str]:
+    """Gateway Firebase variables; {} when none is set, an error when only some are."""
+    if "api-gateway" not in components:
+        return {}
+    found = {n: settings.get("SUMAK_FIREBASE_" + n, "").strip() for n in FIREBASE_NAMES}
+    missing = ["SUMAK_FIREBASE_" + n for n, v in found.items() if not v]
+    if len(missing) == len(FIREBASE_NAMES):
+        return {}
+    if missing:
+        raise DeployError("incomplete Firebase web configuration, missing: " + ", ".join(missing))
+    return {"GATEWAY_FIREBASE_" + n: v for n, v in found.items()}
+
+
+def fcm_credential(settings: Mapping[str, str], components: Sequence[str]) -> str:
+    """Content of the service-account file, or "" when not given. Never echoes the path content."""
+    path = settings.get(FCM_FILE_SETTING, "")
+    if "notification-svc" not in components or not path:
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
+        account = json.loads(text)
+        valid = account.get("type") == "service_account" and bool(account.get("private_key"))
+    except (OSError, ValueError, AttributeError):
+        valid = False
+    if not valid:
+        _log(logging.ERROR, "deploy", "FCM credential file unusable", error_code="fcm_credential_invalid")
+        raise DeployError(FCM_FILE_SETTING + " must point to a readable Firebase service-account JSON file")
+    return text
+
+
 class Notify(NamedTuple):
     url: str          # sensitive
     profile: str
@@ -181,6 +222,14 @@ def secret(name: str, namespace: str, string_data: Optional[Mapping[str, str]] =
     if data:
         m["data"] = dict(data)
     return m
+
+
+def telegram_link_service(namespace: str) -> dict:
+    """NodePort of the signed link listener; only the internal load balancer's security group may reach it."""
+    return {"apiVersion": "v1", "kind": "Service", "metadata": _meta("notification-svc-link", namespace),
+            "spec": {"type": "NodePort", "selector": {"app.kubernetes.io/instance": "notification-svc"},
+                     "ports": [{"name": "link", "protocol": "TCP", "port": TELEGRAM_LINK_PORT,
+                                "targetPort": TELEGRAM_LINK_PORT, "nodePort": TELEGRAM_LINK_NODE_PORT}]}}
 
 
 def b64(text: str) -> str:
@@ -247,6 +296,8 @@ class Deployer:
                  digests: Dict[str, str], notify: Optional[Notify], skip_wait: bool, emit: Callable[[str], None],
                  settings: Optional[Mapping[str, str]] = None):
         self.settings = os.environ if settings is None else settings
+        self.firebase: Dict[str, str] = {}
+        self.fcm = ""
         self.environment, self.account_id, self.repo_root = environment, account_id, repo_root
         self.name = environment.name
         self.profile = environment.aws_profile
@@ -382,6 +433,52 @@ class Deployer:
             self.leaked.append(val)
             out[key] = val
         return out
+
+    def optional_parameter(self, component: str, key: str) -> str:
+        """Value of /sumak/<env>/n8n/<key>, or "" only when the parameter does not exist."""
+        assert self.notify
+        res = self._run(component, ["aws", "--profile", self.notify.profile, "--region", access.REGION, "ssm", "get-parameter",
+                                    "--name", "/sumak/" + self.name + "/n8n/" + key, "--with-decryption",
+                                    "--query", "Parameter.Value", "--output", "text"], self.env, None, False, "ssm get-parameter")
+        if res.returncode == 0:
+            return res.stdout.rstrip("\n")
+        if "ParameterNotFound" in (res.stderr or ""):
+            return ""
+        _log(logging.ERROR, "deploy", "ssm get-parameter failed", component=component, error_code="command_failed",
+             status=res.returncode)
+        raise DeployError(component + ": cannot read the n8n parameter " + key + " (status " + str(res.returncode) + ")")
+
+    def telegram_link(self, component: str) -> None:
+        """Inbound secrets and private NodePort, only where the n8n root created the path (its URL parameter)."""
+        if not self.optional_parameter(component, "telegram-link-url"):
+            _log(logging.WARNING, "deploy_service", "no Telegram link path; completion stays disabled",
+                 component=component, error_code="telegram_link_absent")
+            self.emit("WARN " + component + ": Telegram account linking disabled (no n8n link path; run ./sumak apply "
+                      + self.name + ")")
+            return
+        values: Dict[str, str] = {}
+        for target, key in (("NOTIFICATION_TELEGRAM_INBOUND_CREDENTIAL", "telegram-link-credential"),
+                            ("NOTIFICATION_TELEGRAM_INBOUND_SECRET", "telegram-link-hmac-key")):
+            values[target] = self.optional_parameter(component, key)
+            if not values[target] or values[target] == "__UNSET__":
+                raise DeployError(component + ": n8n parameter " + key + " is missing; run ./sumak apply " + self.name)
+            self.leaked.append(values[target])
+        self.patch_secret(component, component + "-db", {"stringData": values})
+        self.apply(component, telegram_link_service(self.ns))
+        _log(logging.INFO, "deploy_service", "Telegram link path configured", component=component)
+
+    def fcm_secret(self, component: str) -> List[str]:
+        """Creates or keeps the FCM Secret and returns the helm arguments that mount it."""
+        if self.fcm:
+            self.leaked.append(self.fcm)
+            self.apply(component, secret(FCM_SECRET, self.ns, {"credential.json": self.fcm}), server_side=True)
+            _log(logging.INFO, "deploy_service", "FCM credential applied", component=component)
+        elif not self.exists("secret", FCM_SECRET):
+            _log(logging.WARNING, "deploy_service", "no FCM credential; push delivery stays disabled",
+                 component=component, error_code="fcm_not_configured")
+            self.emit("WARN " + component + ": push delivery disabled (set " + FCM_FILE_SETTING + ")")
+            return []
+        return ["--set-string", "secretFile.name=" + FCM_SECRET, "--set-string", "secretFile.mountPath=" + FCM_MOUNT]
 
     def helm(self, component: str, values_file: str, extra: Sequence[str] = ()) -> None:
         argv = ["upgrade", component, os.path.join(self.repo_root, CHART), "--install", "--namespace", self.ns,
@@ -527,12 +624,23 @@ class Deployer:
                 webhook_keys = ["SUMAK_NOTIFY_WEBHOOK_URL", "SUMAK_NOTIFY_WEBHOOK_CREDENTIAL", "SUMAK_NOTIFY_WEBHOOK_HMAC_KEY"]
             else:
                 webhook_keys = ["NOTIFICATION_N8N_WEBHOOK_URL", "NOTIFICATION_N8N_WEBHOOK_CREDENTIAL", "NOTIFICATION_N8N_WEBHOOK_HMAC_KEY"]
+        if component == "notification-svc" and (self.fcm or self.exists("secret", FCM_SECRET)):
+            cfg["data"]["NOTIFICATION_FCM_CREDENTIAL_FILE"] = FCM_MOUNT + "/credential.json"
         self.apply(component, configmap(component + "-env", self.ns, cfg["data"]))
         if webhook_keys:
             w = self.webhook_values(component)
             self.patch_secret(component, component + "-db", {"stringData": dict(zip(webhook_keys, (w["url"], w["credential"], w["hmac"])))})
             _log(logging.INFO, "deploy_service", "webhook settings applied", component=component)
+        if component == "notification-svc":
+            if not cfg["data"]["NOTIFICATION_TELEGRAM_BOT_USERNAME"]:
+                _log(logging.WARNING, "deploy_service", "NOTIFICATION_TELEGRAM_BOT_USERNAME not set",
+                     component=component, error_code="bot_not_configured")
+                self.emit("WARN " + component + ": NOTIFICATION_TELEGRAM_BOT_USERNAME is not set; "
+                          '"Connect with Telegram" will answer UNAVAILABLE')
+            if self.notify:
+                self.telegram_link(component)
         self.copy_keys(component, component + "-db", cfg["copy"])
+        helm_extra = self.fcm_secret(component) if component == "notification-svc" else []
 
         migration_pw = self.secret_value(component, secret_name(self.name, key + "_migration"))
         mig_secret = component + "-db-migration"
@@ -547,7 +655,7 @@ class Deployer:
         finally:
             # The migration credentials are not needed after the Job finishes (or fails).
             self.kube(component, ["delete", "secret", mig_secret, "--namespace", self.ns, "--ignore-not-found"], check=False)
-        self.helm(component, component + "-values.yaml")
+        self.helm(component, component + "-values.yaml", helm_extra)
         self.restart_and_wait(component)
         _log(logging.INFO, "deploy_service", "done", component=component)
 
@@ -582,6 +690,11 @@ class Deployer:
                    "GATEWAY_OIDC_ALLOW_HTTP_JWKS": "true", "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n,
                    "SERVER_SSL_CERTIFICATE": "file:/etc/tls/tls.crt", "SERVER_SSL_CERTIFICATE_PRIVATE_KEY": "file:/etc/tls/tls.key"}
             self.ensure_gateway_tls()
+            env.update(self.firebase)
+            if not self.firebase:
+                _log(logging.WARNING, "deploy_edge", "no Firebase web configuration; browser push stays disabled",
+                     component=component, error_code="firebase_not_configured")
+                self.emit("WARN " + component + ": browser push disabled (set SUMAK_FIREBASE_*)")
             if self.notify:
                 w = self.webhook_values(component)
                 self.apply(component, secret("api-gateway-notify", self.ns, data={
@@ -638,6 +751,8 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
     # Everything below is local: any failure here happens before an AWS or cluster call.
     check_files(repo_root, name, components)
     digests = load_digests(repo_root, name, components)
+    firebase = firebase_settings(settings, components)
+    fcm = fcm_credential(settings, components)
     derive = False  # qa/prod without an explicit URL take it from the n8n Terraform output
     if name in ("qa", "prod"):
         settings = {"NOTIFY_AWS_PROFILE": environment.aws_profile, "NOTIFY_AWS_ACCOUNT_ID": account_id, **settings}
@@ -660,6 +775,7 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
         return 0
 
     dep = Deployer(environment, account_id, env, repo_root, runner, digests, notify, skip_wait, emit, settings)
+    dep.firebase, dep.fcm = firebase, fcm
     if name == "qa" and not dep.web_origin and set(components).intersection(("keycloak", "identity-svc", *EDGE)):
         raise DeployError("Set SUMAK_QA_WEB_ORIGIN before deploying QA OIDC components")
     # Account guard (STS) and image existence: still before any cluster change.

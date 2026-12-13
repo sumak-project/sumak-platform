@@ -327,7 +327,7 @@ class N8nBeforeItsRootTest(Base):
         self.assertEqual(rc, 0, out)
         self.assertEqual(sorted(account.parameters), sorted("/sumak/qa/n8n/" + k for k in (
             "postgres-password", "encryption-key", "webhook-credential", "webhook-hmac-key", "telegram-bot-token",
-            "telegram-test-chat-id")))
+            "telegram-test-chat-id", "telegram-link-credential", "telegram-link-hmac-key")))
         self.assertEqual(sorted(account.pushed), sorted(n8n.IMAGE_NAMES))
         apply_n8n = account.writes.index("apply n8n")
         self.assertTrue(all(account.writes.index(w) < apply_n8n for w in account.writes
