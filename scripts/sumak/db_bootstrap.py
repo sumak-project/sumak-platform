@@ -148,6 +148,23 @@ def existing_roles(runner, psql_env: Dict[str, str], port: int, user: str, wante
     return sorted(set(line.strip() for line in res.stdout.splitlines() if line.strip()))
 
 
+def verify_login(runner, env, profile: str, environment: str, port: int, role: str, database: str) -> None:
+    """Check the current service credential, never the master connection or a password prompt."""
+    _log(logging.DEBUG, "db_verify_login", "checking existing role", environment=environment)
+    secret = _aws_cli(runner, env, profile, ["secretsmanager", "get-secret-value", "--secret-id",
+                                            secret_name(environment, role), "--query", "SecretString", "--output", "text"])
+    password = secret.stdout.removesuffix("\n")
+    if secret.returncode or not password.strip() or password == "None":
+        raise BootstrapError("cannot read current credential for " + role)
+    args = psql_argv(port, role, database, ["-w", "-t", "-A", "-c", "SELECT current_user;"])
+    try:
+        result = runner(args, dict(env, PGPASSWORD=password, PGSSLMODE="require", PGCONNECT_TIMEOUT="15"))
+    except Exception:
+        raise BootstrapError("cannot verify database login for " + role) from None
+    if result.returncode or result.stdout.strip() != role:
+        raise BootstrapError("database login verification failed for " + role)
+
+
 def store_secret(runner, env, profile: str, name: str, path: str) -> None:
     """put-secret-value from a 0600 file (never argv); create-secret if the placeholder is absent."""
     res = _aws_cli(runner, env, profile, ["secretsmanager", "put-secret-value", "--secret-id", name,
@@ -188,6 +205,13 @@ def run_db_bootstrap(environment, env: Dict[str, str], repo_root: str, rotate: b
             present = existing_roles(runner, psql_env, port, user, wanted)
             pending = [r for r in wanted if r not in present]
             rotating = [r for r in present if rotate and r in wanted]
+            if name == "prod":
+                for prefix, suffix, _ in database_services(name):
+                    for kind in KINDS:
+                        role = prefix + "_" + kind
+                        if role in present:
+                            verify_login(runner, env, profile, name, port, role, "sumak_" + suffix)
+                _log(logging.INFO, "db_verify_login", "existing logins verified", environment=name, count=len(present))
             _log(logging.INFO, "db_bootstrap", "role state", environment=name, existing=len(present), to_create=len(pending),
                  to_rotate=len(rotating))
             passwords = {r: _secrets.token_hex(32) for r in pending + rotating}

@@ -20,6 +20,33 @@ Notification and RabbitMQ are excluded from PROD inventory and provisioning.
 Review existing Terraform state, resources, secrets, and the exact plan before apply.
 This inventory change authorizes no AWS writes or deployment.
 
+## Canonical database bootstrap (SCRUM-307)
+
+Use `./sumak db-bootstrap prod` as the one canonical role/database bootstrap;
+do not use `postgresql/bootstrap.sql` or
+`scripts/prod/bootstrap_prod_database.sh` as alternate bootstrap paths. The
+PROD allowlist is exactly `identity-svc`, `config-svc`, and
+`citizen-profile-svc`. Each has its own database and `NOLOGIN` owner, plus
+separate migration and runtime login roles. These three service owners use the
+existing EKS/service security-group access boundary; the PROD PostgreSQL root
+does not add citizen-specific ingress or broaden database ingress.
+
+For any existing migration or runtime role, the bootstrap reads that role's
+current secret from Secrets Manager and attempts a non-interactive login to
+the owned database with `PGSSLMODE=require` before proceeding with bootstrap
+SQL or any secret write. A failed login or unavailable/malformed secret fails
+closed: no bootstrap SQL runs, and no secret is created, updated, or rotated.
+Do not use `--rotate` to work around a mismatch. Reconcile the role/secret
+discrepancy through a separately reviewed and authorized procedure.
+
+New-role secrets are created only for missing roles as part of the explicitly
+approved bootstrap operation; existing secrets are not silently replaced.
+The database bootstrap retrieves the managed RDS master credential only for
+the database session. It never prints credentials. All database connections,
+including role preflight, require TLS. This ticket's automated tests use
+synthetic credentials and mocks; live PROD login checks, AWS access, plans,
+Terraform applies, and deployments are not performed here.
+
 ## Before starting
 
 1. Use Git and Docker on Linux with Docker socket access. Run `./sumak` from

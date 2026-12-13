@@ -27,8 +27,11 @@ TUNNEL = dict(popen=None, port_factory=lambda: 46000, probe=lambda p: True, slee
 class Fake:
     """Records calls; captures file contents handed over by path while they still exist."""
 
-    def __init__(self, existing=(), psql_rc=0, missing_secret=False):
+    def __init__(self, existing=(), psql_rc=0, missing_secret=False, secret_values=None,
+                 probe_rc=0, probe_stderr=""):
         self.calls, self.existing, self.psql_rc, self.missing_secret = [], list(existing), psql_rc, missing_secret
+        self.secret_values = secret_values or {}
+        self.probe_rc, self.probe_stderr = probe_rc, probe_stderr
         self.sql, self.stored, self.psql_env = None, {}, []
         self.created = []
 
@@ -41,6 +44,11 @@ class Fake:
                 return access.Result(0, json.dumps({"DBInstances": [{"Endpoint": {"Address": "h.rds", "Port": 5432},
                                                                       "MasterUserSecret": {"SecretArn": MASTER_ARN}}]}), "")
             if "get-secret-value" in argv:
+                if "--output" in argv and argv[argv.index("--output") + 1] == "text":
+                    secret_id = argv[argv.index("--secret-id") + 1]
+                    if secret_id == MASTER_ARN:
+                        return access.Result(0, json.dumps({"username": "sumak_admin", "password": MASTER_PW}), "")
+                    return access.Result(0, self.secret_values.get(secret_id, ""), "")
                 return access.Result(0, json.dumps({"username": "sumak_admin", "password": MASTER_PW}), "")
             if "put-secret-value" in argv or "create-secret" in argv:
                 name = argv[argv.index("--secret-id") + 1] if "--secret-id" in argv else argv[argv.index("--name") + 1]
@@ -53,6 +61,10 @@ class Fake:
         if argv[0] == "psql":
             self.psql_env.append(env)
             if "-c" in argv:
+                if "SELECT current_user" in argv[argv.index("-c") + 1]:
+                    role = argv[argv.index("-U") + 1]
+                    return access.Result(self.probe_rc, role + "\n" if not self.probe_rc else "",
+                                         self.probe_stderr)
                 return access.Result(0, "\n".join(self.existing) + "\n", "")
             self.sql = Path(argv[argv.index("-f") + 1]).read_text()
             return access.Result(self.psql_rc, "", "ERROR: boom" if self.psql_rc else "")
@@ -99,7 +111,9 @@ class DbBootstrapTests(unittest.TestCase):
 
     def test_prod_rotation_rewrites_all_six_owned_credentials(self):
         prod = environments.ENVIRONMENTS["prod"]
-        f = Fake(existing=dbb.role_names())
+        roles = dbb.role_names("prod")
+        f = Fake(existing=roles, secret_values={dbb.secret_name("prod", role): "current-" + role
+                                                for role in roles})
         kwargs = dict(TUNNEL, popen=FakePopen())
         rc = dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), rotate=True, runner=f,
                                   emit=lambda _: None, **kwargs)
@@ -109,6 +123,87 @@ class DbBootstrapTests(unittest.TestCase):
         self.assertEqual({name.split("/")[-1] for name in f.stored},
                          {f"{svc}-{kind}" for svc in ("identity", "config", "citizen")
                           for kind in ("migration", "runtime")})
+
+    def test_prod_existing_nonrotating_roles_verify_current_secret_on_owned_database_before_writes(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        roles = dbb.role_names("prod")
+        secret_values = {dbb.secret_name("prod", role): "current-" + role for role in roles}
+        f = Fake(existing=roles, secret_values=secret_values)
+        kwargs = dict(TUNNEL, popen=FakePopen())
+
+        rc = dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), runner=f, emit=lambda _: None, **kwargs)
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(f.stored, {})
+        probes = [(argv, env) for argv, env in f.calls
+                  if argv[0] == "psql" and "-c" in argv
+                  and "SELECT current_user" in argv[argv.index("-c") + 1]]
+        self.assertEqual(len(probes), len(roles))
+        self.assertEqual({argv[argv.index("-U") + 1] for argv, _ in probes}, set(roles))
+        for argv, env in probes:
+            role = argv[argv.index("-U") + 1]
+            self.assertIn("-w", argv)
+            self.assertIn("-t", argv)
+            self.assertIn("-A", argv)
+            self.assertEqual(argv[argv.index("-d") + 1], "sumak_" + role.split("_", 1)[0])
+            self.assertEqual(argv[argv.index("-c") + 1].rstrip(";"), "SELECT current_user")
+            self.assertEqual(env["PGPASSWORD"], secret_values[dbb.secret_name("prod", role)])
+            self.assertEqual(env["PGSSLMODE"], "require")
+        first_write = next(i for i, (argv, _) in enumerate(f.calls)
+                           if (argv[0] == "psql" and "-f" in argv)
+                           or (argv[0] == "aws" and ("put-secret-value" in argv or "create-secret" in argv)))
+        self.assertTrue(all(f.calls.index((argv, env)) < first_write for argv, env in probes))
+        self.assertNotIn("ALTER ROLE", f.sql)
+
+    def test_prod_existing_role_login_failure_aborts_before_writes_and_redacts_failure(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        roles = dbb.role_names("prod")
+        current_secret = "sensitive-current-role-secret"
+        diagnostic = "password authentication failed for " + current_secret
+        f = Fake(existing=roles, secret_values={dbb.secret_name("prod", role): current_secret
+                                                for role in roles},
+                 probe_rc=2, probe_stderr=diagnostic)
+        kwargs = dict(TUNNEL, popen=FakePopen())
+        output = []
+
+        with self.assertRaises(dbb.BootstrapError) as raised:
+            dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), runner=f, emit=output.append, **kwargs)
+
+        self.assertEqual(f.stored, {})
+        self.assertIsNone(f.sql)
+        self.assertNotIn(current_secret, str(raised.exception))
+        self.assertNotIn(diagnostic, str(raised.exception))
+        self.assertEqual(output, [])
+        self.assertFalse(any(argv[0] == "aws" and
+                             ("put-secret-value" in argv or "create-secret" in argv)
+                             for argv, _ in f.calls))
+        probes = [(argv, env) for argv, env in f.calls
+                  if argv[0] == "psql" and "-c" in argv
+                  and "SELECT current_user" in argv[argv.index("-c") + 1]]
+        self.assertEqual(len(probes), 1)
+        self.assertIn("-w", probes[0][0])
+
+    def test_prod_rotation_still_preflights_before_any_write(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        roles = dbb.role_names("prod")
+        current_secret = "sensitive-current-role-secret"
+        f = Fake(existing=roles, secret_values={dbb.secret_name("prod", role): current_secret
+                                                for role in roles},
+                 probe_rc=2, probe_stderr="authentication failed")
+        kwargs = dict(TUNNEL, popen=FakePopen())
+
+        with self.assertRaises(dbb.BootstrapError):
+            dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), rotate=True, runner=f,
+                                 emit=lambda _: None, **kwargs)
+
+        self.assertIsNone(f.sql)
+        self.assertEqual(f.stored, {})
+        self.assertFalse(any(argv[0] == "aws" and
+                             ("put-secret-value" in argv or "create-secret" in argv)
+                             for argv, _ in f.calls))
+        self.assertEqual(sum(1 for argv, _ in f.calls
+                             if argv[0] == "psql" and "-c" in argv
+                             and "SELECT current_user" in argv[argv.index("-c") + 1]), 1)
 
     def test_sql_is_idempotent(self):
         sql = dbb.build_sql(dbb.role_names(), [])
