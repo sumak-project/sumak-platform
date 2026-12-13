@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`sumak db-bootstrap <qa|prod>` (SCRUM-289): idempotent databases and least-privilege roles; stdlib only.
 
-For identity-svc, config-svc, citizen-profile-svc and notification-svc it creates (only when missing)
+For identity-svc, config-svc, citizen-profile-svc and (QA only) notification-svc it creates (only when missing)
 <svc>_owner (NOLOGIN), <svc>_migration and <svc>_runtime (LOGIN, no superuser/createdb/createrole), the
 database sumak_<svc> owned by the owner role, and the grants/default privileges of the former
 infra/accounts/*/postgresql/bootstrap.sql. Passwords (32 random bytes, hex) are stored in Secrets Manager
@@ -26,6 +26,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import access
 from access import AccessError, Result, _log
+from images import ImagesError, release_names
 
 # (secret/role prefix, database suffix, service name)
 SERVICES: Tuple[Tuple[str, str, str], ...] = (
@@ -42,8 +43,16 @@ class BootstrapError(Exception):
     """Fatal bootstrap error."""
 
 
-def role_names() -> List[str]:
-    return [p + "_" + k for p, _d, _s in SERVICES for k in KINDS]
+def database_services(environment: str) -> List[Tuple[str, str, str]]:
+    try:
+        allowed = release_names(environment)
+    except ImagesError as exc:
+        raise BootstrapError(str(exc)) from exc
+    return [service for service in SERVICES if service[2] in allowed]
+
+
+def role_names(environment: str = "qa") -> List[str]:
+    return [p + "_" + k for p, _d, _s in database_services(environment) for k in KINDS]
 
 
 def secret_name(environment: str, role: str) -> str:
@@ -51,11 +60,11 @@ def secret_name(environment: str, role: str) -> str:
     return "rds-core-" + environment + "/" + role.replace("_", "-")
 
 
-def build_sql(pending: Sequence[str], rotate: Sequence[str]) -> str:
+def build_sql(pending: Sequence[str], rotate: Sequence[str], environment: str = "qa") -> str:
     """psql script; every statement is idempotent. `pending` roles are created with the psql variable
     <role>_password (set before this script runs); `rotate` roles get ALTER ROLE ... PASSWORD."""
     lines = ["\\set ON_ERROR_STOP on", ""]
-    for p, d, _s in SERVICES:
+    for p, d, _s in database_services(environment):
         owner, db = p + "_owner", "sumak_" + d
         lines += [
             "\\connect postgres",
@@ -130,8 +139,8 @@ def psql_argv(port: int, user: str, database: str = "postgres", extra: Sequence[
     return ["psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", str(port), "-U", user, "-d", database, *extra]
 
 
-def existing_roles(runner, psql_env: Dict[str, str], port: int, user: str) -> List[str]:
-    names = ",".join("'" + r + "'" for r in role_names())
+def existing_roles(runner, psql_env: Dict[str, str], port: int, user: str, wanted: Sequence[str]) -> List[str]:
+    names = ",".join("'" + r + "'" for r in wanted)
     res = runner(psql_argv(port, user, extra=["-t", "-A", "-c", "SELECT rolname FROM pg_roles WHERE rolname IN (" + names + ")"]),
                  dict(psql_env))
     if res.returncode != 0:
@@ -162,7 +171,9 @@ def run_db_bootstrap(environment, env: Dict[str, str], repo_root: str, rotate: b
     if name not in SUPPORTED_ENVIRONMENTS:
         raise BootstrapError("db-bootstrap supports only " + "/".join(SUPPORTED_ENVIRONMENTS) + " (dev databases are brought up locally)")
     profile = environment.aws_profile
-    _log(logging.INFO, "db_bootstrap", "start", environment=name, rotate=rotate, services=",".join(s for _p, _d, s in SERVICES))
+    services = [s for _p, _d, s in database_services(name)]
+    wanted = role_names(name)
+    _log(logging.INFO, "db_bootstrap", "start", environment=name, rotate=rotate, services=",".join(services))
     work = _workdir()
     leaked: List[str] = []
     try:
@@ -174,8 +185,7 @@ def run_db_bootstrap(environment, env: Dict[str, str], repo_root: str, rotate: b
             leaked.append(master_pw)
             psql_env = dict(env)
             psql_env.update({"PGPASSWORD": master_pw, "PGSSLMODE": "require", "PGCONNECT_TIMEOUT": "15"})
-            present = existing_roles(runner, psql_env, port, user)
-            wanted = role_names()
+            present = existing_roles(runner, psql_env, port, user, wanted)
             pending = [r for r in wanted if r not in present]
             rotating = [r for r in present if rotate and r in wanted]
             _log(logging.INFO, "db_bootstrap", "role state", environment=name, existing=len(present), to_create=len(pending),
@@ -192,7 +202,7 @@ def run_db_bootstrap(environment, env: Dict[str, str], repo_root: str, rotate: b
                 store_secret(runner, env, profile, secret_name(name, r), files[r])
             sql_path = os.path.join(work, "run.sql")
             header = "".join("\\set %s_password `cat %s`\n" % (r, files[r]) for r in passwords)
-            _write_private(sql_path, header + build_sql(pending, rotating))
+            _write_private(sql_path, header + build_sql(pending, rotating, name))
             res = runner(psql_argv(port, user, extra=["-f", sql_path]), dict(psql_env))
             if res.returncode != 0:
                 _log(logging.ERROR, "db_bootstrap", "psql failed", environment=name, error_code="psql_failed")
@@ -206,7 +216,7 @@ def run_db_bootstrap(environment, env: Dict[str, str], repo_root: str, rotate: b
                     _log(logging.DEBUG, "db_bootstrap", "role already exists; password and secret untouched", role=r)
         _log(logging.INFO, "db_bootstrap", "done", environment=name, created=len(pending), rotated=len(rotating))
         emit("db-bootstrap " + name + ": " + str(len(pending)) + " role(s) created, " + str(len(rotating)) + " rotated, "
-             + str(len(present) - len(rotating)) + " unchanged; databases ensured for " + ", ".join(s for _p, _d, s in SERVICES))
+             + str(len(present) - len(rotating)) + " unchanged; databases ensured for " + ", ".join(services))
         return 0
     except AccessError as exc:
         _log(logging.ERROR, "db_bootstrap", "access failed", environment=name, error_code="access_failed")

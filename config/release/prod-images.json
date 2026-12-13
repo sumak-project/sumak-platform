@@ -1,0 +1,9 @@
+[
+  "identity-svc",
+  "config-svc",
+  "citizen-profile-svc",
+  "bff-admin",
+  "api-gateway",
+  "keycloak",
+  "kafka"
+]

@@ -6,6 +6,20 @@ approved, and promotion gates/reviewer approval remain mandatory. This is not
 an instruction to bypass the `dev` -> `qa` -> `prod` promotion path. Never use
 real personal data.
 
+## PROD image inventory (SCRUM-304)
+
+PROD release configuration is defined by `config/release/prod-images.json` and
+contains exactly seven images: identity-svc, config-svc, citizen-profile-svc,
+bff-admin, api-gateway, keycloak, and kafka.
+`grpc-headless` is an imageless Kubernetes service, not an image.
+The database bootstrap boundary is three migrations: identity, config, and citizen profile.
+Their six distinct role credentials are identity-runtime, identity-migration,
+config-runtime, config-migration, citizen-runtime, and citizen-migration.
+QA retains its full inventory and behavior; do not apply the PROD exclusion there.
+Notification and RabbitMQ are excluded from PROD inventory and provisioning.
+Review existing Terraform state, resources, secrets, and the exact plan before apply.
+This inventory change authorizes no AWS writes or deployment.
+
 ## Before starting
 
 1. Use Git and Docker on Linux with Docker socket access. Run `./sumak` from
@@ -97,8 +111,8 @@ the delivery ID with outcome `SENT`; reconcile unknown outcomes before retry.
 ## Application notifications
 
 `deploy` reads the `webhook_url` output of the PROD `n8n` Terraform state
-and the account of the selected credentials, and configures config-svc,
-notification-svc and api-gateway with it and the webhook secrets from SSM.
+and the account of the selected credentials, and configures config-svc
+and api-gateway with it and the webhook secrets from SSM.
 No `NOTIFY_*` variable is needed (`NOTIFY_WEBHOOK_URL` still overrides). If the
 `n8n` root is not applied, `deploy` stops before touching the cluster.
 `./sumak apply prod` alone never builds images: when they are missing it stops at

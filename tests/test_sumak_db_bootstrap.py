@@ -80,6 +80,36 @@ class DbBootstrapTests(unittest.TestCase):
             self.assertIn(svc + "_owner", f.sql)
         self.assertEqual(len(f.stored), 8)
 
+    def test_prod_bootstraps_only_its_three_owned_databases(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        f = Fake()
+        kwargs = dict(TUNNEL, popen=FakePopen())
+        rc = dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), runner=f, emit=lambda _: None, **kwargs)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(f.stored), 6)
+        self.assertEqual({name.split("/")[-1] for name in f.stored},
+                         {f"{svc}-{kind}" for svc in ("identity", "config", "citizen")
+                          for kind in ("migration", "runtime")})
+        self.assertIn("CREATE DATABASE sumak_identity", f.sql)
+        self.assertIn("CREATE DATABASE sumak_config", f.sql)
+        self.assertIn("CREATE DATABASE sumak_citizen", f.sql)
+        self.assertNotIn("sumak_notification", f.sql)
+        self.assertEqual(len(re.findall(r"(?m)^CREATE ROLE", f.sql)), 0)
+        self.assertEqual(f.sql.count("ALTER ROLE"), 0)
+
+    def test_prod_rotation_rewrites_all_six_owned_credentials(self):
+        prod = environments.ENVIRONMENTS["prod"]
+        f = Fake(existing=dbb.role_names())
+        kwargs = dict(TUNNEL, popen=FakePopen())
+        rc = dbb.run_db_bootstrap(prod, {}, str(REPO_ROOT), rotate=True, runner=f,
+                                  emit=lambda _: None, **kwargs)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(f.stored), 6)
+        self.assertEqual(f.sql.count("ALTER ROLE"), 6)
+        self.assertEqual({name.split("/")[-1] for name in f.stored},
+                         {f"{svc}-{kind}" for svc in ("identity", "config", "citizen")
+                          for kind in ("migration", "runtime")})
+
     def test_sql_is_idempotent(self):
         sql = dbb.build_sql(dbb.role_names(), [])
         for stmt in re.findall(r"^SELECT .*?\\gexec$", sql, re.M):
