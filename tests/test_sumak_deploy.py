@@ -68,6 +68,14 @@ class Fake:
                 return access.Result(0, json.dumps({"Reservations": [{"Instances": [{"InstanceId": "i-1"}]}]}), "")
             if "eks" in argv:
                 return access.Result(0, json.dumps({"cluster": {"endpoint": "https://API.eks", "certificateAuthority": {"data": "Q0E="}}}), "")
+            if "efs" in argv:
+                broker = getattr(self, "efs_broker", "kafka")
+                default_response = {"AccessPoints": [{
+                    "FileSystemId": "fs-" + "a" * 17, "AccessPointId": "fsap-" + "b" * 17,
+                    "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-" + broker}],
+                }]}
+                response = getattr(self, "efs_response", {}).get(broker, default_response)
+                return access.Result(0, json.dumps(response), "")
             if "rds" in argv:
                 return access.Result(0, json.dumps({"DBInstances": [{"Endpoint": {"Address": "db.rds", "Port": 5432},
                                                                       "MasterUserSecret": {"SecretArn": "arn:x"}}]}), "")
@@ -237,6 +245,47 @@ class DeployTest(unittest.TestCase):
             self.assertRegex(ref, r"^%s/[a-z-]+@sha256:[0-9a-f]{64}$" % re.escape(reg))
         self.assertIn("kafka@" + DIGEST["kafka"], text)
         self.assertNotRegex(text, r"image: \S+:(latest|[a-z0-9.]+)$")
+
+    def test_qa_brokers_resolve_and_render_static_efs_handles(self):
+        make_repo(self.root)
+        for broker in ("kafka", "rabbitmq"):
+            with self.subTest(broker=broker):
+                make_repo(self.root)
+                template = Path(self.root) / ("infra/k8s/qa/" + broker + ".yaml")
+                template.write_text((REPO_ROOT / "infra/k8s/qa" / (broker + ".yaml")).read_text())
+                fake = Fake()
+                fake.efs_broker = broker
+                fake.efs_response = {broker: {"AccessPoints": [{
+                    "FileSystemId": "fs-" + "a" * 17, "AccessPointId": "fsap-" + "b" * 17,
+                    "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-" + broker}],
+                }]}}
+                run(self.root, fake, only=broker)
+                rendered = "\n".join(stdin or "" for _argv, stdin, _env in fake.calls)
+                self.assertIn("fs-" + "a" * 17 + "::fsap-" + "b" * 17, rendered)
+                self.assertNotIn("BROKER_VOLUME_HANDLE", rendered)
+                self.assertIn("KAFKA_LOG_DIRS", rendered) if broker == "kafka" else self.assertIn('hostname: rabbitmq', rendered)
+                self.assertIn("mountPath:", rendered)
+                self.assertTrue(any("efs" in argv and "describe-access-points" in argv
+                                    for argv, _stdin, _env in fake.calls))
+
+    def test_qa_broker_rejects_missing_or_ambiguous_access_points(self):
+        make_repo(self.root)
+        cases = ({"AccessPoints": []}, {"AccessPoints": [
+            {"FileSystemId": "fs-" + "a" * 17, "AccessPointId": "fsap-" + "b" * 17,
+             "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-kafka"}]},
+            {"FileSystemId": "fs-" + "c" * 17, "AccessPointId": "fsap-" + "d" * 17,
+             "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-kafka"}]},
+        ]})
+        for response in cases:
+            with self.subTest(response=response):
+                make_repo(self.root)
+                template = Path(self.root) / "infra/k8s/qa/kafka.yaml"
+                template.write_text("kind: Deployment\nimage: KAFKA_IMAGE\nvolume: BROKER_VOLUME_HANDLE\n")
+                fake = Fake()
+                fake.efs_broker = "kafka"
+                fake.efs_response = {"kafka": response}
+                with self.assertRaises(deploy.DeployError):
+                    run(self.root, fake, only="kafka")
 
     # -- digest / files abort before any call
     def test_missing_digest_aborts_with_no_calls(self):

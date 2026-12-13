@@ -24,6 +24,7 @@ import secrets as _secrets
 from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import access
+from broker_storage import volume_handle
 from access import AccessError, Result, _log
 from db_bootstrap import secret_name
 from images import ImagesError, release_names
@@ -534,6 +535,12 @@ class Deployer:
             if comp in names:
                 with open(os.path.join(k8s, comp + ".yaml"), "r", encoding="utf-8") as fh:
                     text = fh.read().replace(comp.upper() + "_IMAGE", self.image(comp))
+                if self.name == "qa" and comp in ("kafka", "rabbitmq") and "BROKER_VOLUME_HANDLE" in text:
+                    points = self.aws(comp, ["efs", "describe-access-points", "--output", "json"])
+                    try:
+                        text = text.replace("BROKER_VOLUME_HANDLE", volume_handle(comp, points))
+                    except ValueError as exc:
+                        raise DeployError(f"{comp}: invalid QA broker storage: {exc}") from exc
                 self.apply_text(comp, text)
         if "grpc-headless" in names:
             with open(os.path.join(k8s, "grpc-headless.yaml"), "r", encoding="utf-8") as fh:
