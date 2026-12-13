@@ -23,6 +23,7 @@ module "private_postgresql" {
   owner_security_group_ids = {
     identity = var.identity_service_security_group_id
     config   = var.config_service_security_group_id
+    citizen  = var.identity_service_security_group_id
   }
 
   tags = {

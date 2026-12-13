@@ -22,7 +22,7 @@ resource "aws_db_subnet_group" "this" {
 
 resource "aws_security_group" "this" {
   name        = "${var.name}-postgresql"
-  description = "Private PostgreSQL access for the identity and config owners only."
+  description = "Private PostgreSQL access for the identity, config, and citizen service owners."
   vpc_id      = var.vpc_id
   tags        = local.common_tags
 }
