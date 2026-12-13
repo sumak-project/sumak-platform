@@ -21,6 +21,9 @@ env:
   SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
+  integration:
+    uses: ./.github/workflows/promotion-integration-gate.yml
+
   unit:
     name: Unit tests
     runs-on: ubuntu-latest
@@ -43,6 +46,10 @@ jobs:
       - name: Run unit tests
         run: |
           ./gradlew --no-daemon --continue \
+            :libs:sumak-logging:test \
+            :libs:sumak-observability:test \
+            :libs:sumak-resilience:test \
+            :services:citizen-profile-svc:test \
             :services:identity-svc:test \
             :services:config-svc:test \
             :platform:api-gateway:test \
@@ -56,6 +63,14 @@ jobs:
         with:
           name: unit-reports-${{ env.SOURCE_SHA }}
           path: |
+            libs/sumak-logging/build/test-results/test
+            libs/sumak-observability/build/test-results/test
+            libs/sumak-resilience/build/test-results/test
+            services/citizen-profile-svc/build/test-results/test
+            libs/sumak-logging/build/reports/tests/test
+            libs/sumak-observability/build/reports/tests/test
+            libs/sumak-resilience/build/reports/tests/test
+            services/citizen-profile-svc/build/reports/tests/test
             services/identity-svc/build/test-results/test
             services/config-svc/build/test-results/test
             platform/api-gateway/build/test-results/test
