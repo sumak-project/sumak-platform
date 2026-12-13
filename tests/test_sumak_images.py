@@ -171,6 +171,10 @@ class ImagesTest(unittest.TestCase):
         run(self.root, r, only="rabbitmq", skip_scan=True)
         self.assertIn(["docker", "pull", "--platform", images.PLATFORM, images.RABBITMQ_UPSTREAM], r.calls)
 
+    def test_rabbitmq_upstream_is_qa_only_and_dev_pin_is_preserved(self):
+        self.assertEqual(images.select_images("rabbitmq", "qa")[0].mirror_of, images.RABBITMQ_UPSTREAM)
+        self.assertEqual(images.select_images("rabbitmq", "dev")[0].mirror_of, images.DEV_RABBITMQ_UPSTREAM)
+
     def test_dirty_tree_refused_unless_allowed(self):
         r = FakeRunner()
         with self.assertRaises(images.ImagesError):
