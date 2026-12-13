@@ -5,7 +5,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -19,9 +22,17 @@ import org.springframework.web.server.ServerWebExchange;
 public final class WebAssets {
   static final String CONFIG_PATH = "/app-config.json";
 
+  /** Served only where push is configured. */
+  static final String SERVICE_WORKER_PATH = "/firebase-messaging-sw.js";
+
+  /** Fields of the public Firebase web configuration the page expects. */
+  static final List<String> FIREBASE_KEYS =
+      List.of("apiKey", "authDomain", "projectId", "messagingSenderId", "appId", "vapidKey");
+
   private final Map<String, Path> files;
   private final String realm;
   private final boolean qaBrowser;
+  private final Map<String, String> firebase;
   private static final Set<String> CALLBACK_KEYS =
       Set.of("state", "code", "session_state", "iss", "error", "error_description");
 
@@ -35,8 +46,17 @@ public final class WebAssets {
   }
 
   WebAssets(String root, String realm, boolean qaBrowser) {
+    this(root, realm, qaBrowser, Map.of());
+  }
+
+  /**
+   * @param firebase public web identifiers and VAPID public key; empty or blank values disable push
+   * @throws IllegalArgumentException if only some Firebase values are set
+   */
+  WebAssets(String root, String realm, boolean qaBrowser, Map<String, String> firebase) {
     this.realm = realm;
     this.qaBrowser = qaBrowser;
+    this.firebase = completeFirebase(firebase);
     if (root.isBlank()) {
       this.files = Map.of();
       return;
@@ -58,6 +78,10 @@ public final class WebAssets {
         && Files.isDirectory(logo.getParent(), LinkOption.NOFOLLOW_LINKS)
         && isFile(logo)) {
       found.put("/brand/logo_SUMAK.jpeg", logo);
+    }
+    Path worker = directory.resolve("firebase-messaging-sw.js");
+    if (!this.firebase.isEmpty() && isFile(worker)) {
+      found.put(SERVICE_WORKER_PATH, worker);
     }
     Path assets = directory.resolve("assets");
     if (Files.isDirectory(assets, LinkOption.NOFOLLOW_LINKS)) {
@@ -100,7 +124,33 @@ public final class WebAssets {
   }
 
   Map<String, Object> config() {
-    return qaBrowser ? Map.of("realm", realm, "qaBrowser", true) : Map.of("realm", realm);
+    var config = new HashMap<String, Object>();
+    config.put("realm", realm);
+    if (qaBrowser) {
+      config.put("qaBrowser", true);
+    }
+    if (!firebase.isEmpty()) {
+      config.put("firebase", firebase);
+    }
+    return Map.copyOf(config);
+  }
+
+  boolean pushEnabled() {
+    return !firebase.isEmpty();
+  }
+
+  private static Map<String, String> completeFirebase(Map<String, String> values) {
+    var present = new LinkedHashMap<String, String>();
+    for (String key : FIREBASE_KEYS) {
+      String value = values.getOrDefault(key, "").strip();
+      if (!value.isEmpty()) {
+        present.put(key, value);
+      }
+    }
+    if (!present.isEmpty() && present.size() != FIREBASE_KEYS.size()) {
+      throw new IllegalArgumentException("the Firebase web configuration is incomplete");
+    }
+    return Collections.unmodifiableMap(present);
   }
 
   Optional<Path> file(String path) {

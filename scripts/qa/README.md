@@ -38,6 +38,23 @@ changes before applying them. Never use real personal data.
 5. The lab ALB defaults to a self-signed certificate. Its ARN override is
    optional; do not add a certificate key to `credentials.env`.
 
+## Telegram linking and browser push inputs
+
+Set these in the shell that runs `./sumak up qa` or `./sumak deploy qa`; each environment has its own values and a
+redeploy without them turns the feature off again (the FCM Secret is kept once created).
+
+| Variable | Purpose |
+| --- | --- |
+| `NOTIFICATION_TELEGRAM_BOT_USERNAME` | public bot username used in the `t.me` link |
+| `SUMAK_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_VAPID_KEY` | public Firebase web identifiers (all six or none) |
+| `NOTIFICATION_FCM_CREDENTIAL_HOST_FILE` | path of the Firebase service-account JSON; mounted read-only, never committed |
+
+The Telegram path and the host update are in [the n8n README](../../integration/n8n/README.md).
+Sending push needs Internet egress from the application subnets (`fcm.googleapis.com`, `oauth2.googleapis.com`):
+opt in with `application_egress_enabled = true` in the untracked
+`infra/accounts/sumak-qa/us-east-1/qa/network/operator.auto.tfvars` (NAT gateway, fixed cost, explicit approval).
+Without it browsers can register but no push is delivered.
+
 ## Dry-run checkpoint
 
 Preview the phase selection without AWS credentials or calls:

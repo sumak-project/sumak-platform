@@ -469,6 +469,44 @@ class DeployTest(unittest.TestCase):
         self.assertIn("NOTIFICATION_TELEGRAM_BOT_USERNAME is not set", "\n".join(out))
         self.assertIn("linking disabled", "\n".join(out))
 
+    # -- SCRUM-306: Firebase web push
+    def test_firebase_web_config_reaches_the_gateway_only(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak"})
+        settings = {"SUMAK_FIREBASE_" + n: "synthetic-" + n for n in deploy.FIREBASE_NAMES}
+        run(self.root, fake, only="api-gateway", settings=settings)
+        maps = [c[1] for c in fake.cluster_calls() if c[1] and "api-gateway-env" in c[1]]
+        self.assertEqual(json.loads(maps[0])["data"]["GATEWAY_FIREBASE_VAPID_KEY"], "synthetic-VAPID_KEY")
+
+    def test_partial_firebase_config_aborts_before_any_call(self):
+        make_repo(self.root)
+        fake = Fake()
+        with self.assertRaisesRegex(deploy.DeployError, "SUMAK_FIREBASE_VAPID_KEY"):
+            run(self.root, fake, only="api-gateway", settings={"SUMAK_FIREBASE_" + n: "x" for n in deploy.FIREBASE_NAMES[:-1]})
+        self.assertEqual(fake.calls, [])
+
+    def test_fcm_credential_becomes_a_mounted_secret_and_never_leaks(self):
+        make_repo(self.root)
+        path = Path(self.root) / "sa.json"
+        path.write_text(json.dumps({"type": "service_account", "private_key": "SYNTHETIC-PRIVATE"}))
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="notification-svc", settings={deploy.FCM_FILE_SETTING: str(path)})
+        stdin = [c[1] for c in fake.cluster_calls() if c[1]]
+        self.assertTrue(any('"notification-fcm"' in s and "SYNTHETIC-PRIVATE" in s for s in stdin))
+        self.assertTrue(any('"NOTIFICATION_FCM_CREDENTIAL_FILE": "/etc/sumak/fcm/credential.json"' in s for s in stdin))
+        helm = next(c[0] for c in fake.calls if c[0][0] == "helm")
+        self.assertIn("secretFile.name=notification-fcm", helm)
+        everything = " ".join(" ".join(c[0]) for c in fake.calls) + self.log.getvalue()
+        self.assertNotIn("SYNTHETIC-PRIVATE", everything)
+
+    def test_fcm_mount_is_kept_when_the_secret_exists_and_bad_files_abort(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens", "secret/notification-fcm"})
+        run(self.root, fake, only="notification-svc")
+        self.assertIn("secretFile.name=notification-fcm", next(c[0] for c in fake.calls if c[0][0] == "helm"))
+        with self.assertRaisesRegex(deploy.DeployError, deploy.FCM_FILE_SETTING):
+            run(self.root, Fake(), only="notification-svc", settings={deploy.FCM_FILE_SETTING: self.root + "/absent"})
+
     def test_db_names_consistent_with_db_bootstrap(self):
         import db_bootstrap
         make_repo(self.root)
