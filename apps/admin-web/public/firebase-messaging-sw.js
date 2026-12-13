@@ -1,7 +1,7 @@
 /* Web push service worker. It needs no Firebase configuration or SDK: FCM delivers a standard Web
  * Push message whose JSON body carries `notification` ({title, body}) and optional `data`.
- * With a visible SUMAK tab the message is handed to the page (in-app toast); otherwise the browser
- * notification is shown. Nothing is logged: the payload may carry personal text. */
+ * Visible SUMAK windows get a toast. Only a focused window suppresses the system notification.
+ * Nothing is logged: the payload may carry personal text. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
@@ -24,14 +24,13 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       const visible = windows.filter((client) => client.visibilityState === 'visible');
-      if (visible.length) {
-        visible.forEach((client) => client.postMessage({ type: 'sumak-push', ...message }));
+      visible.forEach((client) => client.postMessage({ type: 'sumak-push', ...message }));
+      if (windows.some((client) => client.focused)) {
         return undefined;
       }
       return self.registration.showNotification(message.title, {
         body: message.body,
         icon: '/brand/logo_SUMAK.jpeg',
-        tag: 'sumak',
       });
     }),
   );
