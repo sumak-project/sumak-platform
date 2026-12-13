@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -132,6 +133,29 @@ class WebRoutesTest {
   @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE"})
   void deniesEveryOtherMethod(String method) {
     assertThat(RawHttp.status(send(method, "/"))).isIn(400, 401, 403, 404, 405);
+  }
+
+  @Test
+  void publishesFirebaseAndItsServiceWorkerOnlyWhenFullyConfigured() throws IOException {
+    Path worker = BASE.resolve("web/firebase-messaging-sw.js");
+    Files.writeString(worker, "// synthetic");
+    var firebase = new LinkedHashMap<String, String>();
+    WebAssets.FIREBASE_KEYS.forEach(key -> firebase.put(key, "synthetic-" + key));
+    String root = BASE.resolve("web").toString();
+
+    var assets = new WebAssets(root, "sumak-qa", true, firebase);
+    assertThat(assets.config())
+        .containsEntry("firebase", firebase)
+        .containsEntry("qaBrowser", true);
+    assertThat(assets.matches(exchange("GET", "/firebase-messaging-sw.js"))).isTrue();
+
+    var disabled = new WebAssets(root, "sumak-qa", true);
+    assertThat(disabled.config()).doesNotContainKey("firebase");
+    assertThat(disabled.matches(exchange("GET", "/firebase-messaging-sw.js"))).isFalse();
+
+    firebase.remove("vapidKey");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new WebAssets(root, "sumak-qa", true, firebase));
   }
 
   @Test
