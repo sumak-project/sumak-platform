@@ -16,19 +16,46 @@ import contextlib
 import json
 import logging
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+import uuid
+from datetime import datetime, timezone
 from typing import Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence
+
+try:
+    from opentelemetry import metrics, trace
+except ImportError:  # Standalone operator CLI supports a stdlib-only runtime.
+    trace = None
 
 REGION = "us-east-1"
 LOG = logging.getLogger("sumak.access")
 TUNNEL_DOCUMENT = "AWS-StartPortForwardingSessionToRemoteHost"
 TUNNEL_ATTEMPTS = 3
 READY_TIMEOUT_S = 120.0
+
+
+def valid_qa_origin(value: str) -> bool:
+    """Only the exact HTTPS QA origin is suitable for redirects and issuer binding."""
+    label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    operation = "qa.oidc.origin"
+    span = trace.get_tracer("sumak.cli").start_as_current_span(operation) if trace else contextlib.nullcontext()
+    with span as active:
+        valid = len(value) <= 261 and bool(re.fullmatch(rf"https://qa\.{label}(?:\.{label})+", value))
+        ctx = active.get_span_context() if active else None
+        if trace:
+            metrics.get_meter("sumak.cli").create_counter(operation).add(1, {"valid": valid})
+        _log(logging.INFO if valid else logging.WARN, operation,
+             "QA browser origin validated" if valid else "QA browser origin rejected",
+             timestamp=datetime.now(timezone.utc).isoformat(), environment="qa",
+             version=os.getenv("APP_VERSION", "unknown"), correlation_id=str(uuid.uuid4()),
+             trace_id=f"{ctx.trace_id:032x}" if ctx and ctx.is_valid else None,
+             span_id=f"{ctx.span_id:016x}" if ctx and ctx.is_valid else None)
+        return valid
 
 
 def _log(level: int, operation: str, message: str, **fields) -> None:

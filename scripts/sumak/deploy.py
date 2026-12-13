@@ -255,6 +255,10 @@ class Deployer:
         self.keycloak_url = "http://keycloak." + self.domain + ":8080"
         self.realm_url = self.keycloak_url + "/realms/" + self.realm
         self.jwks = self.realm_url + "/protocol/openid-connect/certs"
+        self.web_origin = env.get("SUMAK_QA_WEB_ORIGIN", "") if self.name == "qa" else ""
+        if self.web_origin and not access.valid_qa_origin(self.web_origin):
+            raise DeployError("Invalid SUMAK_QA_WEB_ORIGIN: expected an HTTPS origin without path")
+        self.issuer = (self.web_origin or self.keycloak_url) + "/realms/" + self.realm
 
     # -- low level
     def image(self, name: str) -> str:
@@ -406,7 +410,11 @@ class Deployer:
         if "keycloak" in names:
             realm_file = "sumak-" + self.name + "-realm.json"
             with open(os.path.join(k8s, realm_file), "r", encoding="utf-8") as fh:
-                self.apply("keycloak", configmap("keycloak-realm", self.ns, {realm_file: fh.read()}))
+                template = fh.read()
+                if "${SUMAK_QA_WEB_ORIGIN}" in template and not self.web_origin:
+                    raise DeployError("Set SUMAK_QA_WEB_ORIGIN before importing the QA realm")
+                rendered = template.replace("${SUMAK_QA_WEB_ORIGIN}", self.web_origin)
+                self.apply("keycloak", configmap("keycloak-realm", self.ns, {realm_file: rendered}))
         for comp in ("kafka", "rabbitmq", "keycloak"):  # same apply order as the QA script
             if comp in names:
                 with open(os.path.join(k8s, comp + ".yaml"), "r", encoding="utf-8") as fh:
@@ -486,7 +494,7 @@ class Deployer:
         oidc = key == "identity" and self.exists("secret", KEYCLOAK_SECRET)
         if oidc:
             admin = "http://keycloak." + self.domain + ":8080/admin/realms/" + self.realm
-            data.update({"IDENTITY_OIDC_ISSUER": self.realm_url, "IDENTITY_OIDC_AUDIENCE": "identity-svc",
+            data.update({"IDENTITY_OIDC_ISSUER": self.issuer, "IDENTITY_OIDC_AUDIENCE": "identity-svc",
                          "IDENTITY_OIDC_JWKS_URI": self.jwks, "IDENTITY_OIDC_ALLOW_HTTP_JWKS": "true",
                          "IDENTITY_OIDC_ADMIN_REALM_URL": admin,
                          "IDENTITY_OIDC_ADMIN_TOKEN_URI": self.realm_url + "/protocol/openid-connect/token",
@@ -541,7 +549,7 @@ class Deployer:
             raise DeployError(component + ": deployment keycloak not found in " + self.ns + "; deploy the platform first")
         n, extra = self.name, []
         if component == "bff-admin":
-            env = {"BFF_ADMIN_OIDC_ISSUER": self.realm_url, "BFF_ADMIN_OIDC_AUDIENCE": "identity-svc",
+            env = {"BFF_ADMIN_OIDC_ISSUER": self.issuer, "BFF_ADMIN_OIDC_AUDIENCE": "identity-svc",
                    "BFF_ADMIN_OIDC_JWKS_URI": self.jwks, "BFF_ADMIN_OIDC_ALLOW_HTTP_JWKS": "true",
                    "BFF_ADMIN_IDENTITY_GRPC_TARGET": "dns:///identity-svc-headless." + self.domain + ":9090",
                    "BFF_ADMIN_CONFIG_GRPC_TARGET": "dns:///config-svc-headless." + self.domain + ":9090",
@@ -559,7 +567,7 @@ class Deployer:
                 extra = ["--set-string", "config.existingSecret=bff-admin-secrets"]
         else:
             env = {"GATEWAY_BFF_ADMIN_URI": "http://bff-admin." + self.domain + ":8080", "GATEWAY_KEYCLOAK_URI": self.keycloak_url,
-                   "GATEWAY_KEYCLOAK_REALM": self.realm, "GATEWAY_OIDC_ISSUER": self.realm_url,
+                   "GATEWAY_KEYCLOAK_REALM": self.realm, "GATEWAY_OIDC_ISSUER": self.issuer,
                    "GATEWAY_OIDC_AUDIENCE": "identity-svc", "GATEWAY_OIDC_JWKS_URI": self.jwks,
                    "GATEWAY_OIDC_ALLOW_HTTP_JWKS": "true", "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n,
                    "SERVER_SSL_CERTIFICATE": "file:/etc/tls/tls.crt", "SERVER_SSL_CERTIFICATE_PRIVATE_KEY": "file:/etc/tls/tls.key"}
@@ -642,6 +650,8 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
         return 0
 
     dep = Deployer(environment, account_id, env, repo_root, runner, digests, notify, skip_wait, emit, settings)
+    if name == "qa" and not dep.web_origin and set(components).intersection(("keycloak", "identity-svc", *EDGE)):
+        raise DeployError("Set SUMAK_QA_WEB_ORIGIN before deploying QA OIDC components")
     # Account guard (STS) and image existence: still before any cluster change.
     got = dep._run("sts", ["aws", "--profile", environment.aws_profile, "--region", access.REGION, "sts", "get-caller-identity",
                            "--query", "Account", "--output", "text"], env, None, True, "sts get-caller-identity").stdout.strip()

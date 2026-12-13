@@ -228,11 +228,36 @@ class FakeRunner:
         return access.Result(0, "", "")
 
 
+class QaRecoveryRunner(FakeRunner):
+    """Fake the QA recovery protocol without contacting AWS or a cluster."""
+
+    def __init__(self, lookup='[{"id":"11111111-2222-4333-8444-555555555555"}]',
+                 marker="ADMIN_CREATED"):
+        super().__init__()
+        self.lookup = lookup
+        self.marker = marker
+
+    def __call__(self, argv, env, stdin=None):
+        if argv[0] == "kubectl":
+            self.calls.append((list(argv), dict(env), stdin))
+            return access.Result(0, self.marker + "\n" + self.lookup + "\n", "")
+        return super().__call__(argv, env, stdin)
+
+class QaRecoveryFailureRunner(QaRecoveryRunner):
+    def __call__(self, argv, env, stdin=None):
+        if argv[0] == "kubectl" and "exec" in argv:
+            self.calls.append((list(argv), dict(env), stdin))
+            return access.Result(1, "", "SYNTHETIC_KUBECTL_STDERR_SENTINEL")
+        return super().__call__(argv, env, stdin)
+
+
 class AdminTest(Base):
-    def run_admin(self, env=QA, runner=None, rotate=False):
+    def run_admin(self, env=QA, runner=None, rotate=False, extra_env=None):
         runner = runner or FakeRunner()
         try:
-            rc = up.run_admin(env, {"AWS_CONFIG_FILE": "/x"}, self.root, rotate=rotate, runner=runner,
+            child_env = {"AWS_CONFIG_FILE": "/x"}
+            child_env.update(extra_env or {})
+            rc = up.run_admin(env, child_env, self.root, rotate=rotate, runner=runner,
                               emit=self.out.append, **TUNNEL)
         except Exception as exc:  # surface helper-shape mismatches clearly
             self.fail("run_admin raised " + repr(exc))
@@ -287,6 +312,70 @@ class AdminTest(Base):
     def test_ids_are_deterministic_per_env(self):
         self.assertEqual(up.admin_ids("qa"), up.admin_ids("qa"))
         self.assertNotEqual(up.admin_ids("qa")["user"], up.admin_ids("prod")["user"])
+
+    def test_qa_web_origin_uses_created_marker_and_exact_lookup_uuid_for_bootstrap_sql(self):
+        actual_id = "11111111-2222-4333-8444-555555555555"
+        runner = QaRecoveryRunner(marker="ADMIN_CREATED",
+                                  lookup=json.dumps([{"id": actual_id}]))
+
+        rc, runner = self.run_admin(
+            runner=runner, extra_env={"SUMAK_QA_WEB_ORIGIN": "https://qa.sumak.example"})
+
+        self.assertEqual(rc, 0)
+        kubectl = [call for call in runner.calls if call[0][0] == "kubectl"]
+        self.assertEqual(len(kubectl), 1)
+        self.assertIn("username=sumak-admin", " ".join(kubectl[0][0]))
+        psql = [call for call in runner.calls if call[0][0] == "psql"][0]
+        sql = psql[2]
+        self.assertIn(actual_id, sql)
+        self.assertNotIn(up.admin_ids("qa")["user"], sql)
+        self.assertIn("https://qa.sumak.example/realms/sumak-qa", sql)
+        self.assertIn("ON CONFLICT (id) DO UPDATE", sql)
+        account_upsert = sql.split("INSERT INTO role_assignment", 1)[0]
+        self.assertIn("WHERE identity_account.channel='STAFF'", account_upsert)
+
+    def test_qa_recovery_accepts_existing_marker_with_single_actual_user(self):
+        runner = QaRecoveryRunner(marker="ADMIN_EXISTS")
+
+        rc, runner = self.run_admin(
+            runner=runner, extra_env={"SUMAK_QA_WEB_ORIGIN": "https://qa.sumak.example"})
+
+        self.assertEqual(rc, 0)
+        self.assertTrue(any(call[0][0] == "psql" for call in runner.calls))
+
+    def test_qa_recovery_rejects_invalid_missing_or_ambiguous_lookup_before_sql(self):
+        invalid_results = ("not-json", "{}", "[]",
+                           '[{"id":"not-a-uuid"}]',
+                           '[{"id":"11111111-2222-4333-8444-555555555555"},'
+                           '{"id":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}]')
+        for result in invalid_results:
+            with self.subTest(result=result):
+                runner = QaRecoveryRunner(lookup=result)
+                with self.assertRaises(up.UpError):
+                    up.run_admin(
+                        QA, {"AWS_CONFIG_FILE": "/x",
+                             "SUMAK_QA_WEB_ORIGIN": "https://qa.sumak.example"},
+                        self.root, runner=runner, emit=self.out.append, **TUNNEL)
+                self.assertFalse(any(call[0][0] == "psql" for call in runner.calls))
+
+    def test_qa_admin_verification_failure_hides_stderr_and_stops_before_sql(self):
+        sentinel = "SYNTHETIC_KUBECTL_STDERR_SENTINEL"
+        runner = QaRecoveryFailureRunner()
+
+        with self.assertRaises(up.UpError) as failure:
+            up.run_admin(
+                QA,
+                {"AWS_CONFIG_FILE": "/x", "SUMAK_QA_WEB_ORIGIN": "https://qa.sumak.example"},
+                self.root,
+                runner=runner,
+                emit=self.out.append,
+                **TUNNEL,
+            )
+
+        self.assertNotIn(sentinel, str(failure.exception))
+        self.assertNotIn(sentinel, "\n".join(self.out))
+        self.assertTrue(any(call[0][0] == "kubectl" and "exec" in call[0] for call in runner.calls))
+        self.assertFalse(any(call[0][0] == "psql" for call in runner.calls))
 
 
 class SmokeTest(Base):

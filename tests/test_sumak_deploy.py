@@ -100,8 +100,13 @@ class Fake:
 def run(root, fake, env=QA, account=ACCOUNT, **kw):
     out = []
     kw.setdefault("settings", {})
-    rc = deploy.run_deploy(env, account, {"AWS_CONFIG_FILE": "/x"}, root, runner=fake, emit=out.append,
-                           popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None, **kw)
+    injected = kw.pop("env_vars", {})
+    injected = dict(injected)
+    if env.name == "qa":
+        injected.setdefault("SUMAK_QA_WEB_ORIGIN", "https://qa.synthetic.example")
+    rc = deploy.run_deploy(env, account, {"AWS_CONFIG_FILE": "/x", **injected}, root, runner=fake, emit=out.append,
+                           popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None,
+                           **kw)
     return rc, out
 
 
@@ -139,6 +144,52 @@ class DeployTest(unittest.TestCase):
         # sts guard is the first call, before any kubectl
         self.assertIn("sts", fake.calls[0][0])
         self.assertLess(fake.tools().index("aws"), fake.tools().index("kubectl"))
+
+    def test_qa_injects_issuer_and_internal_jwks_from_actual_placeholder_template(self):
+        make_repo(self.root)
+        realm_path = Path(self.root) / "infra/k8s/qa/sumak-qa-realm.json"
+        realm_path.write_text((REPO_ROOT / "infra/k8s/qa/sumak-qa-realm.json").read_text())
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "deployment/rabbitmq",
+                             "secret/keycloak-secrets", "secret/grpc-service-tokens", "secret/rabbitmq-secrets"})
+        deploy.run_deploy(QA, ACCOUNT, {"SUMAK_QA_WEB_ORIGIN": "https://qa.example.com"}, self.root,
+                          runner=fake, emit=lambda s: None, settings={}, **TUNNEL)
+        calls = str(fake.calls)
+        self.assertIn("https://qa.example.com/realms/sumak-qa", calls)
+        self.assertIn(
+            "http://keycloak.sumak-qa.svc.cluster.local:8080/realms/sumak-qa/protocol/openid-connect/certs",
+            calls,
+        )
+        self.assertNotIn("${SUMAK_QA_WEB_ORIGIN}", calls)
+        self.assertIn("${IDENTITY_ADMIN_CLIENT_SECRET}", calls)
+
+    def test_qa_origin_missing_or_invalid_is_rejected_without_external_calls(self):
+        make_repo(self.root)
+        for origin in (None, "", "http://qa.example.com", "https://example.com", "not a URL"):
+            with self.subTest(origin=origin):
+                fake = Fake()
+                realm_path = Path(self.root) / "infra/k8s/qa/sumak-qa-realm.json"
+                realm_path.write_text((REPO_ROOT / "infra/k8s/qa/sumak-qa-realm.json").read_text())
+                env = {"SUMAK_QA_WEB_ORIGIN": "https://qa.synthetic.example"}
+                if origin is None:
+                    env.pop("SUMAK_QA_WEB_ORIGIN")
+                else:
+                    env["SUMAK_QA_WEB_ORIGIN"] = origin
+                with self.assertRaises(deploy.DeployError):
+                    deploy.run_deploy(QA, ACCOUNT, env, self.root, runner=fake, emit=lambda s: None,
+                                      settings={}, **TUNNEL)
+                self.assertEqual(fake.calls, [])
+
+    def test_qa_origin_is_required_for_edge_only_deploy_without_external_calls(self):
+        make_repo(self.root)
+        for component in ("keycloak", "identity-svc", "bff-admin", "api-gateway"):
+            with self.subTest(component=component):
+                fake = Fake()
+                with self.assertRaises(deploy.DeployError):
+                    deploy.run_deploy(
+                        QA, ACCOUNT, {"AWS_CONFIG_FILE": "/x"}, self.root, only=component,
+                        runner=fake, emit=lambda s: None, settings={}, **TUNNEL
+                    )
+                self.assertEqual(fake.calls, [])
 
     def test_images_are_digest_only(self):
         make_repo(self.root)

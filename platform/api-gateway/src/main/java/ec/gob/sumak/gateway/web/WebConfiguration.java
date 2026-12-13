@@ -1,6 +1,6 @@
 package ec.gob.sumak.gateway.web;
 
-import java.util.Map;
+import ec.gob.sumak.gateway.routing.PublicRoutes;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,8 +23,9 @@ class WebConfiguration {
   @Bean
   WebAssets webAssets(
       @Value("${sumak.gateway.web.root:}") String root,
-      @Value("${sumak.gateway.keycloak.realm:}") String realm) {
-    return new WebAssets(root, realm);
+      @Value("${sumak.gateway.keycloak.realm:}") String realm,
+      PublicRoutes routes) {
+    return new WebAssets(root, realm, routes.qaBrowserEnabled());
   }
 
   @Bean
@@ -48,9 +49,7 @@ class WebConfiguration {
                   })
               .orElseGet(
                   () ->
-                      response
-                          .contentType(MediaType.APPLICATION_JSON)
-                          .bodyValue(Map.of("realm", assets.realm())));
+                      response.contentType(MediaType.APPLICATION_JSON).bodyValue(assets.config()));
         });
   }
 }

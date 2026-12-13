@@ -16,6 +16,8 @@ done
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+python3 "$root/scripts/qa/browser_edge.py" --check-origin
+realm_json=$(sed 's|${SUMAK_QA_WEB_ORIGIN}|'"$SUMAK_QA_WEB_ORIGIN"'|g' "$root/infra/k8s/qa/sumak-qa-realm.json")
 namespace=sumak-qa
 registry=183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
@@ -50,7 +52,7 @@ ensure_secret rabbitmq-secrets RABBITMQ_DEFAULT_USER=sumak RABBITMQ_DEFAULT_PASS
 ensure_secret grpc-service-tokens CITIZEN_GRPC_SERVICE_TOKEN NOTIFICATION_GRPC_SERVICE_TOKEN
 
 kubectl create configmap keycloak-realm --namespace "$namespace" \
-  --from-file="$root/infra/k8s/qa/sumak-qa-realm.json" --dry-run=client -o yaml |
+  --from-literal="sumak-qa-realm.json=$realm_json" --dry-run=client -o yaml |
   kubectl apply -f -
 
 sed "s#KAFKA_IMAGE#$registry/kafka@$kafka_digest#" "$root/infra/k8s/qa/kafka.yaml" |

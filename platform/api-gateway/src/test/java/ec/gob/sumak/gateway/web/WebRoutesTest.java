@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import ec.gob.sumak.gateway.support.RawHttp;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -54,6 +58,48 @@ class WebRoutesTest {
 
   @ParameterizedTest
   @ValueSource(
+      strings = {"/?code=synthetic&state=synthetic", "/?state=s&session_state=ss&iss=i&code=c"})
+  void servesIndexForOidcCallbackParameters(String target) {
+    var assets = new WebAssets(BASE.resolve("web").toString(), "sumak-qa", true);
+    var exchange =
+        MockServerWebExchange.from(
+            MockServerHttpRequest.method(HttpMethod.GET, URI.create(target)));
+
+    assertThat(assets.matches(exchange)).isTrue();
+    assertThat(assets.file("/")).contains(BASE.resolve("web/index.html"));
+  }
+
+  @Test
+  void servesLogoOnlyForQaAndAcceptsOnlyExactValidGetCallbacks() throws IOException {
+    Path logo = BASE.resolve("web/brand/logo_SUMAK.jpeg");
+    Files.createDirectories(logo.getParent());
+    Files.writeString(logo, "synthetic-logo");
+    var assets = new WebAssets(BASE.resolve("web").toString(), "sumak-qa", true);
+
+    assertThat(assets.file("/brand/logo_SUMAK.jpeg")).contains(logo);
+    assertThat(assets.matches(exchange("GET", "/?state=s&code=c"))).isTrue();
+    assertThat(assets.matches(exchange("GET", "/?state=s&error=access_denied"))).isTrue();
+    assertThat(assets.matches(exchange("GET", "/?state=s&code=c&code=d"))).isFalse();
+    assertThat(assets.matches(exchange("GET", "/?state=%20&code=c"))).isFalse();
+    assertThat(assets.matches(exchange("GET", "/?state=s&code=c&extra=x"))).isFalse();
+    assertThat(assets.matches(exchange("HEAD", "/?state=s&code=c"))).isFalse();
+    assertThat(
+            new WebAssets(BASE.resolve("web").toString(), "sumak-test")
+                .file("/brand/logo_SUMAK.jpeg"))
+        .isEmpty();
+    assertThat(
+            new WebAssets(BASE.resolve("web").toString(), "sumak-test")
+                .matches(exchange("GET", "/?state=s&code=c")))
+        .isFalse();
+  }
+
+  private static MockServerWebExchange exchange(String method, String target) {
+    return MockServerWebExchange.from(
+        MockServerHttpRequest.method(HttpMethod.valueOf(method), URI.create(target)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
       strings = {
         "/assets",
         "/assets/",
@@ -66,6 +112,10 @@ class WebRoutesTest {
         "/secret.txt",
         "/index.html/",
         "/index.html?a=b",
+        "/?code=synthetic",
+        "/?state=synthetic",
+        "/?code=synthetic&unexpected=value",
+        "/?error=login_failed&state=synthetic",
         "/?a=b",
         "//",
         "/login",

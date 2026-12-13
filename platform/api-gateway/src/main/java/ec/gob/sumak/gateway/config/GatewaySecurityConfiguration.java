@@ -45,6 +45,8 @@ public class GatewaySecurityConfiguration {
                     .permitAll()
                     .matchers(matching(routes::isToken))
                     .permitAll()
+                    .matchers(matching(routes::isBrowserOidc))
+                    .permitAll()
                     .matchers(matching(routes::isGraphql))
                     .authenticated()
                     .anyExchange()

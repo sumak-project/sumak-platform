@@ -13,8 +13,9 @@ class RoutingConfiguration {
   PublicRoutes publicRoutes(
       @Value("${sumak.gateway.bff-admin.uri:}") String bffAdminUri,
       @Value("${sumak.gateway.keycloak.uri:}") String keycloakUri,
-      @Value("${sumak.gateway.keycloak.realm:}") String realm) {
-    return new PublicRoutes(bffAdminUri, keycloakUri, realm);
+      @Value("${sumak.gateway.keycloak.realm:}") String realm,
+      @Value("${SUMAK_ENV:}") String environment) {
+    return new PublicRoutes(bffAdminUri, keycloakUri, realm, environment);
   }
 
   @Bean
@@ -24,6 +25,11 @@ class RoutingConfiguration {
       routes.route(
           "bff-admin-graphql",
           route -> route.predicate(publicRoutes::isGraphql).uri(publicRoutes.bffAdmin()));
+    }
+    if (publicRoutes.qaBrowserEnabled()) {
+      routes.route(
+          "keycloak-browser",
+          route -> route.predicate(publicRoutes::isBrowserOidc).uri(publicRoutes.keycloak()));
     }
     if (publicRoutes.keycloak() != null) {
       routes.route(

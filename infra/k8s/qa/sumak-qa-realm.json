@@ -1,5 +1,6 @@
 {
   "realm": "sumak-qa",
+  "attributes": {"frontendUrl": "${SUMAK_QA_WEB_ORIGIN}"},
   "enabled": true,
   "sslRequired": "none",
   "accessTokenLifespan": 300,
@@ -17,6 +18,33 @@
       "publicClient": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "identity-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "identity-svc",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "sumak-qa-web",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["${SUMAK_QA_WEB_ORIGIN}/"],
+      "webOrigins": ["${SUMAK_QA_WEB_ORIGIN}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${SUMAK_QA_WEB_ORIGIN}/"
+      },
       "protocolMappers": [
         {
           "name": "identity-audience",
