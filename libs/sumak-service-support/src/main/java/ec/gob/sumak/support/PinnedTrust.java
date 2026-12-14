@@ -1,4 +1,4 @@
-package ec.gob.sumak.config.adapter.out;
+package ec.gob.sumak.support;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,19 +9,16 @@ import java.security.cert.CertificateFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Trust restricted to the certificates of one PEM file, so an endpoint reached by IP or CNAME with
  * a self-signed certificate is trusted without a public authority. Neither the path nor the
- * certificate is logged.
+ * certificate is logged. The failure is logged through the logger of the owning gateway.
  */
-final class PinnedTrust {
-  private static final Logger LOG = LoggerFactory.getLogger(PinnedTrust.class);
-
+public final class PinnedTrust {
   private PinnedTrust() {}
 
-  static SSLContext contextFor(String file) {
+  public static SSLContext contextFor(Logger log, String file) {
     try (var in = Files.newInputStream(Path.of(file))) {
       var certificates = CertificateFactory.getInstance("X.509").generateCertificates(in);
       if (certificates.isEmpty()) {
@@ -41,7 +38,7 @@ final class PinnedTrust {
     } catch (IllegalArgumentException invalid) {
       throw invalid;
     } catch (IOException | GeneralSecurityException | RuntimeException unreadable) {
-      LOG.atError()
+      log.atError()
           .addKeyValue("operation", "webhook_configure")
           .addKeyValue("error_code", "TRUSTED_CERTIFICATE_UNREADABLE")
           .log(

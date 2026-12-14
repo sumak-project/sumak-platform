@@ -3,6 +3,7 @@ package ec.gob.sumak.notification.adapter.out;
 import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.notification.adapter.NotificationTelemetry;
 import ec.gob.sumak.notification.application.port.TelegramDispatcher;
+import ec.gob.sumak.support.PinnedTrust;
 import io.opentelemetry.api.trace.SpanKind;
 import java.io.IOException;
 import java.net.URI;
@@ -99,7 +100,7 @@ public final class SignedTelegramWebhookGateway implements TelegramDispatcher, A
             Clock.systemUTC(),
             isBlank(trustedCertificateFile)
                 ? null
-                : PinnedTrust.contextFor(trustedCertificateFile));
+                : PinnedTrust.contextFor(LOG, trustedCertificateFile));
     LOG.atInfo()
         .addKeyValue("operation", "webhook_configure")
         .log(

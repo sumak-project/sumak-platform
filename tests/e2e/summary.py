@@ -15,6 +15,7 @@ COMPONENTS = (
     "libs/sumak-messaging",
     "libs/sumak-observability",
     "libs/sumak-resilience",
+    "libs/sumak-service-support",
     "services/citizen-profile-svc",
     "services/identity-svc",
     "services/config-svc",
