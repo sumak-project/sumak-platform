@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.application.port;
 
+import ec.gob.sumak.messaging.LeasedEvent;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -9,7 +10,8 @@ import java.util.UUID;
  * JSON, {@code attempts} the failed deliveries so far and {@code leaseUntil} identifies the lease.
  */
 public record OutboxMessage(
-    UUID eventId, UUID key, String eventType, String payload, int attempts, Instant leaseUntil) {
+    UUID eventId, UUID key, String eventType, String payload, int attempts, Instant leaseUntil)
+    implements LeasedEvent {
   public OutboxMessage {
     Objects.requireNonNull(eventId, "eventId");
     Objects.requireNonNull(key, "key");

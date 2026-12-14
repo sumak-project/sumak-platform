@@ -27,6 +27,8 @@ dependencies {
     implementation("org.apache.kafka:kafka-clients")
     // Structured JSON logging standard (SCRUM-184); applied to this service in SCRUM-186.
     implementation(project(":libs:sumak-logging"))
+    // Shared outbox relay and Kafka plumbing (SCRUM-321).
+    implementation(project(":libs:sumak-messaging"))
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
     implementation(project(":libs:sumak-observability"))
     constraints {

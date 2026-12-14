@@ -3,6 +3,7 @@ package ec.gob.sumak.citizen.adapter.in.kafka;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.gob.sumak.messaging.ConsumedRecords;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class IdentityLinkedParserTest {
     assertThat(event.accountRef()).isEqualTo(ACCOUNT);
     assertThat(event.status()).isEqualTo("PENDING");
     assertThat(event.aggregateVersion()).isEqualTo(1);
-    assertThat(event.digest()).isEqualTo(IdentityLinkedParser.sha256(raw)).hasSize(64);
+    assertThat(event.digest()).isEqualTo(ConsumedRecords.sha256(raw)).hasSize(64);
   }
 
   @Test
