@@ -224,9 +224,10 @@ class KeycloakProviderSessionsTest {
   }
 
   private KeycloakProviderSessions sessions(String trailing) {
+    String host = server.getAddress().getAddress().getHostAddress();
     String base =
         "http://"
-            + server.getAddress().getAddress().getHostAddress().replaceAll("^(.*:.*)$", "[$1]")
+            + (host.contains(":") ? "[" + host + "]" : host)
             + ":"
             + server.getAddress().getPort();
     return new KeycloakProviderSessions(

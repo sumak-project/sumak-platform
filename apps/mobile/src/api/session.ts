@@ -1,5 +1,6 @@
 import { version } from '../../package.json';
 import type { RegistrationForm } from './registration';
+import { trimTrailing } from './trimTrailing';
 
 export type SignInError =
   | 'error_registration'
@@ -183,7 +184,7 @@ export async function createTelegramLink(
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function decodeBase64Url(input: string): string {
-  const clean = input.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  const clean = trimTrailing(input.replace(/-/g, '+').replace(/_/g, '/'), '=');
   let bits = 0;
   let value = 0;
   let out = '';
