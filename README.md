@@ -28,3 +28,12 @@ Service modules live under `services/`, and edge components live under
 `platform/`. Each module is independently buildable and must communicate with
 other domains through versioned contracts rather than runtime project
 dependencies.
+
+## Code quality analysis
+
+`.github/workflows/sonarqube.yml` runs the tests with coverage and analyses Java,
+Python and TypeScript/JavaScript sources on the self-hosted `sonar-local` runner
+(pushes to `dev`, published releases and manual runs). It needs the
+`SONAR_HOST_URL` and `SONAR_TOKEN` repository secrets and a running Docker daemon;
+the SonarQube dashboard holds the results and the job fails when the quality gate
+fails.

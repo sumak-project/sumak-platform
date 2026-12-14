@@ -1,0 +1,93 @@
+name: sonarqube
+
+# Analyses the repository, with test coverage, in the SonarQube instance that only the
+# self-hosted runner can reach. This repository is public: never add a pull_request
+# trigger, because it would run unreviewed code on that machine.
+on:
+  push:
+    branches: [dev]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One project on one server: analyses must not overlap or be interrupted half way.
+concurrency:
+  group: sonarqube
+  cancel-in-progress: false
+
+jobs:
+  analysis:
+    name: SonarQube analysis
+    runs-on: [self-hosted, sonar-local]
+    timeout-minutes: 45
+    env:
+      GRADLE_FLAGS: --no-daemon --max-workers=2
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Full history: SonarQube dates new code with git blame.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Set up Java 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Run Java tests with coverage
+        run: |
+          set -euo pipefail
+          ./gradlew $GRADLE_FLAGS --continue test integrationTest jacocoTestReport
+      - name: Run Python tests with coverage
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          echo "coverage==7.18.0 --hash=sha256:c81ae6c62807cca4aa5df15912f77c2c35584ed5f2b0273953f99789a98d6247" \
+            > "$RUNNER_TEMP/requirements.txt"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check --require-hashes \
+            -r "$RUNNER_TEMP/requirements.txt"
+          # Empty HOME and environment: the tests must not see the runner user's credentials.
+          mkdir -p "$RUNNER_TEMP/home"
+          isolated() {
+            env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+              AWS_EC2_METADATA_DISABLED=true COVERAGE_FILE="$RUNNER_TEMP/coverage-data" \
+              "$RUNNER_TEMP/venv/bin/coverage" "$@"
+          }
+          isolated run --rcfile=config/ci/sonar-coveragerc -m unittest discover -s tests
+          isolated run --rcfile=config/ci/sonar-coveragerc -m unittest discover -s contracts/executable/tests
+          isolated combine --rcfile=config/ci/sonar-coveragerc
+          isolated xml --rcfile=config/ci/sonar-coveragerc -o build/coverage/python.xml
+      - name: Run TypeScript and JavaScript tests with coverage
+        run: |
+          set -euo pipefail
+          for app in admin-web admin-desktop mobile; do
+            (
+              cd "apps/$app"
+              npm ci --ignore-scripts --no-audit --no-fund
+              npx --no-install vitest run --coverage.enabled --coverage.provider=v8 \
+                --coverage.reporter=lcov --coverage.reporter=text-summary \
+                --coverage.include='src/**/*.{js,jsx,ts,tsx}' --coverage.reportsDirectory=coverage
+              test -s coverage/lcov.info
+            )
+          done
+      - name: Analyse with SonarQube
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SONAR_HOST_URL" || -z "$SONAR_TOKEN" ]]; then
+            echo "::error::SONAR_HOST_URL and SONAR_TOKEN secrets are required"
+            exit 1
+          fi
+          # Waiting for the quality gate also fails the job if the server cannot process the report.
+          ./gradlew $GRADLE_FLAGS -Dorg.gradle.jvmargs=-Xmx2g -Dsonar.qualitygate.wait=true sonar
