@@ -100,8 +100,7 @@ public final class KeycloakProviderSessions implements IdentityProviderSessions,
 
   private HttpResponse<String> admin(String token, String method, String path, String body) {
     return send(
-        HttpRequest.newBuilder(
-                URI.create(settings.realmUrl().toString().replaceAll("/+$", "") + path))
+        HttpRequest.newBuilder(URI.create(realmBase() + path))
             .timeout(TIMEOUT)
             .header("Authorization", "Bearer " + token)
             .header("Content-Type", "application/json")
@@ -119,10 +118,10 @@ public final class KeycloakProviderSessions implements IdentityProviderSessions,
     if (!settings.issuer().equals(identity.issuer()) || subject.matches("\\.{1,2}")) {
       throw new ProviderSessionTerminationException();
     }
-    String realm = settings.realmUrl().toString().replaceAll("/+$", "");
     var logout =
         HttpRequest.newBuilder(
-                URI.create(realm + "/users/" + encode(subject).replace("+", "%20") + "/logout"))
+                URI.create(
+                    realmBase() + "/users/" + encode(subject).replace("+", "%20") + "/logout"))
             .timeout(TIMEOUT)
             .header("Authorization", "Bearer " + administrationToken())
             .POST(HttpRequest.BodyPublishers.noBody())
@@ -130,6 +129,16 @@ public final class KeycloakProviderSessions implements IdentityProviderSessions,
     if (send(logout).statusCode() != 204) {
       throw new ProviderSessionTerminationException();
     }
+  }
+
+  /** The realm URL without trailing slashes, trimmed in linear time. */
+  private String realmBase() {
+    String url = settings.realmUrl().toString();
+    int end = url.length();
+    while (end > 0 && url.charAt(end - 1) == '/') {
+      end--;
+    }
+    return url.substring(0, end);
   }
 
   /** A token per termination: they are rare, so nothing is cached. */

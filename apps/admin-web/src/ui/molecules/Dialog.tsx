@@ -20,7 +20,7 @@ export function Dialog({ titleId, bodyId, onDismiss, children }: DialogProps) {
   }, [onDismiss]);
 
   return (
-    <div className={styles.backdrop} onClick={onDismiss}>
+    <div className={styles.backdrop} role="presentation" onClick={onDismiss}>
       <div
         ref={ref}
         className={styles.dialog}
