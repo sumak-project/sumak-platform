@@ -26,8 +26,8 @@ public final class NotificationEventRecorder {
 
   public static final String AGGREGATE_TYPE = "notification";
   public static final String PRODUCER = "notification-svc";
-  public static final String CREATED = "NotificationCreated";
-  public static final String READ = "NotificationRead";
+  public static final String CREATED_EVENT = "NotificationCreated";
+  public static final String READ_EVENT = "NotificationRead";
   public static final int SCHEMA_VERSION = 1;
 
   private static final Pattern TYPE = Pattern.compile("[A-Z][A-Z0-9_]{0,44}");
@@ -67,7 +67,7 @@ public final class NotificationEventRecorder {
             + ",\"version\":"
             + quote(Long.toString(version))
             + "}";
-    append(CREATED, notificationRef, version, payload);
+    append(CREATED_EVENT, notificationRef, version, payload);
   }
 
   /** The recipient read the notification for the first time. */
@@ -82,7 +82,7 @@ public final class NotificationEventRecorder {
             + ",\"version\":"
             + quote(Long.toString(version))
             + "}";
-    append(READ, notificationRef, version, payload);
+    append(READ_EVENT, notificationRef, version, payload);
   }
 
   private void append(String eventType, UUID aggregateRef, long version, String payload) {

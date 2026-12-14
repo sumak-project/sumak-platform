@@ -164,6 +164,17 @@ class PublicRoutesTest {
     assertThat(routes.isBrowserOidc(request(HttpMethod.POST, "/graphql"))).isFalse();
   }
 
+  @Test
+  void deeplyNestedAssetPathsAreAllowedOnlyUpToTheLengthLimit() {
+    var routes = new PublicRoutes("", "http://keycloak:8080", "sumak-qa", "qa");
+    String nested = "/resources/abc123/login/" + "a/".repeat(230);
+
+    assertThat(routes.isBrowserOidc(request(HttpMethod.GET, nested + "logo.png"))).isTrue();
+    assertThat(routes.isBrowserOidc(request(HttpMethod.GET, nested))).isFalse();
+    assertThat(routes.isBrowserOidc(request(HttpMethod.GET, nested + "a/".repeat(30) + "logo.png")))
+        .isFalse();
+  }
+
   private static ServerWebExchange request(HttpMethod method, String path) {
     return MockServerWebExchange.from(
         org.springframework.mock.http.server.reactive.MockServerHttpRequest.method(method, path));

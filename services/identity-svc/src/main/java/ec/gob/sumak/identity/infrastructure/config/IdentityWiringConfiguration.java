@@ -15,6 +15,10 @@ import ec.gob.sumak.identity.application.port.IdentitySecurityEventLog;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
 import ec.gob.sumak.identity.application.port.InstitutionalUserDirectory;
 import ec.gob.sumak.identity.application.port.StaffDirectory;
+import ec.gob.sumak.identity.infrastructure.directory.ApprovedGroupRoles;
+import ec.gob.sumak.identity.infrastructure.directory.JndiLdapLookup;
+import ec.gob.sumak.identity.infrastructure.directory.LdapDirectorySettings;
+import ec.gob.sumak.identity.infrastructure.directory.LdapStaffDirectory;
 import ec.gob.sumak.identity.infrastructure.directory.UnavailableStaffDirectory;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcCommandReceiptRepository;
 import ec.gob.sumak.identity.infrastructure.persistence.JdbcIdentityAccountRepository;
@@ -30,7 +34,7 @@ import io.micrometer.observation.ObservationRegistry;
 import io.opentelemetry.api.OpenTelemetry;
 import java.time.Clock;
 import javax.sql.DataSource;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -81,11 +85,20 @@ class IdentityWiringConfiguration {
     return new JdbcIdentityPersonLinkRepository(transactions);
   }
 
-  /** Fail-closed default: used until an LDAP directory URL is configured. */
+  /**
+   * The read-only LDAP directory when {@link LdapDirectoryConfiguration} is active, otherwise the
+   * fail-closed default.
+   */
   @Bean
-  @ConditionalOnExpression("'${sumak.identity.directory.ldap.url:}'.isEmpty()")
-  StaffDirectory staffDirectory() {
-    return new UnavailableStaffDirectory();
+  StaffDirectory staffDirectory(
+      ObjectProvider<LdapDirectorySettings> ldapSettings,
+      ObjectProvider<ApprovedGroupRoles> approvedGroups,
+      Clock clock) {
+    LdapDirectorySettings settings = ldapSettings.getIfAvailable();
+    if (settings == null) {
+      return new UnavailableStaffDirectory();
+    }
+    return new LdapStaffDirectory(new JndiLdapLookup(settings), approvedGroups.getObject(), clock);
   }
 
   @Bean

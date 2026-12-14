@@ -21,7 +21,7 @@ public final class PublicRoutes {
   private final String browserRealm;
   private static final Pattern LOGIN_ASSET =
       Pattern.compile(
-          "/resources/[A-Za-z0-9_-]+/(?:login|common)/(?:[A-Za-z0-9_@-][A-Za-z0-9_.@-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*");
+          "/resources/[A-Za-z0-9_-]+/(?:login|common)/(?:[A-Za-z0-9_@-][A-Za-z0-9_.@-]*+/)*+[A-Za-z0-9_-][A-Za-z0-9_.-]*");
 
   /**
    * Blank values leave the operation without a route. The Keycloak URI and realm go together.

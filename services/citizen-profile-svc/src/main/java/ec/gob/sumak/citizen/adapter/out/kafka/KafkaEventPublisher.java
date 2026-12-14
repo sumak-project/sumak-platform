@@ -35,8 +35,8 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
   private static final Set<String> EVENT_TYPES =
       Set.of(
-          ProfileEventRecorder.COMPLETED,
-          ProfileEventRecorder.UPDATED,
+          ProfileEventRecorder.COMPLETED_EVENT,
+          ProfileEventRecorder.UPDATED_EVENT,
           ProfileEventRecorder.CONSENT_CHANGED);
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
   private static final Duration DELIVERY_TIMEOUT = Duration.ofSeconds(4);

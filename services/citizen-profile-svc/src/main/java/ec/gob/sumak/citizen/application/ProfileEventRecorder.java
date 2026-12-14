@@ -27,8 +27,8 @@ public final class ProfileEventRecorder {
 
   public static final String AGGREGATE_TYPE = "citizen_profile";
   public static final String PRODUCER = "citizen-profile-svc";
-  public static final String COMPLETED = "CitizenProfileCompleted";
-  public static final String UPDATED = "CitizenProfileUpdated";
+  public static final String COMPLETED_EVENT = "CitizenProfileCompleted";
+  public static final String UPDATED_EVENT = "CitizenProfileUpdated";
   public static final String CONSENT_CHANGED = "ConsentChanged";
   public static final int SCHEMA_VERSION = 1;
   public static final int MAX_CHANGED_FIELDS = 100;
@@ -66,7 +66,7 @@ public final class ProfileEventRecorder {
             + ",\"version\":"
             + quote(Long.toString(version))
             + "}";
-    append(COMPLETED, citizenRef, version, payload);
+    append(COMPLETED_EVENT, citizenRef, version, payload);
   }
 
   /** Profile fields changed; only their codes travel, never their values. */
@@ -97,7 +97,7 @@ public final class ProfileEventRecorder {
             + ",\"version\":"
             + quote(Long.toString(version))
             + "}";
-    append(UPDATED, citizenRef, version, payload);
+    append(UPDATED_EVENT, citizenRef, version, payload);
   }
 
   /** A consent decision changed; {@code consentRef} identifies the consent record. */

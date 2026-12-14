@@ -21,10 +21,11 @@ mkdirSync('build', { recursive: true });
 writeFileSync('build/environment.json', `${JSON.stringify({ environment })}\n`);
 
 const productName = environment === 'prod' ? 'SUMAK' : `SUMAK ${environment.toUpperCase()}`;
+// The locked electron-builder, run by this Node binary: nothing is looked up in PATH.
 const result = spawnSync(
-  'npx',
+  process.execPath,
   [
-    'electron-builder',
+    require.resolve('electron-builder/cli.js'),
     flag,
     '--publish=never',
     `-c.productName=${productName}`,

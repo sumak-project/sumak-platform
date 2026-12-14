@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 public final class ConfigTelemetry {
   public static final String SERVICE_NAME = "config-svc";
   private static final Logger LOG = LoggerFactory.getLogger(ConfigTelemetry.class);
-  private static final ConfigTelemetry NOOP = new ConfigTelemetry(OpenTelemetry.noop(), true);
+  private static final ConfigTelemetry DISABLED = new ConfigTelemetry(OpenTelemetry.noop(), true);
   private static final TextMapGetter<Map<String, String>> GETTER =
       new TextMapGetter<>() {
         @Override
@@ -50,7 +50,7 @@ public final class ConfigTelemetry {
   }
 
   public static ConfigTelemetry noop() {
-    return NOOP;
+    return DISABLED;
   }
 
   /** Starts a span under the remote parent in {@code carrier} (may be null) or the current one. */

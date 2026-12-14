@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 public final class SpanSanitizer {
   private static final Pattern SENSITIVE_KEY =
       Pattern.compile(
-          "(?i)(password|passwd|pwd|secret|token|authorization|api[_.-]?key|private[_.-]?key"
+          "(?iu)(password|passwd|pwd|secret|token|authorization|api[_.-]?key|private[_.-]?key"
               + "|access[_.-]?key|credential|signature|cedula|cédula|ballot|vote|voto|papeleta"
               + "|latitude|longitude|exif|photo|presigned)");
 

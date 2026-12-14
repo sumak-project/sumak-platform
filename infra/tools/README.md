@@ -252,8 +252,9 @@ needed until stored in SSM). `up dev` is not implemented (DEV runs locally). Pha
 For `SUMAK_DEPLOY_STDIN=1 ./sumak up prod --only admin`, the `KEY=VALUE` credential input
 must be supplied to stdin from memory, not typed into a command, echoed, saved to a file, or placed in shell history.
 The wrapper uses a private temporary `HOME` on verified `/dev/shm` and reopens its mode-0600 `session.env`
-across PROD phases. AWS profiles, database bootstrap files and AWS CLI JSON input use verified container
-tmpfs. The wrapper cleans up on exit, including command failure. Missing tmpfs blocks execution; there
+across PROD phases. AWS profiles, database bootstrap files and AWS CLI JSON input go to a private tmpfs
+directory (owned by the running user, mode 0700), which the wrapper mounts in the container as
+`XDG_RUNTIME_DIR` (`/run/sumak`); shared directories are never used. The wrapper cleans up on exit, including command failure. Missing tmpfs blocks execution; there
 is no persistent-disk or `credentials.env` fallback. Live PROD validation: **NOT_RUN**.
 
 ## Host requirements
