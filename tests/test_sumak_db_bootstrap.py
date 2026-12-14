@@ -18,7 +18,7 @@ import access  # noqa: E402
 import db_bootstrap as dbb  # noqa: E402
 import environments  # noqa: E402
 sys.path.insert(0, str(REPO_ROOT / "tests"))
-from test_sumak_access import FakePopen, MASTER_ARN  # noqa: E402
+from test_sumak_access import FakePopen, MASTER_ARN, use_private_runtime_dir  # noqa: E402
 
 QA = environments.ENVIRONMENTS["qa"]
 MASTER_PW = "master-PASSWORD-xyz"
@@ -81,6 +81,9 @@ def run(fake, rotate=False, popen=None):
 
 
 class DbBootstrapTests(unittest.TestCase):
+    def setUp(self):
+        use_private_runtime_dir(self)
+
     def test_all_four_services_handled(self):
         f = Fake()
         rc, _ = run(f)
