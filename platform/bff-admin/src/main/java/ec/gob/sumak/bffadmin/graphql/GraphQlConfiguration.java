@@ -18,8 +18,11 @@ class GraphQlConfiguration {
 
   /** Replaces the default schema location: the contracts must be merged before they load. */
   @Bean
-  GraphQlSourceBuilderCustomizer contractSchema() {
-    var schema = ContractSchema.load();
+  GraphQlSourceBuilderCustomizer contractSchema(
+      @Value("${SUMAK_ENV:}") String environment,
+      @Value("${SUMAK_LOCAL_REGISTRATION:false}") boolean local) {
+    var schema =
+        ContractSchema.load("qa".equals(environment) || (local && "dev".equals(environment)));
     return builder -> builder.schemaResources(schema);
   }
 

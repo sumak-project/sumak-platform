@@ -4,6 +4,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import ec.gob.sumak.bffadmin.backend.CallContext;
 import ec.gob.sumak.bffadmin.backend.GrpcClient;
 import ec.gob.sumak.contracts.auth.v1.AssignInstitutionalRolesRequest;
+import ec.gob.sumak.contracts.auth.v1.CitizenRegistrationServiceGrpc;
 import ec.gob.sumak.contracts.auth.v1.IdentityServiceGrpc;
 import ec.gob.sumak.contracts.auth.v1.IdentityServiceGrpc.IdentityServiceFutureStub;
 import ec.gob.sumak.contracts.auth.v1.InstitutionalUser;
@@ -12,6 +13,8 @@ import ec.gob.sumak.contracts.auth.v1.InstitutionalUsersResponse;
 import ec.gob.sumak.contracts.auth.v1.LinkInstitutionalUserRequest;
 import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityRequest;
 import ec.gob.sumak.contracts.auth.v1.MyAdminIdentityResponse;
+import ec.gob.sumak.contracts.auth.v1.RegisterCitizenRequest;
+import ec.gob.sumak.contracts.auth.v1.RegisterCitizenResponse;
 import ec.gob.sumak.contracts.auth.v1.RequestContext;
 import ec.gob.sumak.contracts.auth.v1.SetInstitutionalUserStatusRequest;
 import io.opentelemetry.api.OpenTelemetry;
@@ -33,6 +36,16 @@ public final class IdentityBackend implements AutoCloseable {
   IdentityBackend(
       String target, Duration queryDeadline, Duration commandDeadline, OpenTelemetry telemetry) {
     this.client = new GrpcClient("identity", target, queryDeadline, commandDeadline, telemetry);
+  }
+
+  public Mono<Boolean> registerCitizen(CallContext caller, RegisterCitizenRequest.Builder request) {
+    return client
+        .command(
+            "REGISTER_CITIZEN",
+            caller,
+            CitizenRegistrationServiceGrpc::newFutureStub,
+            stub -> stub.registerCitizen(request.setContext(context(caller)).build()))
+        .map(RegisterCitizenResponse::getRegistered);
   }
 
   public Mono<MyAdminIdentityResponse> myAdminIdentity(CallContext caller) {

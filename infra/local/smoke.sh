@@ -250,10 +250,10 @@ if running identity-svc; then
     before=$(stub_calls)
     kc_login() {
       curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
-        -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-1 \
+        -d grant_type=password -d client_id=sumak-local-cli -d username=9999999901 \
         --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}" | grep -q '"access_token"'
     }
-    check "keycloak demo user demo-ciudadano-1 can log in (token endpoint)" retry 5 kc_login
+    check "keycloak demo citizen can log in (token endpoint)" retry 5 kc_login
     if has_link_rpc; then
       # (1) Kafka domain event -> IN_APP + Telegram to the linked chat of that recipient only.
       telegram_routing() {
