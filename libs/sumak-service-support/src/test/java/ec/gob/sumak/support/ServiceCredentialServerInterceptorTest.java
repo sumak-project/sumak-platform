@@ -19,13 +19,19 @@ class ServiceCredentialServerInterceptorTest {
     private Status closed;
 
     @Override
-    public void request(int numMessages) {}
+    public void request(int numMessages) {
+      // Not used by the interceptor.
+    }
 
     @Override
-    public void sendHeaders(Metadata headers) {}
+    public void sendHeaders(Metadata headers) {
+      // Not used by the interceptor.
+    }
 
     @Override
-    public void sendMessage(String message) {}
+    public void sendMessage(String message) {
+      // Not used by the interceptor.
+    }
 
     @Override
     public void close(Status status, Metadata trailers) {
