@@ -49,7 +49,12 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "revokeMyDevice");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
-        new String[] {"identity-v1.graphqls", "config-v1.graphqls", "notification-v1.graphqls"}) {
+        new String[] {
+          "identity-v1.graphqls",
+          "citizen-registration-v1.graphqls",
+          "config-v1.graphqls",
+          "notification-v1.graphqls"
+        }) {
       try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
         assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
             .isEqualTo(Files.readString(Path.of("../../contracts/graphql/" + contract)));

@@ -123,6 +123,10 @@ class InstitutionalAccessDenialTest {
     var actors = new ArrayList<UUID>();
     actors.add(UUID.randomUUID());
     actors.add(fakes.accounts.add(ACTIVE, 0));
+    // A citizen-channel identity is authenticated but is not an institutional principal.
+    UUID citizen = UUID.randomUUID();
+    fakes.accounts.put(citizen, IdentityChannel.CITIZEN, ACTIVE, 0, List.of());
+    actors.add(citizen);
     for (var role : InstitutionalRole.values()) {
       if (role != SUPER_ADMINISTRATOR) {
         actors.add(fakes.accounts.add(ACTIVE, 0, assignment(role)));

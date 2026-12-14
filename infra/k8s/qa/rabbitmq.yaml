@@ -1,8 +1,27 @@
-# QA-only RabbitMQ work queue for notification-svc delivery (retry and dead-letter
-# queues). Single node, no persistence: a restart loses queued messages, which the
-# service re-creates from its outbox. Plain AMQP stays inside the namespace.
-# The image name in capitals is replaced by scripts/qa/deploy_qa_platform.sh; the
-# credentials come from the Secret rabbitmq-secrets generated inside the cluster.
+# QA single-node RabbitMQ. Keep the node name stable across pod replacements.
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: sumak-qa-rabbitmq}
+spec:
+  capacity: {storage: 1Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: sumak-qa, name: rabbitmq-data}
+  csi:
+    driver: efs.csi.aws.com
+    volumeHandle: BROKER_VOLUME_HANDLE
+    volumeAttributes: {encryptInTransit: "true"}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {namespace: sumak-qa, name: rabbitmq-data}
+spec:
+  storageClassName: ""
+  volumeName: sumak-qa-rabbitmq
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: rabbitmq, namespace: sumak-qa}
@@ -13,35 +32,36 @@ spec:
   template:
     metadata: {labels: {app: rabbitmq}}
     spec:
+      hostname: rabbitmq
+      nodeSelector: {topology.kubernetes.io/zone: us-east-1a}
+      terminationGracePeriodSeconds: 90
       automountServiceAccountToken: false
       enableServiceLinks: false
-      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      securityContext: {runAsNonRoot: true, runAsUser: 100, runAsGroup: 101, fsGroup: 101, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: rabbitmq
           image: RABBITMQ_IMAGE
           envFrom: [{secretRef: {name: rabbitmq-secrets}}]
           env:
+            - {name: RABBITMQ_NODENAME, value: "rabbit@rabbitmq"}
             - {name: RABBITMQ_DEFAULT_VHOST, value: qa}
           ports: [{name: amqp, containerPort: 5672}]
-          # The image entrypoint writes its generated configuration under /etc/rabbitmq,
-          # so that directory, the logs and /tmp are writable emptyDir volumes.
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           readinessProbe: {exec: {command: [rabbitmq-diagnostics, -q, ping]}, periodSeconds: 10, timeoutSeconds: 10}
+          startupProbe: {tcpSocket: {port: amqp}, periodSeconds: 5, failureThreshold: 48}
           livenessProbe: {exec: {command: [rabbitmq-diagnostics, -q, ping]}, initialDelaySeconds: 60, periodSeconds: 30, timeoutSeconds: 10}
           resources:
             requests: {cpu: 100m, memory: 384Mi}
             limits: {cpu: "1", memory: 768Mi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/rabbitmq}
-            - {name: etc, mountPath: /etc/rabbitmq}
             - {name: logs, mountPath: /var/log/rabbitmq}
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - {name: data, emptyDir: {sizeLimit: 512Mi}}
-        - {name: etc, emptyDir: {sizeLimit: 16Mi}}
+        - {name: data, persistentVolumeClaim: {claimName: rabbitmq-data}}
         - {name: logs, emptyDir: {sizeLimit: 64Mi}}
         - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
 ---

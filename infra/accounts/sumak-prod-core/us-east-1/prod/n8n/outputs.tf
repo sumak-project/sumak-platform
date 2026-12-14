@@ -8,11 +8,6 @@ output "webhook_url" {
   value       = module.n8n.webhook_url
 }
 
-output "additional_webhook_urls" {
-  description = "Webhook URL of each additional environment."
-  value       = module.n8n.additional_webhook_urls
-}
-
 output "ssm_port_forwarding" {
   description = "Reaches the n8n editor locally through SSM."
   value       = module.n8n.ssm_port_forwarding

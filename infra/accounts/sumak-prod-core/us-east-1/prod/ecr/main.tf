@@ -36,3 +36,15 @@ module "config_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "citizen_profile_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/prod/citizen-profile-svc"
+
+  tags = {
+    Artifact    = "citizen-profile-svc"
+    Environment = "prod"
+    Project     = "SUMAK"
+  }
+}

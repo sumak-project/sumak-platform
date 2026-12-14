@@ -30,6 +30,7 @@ export interface RuntimeConfig {
   /** Firebase web configuration for push notifications; null disables the feature. */
   firebase: FirebaseWebConfig | null;
   realm: string;
+  clientId: string;
   /** Browser-facing Keycloak base URL used for the authorization and logout redirects. */
   authUrl: string;
 }
@@ -40,6 +41,7 @@ export interface RuntimeConfig {
  */
 export async function resolveConfig(): Promise<RuntimeConfig> {
   let realm = __SUMAK_REALM__;
+  let qaBrowser = false;
   let authUrl = __SUMAK_AUTH_URL__;
   let served: Record<string, unknown> | undefined;
   try {
@@ -48,9 +50,15 @@ export async function resolveConfig(): Promise<RuntimeConfig> {
     const firebase = config?.firebase;
     if (firebase && typeof firebase === 'object') served = firebase as Record<string, unknown>;
     if (typeof config?.realm === 'string' && config.realm) realm = config.realm;
+    qaBrowser = config?.qaBrowser === true && config.realm === 'sumak-qa';
     if (typeof config?.authUrl === 'string' && config.authUrl) authUrl = config.authUrl;
   } catch {
     // Not served by the gateway.
   }
-  return { firebase: completeFirebase(served, __SUMAK_FIREBASE__), realm, authUrl: (authUrl || window.location.origin).replace(/\/+$/, '') };
+  return {
+    firebase: completeFirebase(served, __SUMAK_FIREBASE__),
+    realm,
+    clientId: qaBrowser ? `${realm}-web` : __SUMAK_CLIENT_ID__ || `${realm}-cli`,
+    authUrl: (qaBrowser ? window.location.origin : authUrl || window.location.origin).replace(/\/+$/, ''),
+  };
 }

@@ -1,0 +1,25 @@
+Success	4d550da34d08d929a157f1bde95b726d1879df8fa4ece2daec69467e0ef89943  /opt/sumak/workflows/sumak-notify-telegram.json
+6d8c65ca401664d66b1fb0b9c598517d8b41517a4e274aec8f5c9fac77fdd367  /opt/sumak/n8n/Caddyfile
+ad7791ecc946cb796f7d4a86efb93ff0b4e4e1070a0bac1736a747c9441332c8  /opt/sumak/n8n/default.conf.template
+ac279ab9512deb56a2be3a2d9be1a01678f8c42dea30e50dd0efc08662190e00  /opt/sumak/n8n/docker-compose.yml
+33ef0660421d8de9b8077710e72321a8a5fb6543ce6e9329d52c731f5f31fe96  /opt/sumak/n8n/nginx.conf
+9787b572d2d4511241c359be5f479db453f655596ec347e5f397e0902e4e2723  /opt/sumak/n8n/render-workflow.js
+3a6086bad0121b9cfd2235540b027f788466b7756be822154d8d1d333dd9ddc3  /opt/sumak/n8n/start.sh
+active
+sumak-n8n-nginx-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot Up About an hour
+sumak-n8n-n8n-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n:2.49.9-sumak1 Up About an hour
+sumak-n8n-postgres-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-postgres:16.16-sumak2 Up About an hour (healthy)
+2.49.9
+               total        used        free      shared  buff/cache   available
+Mem:            1909         934         265          21         709         769
+Swap:              0           0           0
+
+
+Running image references:
+/sumak-n8n-nginx-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot@sha256:5e180cc180b336cf25e36cbe01ca6cc5d0802bda37125fd49a30cedaaaf8ffeb
+/sumak-n8n-n8n-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n:2.49.9-sumak1@sha256:60973547f16c7a9b8da9eb89557d73ce1f04209e92b52394b624750d07409c38
+/sumak-n8n-postgres-1 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-postgres:16.16-sumak2@sha256:79d98b870bbfb914bc8d6431fddf317708f03a284575f049ed546bb9d463349b
+Workflow nodes and connections hash (sha256 of sorted compact JSON):
+exported from host sumakNotifyTg001 active True 27a3e8f927a786da553618c7ab94375fd3a9cb9d495bb01e6b620d3fa31df5e1
+exported from host sumakNotifyTgQA active True 3120e269461682ace4a0d4ed898caec56a2ea2a60f3276ece75c10257ff7d822
+versioned source sumakNotifyTg001 27a3e8f927a786da553618c7ab94375fd3a9cb9d495bb01e6b620d3fa31df5e1

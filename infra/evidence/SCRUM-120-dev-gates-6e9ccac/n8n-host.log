@@ -1,0 +1,11 @@
+Success	4d550da34d08d929a157f1bde95b726d1879df8fa4ece2daec69467e0ef89943  /opt/sumak/workflows/sumak-notify-telegram.json
+3a6086bad0121b9cfd2235540b027f788466b7756be822154d8d1d333dd9ddc3  /opt/sumak/n8n/start.sh
+9787b572d2d4511241c359be5f479db453f655596ec347e5f397e0902e4e2723  /opt/sumak/n8n/render-workflow.js
+d868f567a5e42c8ac281dfefabe5d80cdbd6788d8c619dd2d877f3fbd0aa9702  /opt/sumak/n8n/docker-compose.yml
+6d8c65ca401664d66b1fb0b9c598517d8b41517a4e274aec8f5c9fac77fdd367  /opt/sumak/n8n/Caddyfile
+active
+sumak-n8n-caddy-1 caddy:2.8.4 Up 2 hours
+sumak-n8n-n8n-1 docker.n8n.io/n8nio/n8n:2.49.8 Up 2 hours
+sumak-n8n-postgres-1 postgres:16.6-alpine Up 2 hours (healthy)
+2.49.8
+live 63204bcc6421bc1e452525193e2cc55c25ecd1ca22bb5e789b4e3b8c3b4b9024 active true source 63204bcc6421bc1e452525193e2cc55c25ecd1ca22bb5e789b4e3b8c3b4b9024

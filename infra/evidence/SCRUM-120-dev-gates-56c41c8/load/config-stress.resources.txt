@@ -1,0 +1,8 @@
+lun 30 nov 2026 11:15:27 -05
+NAME                            CPU(cores)   MEMORY(bytes)
+api-gateway-7988fbdddb-nw64z    14m          242Mi
+bff-admin-5555858bc9-tf9pk      5m           228Mi
+config-svc-65f75446b6-nk8lb     177m         286Mi
+identity-svc-848dd9887c-b6mqc   112m         302Mi
+kafka-5f49484574-m6xqx          12m          245Mi
+keycloak-5d668d4596-zvfcj       5m           606Mi

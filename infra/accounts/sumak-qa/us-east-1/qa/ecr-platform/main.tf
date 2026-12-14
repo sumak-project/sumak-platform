@@ -72,3 +72,39 @@ module "rabbitmq_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "n8n_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/n8n"
+
+  tags = {
+    Artifact    = "n8n"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "n8n_postgres_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/n8n-postgres"
+
+  tags = {
+    Artifact    = "n8n-postgres"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "n8n_nginx_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/n8n-nginx"
+
+  tags = {
+    Artifact    = "n8n-nginx"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}

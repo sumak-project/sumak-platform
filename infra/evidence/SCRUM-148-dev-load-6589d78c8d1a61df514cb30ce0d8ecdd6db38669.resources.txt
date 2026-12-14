@@ -1,0 +1,49 @@
+# kubectl top pods -n sumak-dev observations while load process was active
+2026-11-29T17:36:23Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     15m          252Mi
+identity-svc-7dd4fc85d-z5tkh   14m          258Mi
+kafka-5f49484574-5dqnk         45m          183Mi
+keycloak-7d868f789-g6vr9       3m           469Mi
+2026-11-29T17:36:27Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     8m           252Mi
+identity-svc-7dd4fc85d-z5tkh   18m          256Mi
+kafka-5f49484574-5dqnk         47m          182Mi
+keycloak-7d868f789-g6vr9       4m           469Mi
+2026-11-29T17:36:31Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     8m           252Mi
+identity-svc-7dd4fc85d-z5tkh   18m          256Mi
+kafka-5f49484574-5dqnk         47m          182Mi
+keycloak-7d868f789-g6vr9       4m           469Mi
+2026-11-29T17:36:35Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     15m          252Mi
+identity-svc-7dd4fc85d-z5tkh   18m          256Mi
+kafka-5f49484574-5dqnk         47m          182Mi
+keycloak-7d868f789-g6vr9       4m           469Mi
+2026-11-29T17:36:39Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     105m         258Mi
+identity-svc-7dd4fc85d-z5tkh   7m           257Mi
+kafka-5f49484574-5dqnk         47m          183Mi
+keycloak-7d868f789-g6vr9       3m           469Mi
+2026-11-29T17:36:44Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     105m         258Mi
+identity-svc-7dd4fc85d-z5tkh   7m           257Mi
+kafka-5f49484574-5dqnk         47m          183Mi
+keycloak-7d868f789-g6vr9       3m           469Mi
+2026-11-29T17:36:48Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     105m         258Mi
+identity-svc-7dd4fc85d-z5tkh   7m           257Mi
+kafka-5f49484574-5dqnk         47m          183Mi
+keycloak-7d868f789-g6vr9       3m           469Mi
+2026-11-29T17:36:52Z
+NAME                           CPU(cores)   MEMORY(bytes)
+config-svc-947798fb8-gfsmb     105m         258Mi
+identity-svc-7dd4fc85d-z5tkh   7m           257Mi
+kafka-5f49484574-5dqnk         47m          183Mi
+keycloak-7d868f789-g6vr9       3m           469Mi

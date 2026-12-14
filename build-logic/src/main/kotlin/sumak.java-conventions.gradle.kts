@@ -3,6 +3,7 @@ import org.gradle.api.artifacts.ProjectDependency
 
 plugins {
     java
+    jacoco
     id("com.diffplug.spotless")
 }
 
@@ -19,6 +20,19 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+}
+
+jacoco {
+    toolVersion = "0.8.14"
+}
+
+// One XML report per module, merging every Test task (unit and integration) that has run.
+tasks.named<JacocoReport>("jacocoTestReport") {
+    executionData.setFrom(fileTree(layout.buildDirectory.dir("jacoco")) { include("*.exec") })
+    mustRunAfter(tasks.withType<Test>())
+    reports {
+        xml.required = true
+    }
 }
 
 val productionDependencyConfigurations =

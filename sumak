@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SUMAK operator entrypoint (SCRUM-178 slice 1 + SCRUM-179 ordered Terraform).
+# SUMAK operator entrypoint (SCRUM-178 slice 1 + SCRUM-179 ordered Terraform + SCRUM-182 per environment).
 # Host requirements: Git and Docker only. Builds infra/tools/Dockerfile
 # and runs scripts/sumak/cli.py inside it as the host uid, repo mounted
 # read-only, HOME on a writable tmp dir, ONLY <repo>/.sumak writable.
@@ -14,50 +14,148 @@ CLI_IN_CONTAINER="/repo/scripts/sumak/cli.py"
 
 usage() {
   cat >&2 <<'USAGE'
-usage: ./sumak check dev
-       ./sumak plan dev
-       ./sumak apply dev [--confirm <account-id>] [--allow-destroy]
-       ./sumak up dev   (NOT IMPLEMENTED yet; exits non-zero)
+usage: ./sumak check <dev|qa|prod>
+       ./sumak plan <dev|qa|prod>
+       ./sumak apply <dev|qa|prod> [--confirm <account-id>] [--allow-destroy]
+       ./sumak images <dev|qa|prod> [--only a,b] [--dry-run] [--skip-scan] [--allow-vulnerable] [--allow-dirty]
+       ./sumak db-bootstrap <qa|prod> [--rotate]
+       ./sumak access <dev|qa|prod> <eks|rds>
+       ./sumak deploy <qa|prod> [--only a,b] [--dry-run] [--skip-wait]
+       ./sumak down <qa|prod> --confirm <account-id> [--dry-run]
+       ./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]
+
+each environment reads ONLY its own SUMAK_<ENV>_* keys from credentials.env
+(dev also SUMAK_DEV_INTEGRATION_*; qa and prod have no integration account).
+--confirm must equal the account id of the selected environment.
 
 slice 1 (SCRUM-178): `check`; SCRUM-179 (part B): ordered `plan`/`apply`
 over state-backend, network, network-boundaries, ecr, ecr-platform,
 bastion, eks, admin-access, postgresql (n8n, n8n-connectivity, alb are a
 later slice). `plan` never writes; `apply` requires `apply <account-id>`
-or --confirm <account-id>. requires a credentials.env at the repo root
+or --confirm <account-id> (of the selected environment). requires a credentials.env at the repo root
 (see credentials.example). writable state dir: <repo>/.sumak
 USAGE
 }
 
+is_env() {
+  case "$1" in dev|qa|prod) return 0 ;; *) return 1 ;; esac
+}
+
+# Optional per-environment inputs of `deploy`/`up`, all public identifiers except the webhook URL.
+OPTIONAL_DEPLOY_VARS=(NOTIFY_WEBHOOK_URL NOTIFY_AWS_PROFILE NOTIFY_AWS_ACCOUNT_ID NOTIFICATION_TELEGRAM_BOT_USERNAME
+  SUMAK_FIREBASE_API_KEY SUMAK_FIREBASE_AUTH_DOMAIN SUMAK_FIREBASE_PROJECT_ID SUMAK_FIREBASE_MESSAGING_SENDER_ID
+  SUMAK_FIREBASE_APP_ID SUMAK_FIREBASE_VAPID_KEY)
+
+# The FCM service-account file is mounted read-only; only its in-container path is passed.
+mount_fcm_credential() {
+  local file="${NOTIFICATION_FCM_CREDENTIAL_HOST_FILE:-}"
+  [[ -n "$file" ]] || return 0
+  if [[ ! -f "$file" || ! -r "$file" ]]; then
+    echo "${PROG}: NOTIFICATION_FCM_CREDENTIAL_HOST_FILE is not a readable file" >&2
+    exit 1
+  fi
+  SECRET_FILE_ARGS=(--volume "$(realpath "$file"):/run/sumak-fcm/credential.json:ro"
+    --env NOTIFICATION_FCM_CREDENTIAL_HOST_FILE=/run/sumak-fcm/credential.json)
+}
+
 command="${1:-}"
+NEEDS_DOCKER_SOCKET=0
+NETWORK_ARGS=()
+DEPLOY_ENV_ARGS=()
+SECRET_FILE_ARGS=()
+if [[ ( "$command" == deploy || "$command" == up ) && "${2:-}" == qa && -n "${SUMAK_QA_WEB_ORIGIN:-}" ]]; then
+  DEPLOY_ENV_ARGS+=(--env SUMAK_QA_WEB_ORIGIN)
+fi
 
 case "$command" in
   check)
-    if [[ "$#" -ne 2 || "${2:-}" != "dev" ]]; then
-      echo "${PROG}: usage: ./sumak check dev" >&2
+    if [[ "$#" -ne 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak check <dev|qa|prod>" >&2
       usage
       exit 1
     fi
-    PASS_ARGS=(check dev)
+    PASS_ARGS=(check "$2")
     ;;
   plan)
-    if [[ "$#" -lt 2 || "${2:-}" != "dev" ]]; then
-      echo "${PROG}: usage: ./sumak plan dev" >&2
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak plan <dev|qa|prod>" >&2
       usage
       exit 1
     fi
-    PASS_ARGS=(plan dev "${@:3}")
+    PASS_ARGS=(plan "$2" "${@:3}")
     ;;
   apply)
-    if [[ "$#" -lt 2 || "${2:-}" != "dev" ]]; then
-      echo "${PROG}: usage: ./sumak apply dev [--confirm <account-id>] [--allow-destroy]" >&2
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak apply <dev|qa|prod> [--confirm <account-id>] [--allow-destroy]" >&2
       usage
       exit 1
     fi
-    PASS_ARGS=(apply dev "${@:3}")
+    PASS_ARGS=(apply "$2" "${@:3}")
+    ;;
+  images)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak images <dev|qa|prod> [--only a,b] [--dry-run] [--skip-scan] [--allow-vulnerable] [--allow-dirty]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(images "$2" "${@:3}")
+    NEEDS_DOCKER_SOCKET=1
+    ;;
+  db-bootstrap)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak db-bootstrap <qa|prod> [--rotate]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(db-bootstrap "$2" "${@:3}")
+    ;;
+  access)
+    if [[ "$#" -ne 3 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak access <dev|qa|prod> <eks|rds>" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(access "$2" "$3")
+    # the tunnel must be reachable from the host terminal that uses it
+    NETWORK_ARGS=(--network host)
+    ;;
+  deploy)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak deploy <qa|prod> [--only a,b] [--dry-run] [--skip-wait]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(deploy "$2" "${@:3}")
+    # Optional inputs are passed by NAME only (docker copies the value from the host environment; never in argv).
+    for var in "${OPTIONAL_DEPLOY_VARS[@]}"; do
+      if [[ -n "${!var:-}" ]]; then DEPLOY_ENV_ARGS+=(--env "$var"); fi
+    done
+    mount_fcm_credential
     ;;
   up)
-    echo "${PROG}: 'up' is not implemented yet; provides 'check', 'plan', 'apply' (up is NOT_RUN)" >&2
-    exit 1
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak up <qa|prod> [--yes] [--from PHASE] [--only PHASE] [--dry-run] [--rotate-admin]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(up "$2" "${@:3}")
+    # up runs images (docker socket), SSM tunnels (host network) and deploy (optional inputs by NAME only).
+    NEEDS_DOCKER_SOCKET=1
+    NETWORK_ARGS=(--network host)
+    for var in "${OPTIONAL_DEPLOY_VARS[@]}"; do
+      if [[ -n "${!var:-}" ]]; then DEPLOY_ENV_ARGS+=(--env "$var"); fi
+    done
+    mount_fcm_credential
+    ;;
+  down)
+    if [[ "$#" -lt 2 ]] || ! is_env "${2:-}"; then
+      echo "${PROG}: usage: ./sumak down <qa|prod> --confirm <account-id> [--dry-run]" >&2
+      usage
+      exit 1
+    fi
+    PASS_ARGS=(down "$2" "${@:3}")
+    # the EKS tunnel (load balancer services, PVCs) must be reachable from inside the container
+    NETWORK_ARGS=(--network host)
     ;;
   ""|-h|--help|help)
     usage
@@ -81,26 +179,74 @@ fi
 docker build \
   -f "${REPO_ROOT}/infra/tools/Dockerfile" \
   -t "${IMAGE}" \
-  "${REPO_ROOT}/infra/tools"
+  "${REPO_ROOT}/infra/tools" </dev/null
 
-TMPHOME="$(mktemp -d)"
+if [[ "$2" == prod ]]; then
+  umask 077
+  [[ "$(findmnt -n -o FSTYPE -T /dev/shm)" == tmpfs ]] || {
+    echo "${PROG}: PROD requires a writable tmpfs at /dev/shm" >&2
+    exit 1
+  }
+  TMPHOME="$(mktemp -d /dev/shm/sumak.XXXXXXXX)"
+else
+  TMPHOME="$(mktemp -d)"
+fi
 trap 'rm -rf "${TMPHOME}"' EXIT
 
 # Only .sumak is writable; the repo stays read-only.
 mkdir -p "${REPO_ROOT}/.sumak"
 
 TTY_ARGS=()
-if [[ -t 0 && -t 1 ]]; then
+if [[ "$2" == prod ]]; then
+  # Each phase reopens the same private file. Never fall back to credentials.env.
+  if [[ "${SUMAK_DEPLOY_STDIN:-}" == 1 ]]; then
+    cat > "$TMPHOME/session.env"
+    [[ -s "$TMPHOME/session.env" ]] || exit 1
+  elif [[ " $* " != *" --dry-run "* ]]; then
+    echo "${PROG}: pipe PROD credentials with SUMAK_DEPLOY_STDIN=1" >&2
+    exit 1
+  fi
+  TTY_ARGS=(--env SUMAK_CREDENTIALS_FILE=/home/sumak/session.env)
+  exec </dev/null
+elif [[ "$command" == deploy && "${SUMAK_DEPLOY_STDIN:-}" == 1 ]]; then
+  # CI pipes the selected account only. The CLI writes profiles under TMPHOME.
+  [[ "$(findmnt -n -o FSTYPE -T "$TMPHOME")" == tmpfs ]] || exit 1
+  TTY_ARGS=(-i --env SUMAK_CREDENTIALS_FILE=/dev/stdin)
+elif [[ -t 0 && -t 1 ]]; then
   TTY_ARGS=(-it)
+fi
+
+# SCRUM-287: ONLY `images` gets the host docker socket (it builds and pushes). Access to the socket is
+# root-equivalent on the host; see infra/tools/README.md. Other subcommands never see it.
+SOCKET_ARGS=()
+if [[ "$NEEDS_DOCKER_SOCKET" == "1" ]]; then
+  DOCKER_SOCK="${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
+  if [[ ! -S "$DOCKER_SOCK" ]]; then
+    echo "${PROG}: docker socket not found at ${DOCKER_SOCK}" >&2
+    exit 1
+  fi
+  SOCKET_ARGS=(--volume "${DOCKER_SOCK}:/var/run/docker.sock" --group-add "$(stat -c '%g' "$DOCKER_SOCK")")
+  # Phase state records the commit being deployed (git is not in the tool image).
+  SOCKET_ARGS+=(--env "SUMAK_GIT_COMMIT=$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)")
+  # Images must come from a clean checkout: tell the CLI whether tracked files changed.
+  if [[ -n "$(git -C "${REPO_ROOT}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+    SOCKET_ARGS+=(--env SUMAK_TREE_DIRTY=1)
+  fi
 fi
 
 docker run --rm \
   ${TTY_ARGS[@]+"${TTY_ARGS[@]}"} \
+  ${SOCKET_ARGS[@]+"${SOCKET_ARGS[@]}"} \
+  ${NETWORK_ARGS[@]+"${NETWORK_ARGS[@]}"} \
+  ${DEPLOY_ENV_ARGS[@]+"${DEPLOY_ENV_ARGS[@]}"} \
+  ${SECRET_FILE_ARGS[@]+"${SECRET_FILE_ARGS[@]}"} \
   --user "$(id -u):$(id -g)" \
   --volume "${REPO_ROOT}:/repo:ro" \
   --volume "${REPO_ROOT}/.sumak:/repo/.sumak:rw" \
   --volume "${TMPHOME}:/home/sumak:rw" \
   --env HOME=/home/sumak \
   --env TMPDIR=/home/sumak \
+  --tmpfs "/run/sumak:rw,mode=0700,uid=$(id -u),gid=$(id -g),size=64m" \
+  --env XDG_RUNTIME_DIR=/run/sumak \
   --workdir /repo \
   "${IMAGE}" "${CLI_IN_CONTAINER}" "${PASS_ARGS[@]}"

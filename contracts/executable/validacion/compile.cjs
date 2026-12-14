@@ -2,10 +2,19 @@
 "use strict";
 // Compiles one GraphQL SDL, AsyncAPI or OpenAPI document with the pinned official library.
 const fs = require("node:fs");
+const path = require("node:path");
 
 const compilers = {
   graphql(source, file) {
-    const { Source, buildSchema, validateSchema } = require("graphql");
+    const { Source, buildSchema, extendSchema, parse, validateSchema } = require("graphql");
+    // An extension has no standalone query root. Validate the frozen base
+    // independently first, then check every extension against that type system.
+    if (path.basename(file) === "citizen-registration-v1.graphqls") {
+      const base = path.join(path.dirname(file), "identity-v1.graphqls");
+      const schema = buildSchema(new Source(fs.readFileSync(base, "utf8"), base));
+      const extended = extendSchema(schema, parse(new Source(source, file)));
+      return [...validateSchema(schema), ...validateSchema(extended)].map(String);
+    }
     // buildSchema validates the SDL (including directive declarations and
     // usage); validateSchema validates the resulting type system.
     const errors = validateSchema(buildSchema(new Source(source, file)));

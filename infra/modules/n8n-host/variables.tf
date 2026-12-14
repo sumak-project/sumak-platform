@@ -7,7 +7,10 @@ variable "aws_region" {
 variable "environment" {
   description = "Environment label used in resource names and n8n messages."
   type        = string
-  default     = "DEV"
+  validation {
+    condition     = contains(["DEV", "QA", "PROD"], var.environment)
+    error_message = "Choose one environment: DEV, QA or PROD."
+  }
 }
 
 variable "name_prefix" {
@@ -42,17 +45,6 @@ variable "instance_profile_name" {
   default     = "LabInstanceProfile"
 }
 
-variable "additional_environments" {
-  description = "Further non-production environments served by the same host, each with its own workflow and secrets."
-  type        = list(string)
-  default     = []
-
-  validation {
-    condition     = alltrue([for e in var.additional_environments : e == "QA"]) && (length(var.additional_environments) == 0 || var.environment == "DEV")
-    error_message = "Only the DEV host may also serve QA."
-  }
-}
-
 variable "activate_service" {
   description = "Start n8n and publish its workflow at first boot. False provisions the host only."
   type        = bool
@@ -68,4 +60,28 @@ variable "tls_mode" {
     condition     = contains(["acme", "selfsigned"], var.tls_mode)
     error_message = "tls_mode must be acme or selfsigned."
   }
+}
+
+variable "image_digests" {
+  description = "Digests of n8n, n8n-postgres and n8n-nginx pushed to this account's sumak/<environment>/ repositories. Empty keeps the references of the compose file."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = length(var.image_digests) == 0 || (
+      length(setsubtract(["n8n", "n8n-postgres", "n8n-nginx"], keys(var.image_digests))) == 0 &&
+      alltrue([for d in values(var.image_digests) : can(regex("^sha256:[0-9a-f]{64}$", d))])
+    )
+    error_message = "image_digests must be empty or hold a sha256 digest for n8n, n8n-postgres and n8n-nginx."
+  }
+}
+
+variable "private_egress" {
+  description = "Extra TCP egress of the host toward private security groups (for example the Telegram link path)."
+  type = list(object({
+    description       = string
+    port              = number
+    security_group_id = string
+  }))
+  default = []
 }

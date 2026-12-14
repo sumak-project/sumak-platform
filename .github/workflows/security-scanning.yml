@@ -170,9 +170,9 @@ jobs:
           shopt -s nullglob
           files=(services/*/Dockerfile platform/*/Dockerfile infra/images/*/Dockerfile)
           images="$(for file in "${files[@]}"; do
-            # Application images build from the repository root, the rest from their folder.
+            # Application images and Keycloak (session provider + theme) build from the repository root, the rest from their folder.
             context=.
-            [[ "$file" == infra/images/* ]] && context="${file%/Dockerfile}"
+            [[ "$file" == infra/images/* && "$file" != infra/images/keycloak/Dockerfile ]] && context="${file%/Dockerfile}"
             name="$(basename "${file%/Dockerfile}")"
             # ADR-0020: only the bundled libraries of n8n do not block.
             blocking=os,library

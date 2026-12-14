@@ -1,6 +1,7 @@
 # Public entry: ALB with AWS WAF in front of the api-gateway NodePort on the
-# private worker nodes. The certificate is imported into ACM outside Terraform so
-# that no private key reaches the state.
+# private worker nodes. A real certificate is imported into ACM outside Terraform
+# (so no private key reaches the state) and passed as certificate_arn; without it
+# certificate.tf generates a self-signed one.
 locals {
   common_tags = merge(var.tags, {
     ManagedBy = "Terraform"
@@ -126,7 +127,7 @@ resource "aws_lb_listener" "https" {
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.certificate_arn
+  certificate_arn   = local.listener_certificate_arn
 
   default_action {
     type             = "forward"

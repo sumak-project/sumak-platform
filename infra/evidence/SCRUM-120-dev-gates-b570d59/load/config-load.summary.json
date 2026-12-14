@@ -1,0 +1,161 @@
+{
+  "metrics": {
+    "http_reqs": {
+      "count": 1,
+      "rate": 0.016506663817640703
+    },
+    "http_req_connecting": {
+      "p(99)": 0.11277,
+      "max": 0.11277,
+      "avg": 0.11277,
+      "med": 0.11277,
+      "p(95)": 0.11277
+    },
+    "http_req_sending": {
+      "avg": 0.087932,
+      "med": 0.087932,
+      "p(95)": 0.087932,
+      "p(99)": 0.087932,
+      "max": 0.087932
+    },
+    "iteration_duration": {
+      "avg": 325.96415869197386,
+      "med": 319.052098,
+      "p(95)": 359.45216605,
+      "p(99)": 439.57799617,
+      "max": 701.377917
+    },
+    "http_req_duration": {
+      "avg": 378.37302,
+      "med": 378.37302,
+      "p(95)": 378.37302,
+      "p(99)": 378.37302,
+      "max": 378.37302
+    },
+    "http_req_tls_handshaking": {
+      "avg": 0,
+      "med": 0,
+      "p(95)": 0,
+      "p(99)": 0,
+      "max": 0
+    },
+    "http_req_failed": {
+      "passes": 0,
+      "fails": 1,
+      "value": 0
+    },
+    "data_sent": {
+      "count": 199585,
+      "rate": 3294.4824980438193
+    },
+    "http_req_blocked": {
+      "p(99)": 0.190286,
+      "max": 0.190286,
+      "avg": 0.190286,
+      "med": 0.190286,
+      "p(95)": 0.190286
+    },
+    "http_req_waiting": {
+      "avg": 378.013122,
+      "med": 378.013122,
+      "p(95)": 378.013122,
+      "p(99)": 378.013122,
+      "max": 378.013122
+    },
+    "checks": {
+      "passes": 1865,
+      "fails": 0,
+      "thresholds": {
+        "rate==1": false
+      },
+      "value": 1
+    },
+    "http_req_duration{expected_response:true}": {
+      "avg": 378.37302,
+      "med": 378.37302,
+      "p(95)": 378.37302,
+      "p(99)": 378.37302,
+      "max": 378.37302
+    },
+    "iterations": {
+      "count": 922,
+      "rate": 15.219144039864727
+    },
+    "data_received": {
+      "count": 200725,
+      "rate": 3313.30009479593
+    },
+    "vus_max": {
+      "min": 5,
+      "max": 5,
+      "value": 5
+    },
+    "grpc_req_duration": {
+      "med": 108.05362,
+      "p(95)": 124.6479742,
+      "p(99)": 144.90430182999992,
+      "max": 268.750182,
+      "avg": 110.45186675107313,
+      "thresholds": {
+        "p(95)<2000": false
+      }
+    },
+    "http_req_receiving": {
+      "p(95)": 0.271966,
+      "p(99)": 0.271966,
+      "max": 0.271966,
+      "avg": 0.271966,
+      "med": 0.271966
+    },
+    "vus": {
+      "min": 5,
+      "max": 5,
+      "value": 5
+    }
+  },
+  "root_group": {
+    "groups": {
+      "setup": {
+        "groups": {},
+        "checks": {
+          "token issued": {
+            "path": "::setup::token issued",
+            "id": "538786336f75a67d18ff41e8deaa27c4",
+            "passes": 1,
+            "fails": 0,
+            "name": "token issued"
+          }
+        },
+        "name": "setup",
+        "path": "::setup",
+        "id": "5c0f8025f7e0b6654089e5b00e950f1a"
+      }
+    },
+    "checks": {
+      "sumak.config.v1.ConfigService/AgeThresholds OK": {
+        "passes": 922,
+        "fails": 0,
+        "name": "sumak.config.v1.ConfigService/AgeThresholds OK",
+        "path": "::sumak.config.v1.ConfigService/AgeThresholds OK",
+        "id": "8f2b0f03510751b36dd39d529b67e60e"
+      },
+      "sumak.config.v1.ConfigService/Configuration OK": {
+        "name": "sumak.config.v1.ConfigService/Configuration OK",
+        "path": "::sumak.config.v1.ConfigService/Configuration OK",
+        "id": "5777ceb55049ea62309fa8a77ff8ab37",
+        "passes": 922,
+        "fails": 0
+      },
+      "no token is UNAUTHENTICATED": {
+        "name": "no token is UNAUTHENTICATED",
+        "path": "::no token is UNAUTHENTICATED",
+        "id": "e587d8c0053f59155a75f4dd09c85a6b",
+        "passes": 20,
+        "fails": 0
+      }
+    },
+    "name": "",
+    "path": "",
+    "id": "d41d8cd98f00b204e9800998ecf8427e"
+  }
+}
