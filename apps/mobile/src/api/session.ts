@@ -1,12 +1,7 @@
-export interface AdminIdentity {
-  accountRef: string;
-  roles: { role: string; scope: string }[];
-  effectiveActions: string[];
-  scopes: string[];
-  version: number;
-}
+import { version } from '../../package.json';
 
 export type SignInError =
+  | 'error_citizen_only'
   | 'error_credentials'
   | 'error_forbidden'
   | 'error_network'
@@ -19,13 +14,15 @@ export class SignInFailure extends Error {
 }
 
 export interface SignInResult {
-  identity: AdminIdentity;
   accessToken: string;
 }
 
-const IDENTITY_QUERY =
-  '{ myAdminIdentity { accountRef roles { role scope } effectiveActions scopes version } }';
 const TIMEOUT_MS = 15000;
+const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' };
+
+function form(fields: Record<string, string>): string {
+  return Object.entries(fields).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
+}
 
 async function post(url: string, headers: Record<string, string>, body: string) {
   const controller = new AbortController();
@@ -46,53 +43,45 @@ function failureFor(status: number): SignInFailure {
   return new SignInFailure('error_unexpected');
 }
 
-/**
- * Keycloak password grant (demonstration flow) followed by myAdminIdentity.
- * The access token is returned to the caller, which keeps it in memory only (never stored or logged)
- * to register the push device.
- */
+/** Demo password grant. Only the accepted access token reaches the in-memory session and push. */
 export async function signIn(
   baseUrl: string,
   realm: string,
   username: string,
   password: string,
 ): Promise<SignInResult> {
-  const form = Object.entries({
-    grant_type: 'password',
-    client_id: `${realm}-cli`,
-    username,
-    password,
-  })
-    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-    .join('&');
-
+  const oidc = `${baseUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect`;
+  const client_id = `${realm}-cli`;
   const tokenResponse = await post(
-    `${baseUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/token`,
-    { 'Content-Type': 'application/x-www-form-urlencoded' },
-    form,
+    `${oidc}/token`,
+    FORM_HEADERS,
+    form({ grant_type: 'password', client_id, username, password }),
   );
   if (tokenResponse.status === 400 || tokenResponse.status === 401) {
     throw new SignInFailure('error_credentials');
   }
   if (!tokenResponse.ok) throw failureFor(tokenResponse.status);
-  const token: unknown = (await tokenResponse.json().catch(() => null))?.access_token;
-  if (typeof token !== 'string') throw new SignInFailure('error_unexpected');
+  const grant = await tokenResponse.json().catch(() => null);
+  const token: unknown = grant?.access_token;
+  if (typeof token !== 'string' || !token) throw new SignInFailure('error_unexpected');
 
-  const response = await post(
-    `${baseUrl}/graphql`,
-    { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    JSON.stringify({ query: IDENTITY_QUERY }),
-  );
-  if (response.status === 401) throw new SignInFailure('error_forbidden');
-  if (!response.ok) throw failureFor(response.status);
-  const result = await response.json().catch(() => null);
-  const identity: AdminIdentity | undefined = result?.data?.myAdminIdentity;
-  if (!identity) {
-    throw new SignInFailure(
-      result?.errors?.length ? 'error_forbidden' : 'error_unexpected',
-    );
+  // UI gate on the direct Keycloak response only. APIs must independently verify and authorize tokens.
+  const roles: unknown = tokenClaims(token)?.realm_access?.roles;
+  if (!Array.isArray(roles) || !roles.includes('CITIZEN')) {
+    const refresh = grant.refresh_token;
+    // Remote cleanup is best effort. Never let a logout error retry credentials on another host.
+    const closed = typeof refresh === 'string' && refresh.length > 0 &&
+      await post(`${oidc}/logout`, FORM_HEADERS, form({ client_id, refresh_token: refresh }))
+        .then((response) => response.ok, () => false);
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(), level: 'WARN', service: 'mobile', version,
+      correlation_id: null, trace_id: null, span_id: null,
+      environment: process.env.EXPO_PUBLIC_APP_ENV ?? 'local', operation: 'sign_in',
+      message: 'Mobile session refused', error_code: 'error_citizen_only', remote_logout_confirmed: closed,
+    }));
+    throw new SignInFailure('error_citizen_only');
   }
-  return { identity, accessToken: token };
+  return { accessToken: token };
 }
 
 async function mutate(baseUrl: string, accessToken: string, query: string, variables: object) {
@@ -134,33 +123,7 @@ export async function revokeMyDevice(baseUrl: string, accessToken: string, devic
   });
 }
 
-export interface UserSummary {
-  accountRef: string;
-  status: string;
-  roles: { role: string; scope: string }[];
-  version: number;
-}
-
 export type TelegramState = 'LINKED' | 'PENDING' | 'NOT_LINKED';
-
-/** Institutional users, optionally filtered by status (needs identity.users.read). */
-export async function fetchUsers(
-  baseUrl: string,
-  accessToken: string,
-  status: string | null,
-): Promise<UserSummary[]> {
-  const data = await mutate(
-    baseUrl,
-    accessToken,
-    `query($status: InstitutionalUserStatus) {
-      institutionalUsers(status: $status, first: 50) {
-        edges { node { accountRef status roles { role scope } version } }
-      }
-    }`,
-    { status },
-  );
-  return (data?.institutionalUsers?.edges ?? []).map((edge: { node: UserSummary }) => edge.node);
-}
 
 /** Null when the backend has no notification service or the call fails: nothing is shown then. */
 export async function fetchTelegramState(baseUrl: string, accessToken: string): Promise<TelegramState | null> {
@@ -208,13 +171,19 @@ function decodeBase64Url(input: string): string {
   return decodeURIComponent(out);
 }
 
-/** Display-only first name from the access token claims; the token is not verified here. */
-export function firstNameFromToken(accessToken: string): string | null {
+function tokenClaims(accessToken: string) {
   try {
-    const claims = JSON.parse(decodeBase64Url(accessToken.split('.')[1]));
-    const name = String(claims.given_name || claims.name || '').trim().split(/\s+/)[0];
-    return name || null;
+    const parts = accessToken.split('.');
+    if (parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) return null;
+    return JSON.parse(decodeBase64Url(parts[1]));
   } catch {
     return null;
   }
+}
+
+/** Display-only first name from the access token claims; the token is not verified here. */
+export function firstNameFromToken(accessToken: string): string | null {
+  const claims = tokenClaims(accessToken);
+  const name = claims?.given_name || claims?.name;
+  return typeof name === 'string' ? name.trim().split(/\s+/)[0] || null : null;
 }

@@ -1,6 +1,6 @@
-# mobile: SUMAK app (SCRUM-177, SCRUM-269)
+# mobile: SUMAK app (SCRUM-177, SCRUM-269, SCRUM-315)
 
-Expo SDK 51 (React Native). Login, then a role-based shell: Home (identity, Telegram link), Users, light/dark/system theme, Spanish/Kichwa and text size. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Synthetic data only.
+Expo SDK 51 (React Native). This first client slice is citizen-only: Keycloak password-demo sign-in accepts only an access token whose `realm_access.roles` explicitly contains `CITIZEN`. Mixed-role accounts see only the citizen UI. Credentials are never stored, and the access token remains in memory only. Home provides a greeting and Telegram entry point; Settings provide theme/language preferences. Logout is in the top bar. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Synthetic data only.
 
 There are two ways to run it: the Android packages below, which call each gateway directly over HTTPS, or the local setup (browser, Expo Go), which reaches DEV through the proxy of `apps/admin-web`; set that up first ([../admin-web/README.md](../admin-web/README.md)).
 
@@ -24,7 +24,7 @@ The three install side by side. Settings live in `environments.js`; `APP_ENV` se
 - **DEV is reachable only from the allowed operator public IP**: the phone must use the same network as the laptop.
 - **QA** uses the system trust store (Let's Encrypt) and answers only while its lab session is running.
 - **PROD** uses the assumed name above; it does not resolve until the DNS record exists (the app then shows the connection error). If the real name differs: `SUMAK_PROD_API_URL=https://<domain> scripts/dev/build-apk.sh prod`.
-- **DNS first, fallback second (SCRUM-271).** Each build holds an ordered list of addresses. Sign-in always tries the DNS name first and moves to the optional fallback (`SUMAK_QA_FALLBACK_URL` / `SUMAK_PROD_FALLBACK_URL`, a CNAME or load balancer name) **only when the server is unreachable**; credential, 403 or other answers never fail over. The address that served the sign-in is used for the rest of the session, and the next sign-in starts with the DNS name again, so when the DNS record is moved to the new AWS account the same APK works with no rebuild. Limits: the fallback must present a TLS certificate valid for its own host name (the QA/PROD Let's Encrypt certificate covers the DNS name only, so a raw load balancer name will fail the TLS check unless it is added to the certificate); a build with no fallback has only the DNS name.
+- **DNS first, fallback second (SCRUM-271).** Each build holds an ordered list of addresses. Sign-in tries the DNS name first and may move to the optional fallback (`SUMAK_QA_FALLBACK_URL` / `SUMAK_PROD_FALLBACK_URL`) only when the server is unreachable. Credential, role-denial, 403, or other authorization responses never fail over. The address that served sign-in is used for the rest of the session, and the next sign-in starts with the DNS name again. A fallback must present a TLS certificate valid for its own hostname; without fallback, only the DNS name is used.
 - Packages are signed with the public Android **debug keystore** of the Expo template: demonstration only, not for store distribution.
 
 Install: copy the APK to the phone and open it (allow installation from that source), or `adb install -r apps/mobile/dist-apk/sumak-qa.apk`.
@@ -33,12 +33,12 @@ The build works on a copy under `build/mobile-apk/` (also the Gradle and npm cac
 
 ## Push notifications (FCM, SCRUM-265)
 
-After sign-in the Android app asks for the notification permission (Android 13+), gets the FCM token with `@react-native-firebase/messaging` and registers it with `registerMyDevice(platform: ANDROID)`; a random `android-<uuid>` device key is kept in AsyncStorage. The token is refreshed through `onTokenRefresh`, logout calls `revokeMyDevice` (best effort, 3 s cap), foreground messages show an alert and background ones are shown by the system (notification-svc sends a `notification` payload). Nothing about the token or the user is logged.
+FCM permission, token retrieval and registration are attempted only after the citizen role gate succeeds. Logout revokes the device best-effort. Nothing about the token or the user is logged.
 
-- **Firebase file:** `google-services.json` of project `sumak-platform` is never committed (`.gitignore`). `scripts/dev/build-apk.sh` takes it from `SUMAK_GOOGLE_SERVICES` (default `docs/google-services.json`) and enables Firebase for an environment only if the file lists that build's package. Today only `ec.edu.uce.sumak.dev` is registered, so **DEV has push; QA (`.qa`) and PROD (`ec.edu.uce.sumak`) build without it** until the apps are added in the Firebase console and the file is downloaded again (it then holds all packages).
+- **Firebase file:** `google-services.json` of project `sumak-platform` is never committed (`.gitignore`). `scripts/dev/build-apk.sh` reads it from `SUMAK_GOOGLE_SERVICES` (default `docs/google-services.json`) and enables Firebase only when the file lists that build's package. Only `ec.edu.uce.sumak.dev` is registered today; QA and PROD build without push until their packages are added in Firebase and the file is refreshed.
 - **Needs a native build:** Expo Go and the browser have no Firebase module, so push is silently disabled there.
 - **Server side:** the service-account key stays in notification-svc configuration (`FcmHttpV1Gateway`), not in the app.
-- **Limits:** verified by type-check and APK build only; delivery to a real phone is `NOT_RUN`. Unit tests cover only pure logic (`npm test`, see UI-GUIDE.md).
+- **Limits:** real-device delivery is `NOT_RUN`; unit tests cover pure logic only (see UI-GUIDE.md).
 
 ## Run in the browser (verified path)
 
@@ -56,7 +56,7 @@ Use the browser's device toolbar for a phone-sized view.
 scripts/dev/demo-ui.sh phone      # proxy on the local network, Expo Go QR code
 ```
 
-- The Expo Go from the store supports only recent SDKs. Install the Expo Go build for **SDK 51** from <https://expo.dev/go> (Android APK).
+- The store Expo Go supports only recent SDKs. Install the Expo Go build for SDK 51 from <https://expo.dev/go> (Android APK).
 - Phone and laptop must share a network, and the laptop firewall must allow ports 8081 and 5173.
 - The app uses the Metro host for the proxy address. To override it, copy `.env.example` to `.env.local` and set `EXPO_PUBLIC_API_BASE_URL=http://<laptop LAN address>:5173`.
 - Traffic between phone and laptop is plain HTTP, including the password: trusted networks only.
@@ -68,8 +68,15 @@ A physical iPhone cannot run an SDK 51 project in the store Expo Go. iOS and EAS
 ```bash
 cd apps/mobile
 npm ci
+npm test
 npm run typecheck
 npm run bundle                    # Android and web bundles into dist/
 ```
 
-There are no automated UI tests. Strings without a Kichwa source from the prototype are shown in Spanish. Moving off SDK 51 is pending; `npm audit` reports advisories in this toolchain.
+For SCRUM-315, run `npm test` then `npm run typecheck`; APK build, AWS and environment promotions are out of scope. No result is claimed here.
+
+## Citizen access decision (2026-12-13)
+
+Missing or unknown roles are refused before session establishment or push registration with localized `error_citizen_only` (es/ki, Spanish fallback); authorization denial does not trigger network failover. This is a UI gate only, not device-side JWT verification or an authorization boundary. Server-side authorization remains required. Checked-in Keycloak realms do not provision citizen roles. `myAdminIdentity` is STAFF-only and is not used by this citizen slice. A `refresh_token` is attempted best-effort **only when refusing sign-in**, if Keycloak issued one; logout does not attempt refresh-token revocation. Gateway browser logout remains QA-only.
+
+The decision is mirrored at [Confluence](https://sumak-project.atlassian.net/wiki/spaces/SUMAK/pages/10158109); the authoritative UX source `docs/01_Producto/03_Interfaces_pantallas_y_estados.md` is read-only.

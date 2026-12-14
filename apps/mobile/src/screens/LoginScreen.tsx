@@ -37,6 +37,7 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (username: string, res
       setBaseUrl(baseUrl);
       onSignedIn(username.trim(), result);
     } catch (failure) {
+      if (failure instanceof SignInFailure && failure.code === 'error_citizen_only') setPassword('');
       setError(failure instanceof SignInFailure ? failure.code : 'error_unexpected');
       setLoading(false);
     }
