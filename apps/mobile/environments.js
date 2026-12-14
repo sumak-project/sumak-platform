@@ -12,13 +12,13 @@ const ENVIRONMENTS = {
     name: 'SUMAK QA',
     androidPackage: 'ec.edu.uce.sumak.qa',
     // DNS name first; the optional fallback (SUMAK_QA_FALLBACK_URL) is used only while the name is unreachable.
-    apiBaseUrls: ['https://alomotolenninqa1.distribuidauce.org', process.env.SUMAK_QA_FALLBACK_URL],
+    apiBaseUrls: [process.env.SUMAK_QA_API_URL?.trim() || 'https://qa.184-192-217-29.sslip.io', process.env.SUMAK_QA_FALLBACK_URL],
     realm: 'sumak-qa',
   },
   prod: {
     name: 'SUMAK',
     androidPackage: 'ec.edu.uce.sumak',
-    // Same pattern as QA with qa replaced by prod (override with SUMAK_PROD_API_URL once the real name is known).
+    // Override with SUMAK_PROD_API_URL once the real name is known.
     apiBaseUrls: [
       process.env.SUMAK_PROD_API_URL || 'https://alomotolenninprod1.distribuidauce.org',
       process.env.SUMAK_PROD_FALLBACK_URL,

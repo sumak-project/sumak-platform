@@ -5,12 +5,11 @@ import { HomeScreen } from '../features/home/HomeScreen';
 import { AppLayout } from '../templates/AppLayout';
 
 interface MainScreenProps {
-  username: string;
   accessToken: string;
   onLogout: () => void;
 }
 
-export function MainScreen({ username, accessToken, onLogout }: MainScreenProps) {
+export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   const { t } = useI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -20,7 +19,7 @@ export function MainScreen({ username, accessToken, onLogout }: MainScreenProps)
       onSettings={() => setSettingsOpen(true)}
       onLogout={onLogout}
     >
-      <HomeScreen username={username} accessToken={accessToken} />
+      <HomeScreen accessToken={accessToken} />
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
     </AppLayout>
   );

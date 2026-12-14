@@ -1,6 +1,8 @@
 import { version } from '../../package.json';
+import type { RegistrationForm } from './registration';
 
 export type SignInError =
+  | 'error_registration'
   | 'error_citizen_only'
   | 'error_credentials'
   | 'error_forbidden'
@@ -82,6 +84,31 @@ export async function signIn(
     throw new SignInFailure('error_citizen_only');
   }
   return { accessToken: token };
+}
+
+/** Anonymous, single attempt: a timed-out write may already have succeeded. */
+export async function registerCitizen(baseUrl: string, commandId: string, form: RegistrationForm): Promise<void> {
+  const { cedula, firstNames, lastNames, email, password } = form;
+  const input = { commandId, cedula, firstNames: firstNames.trim(), lastNames: lastNames.trim(), email: email.trim(), password };
+  const query = 'mutation RegisterCitizen($input: RegisterCitizenInput!) { registerCitizen(input: $input) }';
+  let accepted = false;
+  try {
+    const response = await post(`${baseUrl}/graphql`, { 'Content-Type': 'application/json' },
+      JSON.stringify({ query, variables: { input } }));
+    const result = response.ok ? await response.json().catch(() => null) : null;
+    accepted = result?.data?.registerCitizen === true && !result.errors?.length;
+  } catch {
+    // Never expose transport details or replay credentials after an uncertain write.
+    throw new SignInFailure('error_registration');
+  } finally {
+    const log = accepted ? console.info : console.warn;
+    log(JSON.stringify({
+      timestamp: new Date().toISOString(), level: accepted ? 'INFO' : 'WARN', service: 'mobile', version,
+      correlation_id: null, trace_id: null, span_id: null, environment: process.env.EXPO_PUBLIC_APP_ENV ?? 'local',
+      operation: 'register_citizen', message: accepted ? 'Registration accepted' : 'Registration not confirmed',
+    }));
+  }
+  if (!accepted) throw new SignInFailure('error_registration');
 }
 
 async function mutate(baseUrl: string, accessToken: string, query: string, variables: object) {
