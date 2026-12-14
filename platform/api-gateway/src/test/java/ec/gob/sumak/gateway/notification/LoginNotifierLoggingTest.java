@@ -28,7 +28,9 @@ class LoginNotifierLoggingTest {
         Thread.sleep(50);
       }
 
+      // The asynchronous log of another test can arrive late: only this delivery's lines count.
       assertThat(logs.lines())
+          .filteredOn(line -> line.contains("notify-corr-12345"))
           .singleElement()
           .asString()
           .contains(
