@@ -34,8 +34,12 @@ final class ContractSchema {
 
   private ContractSchema() {}
 
-  static Resource load() {
-    var documents = CONTRACTS.stream().map(name -> read("contracts/graphql/" + name)).toList();
+  static Resource load(boolean registrationEnabled) {
+    var documents = new ArrayList<String>();
+    CONTRACTS.forEach(name -> documents.add(read("contracts/graphql/" + name)));
+    if (registrationEnabled) {
+      documents.add(read("contracts/graphql/citizen-registration-v1.graphqls"));
+    }
     return new ByteArrayResource(merge(documents).getBytes(StandardCharsets.UTF_8));
   }
 

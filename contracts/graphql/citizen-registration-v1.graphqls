@@ -1,0 +1,13 @@
+# import identity-v1.graphqls
+input RegisterCitizenInput {
+  commandId: ID!
+  cedula: String!
+  firstNames: String!
+  lastNames: String!
+  email: String!
+  password: String!
+}
+
+extend type Mutation {
+  registerCitizen(input: RegisterCitizenInput!): Boolean!
+}

@@ -20,10 +20,11 @@ def load_realm(path):
 
 class CitizenRealmInvariantTest(unittest.TestCase):
     def test_demo_citizen_is_password_configured_only_in_local_dev_and_qa(self):
+        demo_cedula = "9999999901"
         for environment in ("local", "dev", "qa"):
             with self.subTest(environment=environment):
                 users = load_realm(REALMS[environment])["users"]
-                citizen = [user for user in users if user["username"] == "demo-ciudadano-1"]
+                citizen = [user for user in users if user["username"] == "9999999901"]
                 self.assertEqual(len(citizen), 1)
                 self.assertNotIn("id", citizen[0], "Keycloak must generate the subject")
                 self.assertTrue(citizen[0]["enabled"])
@@ -34,6 +35,8 @@ class CitizenRealmInvariantTest(unittest.TestCase):
                 self.assertEqual(citizen[0].get("realmRoles"), ["CITIZEN"])
                 self.assertFalse(citizen[0].get("clientRoles"))
                 self.assertFalse(citizen[0].get("groups"))
+        external_seed = (ROOT / "infra/local/seed/gad-external.sql").read_text()
+        self.assertNotIn(demo_cedula, external_seed)
 
     def test_cli_imports_preserve_the_existing_local_client_and_add_dev_client(self):
         local_clients = {c["clientId"] for c in load_realm(REALMS["local"])["clients"]}

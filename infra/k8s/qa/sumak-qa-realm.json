@@ -62,6 +62,7 @@
     },
     {
       "clientId": "identity-svc-admin",
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
       "publicClient": false,
       "secret": "${IDENTITY_ADMIN_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -86,7 +87,7 @@
   ],
   "users": [
     {
-      "username": "demo-ciudadano-1",
+      "username": "9999999901",
       "realmRoles": ["CITIZEN"],
       "enabled": true,
       "firstName": "Demo",
@@ -133,7 +134,7 @@
       "serviceAccountClientId": "identity-svc-admin",
       "clientRoles": {
         "realm-management": [
-          "manage-users"
+          "manage-users", "view-realm"
         ]
       }
     },

@@ -11,6 +11,7 @@
   "roles": {
     "realm": [
       {"name": "CITIZEN"},
+      {"name": "STAFF_DIRECTORY"},
       {
         "name": "SUPERADMIN",
         "description": "Synthetic local role"
@@ -74,6 +75,7 @@
     },
     {
       "clientId": "identity-svc-admin",
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
       "name": "identity-svc session-termination client (synthetic local secret)",
       "enabled": true,
       "publicClient": false,
@@ -100,7 +102,7 @@
       "serviceAccountClientId": "identity-svc-admin",
       "clientRoles": {
         "realm-management": [
-          "manage-users"
+          "manage-users", "view-realm"
         ]
       }
     },
@@ -116,7 +118,7 @@
       }
     },
     {
-      "username": "demo-ciudadano-1",
+      "username": "9999999901",
       "realmRoles": ["CITIZEN"],
       "enabled": true,
       "emailVerified": true,
@@ -154,6 +156,12 @@
         "providerId": "ldap",
         "subComponents": {
           "org.keycloak.storage.ldap.mappers.LDAPStorageMapper": [
+            {
+              "name": "staff-directory-origin",
+              "providerId": "hardcoded-ldap-role-mapper",
+              "subType": "org.keycloak.storage.ldap.mappers.LDAPStorageMapper",
+              "config": {"role": ["STAFF_DIRECTORY"]}
+            },
             {
               "name": "username",
               "providerId": "user-attribute-ldap-mapper",
@@ -216,6 +224,7 @@
           "enabled": ["true"],
           "priority": ["1"],
           "editMode": ["WRITABLE"],
+          "syncRegistrations": ["false"],
           "importEnabled": ["true"],
           "vendor": ["ad"],
           "connectionUrl": ["${AD_LDAP_URL}"],
