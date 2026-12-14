@@ -9,7 +9,7 @@ output "port" {
 }
 
 output "owner_secret_arns" {
-  description = "Credential placeholder secrets for the two database owners."
+  description = "Credential placeholder secret ARNs for the migration and runtime roles of the identity, config, and citizen database owners."
   value       = module.private_postgresql.owner_secret_arns
 }
 

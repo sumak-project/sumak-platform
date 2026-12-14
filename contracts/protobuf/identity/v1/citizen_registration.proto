@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package sumak.auth.v1;
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.auth.v1";
+
+service CitizenRegistrationService {
+  rpc RegisterCitizen(RegisterCitizenRequest) returns (RegisterCitizenResponse);
+}
+
+message RegisterCitizenRequest {
+  message Context {
+    string request_id = 1;
+  }
+  Context context = 1;
+  string command_id = 2;
+  string cedula = 3;
+  string first_names = 4;
+  string last_names = 5;
+  string email = 6;
+  string password = 7;
+}
+
+message RegisterCitizenResponse {
+  bool registered = 1;
+}

@@ -52,8 +52,7 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         for name, source in self.roots.items():
             with self.subTest(root=name):
                 if name == "n8n-connectivity":
-                    # SCRUM-154 scoped exception: one non-production n8n instance,
-                    # reached by its account profile and instance name only.
+                    # Legacy root is checked for QA ownership while ignoring its DEV peer references.
                     for shared in ("sumak-dev-integration", "sumak-dev-n8n"):
                         source = source.replace(shared, "")
                 self.assertIn(f'allowed_account_ids = ["{ACCOUNT_ID}"]', source)

@@ -48,7 +48,7 @@ spec:
               containerPort: {{ .port }}
               protocol: TCP
             {{- end }}
-          {{- if or .Values.tmpVolume.enabled .Values.tlsSecret }}
+          {{- if or .Values.tmpVolume.enabled .Values.tlsSecret .Values.secretFile.name }}
           volumeMounts:
             {{- if .Values.tmpVolume.enabled }}
             - name: tmp
@@ -57,6 +57,11 @@ spec:
             {{- if .Values.tlsSecret }}
             - name: tls
               mountPath: /etc/tls
+              readOnly: true
+            {{- end }}
+            {{- if .Values.secretFile.name }}
+            - name: secret-file
+              mountPath: {{ required "secretFile.mountPath is required" .Values.secretFile.mountPath | quote }}
               readOnly: true
             {{- end }}
           {{- end }}
@@ -115,7 +120,7 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- if or .Values.tmpVolume.enabled .Values.tlsSecret }}
+      {{- if or .Values.tmpVolume.enabled .Values.tlsSecret .Values.secretFile.name }}
       volumes:
         {{- if .Values.tmpVolume.enabled }}
         - name: tmp
@@ -124,6 +129,11 @@ spec:
         {{- end }}
         {{- with .Values.tlsSecret }}
         - name: tls
+          secret:
+            secretName: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.secretFile.name }}
+        - name: secret-file
           secret:
             secretName: {{ . | quote }}
         {{- end }}

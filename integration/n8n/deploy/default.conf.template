@@ -11,7 +11,6 @@ acme_shared_zone zone=ngx_acme_shared:1M;
 map "$request_method:$uri" $notify_route {
 	default 0;
 	"POST:/hooks/v1/notify-telegram" 1;
-	"POST:/hooks/v1/qa/notify-telegram" 1;
 }
 
 # The ACME module answers HTTP-01 challenges on this listener by itself.

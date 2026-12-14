@@ -1,0 +1,130 @@
+{
+  "command": "scripts/ci/run_official_contract_compilers.py",
+  "compilerExecution": "EXECUTED",
+  "executableSchemaCount": 7,
+  "reasons": [],
+  "schemaVersion": 1,
+  "sourceCommit": "38d01b7cf0f0e4cf32d80e565597c893b89b57c4",
+  "status": "PASS",
+  "tools": [
+    {
+      "declaredVersion": "16.15.0",
+      "inputCount": 2,
+      "name": "graphql",
+      "observedVersion": "16.15.0",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "graphql",
+            "<clone>/contract/contracts/graphql/config-v1.graphqls"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/graphql/config-v1.graphqls"
+          ],
+          "output": "compiled: <clone>/contract/contracts/graphql/config-v1.graphqls"
+        },
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "graphql",
+            "<clone>/contract/contracts/graphql/identity-v1.graphqls"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/graphql/identity-v1.graphqls"
+          ],
+          "output": "compiled: <clone>/contract/contracts/graphql/identity-v1.graphqls"
+        }
+      ]
+    },
+    {
+      "declaredVersion": "1.75.0",
+      "inputCount": 2,
+      "name": "@bufbuild/buf",
+      "observedVersion": "1.75.0",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "node_modules/@bufbuild/buf/bin/buf",
+            "build",
+            "/tmp/tmp8ixsn7wq/module",
+            "--config",
+            "{\"version\":\"v2\"}",
+            "--output",
+            "/tmp/tmp8ixsn7wq/image.json"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/protobuf/config/v1/config_service.proto",
+            "contracts/protobuf/identity/v1/identity_service.proto"
+          ],
+          "output": ""
+        }
+      ]
+    },
+    {
+      "declaredVersion": "3.6.6",
+      "inputCount": 2,
+      "name": "@asyncapi/parser",
+      "observedVersion": "3.6.6",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "asyncapi",
+            "<clone>/contract/contracts/events/config-v1.asyncapi.yaml"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/events/config-v1.asyncapi.yaml"
+          ],
+          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: <clone>/contract/contracts/events/config-v1.asyncapi.yaml"
+        },
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "asyncapi",
+            "<clone>/contract/contracts/events/identity-v1.asyncapi.yaml"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/events/identity-v1.asyncapi.yaml"
+          ],
+          "output": "diagnostics: 1 total, 0 error(s)\ncompiled: <clone>/contract/contracts/events/identity-v1.asyncapi.yaml"
+        }
+      ]
+    },
+    {
+      "declaredVersion": "10.0.0",
+      "inputCount": 1,
+      "name": "@readme/openapi-parser",
+      "observedVersion": "10.0.0",
+      "result": "PASS",
+      "runs": [
+        {
+          "command": [
+            "node",
+            "compile.cjs",
+            "openapi",
+            "<clone>/contract/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+          ],
+          "exitStatus": 0,
+          "inputs": [
+            "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+          ],
+          "output": "compiled: <clone>/contract/contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml"
+        }
+      ]
+    }
+  ]
+}

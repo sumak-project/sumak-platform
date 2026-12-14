@@ -57,7 +57,7 @@ sourceSets {
 
 tasks.processResources {
     // Outside the default graphql/ location: ContractSchema merges the files at startup.
-    listOf("identity", "config", "notification").forEach { name ->
+    listOf("identity", "citizen-registration", "config", "notification").forEach { name ->
         from(rootProject.file("contracts/graphql/$name-v1.graphqls")) {
             into("contracts/graphql")
         }

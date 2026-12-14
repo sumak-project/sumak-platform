@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run promotable Identity and Config integration tests and emit exact-SHA evidence."""
+"""Run Identity, Config and Citizen Profile integration tests and verify JUnit evidence."""
 
 from __future__ import annotations
 
@@ -7,14 +7,16 @@ import argparse
 import json
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
 
 SOURCE_SHA = re.compile(r"^[0-9a-f]{40}$")
 COMMANDS = {
-    "identity-svc": "./gradlew :services:identity-svc:integrationTest --no-daemon",
-    "config-svc": "./gradlew :services:config-svc:integrationTest --no-daemon",
+    "identity-svc": "./gradlew :services:identity-svc:cleanIntegrationTest :services:identity-svc:integrationTest --no-daemon --no-build-cache",
+    "config-svc": "./gradlew :services:config-svc:cleanIntegrationTest :services:config-svc:integrationTest --no-daemon --no-build-cache",
+    "citizen-profile-svc": "./gradlew :services:citizen-profile-svc:cleanIntegrationTest :services:citizen-profile-svc:integrationTest --no-daemon --no-build-cache",
 }
 BLOCKING_OUTCOMES = ("missing", "failed", "skipped", "cancelled", "NOT_RUN")
 # An absent broker remains BLOCKED_CONTRACT/NOT_RUN and must never yield PASS.
@@ -23,6 +25,21 @@ FAIL_CLOSED_STATUSES = ("BLOCKED_CONTRACT", "NOT_RUN", "FAIL")
 
 def _timestamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def reports_pass(directory: Path) -> bool:
+    count = 0
+    try:
+        for report in directory.glob("TEST-*.xml"):
+            suite = ET.parse(report).getroot()
+            if suite.tag != "testsuite" or any(
+                int(suite.attrib[field]) != 0 for field in ("errors", "failures", "skipped")
+            ):
+                return False
+            count += int(suite.attrib["tests"])
+    except (ET.ParseError, KeyError, ValueError, OSError):
+        return False
+    return count > 0
 
 
 def main() -> int:
@@ -42,6 +59,11 @@ def main() -> int:
     exit_status = 0
     evidence_logs = []
     for service, command in COMMANDS.items():
+        reports = root / "services" / service / "build/test-results/integrationTest"
+        # A previous invocation must not mask a NO-SOURCE task.
+        for previous in reports.glob("TEST-*.xml"):
+            previous.unlink()
+        print(f"Running {service} integration tests", flush=True)
         completed = subprocess.run(
             command.split(), cwd=root, text=True, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, check=False,
@@ -49,31 +71,33 @@ def main() -> int:
         log_path = evidence_path.with_name(f"{service}-integration-{args.source_sha}.log")
         log_path.write_text(completed.stdout, encoding="utf-8")
         evidence_logs.append(log_path.name)
-        exit_status = max(exit_status, completed.returncode)
-        if completed.returncode == 0:  # exit status == 0 yields PASS evidence only.
+        if completed.returncode == 0 and reports_pass(reports):
             component_status = "PASS"
         else:
             component_status = "FAIL"
+            exit_status = max(exit_status, completed.returncode, 1)
+            print(f"{service}: command failed or JUnit evidence missing, invalid or incomplete")
+        postgres = "postgres:16.16-alpine" if service == "citizen-profile-svc" else "postgres:16-alpine"
         components[service] = {
             "status": component_status,
             "command": command,
             "exit_status": completed.returncode,
-            "images": ["postgres:16-alpine", "apache/kafka:4.1.1"],
+            "images": [postgres, "apache/kafka:4.1.1"],
             "observed_result": (
                 f"{service} PostgreSQL/Flyway and single-node Kafka Testcontainers "
                 "integration command succeeded."
-                if completed.returncode == 0
-                else f"{service} integration command failed; inspect sanitized log."
+                if component_status == "PASS"
+                else f"{service} integration command or JUnit evidence failed."
             ),
             "evidence": [log_path.name],
         }
 
     status = "PASS" if exit_status == 0 else "FAIL"
     observed_result = (
-        "Identity and Config PostgreSQL/Flyway and single-node Kafka Testcontainers "
+        "Identity, Config and Citizen Profile PostgreSQL/Flyway and single-node Kafka Testcontainers "
         "integration commands succeeded."
         if exit_status == 0
-        else "At least one Identity or Config integration command failed."
+        else "At least one integration command or JUnit report failed validation."
     )
     evidence = {
         "schemaVersion": 1,

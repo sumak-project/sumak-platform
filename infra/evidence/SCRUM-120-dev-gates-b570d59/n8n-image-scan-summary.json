@@ -1,0 +1,39 @@
+{
+  "command": "trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1",
+  "trivyVersion": "0.76.2",
+  "images": [
+    {
+      "image": "772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n:2.49.9-sumak1@sha256:60973547f16c7a9b8da9eb89557d73ce1f04209e92b52394b624750d07409c38",
+      "os": {
+        "Family": "alpine",
+        "Name": "3.24"
+      },
+      "targets": 4,
+      "HIGH": 0,
+      "CRITICAL": 0,
+      "exitStatus": 0
+    },
+    {
+      "image": "772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-postgres:16.16-sumak2@sha256:79d98b870bbfb914bc8d6431fddf317708f03a284575f049ed546bb9d463349b",
+      "os": {
+        "Family": "alpine",
+        "Name": "3.24.4"
+      },
+      "targets": 1,
+      "HIGH": 0,
+      "CRITICAL": 0,
+      "exitStatus": 0
+    },
+    {
+      "image": "772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot@sha256:5e180cc180b336cf25e36cbe01ca6cc5d0802bda37125fd49a30cedaaaf8ffeb",
+      "os": {
+        "Family": "alpine",
+        "Name": "3.24.4"
+      },
+      "targets": 1,
+      "HIGH": 0,
+      "CRITICAL": 0,
+      "exitStatus": 0
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 package ec.gob.sumak.identity.infrastructure.oidc;
 
 import com.nimbusds.jose.util.JSONObjectUtils;
+import ec.gob.sumak.identity.application.CitizenRegistration;
+import ec.gob.sumak.identity.application.port.CitizenProvider;
 import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.domain.OidcIdentity;
@@ -13,7 +15,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * client credentials grant. The subject is the Keycloak user id. Only a {@code 204} confirms the
  * termination; every other outcome, including an unknown user, fails.
  */
-public final class KeycloakProviderSessions implements IdentityProviderSessions {
+public final class KeycloakProviderSessions implements IdentityProviderSessions, CitizenProvider {
   private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
   private static final Logger LOG = LoggerFactory.getLogger(KeycloakProviderSessions.class);
@@ -50,6 +55,62 @@ public final class KeycloakProviderSessions implements IdentityProviderSessions 
           .log("provider session termination failed");
       throw failure;
     }
+  }
+
+  /** Never expose usable credentials until the fixed role mapping has succeeded. */
+  @Override
+  public boolean create(CitizenRegistration input) {
+    String token = administrationToken();
+    var role = admin(token, "GET", "/roles/CITIZEN", null);
+    if (role.statusCode() != 200) return false;
+    try {
+      var citizen = JSONObjectUtils.parse(role.body());
+      if (!"CITIZEN".equals(citizen.get("name"))
+          || !Boolean.FALSE.equals(citizen.get("composite"))) {
+        return false;
+      }
+      var user =
+          Map.<String, Object>of(
+              "username",
+              input.cedula(),
+              "firstName",
+              input.firstNames(),
+              "lastName",
+              input.lastNames(),
+              "email",
+              input.email(),
+              "enabled",
+              false,
+              "credentials",
+              List.of(Map.of("type", "password", "temporary", false, "value", input.password())));
+      var created = admin(token, "POST", "/users", JSONObjectUtils.toJSONString(user));
+      if (created.statusCode() != 201) return false;
+      String location = created.headers().firstValue("Location").orElseThrow();
+      String path = "/users/" + UUID.fromString(location.substring(location.lastIndexOf('/') + 1));
+      String mapping = "[" + JSONObjectUtils.toJSONString(citizen) + "]";
+      if (admin(token, "POST", path + "/role-mappings/realm", mapping).statusCode() != 204) {
+        LOG.warn("Citizen mapping failed; account remains disabled");
+        return false;
+      }
+      return admin(token, "PUT", path, "{\"enabled\":true}").statusCode() == 204;
+    } catch (ParseException invalid) {
+      return false;
+    }
+  }
+
+  private HttpResponse<String> admin(String token, String method, String path, String body) {
+    return send(
+        HttpRequest.newBuilder(
+                URI.create(settings.realmUrl().toString().replaceAll("/+$", "") + path))
+            .timeout(TIMEOUT)
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .method(
+                method,
+                body == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body))
+            .build());
   }
 
   private void terminate(OidcIdentity identity) {

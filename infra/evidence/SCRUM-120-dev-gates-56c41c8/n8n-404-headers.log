@@ -1,0 +1,5 @@
+GET / 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy:
+GET /nope 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy:
+GET /webhook/nope 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy:
+GET /robots.txt 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy:
+GET /sitemap.xml 404 Strict-Transport-Security: Content-Security-Policy: Permissions-Policy:

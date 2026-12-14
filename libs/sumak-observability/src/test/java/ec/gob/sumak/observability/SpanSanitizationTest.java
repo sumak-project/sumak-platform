@@ -69,6 +69,14 @@ class SpanSanitizationTest {
   }
 
   @Test
+  void sensitiveKeysAreRecognisedInAnyLetterCaseIncludingNonAsciiLetters() {
+    assertThat(SpanSanitizer.isSensitiveKey("user.C\u00c9DULA")).isTrue();
+    assertThat(SpanSanitizer.sanitizeValue("C\u00c9DULA", "x1")).doesNotContain("x1");
+    assertThat(SpanSanitizer.isSensitiveKey("Authorization")).isTrue();
+    assertThat(SpanSanitizer.isSensitiveKey("db.rows")).isFalse();
+  }
+
+  @Test
   void exceptionsAreRecordedByClassNameOnly() {
     SpanData data = export(span -> span.recordException(new IllegalStateException("secret=zz")));
     var event = data.getEvents().get(data.getEvents().size() - 1);

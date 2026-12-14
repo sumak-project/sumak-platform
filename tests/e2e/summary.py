@@ -11,6 +11,12 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 COMPONENTS = (
+    "libs/sumak-logging",
+    "libs/sumak-messaging",
+    "libs/sumak-observability",
+    "libs/sumak-resilience",
+    "libs/sumak-service-support",
+    "services/citizen-profile-svc",
     "services/identity-svc",
     "services/config-svc",
     "platform/api-gateway",
@@ -18,12 +24,14 @@ COMPONENTS = (
 )
 
 
-def unit() -> list[str]:
+def unit() -> tuple[list[str], bool]:
+    passed = True
     lines = ["## Unit tests", "", "| Component | Tests | Failed | Skipped |", "|---|---|---|---|"]
     for component in COMPONENTS:
-        reports = (REPOSITORY / component / "build/test-results/test").glob("*.xml")
+        reports = (REPOSITORY / component / "build/test-results/test").glob("TEST-*.xml")
         suites = [ElementTree.parse(report).getroot() for report in reports]
         if not suites:
+            passed = False
             lines.append(f"| {component} | NOT_RUN | - | - |")
             continue
         total, failures, errors, skipped = (
@@ -31,7 +39,9 @@ def unit() -> list[str]:
             for name in ("tests", "failures", "errors", "skipped")
         )
         lines.append(f"| {component} | {total} | {failures + errors} | {skipped} |")
-    return lines
+        if total <= skipped or failures or errors:
+            passed = False
+    return lines, passed
 
 
 def cases(title: str, path: Path) -> list[str]:
@@ -75,15 +85,16 @@ def load(path: Path) -> list[str]:
 
 def main() -> int:
     kind = sys.argv[1]
+    passed = True
     if kind == "unit":
-        lines = unit()
+        lines, passed = unit()
     elif kind == "load":
         lines = load(Path(sys.argv[2]))
     else:
         lines = cases({"functional": "Functional tests", "e2e": "End-to-end tests"}[kind],
                       Path(sys.argv[2]))
     print("\n".join(lines))
-    return 0
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

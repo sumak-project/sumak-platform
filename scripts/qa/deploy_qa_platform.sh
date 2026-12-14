@@ -16,6 +16,8 @@ done
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+python3 "$root/scripts/qa/browser_edge.py" --check-origin
+realm_json=$(sed 's|${SUMAK_QA_WEB_ORIGIN}|'"$SUMAK_QA_WEB_ORIGIN"'|g' "$root/infra/k8s/qa/sumak-qa-realm.json")
 namespace=sumak-qa
 registry=183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
@@ -50,12 +52,17 @@ ensure_secret rabbitmq-secrets RABBITMQ_DEFAULT_USER=sumak RABBITMQ_DEFAULT_PASS
 ensure_secret grpc-service-tokens CITIZEN_GRPC_SERVICE_TOKEN NOTIFICATION_GRPC_SERVICE_TOKEN
 
 kubectl create configmap keycloak-realm --namespace "$namespace" \
-  --from-file="$root/infra/k8s/qa/sumak-qa-realm.json" --dry-run=client -o yaml |
+  --from-literal="sumak-qa-realm.json=$realm_json" --dry-run=client -o yaml |
   kubectl apply -f -
 
-sed "s#KAFKA_IMAGE#$registry/kafka@$kafka_digest#" "$root/infra/k8s/qa/kafka.yaml" |
+points=$(aws efs describe-access-points --region us-east-1 --output json)
+kafka_volume=$(python3 "$root/scripts/sumak/broker_storage.py" kafka <<<"$points")
+rabbitmq_volume=$(python3 "$root/scripts/sumak/broker_storage.py" rabbitmq <<<"$points")
+sed -e "s#KAFKA_IMAGE#$registry/kafka@$kafka_digest#" \
+  -e "s#BROKER_VOLUME_HANDLE#$kafka_volume#" "$root/infra/k8s/qa/kafka.yaml" |
   kubectl apply -f -
-sed "s#RABBITMQ_IMAGE#$registry/rabbitmq@$rabbitmq_digest#" "$root/infra/k8s/qa/rabbitmq.yaml" |
+sed -e "s#RABBITMQ_IMAGE#$registry/rabbitmq@$rabbitmq_digest#" \
+  -e "s#BROKER_VOLUME_HANDLE#$rabbitmq_volume#" "$root/infra/k8s/qa/rabbitmq.yaml" |
   kubectl apply -f -
 sed "s#KEYCLOAK_IMAGE#$registry/keycloak@$keycloak_digest#" "$root/infra/k8s/qa/keycloak.yaml" |
   kubectl apply -f -

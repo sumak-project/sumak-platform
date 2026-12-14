@@ -1,0 +1,109 @@
+{
+  "@generated": "Sun, 29 Nov 2026 17:35:56",
+  "@programName": "ZAP",
+  "@version": "2.17.0",
+  "created": "2026-11-29T17:35:56.625715678Z",
+  "insights": [
+    {
+      "description": "Percentage of responses with status code 4xx",
+      "key": "insight.code.4xx",
+      "level": "Info",
+      "reason": "Informational",
+      "site": "http://127.0.0.1:18081",
+      "statistic": "100"
+    },
+    {
+      "description": "Percentage of endpoints with content type application/json",
+      "key": "insight.endpoint.ctype.application/json",
+      "level": "Info",
+      "reason": "Informational",
+      "site": "http://127.0.0.1:18081",
+      "statistic": "100"
+    },
+    {
+      "description": "Percentage of endpoints with method GET",
+      "key": "insight.endpoint.method.GET",
+      "level": "Info",
+      "reason": "Informational",
+      "site": "http://127.0.0.1:18081",
+      "statistic": "100"
+    },
+    {
+      "description": "Count of total endpoints",
+      "key": "insight.endpoint.total",
+      "level": "Info",
+      "reason": "Informational",
+      "site": "http://127.0.0.1:18081",
+      "statistic": "2"
+    },
+    {
+      "description": "Percentage of slow responses",
+      "key": "insight.response.slow",
+      "level": "Info",
+      "reason": "Informational",
+      "site": "http://127.0.0.1:18081",
+      "statistic": "75"
+    }
+  ],
+  "sequences": [],
+  "site": [
+    {
+      "@host": "127.0.0.1",
+      "@name": "http://127.0.0.1:18081",
+      "@port": "18081",
+      "@ssl": "false",
+      "alerts": [
+        {
+          "alert": "Non-Storable Content",
+          "alertRef": "10049-1",
+          "confidence": "2",
+          "count": "3",
+          "cweid": "524",
+          "desc": "<p>The response contents are not storable by caching components such as proxy servers. If the response does not contain sensitive, personal or user-specific information, it may benefit from being stored and cached, to improve performance.</p>",
+          "instances": [
+            {
+              "attack": "",
+              "evidence": "no-store",
+              "id": "0",
+              "method": "GET",
+              "nodeName": "http://127.0.0.1:18081",
+              "otherinfo": "",
+              "param": "",
+              "uri": "http://127.0.0.1:18081"
+            },
+            {
+              "attack": "",
+              "evidence": "no-store",
+              "id": "1",
+              "method": "GET",
+              "nodeName": "http://127.0.0.1:18081/robots.txt",
+              "otherinfo": "",
+              "param": "",
+              "uri": "http://127.0.0.1:18081/robots.txt"
+            },
+            {
+              "attack": "",
+              "evidence": "no-store",
+              "id": "3",
+              "method": "GET",
+              "nodeName": "http://127.0.0.1:18081/sitemap.xml",
+              "otherinfo": "",
+              "param": "",
+              "uri": "http://127.0.0.1:18081/sitemap.xml"
+            }
+          ],
+          "name": "Non-Storable Content",
+          "otherinfo": "",
+          "pluginid": "10049",
+          "reference": "<p>https://datatracker.ietf.org/doc/html/rfc7234</p><p>https://datatracker.ietf.org/doc/html/rfc7231</p><p>https://www.w3.org/Protocols/rfc2616/rfc2616-sec13.html</p>",
+          "riskcode": "0",
+          "riskdesc": "Informational (Medium)",
+          "solution": "<p>The content may be marked as storable by ensuring that the following conditions are satisfied:</p><p>The request method must be understood by the cache and defined as being cacheable (\"GET\", \"HEAD\", and \"POST\" are currently defined as cacheable)</p><p>The response status code must be understood by the cache (one of the 1XX, 2XX, 3XX, 4XX, or 5XX response classes are generally understood)</p><p>The \"no-store\" cache directive must not appear in the request or response header fields</p><p>For caching by \"shared\" caches such as \"proxy\" caches, the \"private\" response directive must not appear in the response</p><p>For caching by \"shared\" caches such as \"proxy\" caches, the \"Authorization\" header field must not appear in the request, unless the response explicitly allows it (using one of the \"must-revalidate\", \"public\", or \"s-maxage\" Cache-Control response directives)</p><p>In addition to the conditions above, at least one of the following conditions must also be satisfied by the response:</p><p>It must contain an \"Expires\" header field</p><p>It must contain a \"max-age\" response directive</p><p>For \"shared\" caches such as \"proxy\" caches, it must contain a \"s-maxage\" response directive</p><p>It must contain a \"Cache Control Extension\" that allows it to be cached</p><p>It must have a status code that is defined as cacheable by default (200, 203, 204, 206, 300, 301, 404, 405, 410, 414, 501).</p>",
+          "sourceid": "1",
+          "systemic": false,
+          "wascid": "13"
+        }
+      ]
+    }
+  ]
+}

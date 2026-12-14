@@ -19,14 +19,16 @@ module "private_postgresql" {
   name               = "rds-core-prod"
   vpc_id             = var.vpc_id
   private_subnet_ids = var.private_data_subnet_ids
+  secret_owners      = ["identity", "config", "citizen"]
   owner_security_group_ids = {
     identity = var.identity_service_security_group_id
     config   = var.config_service_security_group_id
+    citizen  = var.identity_service_security_group_id
   }
 
   tags = {
     Environment = "prod"
     Project     = "SUMAK"
-    Scope       = "identity-config"
+    Scope       = "identity-config-citizen"
   }
 }

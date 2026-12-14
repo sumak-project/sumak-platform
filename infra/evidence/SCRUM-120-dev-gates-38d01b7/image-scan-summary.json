@@ -1,0 +1,52 @@
+[
+  {
+    "image": "772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n:2.49.9-sumak1@sha256:60973547f16c7a9b8da9eb89557d73ce1f04209e92b52394b624750d07409c38",
+    "scanner": "trivy 0.76.2",
+    "severity": "HIGH,CRITICAL",
+    "os": {
+      "Family": "alpine",
+      "Name": "3.24"
+    },
+    "findings": 0
+  },
+  {
+    "image": "772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-nginx:1.31.10-acme-0.4.2-nonroot@sha256:5e180cc180b336cf25e36cbe01ca6cc5d0802bda37125fd49a30cedaaaf8ffeb",
+    "scanner": "trivy 0.76.2",
+    "severity": "HIGH,CRITICAL",
+    "os": {
+      "Family": "alpine",
+      "Name": "3.24.4"
+    },
+    "findings": 0
+  },
+  {
+    "image": "772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/dev-integration/n8n-postgres:16.16-sumak2@sha256:79d98b870bbfb914bc8d6431fddf317708f03a284575f049ed546bb9d463349b",
+    "scanner": "trivy 0.76.2",
+    "severity": "HIGH,CRITICAL",
+    "os": {
+      "Family": "alpine",
+      "Name": "3.24.4"
+    },
+    "findings": 0
+  },
+  {
+    "image": "632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/identity-svc@sha256:ac754e8dc46db67ae3415c577b4ad43d0e10ea3f7a5c698cb4f461a3a73375a3",
+    "scanner": "trivy 0.76.2",
+    "severity": "HIGH,CRITICAL",
+    "os": {
+      "Family": "alpine",
+      "Name": "3.24.4"
+    },
+    "findings": 0
+  },
+  {
+    "image": "632080579751.dkr.ecr.us-east-1.amazonaws.com/sumak/dev/config-svc@sha256:9b3533c5a436af3d097c692411c12bd8e3f43818c9ade2663e419528f9aa43bc",
+    "scanner": "trivy 0.76.2",
+    "severity": "HIGH,CRITICAL",
+    "os": {
+      "Family": "alpine",
+      "Name": "3.24.4"
+    },
+    "findings": 0
+  }
+]

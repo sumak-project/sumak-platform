@@ -5,6 +5,7 @@ import ec.gob.sumak.bffadmin.graphql.IdentityRequests.AssignInput;
 import ec.gob.sumak.bffadmin.graphql.IdentityRequests.LinkInput;
 import ec.gob.sumak.bffadmin.graphql.IdentityRequests.StatusInput;
 import ec.gob.sumak.bffadmin.identity.IdentityBackend;
+import ec.gob.sumak.contracts.auth.v1.RegisterCitizenRequest;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -13,8 +14,8 @@ import org.springframework.stereotype.Controller;
 import reactor.core.publisher.Mono;
 
 /**
- * The five Identity operations. A rejected caller fails before its arguments are mapped and never
- * reaches the backend.
+ * Institutional operations require verified credentials. Synthetic registration is the sole public
+ * mutation; Identity independently gates it by environment and staff reservation.
  */
 @Controller
 class IdentityController {
@@ -22,6 +23,33 @@ class IdentityController {
 
   IdentityController(IdentityBackend backend) {
     this.backend = backend;
+  }
+
+  record Registration(
+      String commandId,
+      String cedula,
+      String firstNames,
+      String lastNames,
+      String email,
+      String password) {
+    @Override
+    public String toString() {
+      return "Registration[redacted]";
+    }
+  }
+
+  @MutationMapping
+  Mono<Boolean> registerCitizen(
+      @Argument Registration input, @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return backend.registerCitizen(
+        caller,
+        RegisterCitizenRequest.newBuilder()
+            .setCommandId(input.commandId())
+            .setCedula(input.cedula())
+            .setFirstNames(input.firstNames())
+            .setLastNames(input.lastNames())
+            .setEmail(input.email())
+            .setPassword(input.password()));
   }
 
   @QueryMapping

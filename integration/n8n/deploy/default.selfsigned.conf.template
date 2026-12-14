@@ -8,7 +8,6 @@ resolver 127.0.0.11 ipv6=off;
 map "$request_method:$uri" $notify_route {
 	default 0;
 	"POST:/hooks/v1/notify-telegram" 1;
-	"POST:/hooks/v1/qa/notify-telegram" 1;
 }
 
 # Plain HTTP answers nothing useful: there is no ACME challenge in this mode.

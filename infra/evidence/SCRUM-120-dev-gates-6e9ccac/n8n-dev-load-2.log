@@ -1,0 +1,6 @@
+lun 30 nov 2026 10:38:38 UTC
+requests=100 concurrency=5
+elapsed_s=7.3 rps=13.7
+latency_ms p50=304 p95=734 max=971
+responses={'200 SENT': 96, '202 IN_PROGRESS': 4} first_sends=1
+EXIT=0

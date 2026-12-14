@@ -1,0 +1,13 @@
+# Python coverage settings for the SonarQube analysis (.github/workflows/sonarqube.yml).
+# Run from the repository root; COVERAGE_FILE sets the data location.
+[run]
+relative_files = true
+branch = true
+parallel = true
+patch = subprocess
+source =
+    config
+    contracts
+    infra/accounts
+    integration
+    scripts

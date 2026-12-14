@@ -1,0 +1,99 @@
+"""Static checks for the local DEV compose stack (SCRUM-206, ADR-0009). No Docker daemon needed."""
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+LOCAL = Path(__file__).resolve().parents[1] / "infra" / "local"
+COMPOSE = (LOCAL / "compose.yaml").read_text()
+ENV_EXAMPLE = (LOCAL / ".env.example").read_text()
+
+
+class LocalComposeStackTest(unittest.TestCase):
+    def test_images_are_pinned_without_latest(self):
+        images = re.findall(r"^\s+image:\s*(\S+)", COMPOSE, re.M)
+        self.assertGreaterEqual(len(images), 9)
+        for image in images:
+            if image.startswith("sumak-") and image.endswith(":local"):
+                continue  # built locally (n8n image, application services)
+            self.assertRegex(image, r":v?\d+\.\d+", image)
+            self.assertNotIn("latest", image)
+
+    def test_no_aws_references(self):
+        for path in [LOCAL / "compose.yaml", LOCAL / ".env.example", LOCAL / "otel" / "collector.yaml"]:
+            text = path.read_text().lower()
+            for word in ("amazonaws", "aws_access", "aws_secret", "awsxray", "awsemf", "cloudwatch"):
+                self.assertNotIn(word, text, f"{path.name} mentions {word}")
+
+    def test_all_profiles_present(self):
+        for profile in ("core", "messaging", "telemetry", "identity", "automation", "apps"):
+            self.assertIn(f"profiles: [{profile}]", COMPOSE)
+
+    def test_ports_bind_loopback_only(self):
+        for port in re.findall(r'"([^"]*:\d+)"', COMPOSE):
+            if ":" in port and "${" in port or re.match(r"^\d", port):
+                self.assertTrue(port.startswith("127.0.0.1:"), port)
+
+    def test_apps_profile_has_the_four_services_with_migrations(self):
+        stack = (LOCAL / "stack.sh").read_text()
+        self.assertRegex(stack, r"ALL_PROFILES=\([^)]*\bapps\b")
+        for svc in ("identity", "config", "citizen", "notification"):
+            self.assertRegex(COMPOSE, re.compile(rf"^  {svc}-migration:", re.M))
+            self.assertIn("service_completed_successfully", COMPOSE)
+        for svc in ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc"):
+            block = re.search(rf"^  {svc}:\n(.*?)(?=^  \S|\Z)", COMPOSE, re.M | re.S)
+            self.assertIsNotNone(block, svc)
+            self.assertIn("/health/ready", block.group(1) + COMPOSE[COMPOSE.index("&app-health"):][:200])
+            self.assertIn("OTEL_SERVICE_NAME: " + svc, block.group(1))
+        self.assertIn("http://otel-collector:4317", COMPOSE)
+        self.assertIn("kafka-topics-init", COMPOSE)
+
+    def test_no_wildcard_binds(self):
+        self.assertNotIn("0.0.0.0:", COMPOSE.replace("0.0.0.0:4317", "").replace("0.0.0.0:4318", ""))
+        for port in re.findall(r'^\s+- "([^"]+:\d+)"$', COMPOSE, re.M):
+            self.assertTrue(port.startswith("127.0.0.1:"), port)
+
+    def test_every_interpolated_variable_is_defined_in_env_example(self):
+        defined = set(re.findall(r"^#?\s*([A-Z_]+)=", ENV_EXAMPLE, re.M)) | set(re.findall(r"\b([A-Z][A-Z_]+)=\d+", ENV_EXAMPLE))
+        # Variables with a default (${X:-default}) are optional overrides; the rest must exist in .env.example.
+        used = set(re.findall(r"\$\{([A-Z_]+)(?::\?[^}]*)?\}", COMPOSE))
+        self.assertFalse(used - defined, used - defined)
+
+    def test_env_example_has_every_required_variable(self):
+        defined = set(re.findall(r"^([A-Z_]+)=", ENV_EXAMPLE, re.M))
+        required = set(re.findall(r"\$\{([A-Z_]+):\?", COMPOSE))
+        self.assertFalse(required - defined, required - defined)
+
+    def test_collector_is_otlp_only_and_has_no_vendor_sdk_backend(self):
+        config = (LOCAL / "otel" / "collector.yaml").read_text()
+        self.assertIn("otlp:", config)
+        for exporter in ("otlp/tempo", "otlphttp/loki", "debug"):
+            self.assertIn(exporter, config)
+
+    def test_one_database_per_owner(self):
+        init = (LOCAL / "postgres" / "init-owners.sh").read_text()
+        self.assertIn("identity citizen notification config", init)
+        self.assertIn("REVOKE CONNECT, TEMPORARY ON DATABASE", init)
+
+    def test_scripts_use_leveled_logging(self):
+        for script in ("stack.sh", "smoke.sh"):
+            text = (LOCAL / script).read_text()
+            self.assertIn("lib/log.sh", text)
+            self.assertNotIn("FATAL", text)
+        helper = (LOCAL / "lib" / "log.sh").read_text()
+        for level in ("DEBUG", "INFO", "WARN", "ERROR"):
+            self.assertIn(level, helper)
+
+    @unittest.skipUnless(shutil.which("docker"), "docker not installed")
+    def test_compose_config_validates_with_env_example(self):
+        result = subprocess.run(
+            ["docker", "compose", "-f", str(LOCAL / "compose.yaml"), "--env-file", str(LOCAL / ".env.example"),
+             *[a for p in ("core", "messaging", "telemetry", "identity", "automation", "apps") for a in ("--profile", p)],
+             "config", "--quiet"],
+            capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

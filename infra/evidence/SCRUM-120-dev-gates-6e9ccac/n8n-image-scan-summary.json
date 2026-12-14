@@ -1,0 +1,29 @@
+{
+  "tool": "trivy 0.76.2",
+  "severity": "HIGH,CRITICAL",
+  "images": {
+    "postgres": {
+      "artifact": "postgres:16.6-alpine@sha256:1d04b9ba1d4996401f2552b51beda8187f175c0645c091e4781134fc9c9a3eef",
+      "findings": {
+        "CRITICAL": 7,
+        "HIGH": 103
+      },
+      "exit_status": 1
+    },
+    "caddy": {
+      "artifact": "caddy:2.8.4@sha256:226d1f059b75399fe19182893c7184591c07b97afc8dfcf44eeb80c9a77a530f",
+      "findings": {
+        "HIGH": 91,
+        "CRITICAL": 7
+      },
+      "exit_status": 1
+    },
+    "n8n": {
+      "artifact": "docker.n8n.io/n8nio/n8n@sha256:9a83f64039070a846723cdf7d95b85db9ad1e6fadb38cad1ca12eceb04e04f33",
+      "findings": {
+        "HIGH": 13
+      },
+      "exit_status": 1
+    }
+  }
+}
