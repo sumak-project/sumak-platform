@@ -21,6 +21,7 @@ include(
     ":libs:sumak-messaging",
     ":libs:sumak-observability",
     ":libs:sumak-resilience",
+    ":libs:sumak-service-support",
     ":services:identity-svc",
     ":services:config-svc",
     ":services:citizen-profile-svc",

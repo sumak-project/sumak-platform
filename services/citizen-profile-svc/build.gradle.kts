@@ -26,6 +26,8 @@ dependencies {
     implementation("com.google.protobuf:protobuf-java")
     // Structured JSON logging standard (SCRUM-184).
     implementation(project(":libs:sumak-logging"))
+    // Shared gRPC server, credential check and TLS pinning (SCRUM-321).
+    implementation(project(":libs:sumak-service-support"))
     // Shared outbox relay and Kafka plumbing (SCRUM-321).
     implementation(project(":libs:sumak-messaging"))
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).

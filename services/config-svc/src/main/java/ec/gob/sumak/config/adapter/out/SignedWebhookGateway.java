@@ -4,6 +4,7 @@ import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.port.ConfigRuleNotification;
 import ec.gob.sumak.config.application.port.NotificationGateway;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.support.PinnedTrust;
 import io.opentelemetry.api.trace.SpanKind;
 import java.io.IOException;
 import java.net.URI;
@@ -106,7 +107,7 @@ public final class SignedWebhookGateway implements NotificationGateway, AutoClos
 
   /** Trust store holding only the certificates of the file; see {@link PinnedTrust}. */
   static SSLContext pinnedContext(String file) {
-    return PinnedTrust.contextFor(file);
+    return PinnedTrust.contextFor(LOG, file);
   }
 
   /** Accepts any scheme; production code goes through {@link #secure}. */
