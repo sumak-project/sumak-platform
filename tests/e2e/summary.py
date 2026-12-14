@@ -12,6 +12,7 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[2]
 COMPONENTS = (
     "libs/sumak-logging",
+    "libs/sumak-messaging",
     "libs/sumak-observability",
     "libs/sumak-resilience",
     "services/citizen-profile-svc",

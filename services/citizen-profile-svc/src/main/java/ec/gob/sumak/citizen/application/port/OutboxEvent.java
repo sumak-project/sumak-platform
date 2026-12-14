@@ -1,5 +1,6 @@
 package ec.gob.sumak.citizen.application.port;
 
+import ec.gob.sumak.messaging.PendingEvent;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -13,7 +14,8 @@ public record OutboxEvent(
     String eventType,
     int schemaVersion,
     String envelope,
-    Instant occurredAt) {
+    Instant occurredAt)
+    implements PendingEvent {
   public OutboxEvent {
     Objects.requireNonNull(eventId, "eventId");
     Objects.requireNonNull(aggregateType, "aggregateType");

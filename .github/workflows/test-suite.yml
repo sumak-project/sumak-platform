@@ -47,6 +47,7 @@ jobs:
         run: |
           ./gradlew --no-daemon --continue \
             :libs:sumak-logging:test \
+            :libs:sumak-messaging:test \
             :libs:sumak-observability:test \
             :libs:sumak-resilience:test \
             :services:citizen-profile-svc:test \
@@ -64,10 +65,12 @@ jobs:
           name: unit-reports-${{ env.SOURCE_SHA }}
           path: |
             libs/sumak-logging/build/test-results/test
+            libs/sumak-messaging/build/test-results/test
             libs/sumak-observability/build/test-results/test
             libs/sumak-resilience/build/test-results/test
             services/citizen-profile-svc/build/test-results/test
             libs/sumak-logging/build/reports/tests/test
+            libs/sumak-messaging/build/reports/tests/test
             libs/sumak-observability/build/reports/tests/test
             libs/sumak-resilience/build/reports/tests/test
             services/citizen-profile-svc/build/reports/tests/test
