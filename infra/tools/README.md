@@ -247,6 +247,15 @@ needed until stored in SSM). `up dev` is not implemented (DEV runs locally). Pha
   `--only notify`. See the [n8n runbook](../../integration/n8n/RUNBOOK.md).
 - NOT_RUN: nothing here has run against real AWS, Keycloak or RDS. Full runbook: SCRUM-295.
 
+## PROD first-admin credential input (SCRUM-308)
+
+For `SUMAK_DEPLOY_STDIN=1 ./sumak up prod --only admin`, the `KEY=VALUE` credential input
+must be supplied to stdin from memory, not typed into a command, echoed, saved to a file, or placed in shell history.
+The wrapper uses a private temporary `HOME` on verified `/dev/shm` and reopens its mode-0600 `session.env`
+across PROD phases. AWS profiles, database bootstrap files and AWS CLI JSON input use verified container
+tmpfs. The wrapper cleans up on exit, including command failure. Missing tmpfs blocks execution; there
+is no persistent-disk or `credentials.env` fallback. Live PROD validation: **NOT_RUN**.
+
 ## Host requirements
 
 Git and Docker only. No AWS CLI, Terraform, or Python on the host.

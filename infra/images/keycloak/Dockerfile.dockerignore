@@ -1,0 +1,12 @@
+# Overrides the repository .dockerignore (which excludes infra/) for this image only: allow-list.
+*
+!gradlew
+!build.gradle.kts
+!settings.gradle.kts
+!gradle
+!build-logic
+!infra/keycloak/session-spi
+!infra/keycloak/themes/sumak
+**/build
+**/.gradle
+**/.kotlin

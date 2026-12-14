@@ -21,10 +21,11 @@ from typing import Callable, Dict, List, NamedTuple, Optional, Sequence
 LOG = logging.getLogger("sumak.images")
 REGION = "us-east-1"
 PLATFORM = "linux/amd64"  # EKS nodes are x86_64; explicit so the digest does not depend on the host arch
-# Pinned upstream reference of the RabbitMQ mirror (same tag as infra/local/compose.yaml; index digest
-# resolved 2026-12-11). Pulled by tag@digest, retagged and pushed to sumak/<env>/rabbitmq.
-RABBITMQ_UPSTREAM = ("rabbitmq:4.1.4-management-alpine@"
-                     "sha256:5cbd7145b0306399ad68422c3350b6cbd1bb95704b39f5896480e5b6d4238a04")
+# QA exposes only AMQP. Keep the development management image separate.
+RABBITMQ_UPSTREAM = ("rabbitmq:4.4.1-alpine@"
+                     "sha256:b88d9adc356e6b754d0e22610752aec36b9f79f472ed3bdc6b99fc7e898dca1b")
+DEV_RABBITMQ_UPSTREAM = ("rabbitmq:4.1.4-management-alpine@"
+                         "sha256:5cbd7145b0306399ad68422c3350b6cbd1bb95704b39f5896480e5b6d4238a04")
 DIGEST_RE = re.compile(r"digest:\s*(sha256:[0-9a-f]{64})")
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 ENVIRONMENTS = ("dev", "qa", "prod")
@@ -61,7 +62,7 @@ IMAGES = (
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
     ImageSpec("kafka", "infra/images/kafka/Dockerfile", "infra/images/kafka"),
-    ImageSpec("keycloak", "infra/images/keycloak/Dockerfile", "infra/images/keycloak"),
+    ImageSpec("keycloak", "infra/images/keycloak/Dockerfile"),
     ImageSpec("rabbitmq", mirror_of=RABBITMQ_UPSTREAM),
 )
 IMAGE_NAMES = tuple(i.name for i in IMAGES)
@@ -120,14 +121,17 @@ def release_names(environment: str) -> Sequence[str]:
 
 def select_images(only: Optional[str], environment: str = "qa") -> List[ImageSpec]:
     allowed = release_names(environment)
+    inventory = IMAGES
+    if environment == "dev":
+        inventory = tuple(i._replace(mirror_of=DEV_RABBITMQ_UPSTREAM) if i.name == "rabbitmq" else i for i in IMAGES)
     if not only:
-        return [i for i in IMAGES if i.name in allowed]
+        return [i for i in inventory if i.name in allowed]
     known = tuple(allowed) + N8N_IMAGE_NAMES
     wanted = [n.strip() for n in only.split(",") if n.strip()]
     unknown = [n for n in wanted if n not in known]
     if unknown or not wanted:
         raise ImagesError("unknown image(s): " + ",".join(unknown or [only]) + " (known: " + ", ".join(known) + ")")
-    return [i for i in IMAGES + N8N_IMAGES if i.name in wanted]
+    return [i for i in inventory + N8N_IMAGES if i.name in wanted]
 
 
 def digests_path(repo_root: str, environment: str) -> str:
@@ -203,7 +207,9 @@ def _prepare(ctx: _Ctx, spec: ImageSpec) -> None:
             res = _run(ctx, ["docker", "tag", spec.mirror_of, local], "docker tag")
     else:
         _log(logging.INFO, "build", "building image", image=spec.name, dockerfile=spec.dockerfile)
-        res = _run(ctx, ["docker", "buildx", "build", "--load", "--platform", PLATFORM, "--file",
+        # Optimized Keycloak fixes its database provider at build time.
+        args = ["--build-arg", "KC_DB=postgres"] if ctx.environment == "qa" and spec.name == "keycloak" else []
+        res = _run(ctx, ["docker", "buildx", "build", "--load", "--platform", PLATFORM, *args, "--file",
                          os.path.join(ctx.repo_root, spec.dockerfile), "--tag", local,
                          os.path.join(ctx.repo_root, spec.context)], "docker build")
     if res.returncode != 0:

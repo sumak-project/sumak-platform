@@ -86,7 +86,8 @@ services:
   keycloak:
     image: sumak-e2e/keycloak
     build:
-      context: ../../infra/images/keycloak
+      context: ../..
+      dockerfile: infra/images/keycloak/Dockerfile
     command:
       - start
       - --optimized

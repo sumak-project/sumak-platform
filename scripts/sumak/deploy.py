@@ -24,6 +24,7 @@ import secrets as _secrets
 from typing import Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import access
+from broker_storage import volume_handle
 from access import AccessError, Result, _log
 from db_bootstrap import secret_name
 from images import ImagesError, release_names
@@ -289,6 +290,28 @@ _PEM_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRI
 _PEM_CERT = re.compile(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----\n?", re.S)
 
 
+def session_flow_job(namespace: str, image: str, realm: str, client: str, script: str) -> dict:
+    """SCRUM-313: one admin session per administrator (apply-flow.sh) plus the SUMAK login theme. Idempotent."""
+    theme = ('\n"$K" update "realms/$SESSION_REALM" -s loginTheme=sumak -s internationalizationEnabled=true '
+             '-s \'supportedLocales=["es"]\' -s defaultLocale=es\n')
+    url = "http://keycloak." + namespace + ".svc.cluster.local:8080"
+    container = {
+        "name": "session-flow", "image": image, "command": ["/bin/bash", "-c"],
+        "args": ['export HOME=/tmp\nexport KC_ADMIN_USER="$KC_BOOTSTRAP_ADMIN_USERNAME" '
+                 'KC_ADMIN_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD"\nK=/opt/keycloak/bin/kcadm.sh\n' + script + theme],
+        "env": [{"name": "KEYCLOAK_URL", "value": url}, {"name": "SESSION_REALM", "value": realm},
+                {"name": "SESSION_PROTECTED_CLIENT_ID", "value": client}],
+        "envFrom": [{"secretRef": {"name": KEYCLOAK_SECRET}}], "securityContext": dict(_SECURITY), **_TMP,
+        "resources": {"requests": {"cpu": "100m", "memory": "256Mi"}, "limits": {"cpu": "1", "memory": "512Mi"}},
+    }
+    return {"apiVersion": "batch/v1", "kind": "Job", "metadata": _meta("keycloak-session-flow", namespace),
+            "spec": {"backoffLimit": 2, "activeDeadlineSeconds": 300,
+                     "template": {"spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
+                                           "securityContext": {"runAsNonRoot": True, "runAsUser": 10001,
+                                                               "seccompProfile": {"type": "RuntimeDefault"}},
+                                           "containers": [container], "volumes": _TMP_VOLUME}}}}
+
+
 # ---------------------------------------------------------------- deployer
 
 class Deployer:
@@ -497,7 +520,7 @@ class Deployer:
         self.wait_rollout(component)
 
     # -- platform
-    def platform(self, selected: Sequence[str]) -> None:
+    def platform(self, selected: Sequence[str], rds: Optional[access.RdsInfo] = None) -> None:
         names = [c for c in PLATFORM if c in selected]
         if not names:
             return
@@ -514,6 +537,15 @@ class Deployer:
         self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, grpc_keys)
         k8s = os.path.join(self.repo_root, "infra", "k8s", self.name)
         if "keycloak" in names:
+            if self.name == "qa":
+                if rds is None:
+                    raise DeployError("keycloak: QA requires the RDS endpoint")
+                role = "keycloak_runtime"
+                self.apply("keycloak", secret("keycloak-db", self.ns, {
+                    "KC_DB_URL": f"jdbc:postgresql://{rds.host}:{rds.port}/sumak_keycloak?sslmode=require",
+                    "KC_DB_USERNAME": role,
+                    "KC_DB_PASSWORD": self.secret_value("keycloak", secret_name(self.name, role)),
+                }), server_side=True)
             realm_file = "sumak-" + self.name + "-realm.json"
             with open(os.path.join(k8s, realm_file), "r", encoding="utf-8") as fh:
                 template = fh.read()
@@ -525,6 +557,12 @@ class Deployer:
             if comp in names:
                 with open(os.path.join(k8s, comp + ".yaml"), "r", encoding="utf-8") as fh:
                     text = fh.read().replace(comp.upper() + "_IMAGE", self.image(comp))
+                if self.name == "qa" and comp in ("kafka", "rabbitmq") and "BROKER_VOLUME_HANDLE" in text:
+                    points = self.aws(comp, ["efs", "describe-access-points", "--output", "json"])
+                    try:
+                        text = text.replace("BROKER_VOLUME_HANDLE", volume_handle(comp, points))
+                    except ValueError as exc:
+                        raise DeployError(f"{comp}: invalid QA broker storage: {exc}") from exc
                 self.apply_text(comp, text)
         if "grpc-headless" in names:
             with open(os.path.join(k8s, "grpc-headless.yaml"), "r", encoding="utf-8") as fh:
@@ -539,6 +577,13 @@ class Deployer:
             self.kube("keycloak", ["delete", "job", "keycloak-events-init", "--namespace", self.ns, "--ignore-not-found", "--wait"])
             self.apply("keycloak", events_job(self.ns, self.image("keycloak"), self.realm + "-realm"))
             self.wait_job("keycloak", "keycloak-events-init", 240, 40)
+        if "keycloak" in names and self.name == "qa":
+            flow = os.path.join(self.repo_root, "infra", "keycloak", "session-spi", "scripts", "apply-flow.sh")
+            with open(flow, "r", encoding="utf-8") as fh:
+                script = fh.read()
+            self.kube("keycloak", ["delete", "job", "keycloak-session-flow", "--namespace", self.ns, "--ignore-not-found", "--wait"])
+            self.apply("keycloak", session_flow_job(self.ns, self.image("keycloak"), self.realm, self.realm + "-web", script))
+            self.wait_job("keycloak", "keycloak-session-flow", 240, 40)
         _log(logging.INFO, "deploy_platform", "done", components=",".join(names), environment=self.name)
 
     # -- services
@@ -800,14 +845,15 @@ def run_deploy(environment, account_id: str, env: Dict[str, str], repo_root: str
     try:
         with access.terminate_on_signals(), access.eks_access(environment, repo_root, env, runner, **tunnel_kwargs) as eks:
             dep.kenv["KUBECONFIG"] = eks["kubeconfig"]
-            dep.platform(components)
-            done += [c for c in PLATFORM if c in components]
             svc = [c for c in SERVICES if c in components]
-            if svc:
+            info = None
+            if svc or (name == "qa" and "keycloak" in components):
                 info = access.find_rds(runner, env, environment.aws_profile, access.rds_identifier(environment))
-                for c in svc:
-                    dep.service(c, info.host, info.port)
-                    done.append(c)
+            dep.platform(components, info)
+            done += [c for c in PLATFORM if c in components]
+            for c in svc:
+                dep.service(c, info.host, info.port)
+                done.append(c)
             for c in EDGE:
                 if c in components:
                     dep.edge(c)

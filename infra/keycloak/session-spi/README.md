@@ -45,3 +45,9 @@ Variables: `KC_ADMIN_USER`, `KC_ADMIN_PASSWORD`, `SESSION_PROTECTED_CLIENT_ID` (
    (`sumak-qa-cli`, ...) and admin credentials from its secret store. `infra/k8s/*/sumak-*-realm.json` are deliberately unchanged: a
    realm import without the jar would fail.
 3. The admin-web client of QA/PROD must use `standardFlowEnabled=true` (the DEV/QA k8s realms currently only allow direct grant).
+
+## QA (SCRUM-313)
+
+`infra/images/keycloak/Dockerfile` ships the provider jar and the `sumak` theme (build context: repository root). After Keycloak
+rolls out, `sumak deploy qa` runs the `keycloak-session-flow` Job: `scripts/apply-flow.sh` for client `sumak-qa-web`, then
+`loginTheme=sumak` on the realm. PROD is not wired yet.

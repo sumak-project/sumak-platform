@@ -40,6 +40,7 @@ def make_repo(root: str, env: str = "qa", digests=None, skip=()):
     files.append(("infra/k8s/%s/sumak-%s-realm.json" % (env, env), '{"realm": "sumak-%s"}' % env))
     for c in services + deploy.EDGE:
         files.append(("config/%s/%s-values.yaml" % (env, c), "fullnameOverride: %s\n" % c))
+    files.append(("infra/keycloak/session-spi/scripts/apply-flow.sh", "echo flow\n"))
     for rel, text in files:
         if rel in skip:
             continue
@@ -68,6 +69,14 @@ class Fake:
                 return access.Result(0, json.dumps({"Reservations": [{"Instances": [{"InstanceId": "i-1"}]}]}), "")
             if "eks" in argv:
                 return access.Result(0, json.dumps({"cluster": {"endpoint": "https://API.eks", "certificateAuthority": {"data": "Q0E="}}}), "")
+            if "efs" in argv:
+                broker = getattr(self, "efs_broker", "kafka")
+                default_response = {"AccessPoints": [{
+                    "FileSystemId": "fs-" + "a" * 17, "AccessPointId": "fsap-" + "b" * 17,
+                    "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-" + broker}],
+                }]}
+                response = getattr(self, "efs_response", {}).get(broker, default_response)
+                return access.Result(0, json.dumps(response), "")
             if "rds" in argv:
                 return access.Result(0, json.dumps({"DBInstances": [{"Endpoint": {"Address": "db.rds", "Port": 5432},
                                                                       "MasterUserSecret": {"SecretArn": "arn:x"}}]}), "")
@@ -164,6 +173,34 @@ class DeployTest(unittest.TestCase):
         self.assertNotIn("${SUMAK_QA_WEB_ORIGIN}", calls)
         self.assertIn("${IDENTITY_ADMIN_CLIENT_SECRET}", calls)
 
+    def test_qa_keycloak_database_credentials_are_loaded_from_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake()
+        run(self.root, fake, only="keycloak")
+
+        self.assertIn("rds-core-qa/keycloak-runtime",
+                      [c[0][c[0].index("--secret-id") + 1] for c in fake.calls
+                       if c[0][0] == "aws" and "secretsmanager" in c[0]])
+        manifest = next(json.loads(stdin) for argv, stdin, _env in fake.calls
+                        if argv[:3] == ["kubectl", "apply", "--server-side"] and stdin
+                        and '"kind": "Secret"' in stdin and '"keycloak-db"' in stdin)
+        self.assertEqual(manifest["stringData"], {
+            "KC_DB_URL": "jdbc:postgresql://db.rds:5432/sumak_keycloak?sslmode=require",
+            "KC_DB_USERNAME": "keycloak_runtime",
+            "KC_DB_PASSWORD": RUNTIME_PW,
+        })
+        self.assertNotIn(MIGRATION_PW, json.dumps(manifest))
+
+    def test_prod_keycloak_does_not_read_or_create_qa_database_secret(self):
+        make_repo(self.root, env="prod")
+        fake = Fake(account="444455556666")
+        run(self.root, fake, env=PROD, account="444455556666", only="keycloak")
+        self.assertFalse(any("rds-core-prod/keycloak-runtime" in " ".join(argv)
+                             or "rds-core-qa/keycloak-runtime" in " ".join(argv)
+                             for argv, _stdin, _env in fake.calls))
+        self.assertFalse(any(stdin and '"keycloak-db"' in stdin
+                             for _argv, stdin, _env in fake.calls))
+
     def test_qa_origin_missing_or_invalid_is_rejected_without_external_calls(self):
         make_repo(self.root)
         for origin in (None, "", "http://qa.example.com", "https://example.com", "not a URL"):
@@ -209,6 +246,47 @@ class DeployTest(unittest.TestCase):
             self.assertRegex(ref, r"^%s/[a-z-]+@sha256:[0-9a-f]{64}$" % re.escape(reg))
         self.assertIn("kafka@" + DIGEST["kafka"], text)
         self.assertNotRegex(text, r"image: \S+:(latest|[a-z0-9.]+)$")
+
+    def test_qa_brokers_resolve_and_render_static_efs_handles(self):
+        make_repo(self.root)
+        for broker in ("kafka", "rabbitmq"):
+            with self.subTest(broker=broker):
+                make_repo(self.root)
+                template = Path(self.root) / ("infra/k8s/qa/" + broker + ".yaml")
+                template.write_text((REPO_ROOT / "infra/k8s/qa" / (broker + ".yaml")).read_text())
+                fake = Fake()
+                fake.efs_broker = broker
+                fake.efs_response = {broker: {"AccessPoints": [{
+                    "FileSystemId": "fs-" + "a" * 17, "AccessPointId": "fsap-" + "b" * 17,
+                    "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-" + broker}],
+                }]}}
+                run(self.root, fake, only=broker)
+                rendered = "\n".join(stdin or "" for _argv, stdin, _env in fake.calls)
+                self.assertIn("fs-" + "a" * 17 + "::fsap-" + "b" * 17, rendered)
+                self.assertNotIn("BROKER_VOLUME_HANDLE", rendered)
+                self.assertIn("KAFKA_LOG_DIRS", rendered) if broker == "kafka" else self.assertIn('hostname: rabbitmq', rendered)
+                self.assertIn("mountPath:", rendered)
+                self.assertTrue(any("efs" in argv and "describe-access-points" in argv
+                                    for argv, _stdin, _env in fake.calls))
+
+    def test_qa_broker_rejects_missing_or_ambiguous_access_points(self):
+        make_repo(self.root)
+        cases = ({"AccessPoints": []}, {"AccessPoints": [
+            {"FileSystemId": "fs-" + "a" * 17, "AccessPointId": "fsap-" + "b" * 17,
+             "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-kafka"}]},
+            {"FileSystemId": "fs-" + "c" * 17, "AccessPointId": "fsap-" + "d" * 17,
+             "LifeCycleState": "available", "Tags": [{"Key": "Name", "Value": "sumak-qa-kafka"}]},
+        ]})
+        for response in cases:
+            with self.subTest(response=response):
+                make_repo(self.root)
+                template = Path(self.root) / "infra/k8s/qa/kafka.yaml"
+                template.write_text("kind: Deployment\nimage: KAFKA_IMAGE\nvolume: BROKER_VOLUME_HANDLE\n")
+                fake = Fake()
+                fake.efs_broker = "kafka"
+                fake.efs_response = {"kafka": response}
+                with self.assertRaises(deploy.DeployError):
+                    run(self.root, fake, only="kafka")
 
     # -- digest / files abort before any call
     def test_missing_digest_aborts_with_no_calls(self):
@@ -310,6 +388,19 @@ class DeployTest(unittest.TestCase):
                 if existing:
                     self.assertFalse(any("NOTIFICATION_GRPC_SERVICE_TOKEN" in (stdin or "")
                                          for _argv, stdin, _env in fake.calls))
+
+    def test_single_session_flow_is_applied_to_the_qa_web_client_only(self):
+        for env, account, expected in ((None, None, True), (PROD, "444455556666", False)):
+            with self.subTest(expected=expected):
+                make_repo(self.root, env="prod" if env else "qa")
+                present = {"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"}
+                fake = Fake(present=present, **({"account": account} if account else {}))
+                run(self.root, fake, only="keycloak", **({"env": env, "account": account} if env else {}))
+                rendered = "\n".join((stdin or "") for _argv, stdin, _env in fake.calls)
+                self.assertEqual("keycloak-session-flow" in rendered, expected)
+                if expected:
+                    self.assertIn('"value": "sumak-qa-web"', rendered)
+                    self.assertIn("loginTheme=sumak", rendered)
 
     def test_prod_wrong_sts_account_stops_before_cluster(self):
         make_repo(self.root, env="prod")

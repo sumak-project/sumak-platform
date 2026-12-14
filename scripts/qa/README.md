@@ -1,5 +1,69 @@
 # QA environment operator runbook (SCRUM-295)
 
+## SCRUM-310: Persistent QA RabbitMQ and Kafka data
+
+The QA EKS root defines one encrypted, private, metered One Zone EFS filesystem
+in `us-east-1a`, using bursting throughput, no backups, and static EFS CSI
+provisioning. RabbitMQ and Kafka use separate access points and retained PVs.
+Each broker is a single pod scheduled in the filesystem AZ; this is not HA.
+Cross-AZ scheduling is unsupported. NFS latency and file-locking behavior must
+be verified against the live broker versions before acceptance.
+
+Mount Kafka storage at `/var/lib/kafka/data` and configure Kafka `log.dirs` to
+that exact path. Mount RabbitMQ storage at `/var/lib/rabbitmq`; retain the fixed
+hostname `rabbitmq`. Keep queues durable and apply normal retention policies.
+QA RabbitMQ uses `4.4.1-alpine` without the management plugin. Verify the
+selected image's supported clean digest and scan findings before rollout.
+Existing `emptyDir` data is not migrated automatically: drain and export any
+needed data before switching storage.
+
+After explicit QA rollout approval, apply only the reviewed QA Terraform and
+manifests. Verify the filesystem, mount targets, CSI driver, separate access
+points/PVs, AZ placement, broker readiness, RabbitMQ fixed identity, Kafka
+`log.dirs`, queue durability, and synthetic data persistence. After explicit
+stop/start approval, stop and restart QA, then verify the same synthetic data
+and broker identities are present. Live rollout and stop/start remain
+**NOT_RUN** until authorized and evidenced. Destroy requires separate explicit
+approval; retained PVs do not protect data from filesystem/environment
+destruction. Confirm the target account and inspect the destroy plan before
+proceeding; stop if any target is ambiguous.
+
+Implementation/validation references: [`01_Comunicacion_y_eventos.md`](../../docs/11_Contratos/01_Comunicacion_y_eventos.md),
+[`02_Continuidad_y_backups.md`](../../docs/08_Seguridad/02_Continuidad_y_backups.md),
+RTO-AWS-05D, and RTO-DEV-07. Live NFS compatibility and persistence evidence
+remain required; this note is not authorization to apply or destroy resources.
+
+## SCRUM-309: Persistent Keycloak database
+
+QA launch uses the reviewed image flow:
+
+```sh
+./sumak up qa --from images
+```
+
+This is QA-only and configures Keycloak against the optimized PostgreSQL image
+on the existing `rds-core-qa` instance, using database `sumak_keycloak`.
+Bootstrap creates/uses `keycloak_owner` as `NOLOGIN` owner and
+`keycloak_runtime` as the dedicated login; bootstrap grants the runtime role
+`CREATE` on the Keycloak schema for automatic Keycloak schema upgrades.
+Credentials are generated and managed through the existing idempotent secret
+bootstrap; never place them in command arguments, logs, or this README.
+The existing `rds-core-qa` → `keycloak-runtime` → `keycloak-db` path is retained
+for this QA-only exception to the documented edge-placement target.
+
+On startup, Keycloak applies supported schema upgrades automatically. Realm
+import skips a realm that already exists; changes to an existing realm require
+an explicit future change, not startup overwrite. This is a first seed into the
+persistent database, not a migration of data from ephemeral H2. Verify
+persistence with a synthetic user across a restart; do not use real personal
+data. Legacy deployment/bootstrap scripts are references only, not the
+supported launch path.
+
+Local tests, image scan, and CI are required evidence. Live stop/start and
+backup validation, AWS operations, and promotion remain **NOT_RUN** unless
+separately authorized and evidenced. No infrastructure apply is authorized by
+this runbook section.
+
 This runbook covers only the synthetic QA environment in its own AWS account
 (`sumak-qa`, `us-east-1`). It is an operator procedure, not authorization to
 write AWS resources. Obtain explicit approval for the planned infrastructure

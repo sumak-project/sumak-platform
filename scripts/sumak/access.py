@@ -92,13 +92,30 @@ Runner = Callable[..., Result]
 STDIN_URI = "file:///dev/stdin"
 
 
+def production_tmpfs() -> str:
+    """Require the container's dedicated memory mount; never use a tempfile fallback."""
+    _log(logging.DEBUG, "prod_tmpfs", "checking private workspace filesystem")
+    path = "/dev/shm"
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8") as mounts:
+            types = [row.split(" - ", 1)[1].split()[0] for row in mounts if row.split()[4] == path]
+        if types == ["tmpfs"] and os.path.realpath(path) == path and os.access(path, os.W_OK | os.X_OK):
+            return path
+    except (OSError, IndexError):
+        pass
+    _log(logging.ERROR, "prod_tmpfs", "verified tmpfs unavailable", error_code="tmpfs_required")
+    raise AccessError("PROD requires a writable tmpfs at /dev/shm")
+
+
 def default_runner(argv: List[str], env: Dict[str, str], stdin_text: Optional[str] = None) -> Result:
-    if argv[:3] == ["aws", "--profile", "sumak-qa"] and stdin_text is not None and "--cli-input-json" in argv:
+    prod = argv[:3] == ["aws", "--profile", "sumak-prod-core"]
+    if (prod or argv[:3] == ["aws", "--profile", "sumak-qa"]) and stdin_text is not None and "--cli-input-json" in argv:
         index = argv.index("--cli-input-json") + 1
         if argv[index:index + 1] == [STDIN_URI]:
             # AWS CLI rejects non-regular files for JSON input. Never put the payload in argv.
-            _log(logging.DEBUG, "aws_input", "using private QA CLI input")
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as handle:
+            _log(logging.DEBUG, "aws_input", "using private CLI input")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                             dir=production_tmpfs() if prod else None) as handle:
                 handle.write(stdin_text)
                 handle.flush()
                 args = list(argv)

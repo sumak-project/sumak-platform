@@ -1,6 +1,4 @@
-# QA-only demo OIDC issuer with synthetic users. Plain HTTP inside the cluster,
-# embedded database in an emptyDir: a restart re-imports the realm.
-# The image name in capitals is replaced by scripts/qa/deploy_qa_platform.sh.
+# QA-only OIDC issuer. The optimized PostgreSQL image uses the private QA RDS instance.
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: keycloak, namespace: sumak-qa}
@@ -14,29 +12,30 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: {runAsNonRoot: true, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
-      initContainers:
-        # The embedded database and the realm import need a writable data directory.
-        - name: realm
-          image: KEYCLOAK_IMAGE
-          command: [sh, -c, "mkdir -p /data/import && cp /realm/*.json /data/import/"]
-          securityContext: &hardened
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            runAsUser: 10001
-            capabilities: {drop: [ALL]}
-          volumeMounts: [{name: data, mountPath: /data}, {name: realm, mountPath: /realm}]
       containers:
         - name: keycloak
           image: KEYCLOAK_IMAGE
           args:
             - start
             - --optimized
+            - --cache=local
             - --http-enabled=true
             - --hostname=http://keycloak.sumak-qa.svc.cluster.local:8080
+            - --spi-connections-jpa--quarkus--migration-strategy=update
+            # Startup import skips realms already present in PostgreSQL.
             - --import-realm
-          envFrom: [{secretRef: {name: keycloak-secrets}}]
+          env:
+            - {name: KC_DB, value: postgres}
+            - {name: KC_DB_POOL_MAX_SIZE, value: "10"}
+          envFrom:
+            - secretRef: {name: keycloak-secrets}
+            - secretRef: {name: keycloak-db}
           ports: [{name: http, containerPort: 8080}, {name: management, containerPort: 9000}]
-          securityContext: *hardened
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 10001
+            capabilities: {drop: [ALL]}
           startupProbe: {httpGet: {path: /health/started, port: management}, periodSeconds: 5, failureThreshold: 60}
           readinessProbe: {httpGet: {path: /health/ready, port: management}}
           livenessProbe: {httpGet: {path: /health/live, port: management}}
@@ -44,10 +43,12 @@ spec:
             requests: {cpu: 200m, memory: 768Mi}
             limits: {cpu: "1", memory: 1Gi}
           volumeMounts:
-            - {name: data, mountPath: /opt/keycloak/data}
+            - {name: scratch, mountPath: /opt/keycloak/data}
+            - {name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - {name: data, emptyDir: {sizeLimit: 256Mi}}
+        # Local transaction logs and temporary files only; the realm lives in RDS.
+        - {name: scratch, emptyDir: {sizeLimit: 64Mi}}
         - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
         - {name: realm, configMap: {name: keycloak-realm}}
 ---
