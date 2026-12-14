@@ -4,11 +4,6 @@ import { fontSize } from '../../theme/tokens';
 
 /** Single icon set (Ionicons). Add an icon by adding a name here. */
 const GLYPHS = {
-  home: 'home-outline',
-  users: 'people-outline',
-  works: 'construct-outline',
-  incidents: 'warning-outline',
-  communication: 'chatbubbles-outline',
   settings: 'settings-outline',
   logout: 'log-out-outline',
   sun: 'sunny-outline',

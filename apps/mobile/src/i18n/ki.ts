@@ -6,20 +6,13 @@ import type { TranslationKey } from './es';
  */
 export const ki: Partial<Record<TranslationKey, string>> = {
   app_tagline: 'Tukuypak alli kawsay, sut’i llankay',
-  loading: 'Kargakun',
   ok: 'Ari',
   close: 'Wichkana',
 
   logout: 'Llukshina',
 
-  nav_label: 'Kuskakuna',
+  error_citizen_only: 'Kay aplicación llaktamasikunapallami. Instituciónpak kuentawan kashpaka, webmanta uta computadora aplikaciónmanta yaykuy.',
   nav_home: 'Kallari',
-  nav_users: 'Runakuna',
-  nav_works: 'Llankaykuna & kullki',
-  nav_incidents: 'Mutsuriykuna & llakikuna',
-  nav_communication: 'Willaykuna & tantanakuy',
-  under_construction: 'Kay kuska rurakunkallami.',
-  under_construction_hint: 'Wakichishka kashpaka, kaypimi rikurinka.',
 
   settings: 'Allichiykuna',
   settings_theme: 'Llimpi',
@@ -36,34 +29,7 @@ export const ki: Partial<Record<TranslationKey, string>> = {
   settings_text_size_xl: 'Ancha hatun',
 
   home_welcome: 'Alli puncha, {name}',
-  identity_title: 'Yaykushka',
-  identity_account: 'Kuenta',
-  identity_roles: 'Ruraykuna',
-  identity_none: 'Mana kan',
-
-  home_subtitle: 'Kaymi kikinpak kuenta, shinallatak kay wankurinpi ima rurayta ushashkapash.',
-  identity_scopes: 'Chayaykuna',
-  identity_actions: 'Ruray ushashkakuna',
-  identity_version: 'Versión',
-  role_SUPER_ADMINISTRATOR: 'Hatun kamachik',
-  role_WORKS_AND_FINANCE_ADMINISTRATOR: 'Llankaykuna & kullki kamachik',
-  role_INCIDENTS_AND_COMPLAINTS_OPERATOR: 'Mutsuriykuna & llakikuna llankak',
-  role_SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION: 'Willaykuna & llaktamasi tantanakuy',
-  'action_identity.users.read': 'Runakunata rikuna',
-  'action_identity.users.link': 'Runakunata tinkichina',
-  'action_identity.users.status.write': 'Runakunapak kawsayta shukyachina',
-  'action_identity.roles.assign': 'Ruraykunata kuna',
-  users_count: '{count} runakuna',
-  users_error: 'Runakuna katukta mana charirkanchu.',
   settings_note: 'Kay maskanallapimi paktan.',
-  scope_GLOBAL: 'Tukuy',
-  status_PRE_REGISTERED: 'Ñawpa killkashka',
-  status_ACTIVE: 'Kawsakun',
-  status_SUSPENDED: 'Sayachishka',
-
-  users_status: 'Kawsay',
-  users_all: 'Tukuy',
-  users_empty: 'Chay kawsaypi runakuna mana kan.',
 
   telegram_later: 'Kunanka mana',
   telegram_connect: 'Telegramwan tinkichina',
