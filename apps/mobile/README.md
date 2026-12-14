@@ -77,6 +77,22 @@ For SCRUM-315, run `npm test` then `npm run typecheck`; APK build, AWS and envir
 
 ## Citizen access decision (2026-12-13)
 
-Missing or unknown roles are refused before session establishment or push registration with localized `error_citizen_only` (es/ki, Spanish fallback); authorization denial does not trigger network failover. This is a UI gate only, not device-side JWT verification or an authorization boundary. Server-side authorization remains required. Checked-in Keycloak realms do not provision citizen roles. `myAdminIdentity` is STAFF-only and is not used by this citizen slice. A `refresh_token` is attempted best-effort **only when refusing sign-in**, if Keycloak issued one; logout does not attempt refresh-token revocation. Gateway browser logout remains QA-only.
+Missing or unknown roles are refused before session establishment or push registration with localized `error_citizen_only` (es/ki, Spanish fallback); authorization denial does not trigger network failover. This is a UI gate only, not device-side JWT verification or an authorization boundary. Server-side authorization remains required. `myAdminIdentity` is STAFF-only and is not used by this citizen slice. A `refresh_token` is attempted best-effort **only when refusing sign-in**, if Keycloak issued one; logout does not attempt refresh-token revocation. Gateway browser logout remains QA-only.
+
+Local, DEV and QA imports assign `CITIZEN` only to `demo-ciudadano-1`. Use the target realm's `DEMO_USER_PASSWORD` (local `infra/local/.env` or the environment's `keycloak-secrets`). Mobile uses `${realm}-cli`, including `sumak-dev-cli` on local Keycloak. The synthetic password grant is a demo exception to PKCE. Keycloak generates the subject; no staff account or permission is seeded. PROD defines the role only.
+
+### QA synthetic citizen (documented procedure; not run)
+
+Keycloak skips imports for realms already in PostgreSQL. From the repository root with `kcadm.sh` authenticated to QA, inspect `kcadm.sh get roles/CITIZEN -r sumak-qa`. Only on a confirmed 404, run `kcadm.sh create roles -r sumak-qa -s name=CITIZEN`. Stop on errors or a composite role.
+
+Run `kcadm.sh get users -r sumak-qa -q username=demo-ciudadano-1 -q exact=true --fields id,username,email,enabled,federationLink`. Only for an empty result, inject QA's `DEMO_USER_PASSWORD` into the environment with tracing disabled and create the user:
+
+```sh
+jq -e '.users[] | select(.username == "demo-ciudadano-1") | del(.realmRoles)
+  | .credentials[0].value = (env.DEMO_USER_PASSWORD | select(length > 0))' \
+  infra/k8s/qa/sumak-qa-realm.json | kcadm.sh create users -r sumak-qa -f -
+```
+
+Repeat the lookup. Require one confirmed synthetic, enabled, non-federated account matching the template. Inspect `kcadm.sh get users/<id>/role-mappings -r sumak-qa` and group membership; stop on collisions, unexpected grants or errors. Never reset existing credentials. If missing, assign `kcadm.sh add-roles -r sumak-qa --uid <id> --rolename CITIZEN`. Verify the mapping and mobile sign-in again after the next restart without printing tokens or passwords.
 
 The decision is mirrored at [Confluence](https://sumak-project.atlassian.net/wiki/spaces/SUMAK/pages/10158109); the authoritative UX source `docs/01_Producto/03_Interfaces_pantallas_y_estados.md` is read-only.
