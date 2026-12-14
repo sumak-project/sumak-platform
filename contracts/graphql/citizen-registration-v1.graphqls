@@ -1,3 +1,4 @@
+# import identity-v1.graphqls
 input RegisterCitizenInput {
   commandId: ID!
   cedula: String!

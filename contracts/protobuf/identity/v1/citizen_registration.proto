@@ -2,8 +2,6 @@ syntax = "proto3";
 
 package sumak.auth.v1;
 
-import "v1/identity_service.proto";
-
 option java_multiple_files = true;
 option java_package = "ec.gob.sumak.contracts.auth.v1";
 
@@ -12,7 +10,10 @@ service CitizenRegistrationService {
 }
 
 message RegisterCitizenRequest {
-  RequestContext context = 1;
+  message Context {
+    string request_id = 1;
+  }
+  Context context = 1;
   string command_id = 2;
   string cedula = 3;
   string first_names = 4;

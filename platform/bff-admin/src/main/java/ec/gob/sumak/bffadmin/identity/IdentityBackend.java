@@ -44,7 +44,13 @@ public final class IdentityBackend implements AutoCloseable {
             "REGISTER_CITIZEN",
             caller,
             CitizenRegistrationServiceGrpc::newFutureStub,
-            stub -> stub.registerCitizen(request.setContext(context(caller)).build()))
+            stub ->
+                stub.registerCitizen(
+                    request
+                        .setContext(
+                            RegisterCitizenRequest.Context.newBuilder()
+                                .setRequestId(caller.requestId()))
+                        .build()))
         .map(RegisterCitizenResponse::getRegistered);
   }
 
