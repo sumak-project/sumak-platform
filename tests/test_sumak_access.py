@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import signal
 import socket
 import sys
@@ -22,6 +23,15 @@ import environments  # noqa: E402
 
 QA = environments.ENVIRONMENTS["qa"]
 MASTER_ARN = "arn:aws:secretsmanager:us-east-1:111111111111:secret:rds!db-SECRETARN"
+
+
+def use_private_runtime_dir(testcase) -> None:
+    """Give one test its own memory directory, so PROD paths do not depend on the variables of the host."""
+    directory = tempfile.mkdtemp(prefix="sumak-test.", dir="/dev/shm")
+    testcase.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+    patcher = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": directory})
+    patcher.start()
+    testcase.addCleanup(patcher.stop)
 
 
 class FakeProc:
