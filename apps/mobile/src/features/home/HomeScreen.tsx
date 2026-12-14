@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { getBaseUrl } from '../../api/baseUrl';
-import { fetchTelegramState, type TelegramState } from '../../api/session';
+import { fetchTelegramState, firstNameFromToken, type TelegramState } from '../../api/session';
 import { Chip } from '../../components/atoms/Chip';
 import { Typography } from '../../components/atoms/Typography';
 import { Card } from '../../components/molecules/Card';
 import { useI18n } from '../../i18n/I18nContext';
 import { TelegramSheet } from '../telegram/TelegramSheet';
 
-export function HomeScreen({ username, accessToken }: { username: string; accessToken: string }) {
+export function HomeScreen({ accessToken }: { accessToken: string }) {
   const { t } = useI18n();
+  const name = firstNameFromToken(accessToken);
   const [telegram, setTelegram] = useState<TelegramState | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -28,7 +29,7 @@ export function HomeScreen({ username, accessToken }: { username: string; access
   return (
     <>
       <Card>
-        <Typography variant="title">{t('home_welcome', { name: username })}</Typography>
+        <Typography variant="title">{name && !/\d/.test(name) ? t('home_welcome', { name }) : t('nav_home')}</Typography>
         {(telegram === 'LINKED' || telegram === 'PENDING') && (
           <Chip tone={telegram === 'LINKED' ? 'success' : 'warning'}>
             {t(telegram === 'LINKED' ? 'telegram_linked' : 'telegram_pending')}

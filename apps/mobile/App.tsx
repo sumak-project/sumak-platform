@@ -10,7 +10,7 @@ import { MainScreen } from './src/screens/MainScreen';
 
 function Root() {
   const { mode } = usePreferences();
-  const [session, setSession] = useState<(SignInResult & { username: string }) | null>(null);
+  const [session, setSession] = useState<SignInResult | null>(null);
 
   // The access token stays in memory only; push registration follows each sign-in.
   const accessToken = session?.accessToken;
@@ -40,7 +40,7 @@ function Root() {
       {session ? (
         <MainScreen {...session} onLogout={logout} />
       ) : (
-        <LoginScreen onSignedIn={(username, result) => setSession({ username, ...result })} />
+        <LoginScreen onSignedIn={setSession} />
       )}
     </>
   );

@@ -9,15 +9,21 @@ const load = () => {
 
 afterEach(() => {
   delete process.env.SUMAK_QA_FALLBACK_URL;
+  delete process.env.SUMAK_QA_API_URL;
   delete process.env.SUMAK_PROD_API_URL;
   delete process.env.SUMAK_PROD_FALLBACK_URL;
 });
 
 describe('environments', () => {
   it('QA is the DNS name alone until a fallback is injected, then DNS first', () => {
-    expect(load().environment('qa').apiBaseUrls).toEqual(['https://alomotolenninqa1.distribuidauce.org']);
+    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa.184-192-217-29.sslip.io']);
     process.env.SUMAK_QA_FALLBACK_URL = 'https://qa-alb.example.com/';
-    expect(load().environment('qa').apiBaseUrls).toEqual(['https://alomotolenninqa1.distribuidauce.org', 'https://qa-alb.example.com']);
+    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa.184-192-217-29.sslip.io', 'https://qa-alb.example.com']);
+  });
+
+  it('allows the QA API URL to be overridden', () => {
+    process.env.SUMAK_QA_API_URL = 'https://qa-api.example.com/';
+    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa-api.example.com']);
   });
 
   it('PROD defaults to the QA name with qa replaced by prod, overridable', () => {

@@ -4,7 +4,8 @@
 #   SUMAK_DEV_CA        public DEV certificate (default ~/.sumak/tls/dev/selfsigned.crt)
 #   SUMAK_GOOGLE_SERVICES  google-services.json of the Firebase project (default docs/google-services.json);
 #                       used for an environment only if it lists that build's package; never committed
-#   SUMAK_PROD_API_URL  https URL of PROD (default: the QA name with qa replaced by prod)
+#   SUMAK_QA_API_URL    optional HTTPS override for the QA sslip.io origin
+#   SUMAK_PROD_API_URL  https URL of PROD
 #   SUMAK_QA_FALLBACK_URL / SUMAK_PROD_FALLBACK_URL  optional https address (CNAME/ALB) tried only while the DNS name is unreachable
 set -euo pipefail
 target=${1:-all}
@@ -45,7 +46,7 @@ for env in "${environments[@]}"; do
   docker run --rm --user "$(id -u):$(id -g)" \
     -v "$mobile:/src:ro" -v "$mobile/dist-apk:/out" -v "$cache:/cache" "${extra[@]}" \
     -e HOME=/cache/home -e GRADLE_USER_HOME=/cache/gradle -e npm_config_cache=/cache/npm \
-    -e APP_ENV="$env" -e SUMAK_PROD_API_URL="${SUMAK_PROD_API_URL:-}" \
+    -e APP_ENV="$env" -e SUMAK_QA_API_URL="${SUMAK_QA_API_URL:-}" -e SUMAK_PROD_API_URL="${SUMAK_PROD_API_URL:-}" \
     -e SUMAK_QA_FALLBACK_URL="${SUMAK_QA_FALLBACK_URL:-}" -e SUMAK_PROD_FALLBACK_URL="${SUMAK_PROD_FALLBACK_URL:-}" \
     -e NODE_ENV=production -e CI=1 -e EXPO_NO_TELEMETRY=1 \
     -w /cache/work "$image" bash -euo pipefail -c '
