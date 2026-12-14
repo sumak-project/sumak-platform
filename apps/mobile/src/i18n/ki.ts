@@ -37,7 +37,7 @@ export const ki: Partial<Record<TranslationKey, string>> = {
 
   login_title: 'Tantanakuy Yuyaykuna',
   login_subtitle: 'Pedro Moncayo Kitilli',
-  login_password_label: 'Pakasha shimi',
+  login_secret_label: 'Pakasha shimi',
   login_show_password: 'Pakasha shimita rikuchina',
   login_hide_password: 'Pakasha shimita pakana',
   cedula: 'Cédula',

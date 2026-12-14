@@ -11,6 +11,8 @@ public final class RegisterCitizenService {
   private static final Pattern PASSWORD =
       Pattern.compile("(?s)(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,128}");
 
+  private static final Pattern WHITESPACE = Pattern.compile("\\s");
+
   private final StaffReference references;
   private final Predicate<String> reserved;
   private final CitizenProvider provider;
@@ -31,7 +33,7 @@ public final class RegisterCitizenService {
         || blank(registration.lastNames())
         || blank(registration.email())
         || registration.email().length() > 254
-        || !registration.email().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
+        || !validEmail(registration.email())
         || registration.firstNames().length() > 100
         || registration.lastNames().length() > 100
         || registration.password() == null
@@ -42,6 +44,16 @@ public final class RegisterCitizenService {
       return false;
     }
     return provider.create(registration);
+  }
+
+  /** No whitespace, one {@code @} with text before it, and a dot inside the domain; linear time. */
+  private static boolean validEmail(String email) {
+    int at = email.indexOf('@');
+    if (at < 1 || at != email.lastIndexOf('@') || WHITESPACE.matcher(email).find()) {
+      return false;
+    }
+    int dot = email.indexOf('.', at + 2);
+    return dot > 0 && dot < email.length() - 1;
   }
 
   private static boolean blank(String value) {

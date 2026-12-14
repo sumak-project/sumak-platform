@@ -52,6 +52,17 @@ describe('registrationError', () => {
   });
 });
 
+describe('registrationError email shape', () => {
+  it.each(['ana', '@example.test', 'ana@', 'ana@example', 'ana@.test', 'ana@example.', 'ana@@example.test',
+    'ana@exa@mple.test', 'an a@example.test', 'ana@exa\u00a0mple.test'])('rejects %j', (email) => {
+    expect(registrationError({ ...validForm(), email })).toBe('error_email');
+  });
+
+  it.each(['a@b.c', 'a@..b', 'a@b..', 'ana.maria+x@mail.example.test'])('accepts %j', (email) => {
+    expect(registrationError({ ...validForm(), email })).toBeNull();
+  });
+});
+
 describe('registerCitizen', () => {
   it('sends an anonymous GraphQL registration with only the six allowed input keys', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(

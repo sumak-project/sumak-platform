@@ -11,6 +11,14 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 
 class SumakJsonLayoutTest {
+  private static final Pattern TIMESTAMP = Pattern.compile("\"timestamp\":\"([^\"]+)\"");
+  private static final Pattern LEVEL = Pattern.compile("\"level\":\"([A-Z]+)\"");
+
+  private static String firstGroup(Pattern pattern, String line) {
+    Matcher matcher = pattern.matcher(line);
+    return matcher.find() ? matcher.group(1) : line;
+  }
+
   private static List<String> fieldNames(String json) {
     List<String> names = new ArrayList<>();
     Matcher m = Pattern.compile("\"([a-z_]+)\":\"").matcher(json);
@@ -49,7 +57,7 @@ class SumakJsonLayoutTest {
       assertThat(line).contains("\"version\":\"1.2.3\"", "\"environment\":\"dev\"");
       assertThat(line).contains("\"message\":\"rejected synthetic\"");
       assertThat(line).endsWith("}\n");
-      String ts = line.replaceAll(".*\"timestamp\":\"([^\"]+)\".*\n", "$1");
+      String ts = firstGroup(TIMESTAMP, line);
       assertThat(Instant.parse(ts)).isNotNull();
       assertThat(ts).endsWith("Z");
     } finally {
@@ -74,12 +82,7 @@ class SumakJsonLayoutTest {
       capture.logger().info("i");
       capture.logger().warn("w");
       capture.logger().error("e");
-      var levels =
-          capture
-              .output()
-              .lines()
-              .map(l -> l.replaceAll(".*\"level\":\"([A-Z]+)\".*", "$1"))
-              .toList();
+      var levels = capture.output().lines().map(l -> firstGroup(LEVEL, l)).toList();
       assertThat(levels).containsExactly("DEBUG", "DEBUG", "INFO", "WARN", "ERROR");
       assertThat(capture.output()).doesNotContain("FATAL", "TRACE");
     }

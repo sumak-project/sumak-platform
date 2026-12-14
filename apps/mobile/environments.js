@@ -29,11 +29,18 @@ const ENVIRONMENTS = {
 
 const URL_PATTERN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i;
 
+/** Linear-time removal of trailing slashes. */
+function trimTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end -= 1;
+  return value.slice(0, end);
+}
+
 /** Ordered, cleaned, de-duplicated base URLs: the DNS name first, then the fallback. */
 function cleanUrls(appEnv, urls) {
   const cleaned = [];
   for (const raw of urls) {
-    const url = (raw || '').trim().replace(/\/+$/, '');
+    const url = trimTrailingSlashes((raw || '').trim());
     if (!url) continue;
     if (!URL_PATTERN.test(url)) throw new Error(`The ${appEnv} API URL must be https://host[:port]`);
     if (!cleaned.includes(url)) cleaned.push(url);

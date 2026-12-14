@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RegisterCitizenServiceTest {
   private final StaffReference references =
@@ -44,6 +46,36 @@ class RegisterCitizenServiceTest {
 
     assertThat(service.register(invalid)).isFalse();
     assertThat(created).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "ana",
+        "@example.test",
+        "ana@",
+        "ana@example",
+        "ana@.test",
+        "ana@example.",
+        "ana@@example.test",
+        "ana@exa@mple.test",
+        "an a@example.test",
+        "ana@example.test\n"
+      })
+  void rejectsMalformedEmail(String email) {
+    assertThat(service.register(withEmail(email))).isFalse();
+    assertThat(created).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"a@b.c", "a@..b", "a@b..", "ana.maria+x@mail.example.test"})
+  void acceptsEmailWithDotInsideDomain(String email) {
+    assertThat(service.register(withEmail(email))).isTrue();
+  }
+
+  private static CitizenRegistration withEmail(String email) {
+    return new CitizenRegistration(
+        "command-1", "9999999901", "Ana", "Example", email, "StrongPass1!");
   }
 
   private static CitizenRegistration registration() {
