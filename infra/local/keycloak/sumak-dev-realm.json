@@ -10,6 +10,7 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
+      {"name": "CITIZEN"},
       {
         "name": "SUPERADMIN",
         "description": "Synthetic local role"
@@ -21,6 +22,24 @@
     ]
   },
   "clients": [
+    {
+      "clientId": "sumak-dev-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "identity-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "identity-svc",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
     {
       "clientId": "sumak-local-cli",
       "name": "SUMAK local development client (public, no secret)",
@@ -98,6 +117,7 @@
     },
     {
       "username": "demo-ciudadano-1",
+      "realmRoles": ["CITIZEN"],
       "enabled": true,
       "emailVerified": true,
       "firstName": "Demo",

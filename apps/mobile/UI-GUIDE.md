@@ -7,7 +7,7 @@ The app follows the web design decisions ([ADR-0018](../../architecture/decision
 - The demonstration Keycloak password flow accepts an access token only when `realm_access.roles` explicitly includes `CITIZEN`; extra roles do not change the citizen-only UI. Missing or unknown roles are refused before session creation or push registration.
 - Refusal uses localized `error_citizen_only` in Spanish and Kichwa, with Spanish fallback. Authorization denial does not trigger network failover.
 - Credentials are never stored; access tokens remain in memory only. On refused sign-in only, attempt best-effort refresh-token revocation if Keycloak issued a `refresh_token`. Logout does not attempt this. Gateway browser logout is QA-only.
-- This is a UI gate only. The app does not verify JWT signatures on device; servers must enforce authorization. Checked-in Keycloak realms do not provision citizen roles. `myAdminIdentity` remains STAFF-only and is not part of this slice.
+- This is a UI gate only. The app does not verify JWT signatures on device; servers must enforce authorization. See [synthetic citizen setup](README.md#citizen-access-decision-2026-12-13). `myAdminIdentity` remains STAFF-only and is not part of this slice.
 - Do not log credentials, tokens, claims, or other sensitive identity data.
 
 ## Rules and file locations
