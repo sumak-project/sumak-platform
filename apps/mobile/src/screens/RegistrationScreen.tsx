@@ -62,7 +62,7 @@ export function RegistrationScreen({ onBack, onSuccess }: { onBack: () => void; 
               {field('birthDate', 'birth_date', { maxLength: 10, placeholder: t('date_format') })}
               {field('email', 'email', { keyboardType: 'email-address', maxLength: 254 })}
               {field('phone', 'phone', { keyboardType: 'phone-pad', maxLength: 16 })}
-              {field('password', 'login_password_label')}
+              {field('password', 'login_secret_label')}
               <Typography variant="caption" tone="muted">{t('password_policy')}</Typography>
               {field('confirmation', 'confirm_password', { onSubmitEditing: submit })}
               {error && <Notice tone="danger">{t(error)}</Notice>}

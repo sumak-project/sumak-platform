@@ -88,7 +88,7 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (result: SignInResult)
           >
             {registered && <Notice tone="success">{t('registered')}</Notice>}
             <InputField label={t('cedula')} placeholder={t('cedula_hint')} icon="person" value={cedula} onChangeText={setCedula} keyboardType="number-pad" maxLength={10} autoComplete="off" importantForAutofill="no" autoCorrect={false} />
-            <InputField label={t('login_password_label')} placeholder={t('login_password_placeholder')} icon="lock" isPassword value={password} onChangeText={setPassword} autoComplete="off" importantForAutofill="no" autoCapitalize="none" autoCorrect={false} onSubmitEditing={submit} />
+            <InputField label={t('login_secret_label')} placeholder={t('login_secret_placeholder')} icon="lock" isPassword value={password} onChangeText={setPassword} autoComplete="off" importantForAutofill="no" autoCapitalize="none" autoCorrect={false} onSubmitEditing={submit} />
             {error && <Notice tone="danger">{t(error)}</Notice>}
             <Button title={t('login_button')} loading={loading} onPress={submit} />
             {(!APP_ENV || APP_ENV === 'qa') && (

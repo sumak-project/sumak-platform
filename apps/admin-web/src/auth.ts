@@ -34,7 +34,7 @@ const realmPath = (cfg: RuntimeConfig) => `/realms/${encodeURIComponent(cfg.real
 const redirectUri = () => `${window.location.origin}/`;
 
 function base64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
 function randomString(byteLength: number): string {
