@@ -19,6 +19,7 @@ import os
 import re
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -90,21 +91,46 @@ Runner = Callable[..., Result]
 
 
 STDIN_URI = "file:///dev/stdin"
+MOUNTINFO = "/proc/self/mountinfo"
+
+
+def _filesystem_type(path: str) -> str:
+    """Type of the filesystem holding `path`: the deepest mount point wins, and a later mount hides an earlier one."""
+    best, fstype = 0, ""
+    with open(MOUNTINFO, encoding="utf-8") as mounts:
+        for row in mounts:
+            mount = row.split()[4]
+            if (path == mount or path.startswith(mount.rstrip("/") + "/")) and len(mount) >= best:
+                best, fstype = len(mount), row.split(" - ", 1)[1].split()[0]
+    return fstype
+
+
+def _is_private_tmpfs(path: str) -> bool:
+    try:
+        info = os.stat(path)
+        return (os.path.realpath(path) == path and stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+                and not stat.S_IMODE(info.st_mode) & 0o077 and os.access(path, os.W_OK | os.X_OK)
+                and _filesystem_type(path) == "tmpfs")
+    except (OSError, IndexError):
+        return False
+
+
+def private_tmpfs() -> Optional[str]:
+    """A memory-backed directory that only this user can reach (XDG_RUNTIME_DIR, else the temp directory), or None."""
+    for path in (os.environ.get("XDG_RUNTIME_DIR"), tempfile.gettempdir()):
+        if path and _is_private_tmpfs(path):
+            return path
+    return None
 
 
 def production_tmpfs() -> str:
-    """Require the container's dedicated memory mount; never use a tempfile fallback."""
+    """Require a private memory directory; never use a disk fallback."""
     _log(logging.DEBUG, "prod_tmpfs", "checking private workspace filesystem")
-    path = "/dev/shm"
-    try:
-        with open("/proc/self/mountinfo", encoding="utf-8") as mounts:
-            types = [row.split(" - ", 1)[1].split()[0] for row in mounts if row.split()[4] == path]
-        if types == ["tmpfs"] and os.path.realpath(path) == path and os.access(path, os.W_OK | os.X_OK):
-            return path
-    except (OSError, IndexError):
-        pass
+    path = private_tmpfs()
+    if path:
+        return path
     _log(logging.ERROR, "prod_tmpfs", "verified tmpfs unavailable", error_code="tmpfs_required")
-    raise AccessError("PROD requires a writable tmpfs at /dev/shm")
+    raise AccessError("PROD requires a private tmpfs directory (XDG_RUNTIME_DIR or TMPDIR, mode 0700)")
 
 
 def default_runner(argv: List[str], env: Dict[str, str], stdin_text: Optional[str] = None) -> Result:

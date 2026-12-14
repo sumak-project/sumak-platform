@@ -33,7 +33,7 @@ import org.slf4j.LoggerFactory;
 public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
   private static final Set<String> EVENT_TYPES =
-      Set.of(NotificationEventRecorder.CREATED, NotificationEventRecorder.READ);
+      Set.of(NotificationEventRecorder.CREATED_EVENT, NotificationEventRecorder.READ_EVENT);
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
   private static final Duration DELIVERY_TIMEOUT = Duration.ofSeconds(4);
 

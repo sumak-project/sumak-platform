@@ -129,6 +129,10 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     log.info('Desktop shell started', { operation: 'startup' });
     app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
+  }).catch((error) => {
+    // A half started shell has no window to show: log the cause and leave with a failure code.
+    log.error('Desktop shell failed to start', { operation: 'startup', error_code: 'startup_failed', reason: error.name });
+    app.exit(1);
   });
 
   app.on('window-all-closed', () => {

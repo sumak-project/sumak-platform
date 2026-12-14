@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 public final class NotificationTelemetry {
   public static final String SERVICE_NAME = "notification-svc";
   private static final Logger LOG = LoggerFactory.getLogger(NotificationTelemetry.class);
-  private static final NotificationTelemetry NOOP =
+  private static final NotificationTelemetry DISABLED =
       new NotificationTelemetry(OpenTelemetry.noop(), true);
   private static final TextMapGetter<Map<String, String>> GETTER =
       new TextMapGetter<>() {
@@ -51,7 +51,7 @@ public final class NotificationTelemetry {
   }
 
   public static NotificationTelemetry noop() {
-    return NOOP;
+    return DISABLED;
   }
 
   /** Starts a span under the remote parent in {@code carrier} (may be null) or the current one. */

@@ -294,5 +294,48 @@ class AccessTests(unittest.TestCase):
         self.assertNotIn("secretsmanager", buf.getvalue())
 
 
+class PrivateTmpfsTests(unittest.TestCase):
+    """Secrets only go to a memory directory owned by this user and closed to everybody else."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.private = os.path.realpath(self.tmp.name)
+        os.chmod(self.private, 0o700)
+        self.mounts = os.path.join(self.private, "mountinfo")
+
+    def _check(self, *mounts, runtime_dir=None):
+        with open(self.mounts, "w", encoding="utf-8") as handle:
+            handle.write("".join("1 0 0:1 / %s rw - %s src rw\n" % (point, kind) for point, kind in mounts))
+        with mock.patch.object(access, "MOUNTINFO", self.mounts), \
+                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime_dir or self.private}), \
+                mock.patch.object(access.tempfile, "gettempdir", return_value="/nonexistent"):
+            return access.private_tmpfs()
+
+    def test_private_directory_on_tmpfs_is_accepted(self):
+        self.assertEqual(self._check(("/", "ext4"), (self.private, "tmpfs")), self.private)
+
+    def test_directory_on_disk_is_rejected(self):
+        self.assertIsNone(self._check(("/", "ext4")))
+
+    def test_a_later_mount_hides_an_earlier_tmpfs(self):
+        self.assertIsNone(self._check((self.private, "tmpfs"), (self.private, "ext4")))
+
+    def test_directory_open_to_others_is_rejected(self):
+        os.chmod(self.private, 0o1777)
+        self.assertIsNone(self._check(("/", "tmpfs")))
+
+    def test_link_to_a_private_directory_is_rejected(self):
+        link = self.private + "-link"
+        os.symlink(self.private, link)
+        self.addCleanup(os.remove, link)
+        self.assertIsNone(self._check(("/", "tmpfs"), runtime_dir=link))
+
+    def test_production_fails_closed_without_a_private_tmpfs(self):
+        with mock.patch.object(access, "private_tmpfs", return_value=None):
+            with self.assertRaisesRegex(access.AccessError, "private tmpfs"):
+                access.production_tmpfs()
+
+
 if __name__ == "__main__":
     unittest.main()

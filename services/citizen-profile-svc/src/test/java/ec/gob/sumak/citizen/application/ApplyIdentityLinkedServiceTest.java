@@ -143,7 +143,7 @@ class ApplyIdentityLinkedServiceTest {
     assertThat(stores.outbox).hasSize(1);
     var recorded = stores.outbox.getFirst();
     var profile = stores.profiles.get(account);
-    assertThat(recorded.eventType()).isEqualTo(ProfileEventRecorder.UPDATED);
+    assertThat(recorded.eventType()).isEqualTo(ProfileEventRecorder.UPDATED_EVENT);
     assertThat(recorded.aggregateRef()).isEqualTo(profile.id());
     assertThat(recorded.aggregateVersion()).isEqualTo(profile.rowVersion());
     assertThat(recorded.envelope()).contains("\"changedFieldCodes\":[\"status\"]");

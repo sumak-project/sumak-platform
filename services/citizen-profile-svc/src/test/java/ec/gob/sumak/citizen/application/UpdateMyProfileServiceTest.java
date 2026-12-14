@@ -47,7 +47,7 @@ class UpdateMyProfileServiceTest {
     assertThat(stored.language()).isEqualTo("qu");
     assertThat(stores.outbox).hasSize(1);
     var event = stores.outbox.get(0);
-    assertThat(event.eventType()).isEqualTo(ProfileEventRecorder.UPDATED);
+    assertThat(event.eventType()).isEqualTo(ProfileEventRecorder.UPDATED_EVENT);
     assertThat(event.aggregateVersion()).isEqualTo(2);
     assertThat(event.envelope())
         .contains("\"changedFieldCodes\":[\"language\",\"parishRef\"]")

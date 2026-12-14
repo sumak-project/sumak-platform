@@ -1,12 +1,17 @@
 """Unit tests for scripts/sumak/up.py (SCRUM-292). Every phase and every aws/kubectl/psql call is mocked."""
 from __future__ import annotations
 
+import http.server
 import io
 import json
 import os
+import ssl
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import uuid
 from contextlib import redirect_stderr
 from pathlib import Path
 
@@ -310,7 +315,8 @@ class AdminTest(Base):
         self.assertIn('if [ "1" = "1" ]', kc[0][-1])
 
     def test_ids_are_deterministic_per_env(self):
-        self.assertEqual(up.admin_ids("qa"), up.admin_ids("qa"))
+        expected = uuid.uuid5(uuid.NAMESPACE_DNS, up.ADMIN_USERNAME + ".qa.sumak")
+        self.assertEqual(up.admin_ids("qa")["user"], str(expected))
         self.assertNotEqual(up.admin_ids("qa")["user"], up.admin_ids("prod")["user"])
 
     def test_qa_web_origin_uses_created_marker_and_exact_lookup_uuid_for_bootstrap_sql(self):
@@ -412,6 +418,75 @@ class SmokeTest(Base):
             raise up.UpError("smoke failed: x")
         ph["smoke"] = bad
         self.assertEqual(self.go(phases=ph), 1)
+
+
+def _self_signed(directory, name):
+    """A certificate shaped like the Terraform one: self-signed, DNS name only, server authentication."""
+    key, cert = os.path.join(directory, name + ".key"), os.path.join(directory, name + ".crt")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=" + name,
+                    "-addext", "subjectAltName=DNS:" + name, "-addext", "extendedKeyUsage=serverAuth",
+                    "-keyout", key, "-out", cert], check=True, capture_output=True)
+    return cert, key
+
+
+class _Ok(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 - name fixed by http.server
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class PinnedCertificateTests(unittest.TestCase):
+    NAME = "sumak-qa.sumak.test"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cert, key = _self_signed(cls.tmp.name, cls.NAME)
+        other, _ = _self_signed(cls.tmp.name, "other.sumak.test")
+        cls.pem, cls.other_pem = Path(cert).read_text(), Path(other).read_text()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        cls.server = http.server.HTTPServer(("127.0.0.1", 0), _Ok)
+        cls.server.socket = context.wrap_socket(cls.server.socket, server_side=True)
+        cls.server.handle_error = lambda request, address: None
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = "https://127.0.0.1:%d/health" % cls.server.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.tmp.cleanup()
+
+    def test_listener_certificate_is_trusted(self):
+        self.assertEqual(up.pinned_fetch(self.pem, self.NAME)(self.url), 200)
+
+    def test_any_other_certificate_is_refused(self):
+        self.assertEqual(up.pinned_fetch(self.other_pem, self.NAME)(self.url), 0)
+
+    def test_wrong_name_is_refused(self):
+        self.assertEqual(up.pinned_fetch(self.pem, "other.sumak.test")(self.url), 0)
+
+    def test_certificate_is_read_from_the_https_listener(self):
+        calls = []
+        replies = {"describe-load-balancers": "arn:lb", "describe-listeners": "arn:cert",
+                   "get-certificate": {"Certificate": "LEAF", "CertificateChain": "CHAIN"},
+                   "describe-certificate": "*.example.test"}
+
+        def runner(argv, env, stdin=None):
+            calls.append(argv)
+            return access.Result(0, json.dumps(replies[argv[6]]), "")
+
+        self.assertEqual(up.listener_certificate(runner, {}, QA), ("LEAF\nCHAIN", "smoke.example.test"))
+        self.assertEqual([c[6] for c in calls], list(replies))
+        self.assertIn("arn:cert", calls[2])
+
+    def test_unreadable_certificate_stops_the_smoke(self):
+        with self.assertRaisesRegex(up.UpError, "describe load balancer"):
+            up.listener_certificate(lambda *a: access.Result(255, "", "denied"), {}, QA)
 
 
 if __name__ == "__main__":

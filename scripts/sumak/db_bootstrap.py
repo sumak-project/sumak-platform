@@ -124,7 +124,7 @@ def _workdir(environment: str) -> str:
         except AccessError as exc:
             raise BootstrapError(str(exc)) from None
     else:
-        base = "/dev/shm" if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK) else None
+        base = access.private_tmpfs()  # None: the default temp directory; mkdtemp is 0700 either way
     d = tempfile.mkdtemp(prefix="sumak-db.", dir=base)
     os.chmod(d, 0o700)
     return d

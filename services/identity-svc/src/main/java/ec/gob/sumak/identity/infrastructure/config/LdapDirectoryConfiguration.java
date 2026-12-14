@@ -1,17 +1,13 @@
 package ec.gob.sumak.identity.infrastructure.config;
 
-import ec.gob.sumak.identity.application.port.StaffDirectory;
 import ec.gob.sumak.identity.infrastructure.directory.ApprovedGroupRoles;
-import ec.gob.sumak.identity.infrastructure.directory.JndiLdapLookup;
 import ec.gob.sumak.identity.infrastructure.directory.LdapDirectorySettings;
-import ec.gob.sumak.identity.infrastructure.directory.LdapStaffDirectory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -64,11 +60,5 @@ class LdapDirectoryConfiguration {
       LOG.error("approved groups file is unreadable", e);
       throw new UncheckedIOException(e);
     }
-  }
-
-  @Bean
-  StaffDirectory ldapStaffDirectory(
-      LdapDirectorySettings settings, ApprovedGroupRoles groups, Clock clock) {
-    return new LdapStaffDirectory(new JndiLdapLookup(settings), groups, clock);
   }
 }

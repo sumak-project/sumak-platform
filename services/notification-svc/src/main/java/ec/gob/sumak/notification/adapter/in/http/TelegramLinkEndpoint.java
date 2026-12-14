@@ -157,7 +157,7 @@ public final class TelegramLinkEndpoint {
         sameDigest(
             signature.getBytes(StandardCharsets.UTF_8),
             sign(body).getBytes(StandardCharsets.UTF_8));
-    return credentialOk & signatureOk;
+    return credentialOk && signatureOk;
   }
 
   /** Constant time: both sides are hashed first, so the comparison never depends on the length. */

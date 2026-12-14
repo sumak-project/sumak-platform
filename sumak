@@ -246,5 +246,7 @@ docker run --rm \
   --volume "${TMPHOME}:/home/sumak:rw" \
   --env HOME=/home/sumak \
   --env TMPDIR=/home/sumak \
+  --tmpfs "/run/sumak:rw,mode=0700,uid=$(id -u),gid=$(id -g),size=64m" \
+  --env XDG_RUNTIME_DIR=/run/sumak \
   --workdir /repo \
   "${IMAGE}" "${CLI_IN_CONTAINER}" "${PASS_ARGS[@]}"
