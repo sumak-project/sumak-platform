@@ -1,7 +1,7 @@
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-qa"
-  allowed_account_ids = ["183172833766"]
+  allowed_account_ids = ["868979453998"]
 
   default_tags {
     tags = {

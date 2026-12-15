@@ -5,7 +5,7 @@ topology is superseded by ADR-0021. Do not apply or reuse this root for the
 dedicated QA host; retire it separately after the replacement private path is
 verified. Retirement and replacement are **NOT_RUN**.
 
-Private path from the QA application subnets (account `183172833766`) to the
+Private path from the QA application subnets (account `868979453998`) to the
 shared non-production n8n instance (account `772355916718`), which serves
 `/hooks/v1/qa/notify-telegram`. Same resources as the
 [DEV connectivity root](../../../../../sumak-dev/us-east-1/dev/n8n-connectivity/README.md):
