@@ -57,6 +57,11 @@ service:
 # enables TLS through its own settings; set probes.*.scheme to HTTPS with it.
 tlsSecret: ""
 
+# Existing Secret mounted read-only as files (for example a provider credential). Empty name: nothing is mounted.
+secretFile:
+  name: ""
+  mountPath: ""
+
 config:
   existingConfigMap: ""
   existingSecret: ""
