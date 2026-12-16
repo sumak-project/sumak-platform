@@ -74,39 +74,22 @@ class PrValidationTerraformJobTests(unittest.TestCase):
             r"(?i)(?:aquasecurity/trivy-action|checkov|tfsec|trivy\s+config)",
         )
 
-    def test_account_guard_precedes_plan_and_plan_is_not_applied(self):
-        steps = list(self.steps.values())
-        joined = "\n".join(steps)
-        plan_positions = [
-            m.start() for m in re.finditer(r"(?m)terraform(?:\s+-chdir=[^\s]+)?\s+plan\b", joined)
-        ]
-        self.assertTrue(plan_positions, "Terraform plan must be generated for review")
-        guard_patterns = (r"aws sts get-caller-identity",)
-        guard_positions = [
-            m.start() for pattern in guard_patterns
-            for m in re.finditer(pattern, joined, re.IGNORECASE)
-        ]
-        self.assertTrue(guard_positions, "Require an AWS STS identity/account guard")
-        self.assertLess(min(guard_positions), min(plan_positions), "Guard must precede plan")
-        self.assertNotRegex(joined, r"(?m)terraform\s+apply\b")
-
-    def test_plan_targets_qa_only_because_dev_is_local(self):
-        # DEV is local-only (SCRUM-231): no sumak-dev credentials or roots; the plan runs against QA.
+    def test_pr_job_is_credential_free_and_never_plans_or_applies(self):
+        # User decision 2026-12-16 (SCRUM-326): plans run only at deploy (cd-env / cd-prod-infra).
+        terraform_job = re.search(
+            r"(?ms)^  terraform:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)", self.jobs
+        ).group(1)
+        self.assertNotRegex(terraform_job, r"(?i)secrets\.")
+        self.assertNotRegex(terraform_job, r"AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|PROFILE)")
+        self.assertNotRegex(terraform_job, r"(?i)aws\s+(configure|sts)")
+        self.assertNotRegex(terraform_job, r"terraform(?:\s+-chdir=[^\s]+)?\s+plan\b")
+        self.assertNotRegex(terraform_job, r"terraform\s+apply\b")
+        self.assertNotIn("upload-artifact", terraform_job)
+        self.assertNotIn("terraform-plans", self.source)
         self.assertNotIn("SUMAK_DEV_AWS", self.source)
         self.assertNotIn("sumak-dev", self.source)
-        for name in ("SUMAK_QA_AWS_ACCESS_KEY_ID", "SUMAK_QA_AWS_SECRET_ACCESS_KEY",
-                     "SUMAK_QA_AWS_SESSION_TOKEN", "SUMAK_QA_AWS_ACCOUNT_ID"):
-            self.assertIn(name, self.source)
-        self.assertIn("infra/accounts/sumak-qa/us-east-1/qa/network", self.source)
 
-    def test_plan_is_written_outside_repository_and_uploaded(self):
-        commands = "\n".join(self.steps.values())
-        self.assertRegex(commands, r'plan_dir="\$RUNNER_TEMP/terraform-plans"')
-        self.assertRegex(commands, r'(?is)terraform(?:\s+-chdir=[^\s]+)?\s+plan\b.*?-out="\$plan_dir/[^"]+\.tfplan"')
-        self.assertRegex(commands, r"actions/upload-artifact@")
-        self.assertRegex(commands, r"(?m)^\s*path:\s*\$\{\{\s*runner\.temp\s*\}\}/")
-
-    def test_terraform_plan_and_upload_are_gated_by_tf_source_detector(self):
+    def test_terraform_steps_are_gated_by_tf_source_detector(self):
         self.assertRegex(self.source, r"(?m)^\s{2}changes:\s*$")
         self.assertRegex(self.source, r"(?m)^\s+terraform_changed:\s*\$\{\{\s*steps\.route\.outputs\.terraform_changed\s*\}\}")
         detector = (WORKFLOW.parent.parent.parent / "scripts/ci/detect_changes.py").read_text()
@@ -123,8 +106,6 @@ class PrValidationTerraformJobTests(unittest.TestCase):
             "Check Terraform formatting",
             "Initialize and validate Terraform roots",
             "Scan Terraform security and policy",
-            "Create reviewed Terraform plans",
-            "Upload limited-retention Terraform plans",
         )
         terraform_blocks = {name: self.terraform_steps[name] for name in terraform_only}
         for block in terraform_blocks.values():

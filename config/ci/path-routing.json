@@ -7,6 +7,15 @@
     "contracts/protobuf/"
   ],
   "contractConsumers": {
+    "contracts/graphql/citizen-registration-v1.graphqls": [
+      ":services:identity-svc",
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/identity/v1/citizen_registration.proto": [
+      ":services:identity-svc",
+      ":platform:bff-admin"
+    ],
     "contracts/graphql/identity-v1.graphqls": [
       ":services:identity-svc",
       ":platform:api-gateway",
