@@ -3,12 +3,26 @@
   "source_branch": "qa",
   "source_commit": "e3b60c0e05cdc3b453c7c51b89ab7bb340eb5c84",
   "adapted_files": [
+    ".github/workflows/cd-deploy.yml",
+    ".github/workflows/cd-env.yml",
+    ".github/workflows/cd-probe.yml",
     ".github/workflows/cd-prod-images.yml",
+    ".github/workflows/cd-prod-infra.yml",
     ".github/workflows/test-suite.yml",
     "config/prod/api-gateway-values.yaml",
     "config/prod/bff-admin-values.yaml",
+    "config/prod/citizen-profile-svc-values.yaml",
+    "config/prod/config-svc-values.yaml",
+    "config/prod/identity-svc-values.yaml",
     "config/release/manifest.json",
+    "config/release/prod-images.json",
     "infra/accounts/sumak-prod-core/us-east-1/prod/ecr-platform/main.tf",
-    "settings.gradle.kts"
+    "infra/helm/service/templates/deployment.yaml",
+    "infra/helm/service/values.schema.json",
+    "infra/helm/service/values.yaml",
+    "scripts/ci/cd_probe.py",
+    "scripts/ci/cd_profile.sh",
+    "settings.gradle.kts",
+    "tests/test_cd_prod_workflows.py"
   ]
 }

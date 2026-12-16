@@ -84,6 +84,15 @@
       }
     },
     "tlsSecret": {"type": "string"},
+    "secretFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mountPath"],
+      "properties": {
+        "name": {"type": "string"},
+        "mountPath": {"type": "string"}
+      }
+    },
     "enableServiceLinks": {"type": "boolean"},
     "config": {
       "type": "object",
