@@ -6,14 +6,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
-    tls = {
-      source  = "hashicorp/tls"
-      version = "~> 4.0"
-    }
   }
 
   backend "s3" {
-    bucket       = "sumak-qa-tfstate-868979453998-us-east-1"
+    bucket       = "sumak-qa-tfstate-183172833766-us-east-1"
     key          = "us-east-1/qa/alb/terraform.tfstate"
     region       = "us-east-1"
     profile      = "sumak-qa"

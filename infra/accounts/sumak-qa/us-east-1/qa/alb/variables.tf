@@ -1,7 +1,6 @@
 variable "certificate_arn" {
-  description = "Optional QA ACM certificate ARN (scripts/security/entry_certificate.sh). Empty: the module generates a self-signed certificate (browsers warn)."
+  description = "QA ACM certificate imported by scripts/security/entry_certificate.sh."
   type        = string
-  default     = ""
 }
 
 variable "operator_ingress_cidrs" {
