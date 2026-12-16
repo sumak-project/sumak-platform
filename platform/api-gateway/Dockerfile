@@ -12,6 +12,8 @@ COPY apps/admin-web/package.json apps/admin-web/package-lock.json ./
 RUN npm ci
 COPY apps/admin-web/index.html apps/admin-web/tsconfig.json apps/admin-web/vite.config.ts ./
 COPY apps/admin-web/src ./src
+COPY apps/admin-web/public/brand/logo_SUMAK.jpeg ./public/brand/logo_SUMAK.jpeg
+COPY apps/admin-web/public/firebase-messaging-sw.js ./public/firebase-messaging-sw.js
 RUN npm run build
 
 FROM ${BUILDER_IMAGE} AS builder

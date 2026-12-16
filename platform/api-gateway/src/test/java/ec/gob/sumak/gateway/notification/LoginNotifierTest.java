@@ -1,6 +1,7 @@
 package ec.gob.sumak.gateway.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ec.gob.sumak.gateway.support.FakeUpstream;
@@ -58,7 +59,7 @@ class LoginNotifierTest {
   @Test
   void anUnreachableReceiverNeverReachesTheCaller() {
     try (var notifier = notifier("http://localhost:1", Duration.ZERO)) {
-      notifier.loginSucceeded();
+      assertThatCode(notifier::loginSucceeded).doesNotThrowAnyException();
     }
   }
 
