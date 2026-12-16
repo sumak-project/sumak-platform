@@ -113,11 +113,14 @@ class EntryAlbBoundaryTests(unittest.TestCase):
                 self.assertRegex(operator[0], r"default\s*=\s*\[\]")
         ignored = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("**/operator.auto.tfvars", ignored)
-        everything = self.module + "".join(self.roots.values())
-        self.assertNotRegex(
-            everything, r'resource\s+"(?:aws_acm_certificate|tls_private_key)'
-        )
-        self.assertNotIn("private_key", everything)
+        # SCRUM-286: the module may create only the generated self-signed pair; roots never.
+        roots = "".join(self.roots.values())
+        self.assertNotRegex(roots, r'resource\s+"(?:aws_acm_certificate|tls_private_key)')
+        self.assertNotIn("private_key", roots)
+        for kind in ("aws_acm_certificate", "tls_private_key"):
+            for name in re.findall(r'resource\s+"%s"\s+"(\w+)"' % kind, self.module):
+                self.assertEqual(name, "self_signed")
+        self.assertNotIn("private_key", (MODULE / "outputs.tf").read_text(encoding="utf-8"))
 
     def test_single_public_alb_with_single_tls13_https_listener(self):
         lbs = blocks(self.module, r'resource\s+"aws_lb"')
