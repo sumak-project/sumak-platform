@@ -209,6 +209,13 @@ def _prepare(ctx: _Ctx, spec: ImageSpec) -> None:
         _log(logging.INFO, "build", "building image", image=spec.name, dockerfile=spec.dockerfile)
         # Optimized Keycloak fixes its database provider at build time.
         args = ["--build-arg", "KC_DB=postgres"] if ctx.environment == "qa" and spec.name == "keycloak" else []
+        # Rebuild the runtime stage every time so `apk upgrade` picks up fresh OS fixes
+        # instead of a stale cached layer that trivy then rejects.
+        dockerfile = os.path.join(ctx.repo_root, spec.dockerfile)
+        if os.path.isfile(dockerfile):
+            with open(dockerfile, encoding="utf-8") as handle:
+                if " AS runtime" in handle.read():
+                    args = [*args, "--no-cache-filter", "runtime"]
         res = _run(ctx, ["docker", "buildx", "build", "--load", "--platform", PLATFORM, *args, "--file",
                          os.path.join(ctx.repo_root, spec.dockerfile), "--tag", local,
                          os.path.join(ctx.repo_root, spec.context)], "docker build")
