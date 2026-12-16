@@ -16,9 +16,9 @@ afterEach(() => {
 
 describe('environments', () => {
   it('QA is the DNS name alone until a fallback is injected, then DNS first', () => {
-    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa.184-192-217-29.sslip.io']);
+    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa.100-29-99-200.sslip.io']);
     process.env.SUMAK_QA_FALLBACK_URL = 'https://qa-alb.example.com/';
-    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa.184-192-217-29.sslip.io', 'https://qa-alb.example.com']);
+    expect(load().environment('qa').apiBaseUrls).toEqual(['https://qa.100-29-99-200.sslip.io', 'https://qa-alb.example.com']);
   });
 
   it('allows the QA API URL to be overridden', () => {

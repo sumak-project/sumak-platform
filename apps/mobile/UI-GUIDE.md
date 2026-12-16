@@ -22,7 +22,7 @@ The app follows the web design decisions ([ADR-0018](../../architecture/decision
 - Registration errors are uniform. Never log cedula, password, email, phone, birth date, tokens, or other PII.
 - Never automatically replay a registration after an ambiguous network failure; require an explicit user retry.
 - On success, honor the `CITIZEN` role gate and return to sign-in with cedula prefilled.
-- QA API defaults to `https://qa.184-192-217-29.sslip.io`; `SUMAK_QA_API_URL` overrides it through `scripts/dev/build-apk.sh qa`. Local registration uses the local development proxy.
+- QA API defaults to `https://qa.100-29-99-200.sslip.io`; `SUMAK_QA_API_URL` overrides it through `scripts/dev/build-apk.sh qa`. Local registration uses the local development proxy.
 
 ## Rules and file locations
 

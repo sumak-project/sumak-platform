@@ -84,7 +84,7 @@ describe('desktop shell startup', () => {
     expect(window.options.webPreferences).toEqual({
       contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
     });
-    expect(window.webContents.loadURL).toHaveBeenCalledWith('https://alomotolenninqa1.distribuidauce.org/');
+    expect(window.webContents.loadURL).toHaveBeenCalledWith('https://qa.100-29-99-200.sslip.io/');
     expect(electron.Menu.setApplicationMenu).toHaveBeenCalledWith(null);
     expect(logged().at(-1)).toMatchObject({ operation: 'startup', version: '9.9.9', environment: 'qa' });
   });
@@ -137,7 +137,7 @@ describe('navigation rules', () => {
   it('keeps navigation inside the environment', async () => {
     const { electron, window } = await start();
     const inside = { preventDefault: vi.fn() };
-    window.handlers['will-navigate'](inside, 'https://alomotolenninqa1.distribuidauce.org/users');
+    window.handlers['will-navigate'](inside, 'https://qa.100-29-99-200.sslip.io/users');
     expect(inside.preventDefault).not.toHaveBeenCalled();
     const outside = { preventDefault: vi.fn() };
     window.handlers['will-navigate'](outside, 'https://elsewhere.invalid/');
@@ -151,9 +151,9 @@ describe('navigation rules', () => {
     const { loadURL } = window.webContents;
     const fail = window.handlers['did-fail-load'];
     loadURL.mockClear();
-    fail({}, -105, '', 'https://alomotolenninqa1.distribuidauce.org/', false);
+    fail({}, -105, '', 'https://qa.100-29-99-200.sslip.io/', false);
     expect(loadURL).not.toHaveBeenCalled();
-    fail({}, -105, '', 'https://alomotolenninqa1.distribuidauce.org/', true);
+    fail({}, -105, '', 'https://qa.100-29-99-200.sslip.io/', true);
     expect(loadURL).toHaveBeenLastCalledWith('https://fallback.invalid/');
     fail({}, -105, '', 'https://fallback.invalid/', true);
     expect(decodeURIComponent(loadURL.mock.lastCall[0])).toContain('No se pudo conectar');
