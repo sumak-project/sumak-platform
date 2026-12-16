@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ec.gob.sumak.identity.application.port.AuthenticationFailedException;
 import ec.gob.sumak.identity.application.port.AuthenticationFailedException.Reason;
 import ec.gob.sumak.identity.application.port.IdentityTransaction;
+import ec.gob.sumak.identity.application.port.StaffLoginClaims;
 import ec.gob.sumak.identity.domain.AccountStatus;
 import ec.gob.sumak.identity.domain.IdentityAccount;
 import ec.gob.sumak.identity.domain.IdentityChannel;
@@ -74,6 +75,34 @@ class ActivateStaffAtFirstLoginServiceTest {
     assertThat(fakes.securityEvents)
         .singleElement()
         .satisfies(event -> assertThat(event.kind()).isEqualTo("STAFF_FIRST_LOGIN_ACTIVATED"));
+  }
+
+  @Test
+  void firstLoginActivatesOnlyWhenVerifiedProviderClaimsContainStaffDirectoryRole() {
+    var id = preRegister(NATIONAL_ID);
+    StaffLoginClaims verifiedClaims = token -> loginName;
+    var verifiedActivation =
+        new ActivateStaffAtFirstLoginService(
+            verifiedClaims,
+            references,
+            fakes.accounts,
+            fakes.personLinks,
+            (eventId, accountId, kind, outcome, occurredAt, reasonCode) ->
+                fakes.securityEvents.add(
+                    new InstitutionalFakes.SecurityEvent(
+                        eventId, accountId, kind, outcome, occurredAt, reasonCode)),
+            new IdentityTransaction() {
+              @Override
+              public <T> T required(Supplier<T> work) {
+                return work.get();
+              }
+            },
+            java.time.Clock.fixed(InstitutionalFakes.NOW, java.time.ZoneOffset.UTC),
+            InstitutionalFakes.passThroughTelemetry());
+
+    assertThat(verifiedActivation.activate(TOKEN, IDENTITY))
+        .contains(new AuthenticatedCaller(id, IdentityChannel.STAFF));
+    assertThat(fakes.accounts.get(id).status()).isEqualTo(AccountStatus.ACTIVE);
   }
 
   @Test

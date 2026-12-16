@@ -15,6 +15,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_sumak_access import use_private_runtime_dir  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts/sumak/cli.py"
 sys.dont_write_bytecode = True
@@ -610,6 +613,10 @@ def env_entries(env: str, telegram: bool = False) -> dict:
 
 
 class PerEnvironmentTest(SumakCliTestBase):
+    def setUp(self):
+        super().setUp()
+        use_private_runtime_dir(self)
+
     def check_env(self, env, entries, runner=None):
         runner = runner or FakeAws()
         runner.accounts = {"sumak-dev": DEV_ACCOUNT, "sumak-dev-integration": INTEGRATION_ACCOUNT,

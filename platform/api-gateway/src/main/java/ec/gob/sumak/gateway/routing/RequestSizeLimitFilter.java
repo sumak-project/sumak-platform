@@ -80,14 +80,14 @@ class RequestSizeLimitFilter implements GlobalFilter, Ordered {
         LOG, Level.WARN, exchange, "request_validation", errorCode, null, "request rejected");
   }
 
-  private static byte[] drain(DataBuffer buffer) {
+  static byte[] drain(DataBuffer buffer) {
     var bytes = new byte[buffer.readableByteCount()];
     buffer.read(bytes);
     DataBufferUtils.release(buffer);
     return bytes;
   }
 
-  private static ServerHttpRequest buffered(ServerWebExchange exchange, byte[] body) {
+  static ServerHttpRequest buffered(ServerWebExchange exchange, byte[] body) {
     var headers = new HttpHeaders();
     headers.addAll(exchange.getRequest().getHeaders());
     headers.remove(HttpHeaders.TRANSFER_ENCODING);

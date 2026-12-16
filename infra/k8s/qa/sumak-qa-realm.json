@@ -13,6 +13,7 @@
   "maxDeltaTimeSeconds": 43200,
   "quickLoginCheckMilliSeconds": 1000,
   "minimumQuickLoginWaitSeconds": 60,
+  "roles": {"realm": [{"name": "CITIZEN"}]},
   "clients": [
     {
       "clientId": "sumak-qa-cli",
@@ -61,6 +62,7 @@
     },
     {
       "clientId": "identity-svc-admin",
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
       "publicClient": false,
       "secret": "${IDENTITY_ADMIN_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -84,6 +86,16 @@
     }
   ],
   "users": [
+    {
+      "username": "9999999901",
+      "realmRoles": ["CITIZEN"],
+      "enabled": true,
+      "firstName": "Demo",
+      "lastName": "Ciudadano 1",
+      "email": "demo-ciudadano-1@example.invalid",
+      "emailVerified": true,
+      "credentials": [{"type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false}]
+    },
     {
       "id": "00000000-0000-4000-8000-000000000001",
       "username": "demo-superadmin",
@@ -122,7 +134,7 @@
       "serviceAccountClientId": "identity-svc-admin",
       "clientRoles": {
         "realm-management": [
-          "manage-users"
+          "manage-users", "view-realm"
         ]
       }
     },

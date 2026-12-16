@@ -35,6 +35,13 @@ export interface RuntimeConfig {
   authUrl: string;
 }
 
+/** Linear-time removal of trailing slashes. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end -= 1;
+  return value.slice(0, end);
+}
+
 /**
  * The gateway that serves the bundle publishes the realm (and optionally the Keycloak URL) of its
  * environment. The development server has no such file, so the build-time values apply there.
@@ -59,6 +66,6 @@ export async function resolveConfig(): Promise<RuntimeConfig> {
     firebase: completeFirebase(served, __SUMAK_FIREBASE__),
     realm,
     clientId: qaBrowser ? `${realm}-web` : __SUMAK_CLIENT_ID__ || `${realm}-cli`,
-    authUrl: (qaBrowser ? window.location.origin : authUrl || window.location.origin).replace(/\/+$/, ''),
+    authUrl: trimTrailingSlashes(qaBrowser ? window.location.origin : authUrl || window.location.origin),
   };
 }

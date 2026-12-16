@@ -11,6 +11,7 @@
   "maxDeltaTimeSeconds": 43200,
   "quickLoginCheckMilliSeconds": 1000,
   "minimumQuickLoginWaitSeconds": 60,
+  "roles": {"realm": [{"name": "CITIZEN"}]},
   "clients": [
     {
       "clientId": "sumak-prod-cli",

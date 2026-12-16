@@ -39,7 +39,7 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         source = "\n".join(
             path.read_text(encoding="utf-8")
             for path in candidates
-            if path.is_file()
+            if path.is_file() and path.suffix != ".pyc"  # bytecode of imported scripts
         )
         for service in ("identity-svc", "config-svc"):
             with self.subTest(service=service):
@@ -59,7 +59,7 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         source = "\n".join(
             path.read_text(encoding="utf-8")
             for path in candidates
-            if path.is_file()
+            if path.is_file() and path.suffix != ".pyc"  # bytecode of imported scripts
         )
         self.assertRegex(source, r"(?i)(source_sha|commit).{0,120}40")
         self.assertIn(":services:identity-svc:integrationTest --no-daemon", source)
@@ -73,7 +73,7 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         source = "\n".join(
             path.read_text(encoding="utf-8")
             for path in candidates
-            if path.is_file()
+            if path.is_file() and path.suffix != ".pyc"  # bytecode of imported scripts
         )
         self.assertIn("BLOCKED_CONTRACT", source)
         self.assertIn("NOT_RUN", source)

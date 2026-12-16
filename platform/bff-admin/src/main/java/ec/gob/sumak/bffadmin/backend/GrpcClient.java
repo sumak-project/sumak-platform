@@ -138,9 +138,11 @@ public final class GrpcClient implements AutoCloseable {
     return Mono.create(
         sink -> {
           var headers = new Metadata();
-          String callerToken = caller.requireAccessToken();
-          headers.put(
-              AUTHORIZATION, "Bearer " + (serviceToken != null ? serviceToken : callerToken));
+          if (!("identity".equals(service) && "REGISTER_CITIZEN".equals(operation))) {
+            String callerToken = caller.requireAccessToken();
+            headers.put(
+                AUTHORIZATION, "Bearer " + (serviceToken != null ? serviceToken : callerToken));
+          }
           headers.put(CORRELATION_ID, caller.correlationId());
           // Only fixed, non sensitive names and the backend outcome code reach the span.
           Span span;

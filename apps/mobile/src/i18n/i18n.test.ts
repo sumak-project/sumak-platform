@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
 import { ki } from './ki';
-import { translate, translateCode, type TranslationKey } from './translate';
+import { translate, type TranslationKey } from './translate';
 
 describe('i18n', () => {
   it('every Kichwa key exists in the Spanish source', () => {
@@ -19,12 +19,11 @@ describe('i18n', () => {
 
   it('replaces placeholders and keeps unknown ones', () => {
     expect(translate('es', 'home_welcome', { name: 'Ana' })).toBe('Hola, Ana');
-    expect(translate('es', 'users_count', { count: 3 })).toBe('3 usuarios');
     expect(translate('es', 'home_welcome', {})).toBe('Hola, {name}');
   });
 
-  it('translates server codes and falls back to the raw code', () => {
-    expect(translateCode('es', 'status', 'ACTIVE')).toBe('Activo');
-    expect(translateCode('es', 'role', 'NEW_ROLE')).toBe('NEW_ROLE');
+  it('provides the citizen-only sign-in error in Spanish and Kichwa', () => {
+    expect(translate('es', 'error_citizen_only')).toBeTruthy();
+    expect(ki.error_citizen_only).toBeTruthy();
   });
 });

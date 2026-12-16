@@ -2,6 +2,9 @@
 # filesystem independent of the node group and Kubernetes claim lifecycle.
 data "aws_eks_cluster" "qa" {
   name = module.control_plane.cluster_name
+
+  # Defer the read to apply on a fresh account, where the cluster does not exist at plan time.
+  depends_on = [module.control_plane]
 }
 
 resource "aws_efs_file_system" "brokers" {

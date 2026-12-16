@@ -25,7 +25,7 @@ describe('environment selection', () => {
 
   it('puts the DNS name first and the fallback second, without duplicates', () => {
     const env = policy.resolveEnvironment('qa', { fallbackUrl: 'https://qa-alb.example.com/' });
-    expect(env.urls).toEqual(['https://alomotolenninqa1.distribuidauce.org', 'https://qa-alb.example.com']);
+    expect(env.urls).toEqual(['https://qa.100-29-99-200.sslip.io', 'https://qa-alb.example.com']);
     expect(env.origins).toEqual(env.urls);
     expect(policy.resolveEnvironment('qa', { fallbackUrl: env.urls[0] }).urls).toHaveLength(1);
   });
@@ -49,7 +49,7 @@ describe('navigation policy', () => {
     expect(policy.isAllowedNavigation(`${qa.url}/login`, qa)).toBe(true);
     expect(policy.isAllowedNavigation('https://evil.example/', qa)).toBe(false);
     expect(policy.isAllowedNavigation(`${qa.url}.evil.example/`, qa)).toBe(false);
-    expect(policy.isAllowedNavigation('http://alomotolenninqa1.distribuidauce.org/', qa)).toBe(false);
+    expect(policy.isAllowedNavigation('http://qa.100-29-99-200.sslip.io/', qa)).toBe(false);
     expect(policy.isAllowedNavigation('not a url', qa)).toBe(false);
   });
 

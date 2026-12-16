@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 public final class CitizenTelemetry {
   public static final String SERVICE_NAME = "citizen-profile-svc";
   private static final Logger LOG = LoggerFactory.getLogger(CitizenTelemetry.class);
-  private static final CitizenTelemetry NOOP = new CitizenTelemetry(OpenTelemetry.noop(), true);
+  private static final CitizenTelemetry DISABLED = new CitizenTelemetry(OpenTelemetry.noop(), true);
   private static final TextMapGetter<Map<String, String>> GETTER =
       new TextMapGetter<>() {
         @Override
@@ -50,7 +50,7 @@ public final class CitizenTelemetry {
   }
 
   public static CitizenTelemetry noop() {
-    return NOOP;
+    return DISABLED;
   }
 
   /** Starts a span under the remote parent in {@code carrier} (may be null) or the current one. */

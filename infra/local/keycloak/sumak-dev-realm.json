@@ -10,6 +10,8 @@
   "registrationAllowed": false,
   "roles": {
     "realm": [
+      {"name": "CITIZEN"},
+      {"name": "STAFF_DIRECTORY"},
       {
         "name": "SUPERADMIN",
         "description": "Synthetic local role"
@@ -21,6 +23,24 @@
     ]
   },
   "clients": [
+    {
+      "clientId": "sumak-dev-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "identity-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "identity-svc",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
     {
       "clientId": "sumak-local-cli",
       "name": "SUMAK local development client (public, no secret)",
@@ -55,6 +75,7 @@
     },
     {
       "clientId": "identity-svc-admin",
+      "defaultClientScopes": ["basic", "roles", "kc-admin-api"],
       "name": "identity-svc session-termination client (synthetic local secret)",
       "enabled": true,
       "publicClient": false,
@@ -81,7 +102,7 @@
       "serviceAccountClientId": "identity-svc-admin",
       "clientRoles": {
         "realm-management": [
-          "manage-users"
+          "manage-users", "view-realm"
         ]
       }
     },
@@ -97,7 +118,8 @@
       }
     },
     {
-      "username": "demo-ciudadano-1",
+      "username": "9999999901",
+      "realmRoles": ["CITIZEN"],
       "enabled": true,
       "emailVerified": true,
       "firstName": "Demo",
@@ -134,6 +156,12 @@
         "providerId": "ldap",
         "subComponents": {
           "org.keycloak.storage.ldap.mappers.LDAPStorageMapper": [
+            {
+              "name": "staff-directory-origin",
+              "providerId": "hardcoded-ldap-role-mapper",
+              "subType": "org.keycloak.storage.ldap.mappers.LDAPStorageMapper",
+              "config": {"role": ["STAFF_DIRECTORY"]}
+            },
             {
               "name": "username",
               "providerId": "user-attribute-ldap-mapper",
@@ -196,6 +224,7 @@
           "enabled": ["true"],
           "priority": ["1"],
           "editMode": ["WRITABLE"],
+          "syncRegistrations": ["false"],
           "importEnabled": ["true"],
           "vendor": ["ad"],
           "connectionUrl": ["${AD_LDAP_URL}"],

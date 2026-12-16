@@ -125,8 +125,16 @@ public final class OidcIdentityProvider implements IdentityProvider, StaffLoginC
   @Override
   public Optional<String> loginName(String accessToken) {
     try {
-      return Optional.ofNullable(
-          decoder.decode(accessToken).getClaimAsString("preferred_username"));
+      var jwt = decoder.decode(accessToken);
+      var access = jwt.getClaimAsMap("realm_access");
+      if (access == null
+          || !(access.get("roles") instanceof java.util.List<?> roles)
+          || roles.contains("CITIZEN")
+          || !roles.contains("STAFF_DIRECTORY")) {
+        LOG.debug("Staff activation skipped: no exclusive directory origin");
+        return Optional.empty();
+      }
+      return Optional.ofNullable(jwt.getClaimAsString("preferred_username"));
     } catch (RuntimeException invalid) {
       return Optional.empty();
     }

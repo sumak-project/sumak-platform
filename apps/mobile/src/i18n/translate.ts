@@ -14,9 +14,3 @@ export function translate(language: Language, key: TranslationKey, params?: Para
   const text: string = dictionaries[language][key] ?? es[key];
   return params ? text.replace(/\{(\w+)\}/g, (match, name) => String(params[name] ?? match)) : text;
 }
-
-/** Server codes (role, status, scope, action): translated by prefix, raw code when unknown. */
-export function translateCode(language: Language, kind: string, value: string): string {
-  const key = `${kind}_${value}`;
-  return key in es ? translate(language, key as TranslationKey) : value;
-}

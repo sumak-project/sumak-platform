@@ -21,7 +21,7 @@ case "$service" in
   *) echo "unknown service" >&2; exit 1 ;;
 esac
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 868979453998 ]] || {
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -30,8 +30,15 @@ if [[ "$service" == identity ]]; then
 fi
 namespace=sumak-qa
 prefix="${service^^}"
-image="183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/$release@$digest"
+image="868979453998.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/$release@$digest"
 url="jdbc:postgresql://$DB_HOST:5432/sumak_$service?sslmode=require"
+
+if [[ "$service" == identity ]]; then
+  # Require the original Secret, not a stale deployment copy or another HMAC key.
+  gad_source="$(kubectl get secrets --namespace "$namespace" -o go-template='{{range .items}}{{if and (ne .metadata.name "identity-svc-db") .data.SUMAK_IDENTITY_GAD_REFERENCE_KEY}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}')"
+  [[ -n "$gad_source" && "$gad_source" != *$'\n'* ]] || {
+    echo "expected one existing QA identity GAD reference Secret" >&2; exit 1; }
+fi
 
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
 
@@ -62,6 +69,7 @@ kubectl get deployment kafka --namespace "$namespace" >/dev/null 2>&1 && kafka_u
 if [[ "$service" == identity ]]; then
   # The service runs without DDL rights; the migration Job owns the schema.
   env_args+=(--from-literal=SPRING_FLYWAY_ENABLED=false)
+  copy_keys+=("$gad_source:SUMAK_IDENTITY_GAD_REFERENCE_KEY:SUMAK_IDENTITY_GAD_REFERENCE_KEY")
   migration_user_key=SPRING_FLYWAY_USER
   migration_password_key=SPRING_FLYWAY_PASSWORD
   migration_env='[{name: SPRING_FLYWAY_ENABLED, value: "true"},
@@ -194,7 +202,8 @@ fi
 for spec in "${copy_keys[@]}"; do
   IFS=: read -r source_secret source_key dest_key <<<"$spec"
   kubectl get secret "$source_secret" --namespace "$namespace" -o json |
-    jq --arg k "$source_key" --arg d "$dest_key" '{data:{($d):.data[$k]}}' |
+    jq -e --arg k "$source_key" --arg d "$dest_key" \
+      'if (.data[$k] | length) > 0 then {data:{($d):.data[$k]}} else error("missing source key") end' |
     kubectl patch secret "$release-db" --namespace "$namespace" --patch-file /dev/stdin >/dev/null
 done
 

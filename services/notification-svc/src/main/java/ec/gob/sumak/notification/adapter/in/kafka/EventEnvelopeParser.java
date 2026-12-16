@@ -2,11 +2,8 @@ package ec.gob.sumak.notification.adapter.in.kafka;
 
 import ec.gob.sumak.notification.application.DomainEvent;
 import ec.gob.sumak.notification.application.EventNotificationMapper;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -78,15 +75,6 @@ final class EventEnvelopeParser {
       throw new MalformedEventException("field " + field + " is missing or not a string");
     }
     return value.asString();
-  }
-
-  static String sha256(byte[] raw) {
-    try {
-      return HexFormat.of()
-          .formatHex(MessageDigest.getInstance("SHA-256").digest(raw == null ? new byte[0] : raw));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException("SHA-256 unavailable", impossible);
-    }
   }
 
   /** Visible for tests: the raw payload map as the mapper receives it. */

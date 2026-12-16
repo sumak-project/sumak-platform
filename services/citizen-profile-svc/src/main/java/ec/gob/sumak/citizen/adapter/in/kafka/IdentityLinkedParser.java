@@ -1,10 +1,8 @@
 package ec.gob.sumak.citizen.adapter.in.kafka;
 
 import ec.gob.sumak.citizen.application.IdentityLinkedEvent;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import ec.gob.sumak.messaging.ConsumedRecords;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 import tools.jackson.core.JacksonException;
@@ -62,7 +60,7 @@ final class IdentityLinkedParser {
               text(payload, "status"),
               aggregateVersion,
               Instant.parse(text(root, "occurredAt")),
-              sha256(raw));
+              ConsumedRecords.sha256(raw));
       return new Parsed(eventType, Optional.of(event));
     } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
       throw new MalformedEventException("a field has an invalid format");
@@ -75,14 +73,5 @@ final class IdentityLinkedParser {
       throw new MalformedEventException("field " + field + " is missing or not a string");
     }
     return value.asString();
-  }
-
-  static String sha256(byte[] raw) {
-    try {
-      return HexFormat.of()
-          .formatHex(MessageDigest.getInstance("SHA-256").digest(raw == null ? new byte[0] : raw));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException("SHA-256 unavailable", impossible);
-    }
   }
 }

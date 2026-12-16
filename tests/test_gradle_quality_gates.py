@@ -104,7 +104,7 @@ class GradleQualityGateTests(unittest.TestCase):
                 self.assertEqual(module.main(), 1)
             self.assertIn("NOT_RUN", output.getvalue())
 
-    def test_summary_main_summarizes_all_eight_components(self):
+    def test_summary_main_summarizes_every_component(self):
         spec = importlib.util.spec_from_file_location("e2e_summary", ROOT / "tests/e2e/summary.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -118,7 +118,7 @@ class GradleQualityGateTests(unittest.TestCase):
             output = io.StringIO()
             with patch("sys.argv", ["summary.py", "unit"]), contextlib.redirect_stdout(output):
                 self.assertEqual(module.main(), 0)
-            self.assertEqual(output.getvalue().count("| 2 | 0 | 0 |"), 8)
+            self.assertEqual(output.getvalue().count("| 2 | 0 | 0 |"), len(module.COMPONENTS))
 
 
 if __name__ == "__main__":

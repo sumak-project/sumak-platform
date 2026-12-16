@@ -603,3 +603,31 @@ Evidence: `AsyncApiContractTest`, `KafkaEventPublisherContractTest`, `IdentityOu
 3. Anything else (unknown reference, non-pre-registered account, already bound subject, concurrent activation) keeps the existing `ACCOUNT_NOT_AUTHORIZED` rejection.
 
 Forced password change: a token only exists after Keycloak finished its required actions, so a valid token proves the first login completed. Marking federated (LDAP) users with the `UPDATE_PASSWORD` required action and LDAP as the credential source of truth is identity-provider configuration, not service code; it is not changed by this ticket.
+
+## QA mobile registration deployment notes (SCRUM-317)
+
+For synthetic QA and local fixtures only, POST `/graphql` with `query` set to
+`mutation RegisterCitizen($input: RegisterCitizenInput!) { registerCitizen(input: $input) }`
+and `variables.input` per `contracts/graphql/citizen-registration-v1.graphqls`.
+The BFF calls `CitizenRegistrationService.RegisterCitizen` from
+`contracts/protobuf/identity/v1/citizen_registration.proto`. Separate contracts
+preserve the frozen institutional Identity v1 surface and its regression checks.
+A duplicate or reserved number returns `false`.
+The per-instance limit is 20 attempts/minute. Passwords need 12–128 characters
+including upper and lower case, digit and special character. Keycloak stores
+the synthetic username, names, email and credential; birth date, phone and
+confirmation stay on the client. No registry, eligibility or profile record is created.
+This is the [RF-AUTH synthetic exception](https://sumak-project.atlassian.net/wiki/spaces/SUMAK/pages/10354692).
+
+Set `SUMAK_ENV=qa` or use local `dev` with `SUMAK_LOCAL_REGISTRATION=true`.
+Identity needs the existing `SUMAK_IDENTITY_GAD_REFERENCE_KEY` and the Keycloak
+admin client with `manage-users` and `view-realm`. Assign `kc-admin-api` as
+a default client scope on `identity-svc-admin` for Keycloak 26.8, including
+persisted realms where startup skips import. The QA deploy helper requires
+exactly one source Secret in `sumak-qa` with that key, excluding the runtime
+copy `identity-svc-db`. It stops before deployment if the source is missing or
+ambiguous. Reconcile persisted realms:
+grant `CITIZEN` before enabling a new account; check disabled accounts after
+provider failures. Only directory users mapped to `STAFF_DIRECTORY` without
+`CITIZEN` may activate staff links. The demo login is `9999999901` with the
+existing `DEMO_USER_PASSWORD`. Use a separate non-staff number for signup.

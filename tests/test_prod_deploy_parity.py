@@ -17,7 +17,7 @@ import deploy  # noqa: E402
 import environments  # noqa: E402
 import test_sumak_deploy as base  # noqa: E402
 
-QA_ACCOUNT, PROD_ACCOUNT = "183172833766", "369879349549"
+QA_ACCOUNT, PROD_ACCOUNT = "868979453998", "369879349549"
 PROD_IMAGES = {"identity-svc", "config-svc", "citizen-profile-svc", "bff-admin", "api-gateway", "keycloak", "kafka"}
 
 

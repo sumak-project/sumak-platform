@@ -1,5 +1,6 @@
 package ec.gob.sumak.gateway.config;
 
+import ec.gob.sumak.gateway.routing.CitizenRegistrationFilter;
 import ec.gob.sumak.gateway.routing.PublicRoutes;
 import ec.gob.sumak.gateway.web.WebAssets;
 import java.util.function.Predicate;
@@ -46,6 +47,8 @@ public class GatewaySecurityConfiguration {
                     .matchers(matching(routes::isToken))
                     .permitAll()
                     .matchers(matching(routes::isBrowserOidc))
+                    .permitAll()
+                    .matchers(matching(CitizenRegistrationFilter::allowed))
                     .permitAll()
                     .matchers(matching(routes::isGraphql))
                     .authenticated()

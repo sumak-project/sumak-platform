@@ -21,14 +21,14 @@ public record ConsentDecision(
     String channel) {
 
   public static final Set<String> CHANNELS = Set.of("MOBILE", "WEB");
-  private static final Pattern PURPOSE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,47}");
+  private static final Pattern PURPOSE_CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,47}");
   private static final Pattern POLICY_VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,31}");
 
   public ConsentDecision {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(citizenId, "citizenId");
     Objects.requireNonNull(decidedAt, "decidedAt");
-    if (purpose == null || !PURPOSE.matcher(purpose).matches()) {
+    if (purpose == null || !PURPOSE_CODE.matcher(purpose).matches()) {
       throw new IllegalArgumentException("purpose must be a short code");
     }
     if (policyVersion == null || !POLICY_VERSION.matcher(policyVersion).matches()) {

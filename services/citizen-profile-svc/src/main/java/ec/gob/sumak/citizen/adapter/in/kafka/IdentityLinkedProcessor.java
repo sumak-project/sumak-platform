@@ -5,17 +5,12 @@ import ec.gob.sumak.citizen.application.ApplyOutcome;
 import ec.gob.sumak.citizen.application.EventIntegrityException;
 import ec.gob.sumak.citizen.application.IdentityLinkedEvent;
 import ec.gob.sumak.citizen.application.IdentityLinkedUseCase;
-import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.messaging.ConsumedRecords;
+import ec.gob.sumak.messaging.KafkaTracing;
 import ec.gob.sumak.resilience.CircuitOpenException;
 import ec.gob.sumak.resilience.Policy;
 import ec.gob.sumak.resilience.ResilienceException;
-import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.SpanKind;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.common.header.Header;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,26 +57,12 @@ final class IdentityLinkedProcessor {
 
   Decision process(ConsumerRecord<String, byte[]> record) {
     long started = System.nanoTime();
-    Span span = telemetry.start(record.topic() + " process", SpanKind.CONSUMER, carrier(record));
-    span.setAttribute("messaging.system", "kafka");
-    span.setAttribute("messaging.destination.name", record.topic());
-    span.setAttribute("messaging.operation", "process");
-    span.setAttribute("messaging.kafka.partition", record.partition());
-    span.setAttribute("messaging.kafka.offset", record.offset());
-    try (var traceScope = telemetry.mdc(span);
-        var correlation = CorrelationId.open(header(record, CorrelationId.HEADER))) {
-      LOG.atInfo()
-          .addKeyValue("operation", OPERATION)
-          .log("Record received partition={} offset={}", record.partition(), record.offset());
-      Decision decision = handle(record, started);
-      span.setAttribute("sumak.decision", decision.name());
-      return decision;
-    } catch (RuntimeException failure) {
-      CitizenTelemetry.fail(span, failure);
-      throw failure;
-    } finally {
-      span.end();
-    }
+    return ConsumedRecords.process(
+        record,
+        new KafkaTracing(telemetry::start, telemetry::mdc, telemetry::inject),
+        LOG,
+        OPERATION,
+        () -> handle(record, started));
   }
 
   private Decision handle(ConsumerRecord<String, byte[]> record, long started) {
@@ -160,7 +141,7 @@ final class IdentityLinkedProcessor {
         new DeadLetter(
             eventId,
             code,
-            IdentityLinkedParser.sha256(record.value()),
+            ConsumedRecords.sha256(record.value()),
             record.topic(),
             record.partition(),
             record.offset());
@@ -179,24 +160,6 @@ final class IdentityLinkedProcessor {
           .log("Dead letter not confirmed ({}): partition paused, offset not committed", code);
       return Decision.PAUSE_PARTITION;
     }
-  }
-
-  private static Map<String, String> carrier(ConsumerRecord<String, byte[]> record) {
-    var carrier = new HashMap<String, String>();
-    for (String name : new String[] {"traceparent", "tracestate"}) {
-      String value = header(record, name);
-      if (value != null) {
-        carrier.put(name, value);
-      }
-    }
-    return carrier;
-  }
-
-  private static String header(ConsumerRecord<String, byte[]> record, String name) {
-    Header header = record.headers().lastHeader(name);
-    return header == null || header.value() == null
-        ? null
-        : new String(header.value(), StandardCharsets.UTF_8);
   }
 
   private static long millisSince(long startedNanos) {

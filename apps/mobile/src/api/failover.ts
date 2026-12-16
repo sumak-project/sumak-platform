@@ -1,8 +1,9 @@
 import { SignInFailure } from './session';
+import { trimTrailing } from './trimTrailing';
 
 /** Comma-separated list from the build (app.config.js): trimmed, no empties, no duplicates. */
 export function parseUrls(raw: string | undefined): string[] {
-  const urls = (raw ?? '').split(',').map((u) => u.trim().replace(/\/+$/, '')).filter(Boolean);
+  const urls = (raw ?? '').split(',').map((u) => trimTrailing(u.trim(), '/')).filter(Boolean);
   return urls.filter((url, index) => urls.indexOf(url) === index);
 }
 

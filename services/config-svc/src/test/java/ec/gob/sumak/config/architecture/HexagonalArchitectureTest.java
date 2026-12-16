@@ -154,6 +154,8 @@ class HexagonalArchitectureTest {
                         root + "..",
                         "ec.gob.sumak.contracts..",
                         "ec.gob.sumak.logging..",
+                        "ec.gob.sumak.messaging..",
+                        "ec.gob.sumak.support..",
                         "ec.gob.sumak.observability..")));
   }
 

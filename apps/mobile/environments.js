@@ -12,13 +12,13 @@ const ENVIRONMENTS = {
     name: 'SUMAK QA',
     androidPackage: 'ec.edu.uce.sumak.qa',
     // DNS name first; the optional fallback (SUMAK_QA_FALLBACK_URL) is used only while the name is unreachable.
-    apiBaseUrls: ['https://alomotolenninqa1.distribuidauce.org', process.env.SUMAK_QA_FALLBACK_URL],
+    apiBaseUrls: [process.env.SUMAK_QA_API_URL?.trim() || 'https://qa.100-29-99-200.sslip.io', process.env.SUMAK_QA_FALLBACK_URL],
     realm: 'sumak-qa',
   },
   prod: {
     name: 'SUMAK',
     androidPackage: 'ec.edu.uce.sumak',
-    // Same pattern as QA with qa replaced by prod (override with SUMAK_PROD_API_URL once the real name is known).
+    // Override with SUMAK_PROD_API_URL once the real name is known.
     apiBaseUrls: [
       process.env.SUMAK_PROD_API_URL || 'https://alomotolenninprod1.distribuidauce.org',
       process.env.SUMAK_PROD_FALLBACK_URL,
@@ -29,11 +29,18 @@ const ENVIRONMENTS = {
 
 const URL_PATTERN = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i;
 
+/** Linear-time removal of trailing slashes. */
+function trimTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end -= 1;
+  return value.slice(0, end);
+}
+
 /** Ordered, cleaned, de-duplicated base URLs: the DNS name first, then the fallback. */
 function cleanUrls(appEnv, urls) {
   const cleaned = [];
   for (const raw of urls) {
-    const url = (raw || '').trim().replace(/\/+$/, '');
+    const url = trimTrailingSlashes((raw || '').trim());
     if (!url) continue;
     if (!URL_PATTERN.test(url)) throw new Error(`The ${appEnv} API URL must be https://host[:port]`);
     if (!cleaned.includes(url)) cleaned.push(url);

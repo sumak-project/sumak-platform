@@ -15,17 +15,17 @@ infra/k8s/qa/seed_demo_superadmin.sql. Passwords only travel through stdin; neve
 """
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
 import re
 import secrets as _secrets
+import socket
 import ssl
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
@@ -373,18 +373,72 @@ printf '%s\\n' "$candidate"
 
 # ---------------------------------------------------------------- smoke
 
-def default_fetch(url: str, timeout: float = 10.0) -> int:
-    """GET url, accepting the self-signed certificate; used ONLY for the smoke call (WARN logged by the caller)."""
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+class _PinnedConnection(http.client.HTTPSConnection):
+    """HTTPS to the load balancer address, verified against the name in its listener certificate."""
+
+    def __init__(self, host: str, port: int, server_name: str, context: ssl.SSLContext, timeout: float):
+        super().__init__(host, port, timeout=timeout, context=context)
+        self._server_name, self._verified_context = server_name, context
+
+    def connect(self) -> None:
+        sock = socket.create_connection((self.host, self.port), self.timeout)
+        try:
+            self.sock = self._verified_context.wrap_socket(sock, server_hostname=self._server_name)
+        except OSError:
+            sock.close()
+            raise
+
+
+def pinned_fetch(pem: str, server_name: str) -> Callable[[str], int]:
+    """GET that trusts the listener certificate (plus the system CAs) and checks its name; 0 when unreachable."""
+    context = ssl.create_default_context()
+    context.load_verify_locations(cadata=pem)
+
+    def fetch(url: str, timeout: float = 10.0) -> int:
+        parts = urllib.parse.urlsplit(url)
+        connection = _PinnedConnection(parts.hostname or "", parts.port or 443, server_name, context, timeout)
+        try:
+            # The gateway rejects requests without a User-Agent (403), so identify the probe.
+            connection.request("GET", parts.path or "/", headers={"User-Agent": "sumak-smoke"})
+            return connection.getresponse().status
+        except (OSError, http.client.HTTPException) as exc:
+            _log(logging.DEBUG, "smoke", "probe failed", error_code=type(exc).__name__)
+            return 0
+        finally:
+            connection.close()
+
+    return fetch
+
+
+def _aws_read(runner, env: Dict[str, str], environment, what: str, args: List[str]):
+    argv = ["aws", "--profile", environment.aws_profile, "--region", access.REGION, *args, "--output", "json"]
+    res = _run(runner, argv, env, None, what)
     try:
-        with urllib.request.urlopen(url, timeout=timeout, context=ctx) as resp:  # noqa: S310 - https URL built here
-            return resp.status
-    except urllib.error.HTTPError as exc:
-        return exc.code
-    except OSError:
-        return 0
+        value = json.loads(res.stdout) if res.returncode == 0 else None
+    except ValueError:
+        value = None
+    if not value:
+        _log(logging.ERROR, "smoke", "cannot read the listener certificate", error_code="certificate_unavailable",
+             step=what, environment=environment.name)
+        raise UpError("smoke: cannot " + what + " (status " + str(res.returncode) + "): "
+                      + (res.stderr or "").strip()[-200:])
+    return value
+
+
+def listener_certificate(runner, env: Dict[str, str], environment):
+    """(PEM certificate and chain, certificate name) of the load balancer HTTPS listener, read from ELBv2 and ACM."""
+    balancer = _aws_read(runner, env, environment, "describe load balancer",
+                         ["elbv2", "describe-load-balancers", "--names", "sumak-" + environment.name,
+                          "--query", "LoadBalancers[0].LoadBalancerArn"])
+    arn = _aws_read(runner, env, environment, "describe listeners",
+                    ["elbv2", "describe-listeners", "--load-balancer-arn", balancer,
+                     "--query", "Listeners[?Port==`443`].Certificates[0].CertificateArn | [0]"])
+    body = _aws_read(runner, env, environment, "get certificate",
+                     ["acm", "get-certificate", "--certificate-arn", arn])
+    name = _aws_read(runner, env, environment, "describe certificate",
+                     ["acm", "describe-certificate", "--certificate-arn", arn, "--query", "Certificate.DomainName"])
+    pem = "\n".join(part for part in (body.get("Certificate"), body.get("CertificateChain")) if part)
+    return pem, name.replace("*", "smoke", 1)
 
 
 def alb_dns(runner, env: Dict[str, str], environment) -> str:
@@ -398,14 +452,15 @@ def alb_dns(runner, env: Dict[str, str], environment) -> str:
     return dns
 
 
-def run_smoke(environment, env: Dict[str, str], runner=access.default_runner, fetch: Callable[[str], int] = default_fetch,
+def run_smoke(environment, env: Dict[str, str], runner=access.default_runner,
+              fetch: Optional[Callable[[str], int]] = None,
               sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
               timeout: float = 300.0, emit: Callable[[str], None] = print) -> int:
     access.setup_logging()
     name = environment.name
     dns = alb_dns(runner, env, environment)
     url = "https://" + dns + SMOKE_PATH
-    _log(logging.WARNING, "smoke", "TLS verification disabled for this call only (self-signed certificate)", environment=name)
+    fetch = fetch or pinned_fetch(*listener_certificate(runner, env, environment))
     deadline, delay, attempt, last = clock() + timeout, 5.0, 0, 0
     while True:
         attempt += 1
