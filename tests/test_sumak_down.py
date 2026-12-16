@@ -22,7 +22,7 @@ from test_sumak_access import FakePopen  # noqa: E402
 QA = environments.ENVIRONMENTS["qa"]
 PROD = environments.ENVIRONMENTS["prod"]
 DEV = environments.ENVIRONMENTS["dev"]
-QA_ID = "183172833766"
+QA_ID = "868979453998"
 TUNNEL = dict(popen=FakePopen(), port_factory=lambda: 45000, probe=lambda p: True, sleep=lambda s: None)
 
 
@@ -130,7 +130,7 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(destroyed, [])
 
     def test_accounts_map_mismatch_refuses(self):
-        # the map records QA as 183172833766; a different (self-consistent) id must not pass
+        # the map records QA as 868979453998; a different (self-consistent) id must not pass
         runner = FakeAws(live="222222222222")
         with self.assertRaises(down.DownError) as ctx:
             run(account="222222222222", confirm="222222222222", runner=runner)

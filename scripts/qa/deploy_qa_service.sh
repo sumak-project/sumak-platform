@@ -21,7 +21,7 @@ case "$service" in
   *) echo "unknown service" >&2; exit 1 ;;
 esac
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 868979453998 ]] || {
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -30,7 +30,7 @@ if [[ "$service" == identity ]]; then
 fi
 namespace=sumak-qa
 prefix="${service^^}"
-image="183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/$release@$digest"
+image="868979453998.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/$release@$digest"
 url="jdbc:postgresql://$DB_HOST:5432/sumak_$service?sslmode=require"
 
 if [[ "$service" == identity ]]; then

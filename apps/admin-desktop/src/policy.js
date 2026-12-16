@@ -13,7 +13,7 @@ const ENVIRONMENTS = {
     selfSigned: true,
   },
   // The DNS name comes first; the optional fallback (SUMAK_FALLBACK_URL) is tried only while it is unreachable.
-  qa: { name: 'SUMAK QA', urls: ['https://alomotolenninqa1.distribuidauce.org'] },
+  qa: { name: 'SUMAK QA', urls: ['https://qa.100-29-99-200.sslip.io'] },
   // The QA name with qa replaced by prod; SUMAK_PROD_URL overrides it once the real name is known.
   prod: { name: 'SUMAK', urls: ['https://alomotolenninprod1.distribuidauce.org'] },
 };

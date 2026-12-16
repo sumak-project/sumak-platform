@@ -16,7 +16,7 @@ class IdentityGadKeyDiscoveryTest(unittest.TestCase):
             bindir = Path(directory)
             (bindir / "aws").write_text(
                 "#!/bin/bash\n"
-                "if [[ \"$*\" == *'sts get-caller-identity'* ]]; then echo 183172833766; "
+                "if [[ \"$*\" == *'sts get-caller-identity'* ]]; then echo 868979453998; "
                 "else echo '{}'; fi\n"
             )
             (bindir / "aws").chmod(0o755)

@@ -12,14 +12,14 @@ rabbitmq_digest="${3:?$usage}"
 for digest in "$kafka_digest" "$keycloak_digest" "$rabbitmq_digest"; do
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256" >&2; exit 1; }
 done
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 868979453998 ]] || {
   echo "not the QA account" >&2; exit 1; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 python3 "$root/scripts/qa/browser_edge.py" --check-origin
 realm_json=$(sed 's|${SUMAK_QA_WEB_ORIGIN}|'"$SUMAK_QA_WEB_ORIGIN"'|g' "$root/infra/k8s/qa/sumak-qa-realm.json")
 namespace=sumak-qa
-registry=183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa
+registry=868979453998.dkr.ecr.us-east-1.amazonaws.com/sumak/qa
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f -
 
 # Creates the Secret if needed and adds only the keys that are missing, so a

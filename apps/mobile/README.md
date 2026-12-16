@@ -15,13 +15,13 @@ scripts/dev/build-apk.sh all      # or dev | qa | prod; output in apps/mobile/di
 | APK | App name | Package | Gateway | Realm |
 | --- | --- | --- | --- | --- |
 | `sumak-dev.apk` | SUMAK DEV | `ec.edu.uce.sumak.dev` | `sumak-dev-1117037935.us-east-1.elb.amazonaws.com` | `sumak-dev` |
-| `sumak-qa.apk` | SUMAK QA | `ec.edu.uce.sumak.qa` | `qa.184-192-217-29.sslip.io` | `sumak-qa` |
+| `sumak-qa.apk` | SUMAK QA | `ec.edu.uce.sumak.qa` | `qa.100-29-99-200.sslip.io` | `sumak-qa` |
 | `sumak-prod.apk` | SUMAK | `ec.edu.uce.sumak` | Configured production gateway | `sumak-prod` |
 
 The three packages install side by side. Settings live in `environments.js`; `APP_ENV` selects one in `app.config.js`. Cleartext traffic is disabled.
 
 - **DEV** trusts a self-signed certificate for the load balancer name only. The build reads the public certificate from `SUMAK_DEV_CA` (default `~/.sumak/tls/dev/selfsigned.crt`); it is not committed. The per-host trust needs Android 7 or later. DEV is reachable only from the allowed operator public IP.
-- QA synthetic registration uses `https://qa.184-192-217-29.sslip.io` by default. Build QA with `scripts/dev/build-apk.sh qa`; `SUMAK_QA_API_URL` overrides its API URL through that build script.
+- QA synthetic registration uses `https://qa.100-29-99-200.sslip.io` by default. Build QA with `scripts/dev/build-apk.sh qa`; `SUMAK_QA_API_URL` overrides its API URL through that build script.
 - **PROD** uses the configured production gateway; synthetic registration is not available on PROD.
 - **DNS first, fallback second (SCRUM-271).** Sign-in tries the configured primary address first. A fallback is used only when the server is unreachable, never for credential or authorization responses. The successful address is retained for that session.
 - Packages use the Expo template's public Android debug keystore for demonstration only, not store distribution.

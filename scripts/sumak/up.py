@@ -398,7 +398,8 @@ def pinned_fetch(pem: str, server_name: str) -> Callable[[str], int]:
         parts = urllib.parse.urlsplit(url)
         connection = _PinnedConnection(parts.hostname or "", parts.port or 443, server_name, context, timeout)
         try:
-            connection.request("GET", parts.path or "/")
+            # The gateway rejects requests without a User-Agent (403), so identify the probe.
+            connection.request("GET", parts.path or "/", headers={"User-Agent": "sumak-smoke"})
             return connection.getresponse().status
         except (OSError, http.client.HTTPException) as exc:
             _log(logging.DEBUG, "smoke", "probe failed", error_code=type(exc).__name__)

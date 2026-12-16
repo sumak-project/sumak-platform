@@ -8,7 +8,7 @@ set -euo pipefail
 
 : "${DB_HOST:?}" "${DB_LOCAL_PORT:?}" "${RDS_CA:?}" "${MASTER_SECRET_ARN:?}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-[[ "$(aws sts get-caller-identity --query Account --output text)" == 183172833766 ]] || {
+[[ "$(aws sts get-caller-identity --query Account --output text)" == 868979453998 ]] || {
   echo "not the QA account" >&2; exit 1; }
 
 umask 077

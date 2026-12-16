@@ -31,6 +31,9 @@ data "aws_route_table" "application" {
   for_each = local.application_subnet_ids
 
   subnet_id = each.value
+
+  # Wait for the route table associations created by the module; otherwise a fresh apply reads before they exist.
+  depends_on = [module.qa_vpc]
 }
 
 resource "aws_route" "application_egress" {
