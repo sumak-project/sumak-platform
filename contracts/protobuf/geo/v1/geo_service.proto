@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package sumak.geo.v1;
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.geo.v1";
+
+// Parish read of geo-svc, used to show parish names for the parish_ref values of incidents and
+// works. Internal gRPC only. Location validation of incidents is event based (IncidentReported,
+// LocationValidated, LocationRejected), not an RPC here.
+service GeoService {
+  // Active parishes of the published territory version.
+  rpc ListParishes(ListParishesRequest) returns (ListParishesResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message ListParishesRequest {
+  RequestContext context = 1;
+}
+
+message ListParishesResponse {
+  repeated Parish parishes = 1;
+}
+
+message Parish {
+  string parish_ref = 1;
+  // Official territory code.
+  string code = 2;
+  string name = 3;
+  int64 territory_version = 4;
+}

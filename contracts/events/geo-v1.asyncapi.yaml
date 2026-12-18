@@ -1,0 +1,74 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Geo Validation Facts
+  version: 1.0.0
+  description: Location validation results owned by geo-svc. No coordinates.
+defaultContentType: application/json
+channels:
+  locationValidated:
+    address: sumak.geo.location-validated.v1
+    x-sumak-consumers: [incident-svc]
+    messages:
+      LocationValidated:
+        $ref: '#/components/messages/LocationValidated'
+  locationRejected:
+    address: sumak.geo.location-rejected.v1
+    x-sumak-consumers: [incident-svc]
+    messages:
+      LocationRejected:
+        $ref: '#/components/messages/LocationRejected'
+operations:
+  publishLocationValidated:
+    action: send
+    channel:
+      $ref: '#/channels/locationValidated'
+  publishLocationRejected:
+    action: send
+    channel:
+      $ref: '#/channels/locationRejected'
+components:
+  messages:
+    LocationValidated:
+      name: LocationValidated
+      description: >-
+        Ordering key is incidentRef. aggregateId is the incidentRef and aggregateVersion repeats the
+        one of the IncidentReported that was validated.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/LocationValidated'
+    LocationRejected:
+      name: LocationRejected
+      description: Same key and versioning as LocationValidated.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/LocationRejected'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    LocationValidated:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [incidentRef, parishRef, territoryVersion]
+          properties:
+            incidentRef: { type: string, format: uuid }
+            parishRef: { type: string, format: uuid }
+            territoryVersion: { type: integer, format: int64, minimum: 1 }
+    LocationRejected:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [incidentRef, reasonCode]
+          properties:
+            incidentRef: { type: string, format: uuid }
+            reasonCode: { type: string, enum: [OUTSIDE_TERRITORY, INSUFFICIENT_ACCURACY] }

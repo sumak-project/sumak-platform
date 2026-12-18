@@ -1,0 +1,50 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Works Facts
+  version: 1.0.0
+  description: Publication facts owned by works-svc. No coordinates.
+defaultContentType: application/json
+channels:
+  workPublished:
+    address: sumak.works.work-published.v1
+    x-sumak-consumers: [notification-svc]
+    messages:
+      WorkPublished:
+        $ref: '#/components/messages/WorkPublished'
+operations:
+  publishWorkPublished:
+    action: send
+    channel:
+      $ref: '#/channels/workPublished'
+components:
+  messages:
+    WorkPublished:
+      name: WorkPublished
+      description: Ordering key is workRef. Consumers keep the highest publicationVersion.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/WorkPublished'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    WorkPublished:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [workRef, parishRef, publicationVersion]
+          properties:
+            workRef: { type: string, format: uuid }
+            parishRef: { type: string, format: uuid }
+            publicationVersion: { type: integer, format: int64, minimum: 1 }
+            incidentRef:
+              type: string
+              format: uuid
+              description: Set only when an operator linked the work to an incident.
