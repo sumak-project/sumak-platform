@@ -2,6 +2,7 @@ package ec.gob.sumak.identity.application;
 
 import ec.gob.sumak.identity.application.port.CommandReceipt;
 import ec.gob.sumak.identity.application.port.CommandReceiptRepository;
+import ec.gob.sumak.identity.application.port.IdempotencyConflictException;
 import ec.gob.sumak.identity.application.port.IdempotencyKey;
 import ec.gob.sumak.identity.application.port.IdentityAccountRepository;
 import ec.gob.sumak.identity.application.port.IdentityEventOutbox;
@@ -278,14 +279,24 @@ public final class InstitutionalFakes {
     public int queries;
 
     @Override
-    public Optional<CommandReceipt> findReceipt(IdempotencyKey key) {
+    public CommandClaim claim(CommandKey key, String digest) {
       queries++;
-      return Optional.ofNullable(results.get(key));
+      var receipt =
+          results.get(new IdempotencyKey(key.scopeKey(), key.operation(), key.commandId()));
+      if (receipt == null) {
+        return new CommandClaim.Acquired();
+      }
+      if (!receipt.requestDigestSha256().equals(digest)) {
+        throw new IdempotencyConflictException(
+            "command key was already used with a different request digest");
+      }
+      return new CommandClaim.Completed(receipt.resourceRef());
     }
 
     @Override
-    public void record(IdempotencyKey key, String digest, UUID resourceRef) {
-      results.put(key, new CommandReceipt(key, digest, resourceRef));
+    public void complete(CommandKey key, String digest, UUID resourceRef) {
+      var id = new IdempotencyKey(key.scopeKey(), key.operation(), key.commandId());
+      results.put(id, new CommandReceipt(id, digest, resourceRef));
     }
   }
 

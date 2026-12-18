@@ -53,6 +53,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("io.grpc:grpc-inprocess")
     testImplementation(testFixtures(project(":libs:sumak-logging")))
+    testImplementation(testFixtures(project(":libs:sumak-service-support")))
     testImplementation(testFixtures(project(":libs:sumak-observability")))
 
     // Integration gate: PostgreSQL Testcontainers + Flyway migration validation (requires Docker at runtime)

@@ -163,13 +163,14 @@ class OptimisticConcurrencyNoBlindRetryTest {
     final List<CommandReceipt> recorded = new ArrayList<>();
 
     @Override
-    public Optional<CommandReceipt> findReceipt(IdempotencyKey key) {
-      return Optional.empty();
+    public CommandClaim claim(CommandKey key, String digest) {
+      return new CommandClaim.Acquired();
     }
 
     @Override
-    public void record(IdempotencyKey key, String requestDigestSha256, UUID resourceRef) {
-      recorded.add(new CommandReceipt(key, requestDigestSha256, resourceRef));
+    public void complete(CommandKey key, String digest, UUID resourceRef) {
+      var id = new IdempotencyKey(key.scopeKey(), key.operation(), key.commandId());
+      recorded.add(new CommandReceipt(id, digest, resourceRef));
     }
   }
 
