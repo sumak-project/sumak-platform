@@ -1,6 +1,7 @@
 plugins {
     id("sumak.java-conventions")
     `java-library`
+    `java-test-fixtures`
 }
 
 description = "Shared technical server support: gRPC lifecycle, credential check, TLS pinning (SCRUM-321)"
@@ -17,6 +18,9 @@ dependencies {
         // Patched transitive gRPC Guava (CVE-2026-102554)
         implementation("com.google.guava:guava:33.7.2-jre")
     }
+
+    // Reusable SOLID ArchUnit rules published to services as test fixtures (SCRUM-333).
+    testFixturesApi("com.tngtech.archunit:archunit:1.3.0")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")
