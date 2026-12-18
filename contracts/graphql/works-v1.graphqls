@@ -1,0 +1,49 @@
+"""Versioned works publication contract. Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "Published works only."
+  works(parishRef: ID, first: Int! = 20, after: String): WorkPage!
+    @requiresAction(name: "works.published.read")
+}
+
+type Mutation {
+  publishWork(input: PublishWorkInput!): WorkPublication!
+    @requiresAction(name: "works.publish")
+    @requiresInstitutionalScope
+}
+
+input PublishWorkInput {
+  workId: ID!
+  incidentRef: ID
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+type WorkPublication {
+  workId: ID!
+  publicationVersion: Int!
+  version: Int!
+}
+
+type WorkPage {
+  items: [WorkCard!]!
+  nextCursor: String
+}
+
+type WorkCard {
+  workId: ID!
+  title: String!
+  parishRef: ID!
+  publicationVersion: Int!
+  publishedAt: DateTime!
+  incidentRef: ID
+}

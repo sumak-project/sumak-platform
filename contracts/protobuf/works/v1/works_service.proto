@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package sumak.works.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.works.v1";
+
+// Publication slice of works-svc. Internal gRPC only; clients reach it through the BFF GraphQL
+// operations `publishWork` and `works`.
+service WorksService {
+  // Publishes an existing draft work and emits WorkPublished. Idempotent by command_id; a stale
+  // expected_version is refused with ABORTED. The caller identity and permission come from the
+  // verified call metadata.
+  rpc PublishWork(PublishWorkRequest) returns (PublishWorkResponse);
+  // Published works only, newest first, keyset pagination.
+  rpc Works(WorksRequest) returns (WorksResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message PublishWorkRequest {
+  RequestContext context = 1;
+  string work_ref = 2;
+  int64 expected_version = 3;
+  // Client idempotency key (UUID).
+  string command_id = 4;
+  // Optional: incident that motivated the work. An incident never creates a work by itself.
+  string incident_ref = 5;
+}
+
+message PublishWorkResponse {
+  string work_ref = 1;
+  int64 publication_version = 2;
+  // Row version after the command.
+  int64 version = 3;
+}
+
+message WorksRequest {
+  RequestContext context = 1;
+  // Optional parish filter.
+  string parish_ref = 2;
+  // Page size, 1..50 (default 20).
+  int32 first = 3;
+  // Opaque cursor returned by the previous page.
+  string after = 4;
+}
+
+message WorksResponse {
+  repeated WorkCard items = 1;
+  // Empty when there is no further page.
+  string next_cursor = 2;
+}
+
+message WorkCard {
+  string work_ref = 1;
+  string title = 2;
+  string parish_ref = 3;
+  int64 publication_version = 4;
+  google.protobuf.Timestamp published_at = 5;
+  // Empty when not linked to an incident.
+  string incident_ref = 6;
+}

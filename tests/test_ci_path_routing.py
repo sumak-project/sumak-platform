@@ -201,6 +201,37 @@ class PathRoutingTest(unittest.TestCase):
             self.assertEqual(result["blocked"], "true")
             self.assertIn("BLOCKED:", result["blocked_reason"])
 
+    def test_planned_consumer_resolves_until_it_has_a_build_file(self):
+        pending = self.root / "services/pending"
+        pending.mkdir()
+        self.config.write_text(json.dumps({
+            "contractSourcePrefixes": ["contracts/protobuf/"],
+            "contractConsumers": {},
+            "plannedContractConsumers": {
+                "contracts/protobuf/pending.proto": [":services:pending"]
+            },
+        }))
+        result = detect_changes.route(["contracts/protobuf/pending.proto"])
+        self.assertEqual((result["blocked"], result["gradle_tasks"]), ("false", ""))
+
+        (pending / "build.gradle").touch()
+        result = detect_changes.route(["contracts/protobuf/pending.proto"])
+        self.assertEqual(result["blocked"], "true")
+
+    def test_every_repository_contract_is_routed_without_blocking(self):
+        repository = Path(__file__).resolve().parents[1]
+        sources = [
+            path.relative_to(repository).as_posix()
+            for folder in ("events", "graphql", "openapi-webhooks", "protobuf")
+            for path in (repository / "contracts" / folder).rglob("*")
+            if path.is_file() and path.name != ".gitkeep"
+        ]
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          repository / "config/ci/path-routing.json"), \
+             patch.object(detect_changes, "REPOSITORY", repository):
+            result = detect_changes.route(sources)
+        self.assertEqual(result["blocked_reason"], "")
+
     def test_deleted_file_is_included_by_git_diff_filter(self):
         with patch.object(detect_changes.subprocess, "run") as run:
             run.return_value.stdout = "services/identity/build.gradle\n"
