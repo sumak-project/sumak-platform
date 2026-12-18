@@ -134,6 +134,24 @@ class DeployTest(unittest.TestCase):
         access.LOG.setLevel(logging.DEBUG)
         self.addCleanup(access.LOG.removeHandler, self.handler)
 
+    def test_configmap_adds_otlp_endpoint_only_to_six_qa_applications(self):
+        applications = ("identity-svc", "config-svc", "citizen-profile-svc",
+                        "notification-svc", "bff-admin", "api-gateway")
+        expected = "http://otel-collector:4317"
+        for app in applications:
+            with self.subTest(application=app):
+                manifest = deploy.configmap(app + "-env", "sumak-qa", {})
+                self.assertEqual(manifest["data"]["OTEL_EXPORTER_OTLP_ENDPOINT"], expected)
+        for name, namespace in (
+            ("urna-env", "sumak-qa"),
+            ("identity-svc-env", "sumak-dev"),
+            ("identity-svc-env", "sumak-prod"),
+            ("other-env", "sumak-qa"),
+        ):
+            with self.subTest(name=name, namespace=namespace):
+                manifest = deploy.configmap(name, namespace, {})
+                self.assertNotIn("OTEL_EXPORTER_OTLP_ENDPOINT", manifest["data"])
+
     # -- ordering and digest-only references
     def test_full_order_platform_services_edge(self):
         make_repo(self.root)

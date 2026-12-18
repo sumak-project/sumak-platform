@@ -1,11 +1,11 @@
 # ADR-0008: OpenTelemetry as the Single Instrumentation Standard behind a Decoupled Collector
 
-- **Record status:** `Accepted` (decision); implementation `pendiente`
+- **Record status:** `Accepted` (decision); QA exception approved 2026-12-13 (SCRUM-311)
 - **Decision approval:** project owner direction, 2026-12-06
 - **Decision date:** 2026-12-06
 - **Jira:** SCRUM-190 (this ADR); implementation SCRUM-191..198
 - **Decision owner:** SUMAK platform architecture
-- **Runtime evidence:** none. Nothing is deployed in AWS in this phase; every runtime statement below is `propuesto`, `pendiente` or `NOT_RUN`.
+- **Runtime evidence:** see SCRUM-311 for QA; the original assessment below predates that deployment.
 - **Supersedes in part:** the telemetry sentence of `docs/09_DevOps/04_Observabilidad_SLO_alertas_y_costos.md` ("Micrometer/OpenTelemetry + Prometheus/Grafana/CloudWatch si permisos"), which left the instrumentation and backend open.
 
 ## Context
@@ -19,11 +19,30 @@
 ## Decision
 
 1. **OpenTelemetry is the single instrumentation standard** for every service, adapter, handler, job, function and script: traces, metrics, and the ids used for log correlation. `trace_id` and `span_id` in logs come from the active OpenTelemetry span context; `correlation_id` remains the SUMAK business correlation id (MDC) and is also set as a span attribute.
-2. **Services speak only OTLP** (gRPC or HTTP) to an **OpenTelemetry Collector**, using the AWS Distro for OpenTelemetry (ADOT) build. Services never call X-Ray, CloudWatch, Loki, Tempo, Prometheus or vendor SDKs directly. An ArchUnit rule enforcing this is planned in SCRUM-191 (`pendiente`).
+2. **Services speak only OTLP** (gRPC or HTTP) to an **OpenTelemetry Collector**, using ADOT by default with the QA exception below. Services never call X-Ray, CloudWatch, Loki, Tempo, Prometheus or vendor SDKs directly.
 3. **Initial backends: CloudWatch** (logs; metrics through EMF) **and AWS X-Ray** (traces). They are configured **only in the Collector** (exporters, credentials, region). No service holds backend configuration.
 4. **The Collector is the decoupling point.** Grafana, Loki, Tempo or Prometheus can be added or can replace backends by Collector configuration only (OTLP, OTLP/HTTP, Prometheus remote write, Loki exporters). No service code or image changes.
 5. **Urna exclusion** (below) and **sensitive attribute rules** (below) are mandatory.
 6. Nothing is deployed to AWS until the user approves it explicitly.
+
+## QA exception (SCRUM-311, 2026-12-13)
+
+ADOT v0.51.0 failed Trivy with four HIGH findings. QA uses the upstream
+`otel/opentelemetry-collector-contrib:0.167.0` linux/amd64 digest pinned in
+`scripts/sumak/images.py`, scanned before mirroring to immutable QA ECR.
+This keeps `awsxray`, `awsemf` and `awscloudwatchlogs` without a custom build,
+but gives up AWS distribution testing and ships unused components. Revalidate
+configuration and vulnerabilities on each upgrade. If no upstream digest clears
+the gate, build only the required components with ocb and patched Go.
+
+Use one private gateway to conserve node resources. Only the six named QA
+applications are accepted; no host log mounts, Grafana, or static credentials.
+OTLP logs require an application exporter; stdout alone is not ingested.
+Seven-day retention covers both CloudWatch log groups. Extracted metrics follow
+CloudWatch retention; [X-Ray retains traces for 30 days, not adjustable](https://docs.aws.amazon.com/general/latest/gr/xray.html).
+The QA smoke reached OTLP but the node role denied log and trace writes.
+Application rollout is blocked pending a permitted workload identity.
+See the [runbook](../../scripts/qa/README.md).
 
 ## Options considered
 
@@ -123,7 +142,7 @@ The change is documentation and standard only until implementation. If the Colle
 
 ## Evidence language
 
-Everything about runtime behavior, permissions, cost, sampling results, Collector deployment and parity is `propuesto`, `pendiente` or `NOT_RUN`. Nothing is deployed. This ADR is not evidence that any gate passes.
+Only the checks recorded in SCRUM-311 establish QA runtime evidence. Cost, sampling outcomes and parity remain unverified. This ADR is not evidence that any gate passes.
 
 ## References
 

@@ -1,5 +1,46 @@
 # QA environment operator runbook (SCRUM-295)
 
+## SCRUM-311: QA OpenTelemetry Collector
+
+The QA `ecr-platform` Terraform root provisions the `otel-collector` ECR
+repository and CloudWatch log groups `/sumak/qa/otel/logs` and
+`/sumak/qa/otel/emf`, each with seven-day retention. Build and push the approved
+image to its immutable ECR digest:
+
+```sh
+./sumak images qa --only otel-collector
+```
+
+Deploy that exact digest to the QA namespace (replace the placeholder with the
+digest value, `sha256:...`, not a mutable tag):
+
+```sh
+helm upgrade --install otel-collector infra/helm/qa-otel \
+  -n sumak-qa --atomic --wait --timeout 5m \
+  --set-string imageDigest='<ECR digest>'
+```
+
+Before rolling applications, confirm the Collector's existing AWS identity can
+create streams and write events in both groups and send X-Ray segments. A ready
+pod or OTLP success response does not establish delivery. If denied, stop before
+rolling services; never inject operator credentials into pods.
+
+QA service configuration uses OTLP gRPC at `http://otel-collector:4317`;
+configure it through the QA deployment ConfigMaps/scripts, not by adding
+service-specific AWS exporters. Keep the Collector private, exclude urna, and
+apply the approved sanitization and sampling configuration. Verify the
+deployment and config before relying on telemetry. Smoke-check Collector
+readiness and send synthetic telemetry from an authorized QA workload; verify
+synthetic log and EMF records in their respective groups and a synthetic trace
+in X-Ray. Do not use real personal data or include secrets in commands/logs.
+
+If rollout or smoke checks fail, `--atomic` rolls back a failed Helm upgrade;
+otherwise restore the prior reviewed chart values and pinned image digest with
+the same Helm command. Confirm the previous release is healthy and repeat the
+synthetic smoke check. Do not perform AWS operations without separate
+authorization. Image build/push, Helm rollout, and backend smoke evidence remain
+**NOT_RUN** absent an authorized run.
+
 ## SCRUM-310: Persistent QA RabbitMQ and Kafka data
 
 The QA EKS root defines one encrypted, private, metered One Zone EFS filesystem

@@ -1,0 +1,73 @@
+{{- if or (ne .Release.Namespace "sumak-qa") (not (regexMatch "^sha256:[0-9a-f]{64}$" .Values.imageDigest)) }}
+{{- fail "sumak-qa namespace and scanned ECR imageDigest required" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector
+data:
+  collector.yaml: |
+{{ .Files.Get "collector.yaml" | indent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+spec:
+  type: ClusterIP
+  selector: {app: otel-collector}
+  ports:
+    - {name: grpc, port: 4317}
+    - {name: http, port: 4318}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: 240
+  selector:
+    matchLabels: {app: otel-collector}
+  template:
+    metadata:
+      labels: {app: otel-collector}
+      annotations:
+        checksum/config: {{ .Files.Get "collector.yaml" | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      nodeSelector: {kubernetes.io/arch: amd64}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: collector
+          image: "183172833766.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/otel-collector@{{ .Values.imageDigest }}"
+          args: ["--config=/etc/otel/collector.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: GOMEMLIMIT, value: 160MiB}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          startupProbe:
+            httpGet: {path: /, port: 13133}
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet: {path: /, port: 13133}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /, port: 13133}
+            periodSeconds: 15
+          volumeMounts:
+            - {name: config, mountPath: /etc/otel, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: otel-collector}

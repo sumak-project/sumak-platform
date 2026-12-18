@@ -101,6 +101,9 @@ if [[ "$component" == api-gateway ]] &&
   kubectl get secret api-gateway-notify --namespace "$namespace" >/dev/null 2>&1; then
   notify_args=(--set-string config.existingSecret=api-gateway-notify)
 fi
+env_args+=(--from-literal="OTEL_SERVICE_NAME=$component"
+  --from-literal=OTEL_TRACES_SAMPLER=parentbased_traceidratio --from-literal=OTEL_TRACES_SAMPLER_ARG=1.0
+  --from-literal=OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 --from-literal=OTEL_EXPORTER_OTLP_PROTOCOL=grpc)
 kubectl create configmap "$component-env" --namespace "$namespace" "${env_args[@]}" \
   --dry-run=client -o yaml | kubectl apply -f -
 

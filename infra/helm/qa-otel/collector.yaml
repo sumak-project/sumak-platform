@@ -1,0 +1,83 @@
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+receivers:
+  otlp:
+    protocols:
+      grpc: {endpoint: "0.0.0.0:4317"}
+      http: {endpoint: "0.0.0.0:4318"}
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 192
+    spike_limit_mib: 48
+  filter/applications:
+    error_mode: propagate
+    # Fail closed for missing, unknown and ballot-box service names.
+    trace_conditions:
+      - &exclude 'resource.attributes["service.name"] == nil or not IsMatch(resource.attributes["service.name"], "^(identity-svc|citizen-profile-svc|notification-svc|config-svc|api-gateway|bff-admin)$$")'
+    metric_conditions: [*exclude]
+    log_conditions: [*exclude]
+  transform/minimize:
+    # Application exporters sanitize values. Keep only known metadata here.
+    error_mode: propagate
+    trace_statements:
+      - &resource
+        context: resource
+        statements:
+          - 'keep_keys(resource.attributes, ["service.name", "service.version", "deployment.environment", "deployment.environment.name"])'
+      - context: span
+        statements:
+          - 'keep_keys(span.attributes, ["correlation_id", "http.request.method", "http.response.status_code", "rpc.system", "rpc.service", "rpc.method", "error.type"])'
+          - 'set(span.status.message, "")'
+      - context: spanevent
+        statements:
+          - 'keep_keys(spanevent.attributes, ["exception.type"])'
+    metric_statements:
+      - *resource
+      - context: datapoint
+        statements:
+          - 'keep_keys(datapoint.attributes, ["operation", "status", "outcome"])'
+    log_statements:
+      - *resource
+      - context: log
+        statements:
+          - 'keep_keys(log.attributes, ["correlation_id", "operation", "duration_ms", "error_code", "severity"])'
+  batch:
+    timeout: 2s
+    send_batch_size: 128
+    send_batch_max_size: 256
+exporters:
+  awsxray:
+    region: us-east-1
+  awsemf:
+    region: us-east-1
+    namespace: SUMAK/QA
+    log_group_name: /sumak/qa/otel/emf
+    log_stream_name: metrics
+    dimension_rollup_option: NoDimensionRollup
+    metric_declarations:
+      - dimensions: [[]]
+        metric_name_selectors: [".*"]
+  awscloudwatchlogs:
+    region: us-east-1
+    log_group_name: /sumak/qa/otel/logs
+    log_stream_name: applications
+    sending_queue: {queue_size: 32, num_consumers: 2}
+service:
+  extensions: [health_check]
+  telemetry:
+    logs: {encoding: json, level: info}
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/applications, transform/minimize, batch]
+      exporters: [awsxray]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/applications, transform/minimize, batch]
+      exporters: [awsemf]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/applications, transform/minimize, batch]
+      exporters: [awscloudwatchlogs]

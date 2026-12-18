@@ -212,6 +212,12 @@ def _meta(name: str, namespace: str) -> dict:
 
 
 def configmap(name: str, namespace: str, data: Mapping[str, str]) -> dict:
+    if namespace == "sumak-qa" and name in {c + "-env" for c in SERVICES + EDGE}:
+        _log(logging.INFO, "configure_otlp", "using QA OTLP gateway", component=name[:-4])
+        data = dict(data, SUMAK_ENV="qa", OTEL_SERVICE_NAME=name[:-4],
+                    OTEL_TRACES_SAMPLER="parentbased_traceidratio", OTEL_TRACES_SAMPLER_ARG="1.0",
+                    OTEL_EXPORTER_OTLP_ENDPOINT="http://otel-collector:4317",
+                    OTEL_EXPORTER_OTLP_PROTOCOL="grpc")
     return {"apiVersion": "v1", "kind": "ConfigMap", "metadata": _meta(name, namespace), "data": dict(data)}
 
 

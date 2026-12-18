@@ -173,6 +173,9 @@ if [[ ( "$service" == config || "$service" == notification ) && -n "${NOTIFY_WEB
     webhook_keys=(NOTIFICATION_N8N_WEBHOOK_URL NOTIFICATION_N8N_WEBHOOK_CREDENTIAL NOTIFICATION_N8N_WEBHOOK_HMAC_KEY)
   fi
 fi
+env_args+=(--from-literal="OTEL_SERVICE_NAME=$release"
+  --from-literal=OTEL_TRACES_SAMPLER=parentbased_traceidratio --from-literal=OTEL_TRACES_SAMPLER_ARG=1.0
+  --from-literal=OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317 --from-literal=OTEL_EXPORTER_OTLP_PROTOCOL=grpc)
 kubectl create configmap "$release-env" --namespace "$namespace" "${env_args[@]}" \
   --dry-run=client -o yaml | kubectl apply -f -
 
