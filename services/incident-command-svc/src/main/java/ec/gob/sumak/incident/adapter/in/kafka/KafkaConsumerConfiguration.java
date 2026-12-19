@@ -1,6 +1,7 @@
 package ec.gob.sumak.incident.adapter.in.kafka;
 
 import ec.gob.sumak.incident.adapter.IncidentTelemetry;
+import ec.gob.sumak.incident.adapter.IncidentTopics;
 import ec.gob.sumak.incident.application.LocationResult;
 import ec.gob.sumak.incident.application.LocationResultService;
 import ec.gob.sumak.messaging.KafkaDeadLetterSender;
@@ -29,10 +30,12 @@ class KafkaConsumerConfiguration {
   @Bean(destroyMethod = "close")
   KafkaDeadLetterSender locationDeadLetterSender(
       @Value("${sumak.incident.kafka.bootstrap-servers}") String bootstrapServers,
-      @Value("${sumak.incident.kafka.dlq-topic}") String dlqTopic) {
+      @Value("${sumak.incident.kafka.dlq-topic}") String dlqTopic,
+      @Value("${SUMAK_ENV:dev}") String environment) {
     return KafkaDeadLetterSender.connect(
         bootstrapServers,
-        new KafkaDeadLetterSender.Origin(LOG, "incident-svc", dlqTopic, Clock.systemUTC()));
+        new KafkaDeadLetterSender.Origin(
+            LOG, "incident-svc", IncidentTopics.qualify(environment, dlqTopic), Clock.systemUTC()));
   }
 
   @Bean
@@ -42,9 +45,12 @@ class KafkaConsumerConfiguration {
       IncidentTelemetry telemetry,
       @Value("${sumak.incident.kafka.bootstrap-servers}") String bootstrapServers,
       @Value("${sumak.incident.kafka.group-id}") String groupId,
-      @Value("${sumak.incident.kafka.location-validated-topic}") String validatedTopic,
-      @Value("${sumak.incident.kafka.location-rejected-topic}") String rejectedTopic,
+      @Value("${sumak.incident.kafka.location-validated-topic}") String validatedAddress,
+      @Value("${sumak.incident.kafka.location-rejected-topic}") String rejectedAddress,
+      @Value("${SUMAK_ENV:dev}") String environment,
       @Value("${sumak.incident.kafka.pause-duration:PT30S}") Duration pauseDuration) {
+    String validatedTopic = IncidentTopics.qualify(environment, validatedAddress);
+    String rejectedTopic = IncidentTopics.qualify(environment, rejectedAddress);
     var processor =
         new LocationResultProcessor(
             service,

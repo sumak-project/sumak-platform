@@ -87,7 +87,9 @@ class LocationResultProcessorTest {
           "not json",
           "{}",
           envelope(incident, "\"reasonCode\":\"OTHER\""),
-          envelope(UUID.randomUUID(), "\"reasonCode\":\"OUTSIDE_TERRITORY\"")
+          envelope(UUID.randomUUID(), "\"reasonCode\":\"OUTSIDE_TERRITORY\""),
+          envelope(incident, "\"reasonCode\":\"OUTSIDE_TERRITORY\"")
+              .replace("\"aggregateVersion\":1", "\"aggregateVersion\":99999999999999999999")
         }) {
       assertThat(processor.process(record("no", json)))
           .isEqualTo(LocationResultProcessor.Decision.COMMIT);
@@ -95,7 +97,12 @@ class LocationResultProcessorTest {
 
     assertThat(dead)
         .extracting(DeadLetter::errorCode)
-        .containsExactly("EVENT_MALFORMED", "EVENT_MALFORMED", "EVENT_MALFORMED", "EVENT_REJECTED");
+        .containsExactly(
+            "EVENT_MALFORMED",
+            "EVENT_MALFORMED",
+            "EVENT_MALFORMED",
+            "EVENT_REJECTED",
+            "EVENT_MALFORMED");
     assertThat(store.statusChanges).isEmpty();
   }
 
