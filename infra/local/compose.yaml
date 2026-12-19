@@ -400,7 +400,7 @@ services:
     command:
       - |
         set -e
-        for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 dev.sumak.notification.restricted.v1 sumak.config.configuration-rule-published.v1; do
+        for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 dev.sumak.notification.restricted.v1 sumak.config.configuration-rule-published.v1 sumak.incident.incident-status-changed.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 1 --replication-factor 1
         done
     depends_on:
@@ -654,7 +654,7 @@ services:
       NOTIFICATION_TELEGRAM_INBOUND_SECRET: ${SUMAK_TELEGRAM_LINK_HMAC_KEY:?}
       # Domain events consumed from Kafka (restricted topics + config rule published) with a dead-letter topic.
       NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      NOTIFICATION_KAFKA_TOPICS: dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1
+      NOTIFICATION_KAFKA_TOPICS: dev.sumak.identity.restricted.v1,dev.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1,sumak.incident.incident-status-changed.v1
       NOTIFICATION_KAFKA_DLQ_TOPIC: dev.sumak.notification.dlq.v1
       # Outbox relay of NotificationCreated / NotificationRead (SCRUM-223): topic and switch come only from the environment (no default in the image); the broker is NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS.
       NOTIFICATION_OUTBOX_RELAY_ENABLED: "true"

@@ -108,6 +108,13 @@ class EventNotificationMapperTest {
   }
 
   @Test
+  void anIncidentStatusChangeWithoutRecipientIsNeverSentToTheAggregate() {
+    assertThatThrownBy(
+            () -> mapper.map(event("IncidentStatusChanged", account, Map.of("status", "ACCEPTED"))))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void everySupportedTypeIsMapped() {
     for (String type : EventNotificationMapper.SUPPORTED) {
       var payload =
@@ -115,7 +122,8 @@ class EventNotificationMapperTest {
               "status", "ACTIVE",
               "ruleCode", "R",
               "version", "1",
-              "effectiveFrom", "2026-12-08T00:00:00Z");
+              "effectiveFrom", "2026-12-08T00:00:00Z",
+              "recipientRef", account.toString());
       assertThat(mapper.map(event(type, account, payload))).as(type).isPresent();
     }
   }

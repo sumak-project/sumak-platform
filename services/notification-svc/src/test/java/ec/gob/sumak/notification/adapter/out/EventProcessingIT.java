@@ -101,7 +101,8 @@ class EventProcessingIT {
             "CONFIG_RULE_PUBLISHED",
             "LOGIN_SUCCEEDED",
             "LOGOUT_SUCCEEDED",
-            "SESSION_REPLACED");
+            "SESSION_REPLACED",
+            "INCIDENT_STATUS_CHANGED");
     for (String channel : List.of("IN_APP", "TELEGRAM")) {
       for (String code : codes) {
         var templates =
@@ -124,7 +125,7 @@ class EventProcessingIT {
       }
     }
     assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_template", Integer.class))
-        .isEqualTo(32);
+        .isEqualTo(35);
   }
 
   @Test
@@ -163,6 +164,29 @@ class EventProcessingIT {
         .containsExactly("SENT");
     assertThat(SENT).hasSize(before + 1);
     assertThat(SENT.get(before).chatId()).isEqualTo("777");
+  }
+
+  @Test
+  void anIncidentStatusChangeUsesTheNewTemplateOnceOnTheSeededSchema() {
+    var user = UUID.randomUUID();
+    var event =
+        new DomainEvent(
+            UUID.randomUUID(),
+            "IncidentStatusChanged",
+            Instant.parse("2026-12-19T12:00:00Z"),
+            UUID.randomUUID(),
+            Map.of("recipientRef", user.toString(), "status", "ACCEPTED"));
+
+    assertThat(service.process(event)).isEqualTo(ProcessDomainEventService.Outcome.PROCESSED);
+    assertThat(service.process(event)).isEqualTo(ProcessDomainEventService.Outcome.DUPLICATE);
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT t.version FROM notification_inbox n JOIN notification_template t"
+                    + " ON t.id = n.template_id WHERE n.recipient_ref = ?",
+                Integer.class,
+                user))
+        .containsExactly(2);
   }
 
   @Test

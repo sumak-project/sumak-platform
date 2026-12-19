@@ -57,6 +57,7 @@ class N8nWorkflowTest(unittest.TestCase):
         for template in ("IDENTITY_LINKED", "ROLE_ASSIGNMENT_CHANGED", "ACCOUNT_SUSPENDED",
                          "PROFILE_COMPLETED", "PROFILE_UPDATED", "CONSENT_CHANGED",
                          "LOGIN_SUCCEEDED", "LOGOUT_SUCCEEDED", "SESSION_REPLACED",
+                         "INCIDENT_STATUS_CHANGED",
                          "CONFIG_RULE_PUBLISHED"):
             self.assertIn(template, code)
         self.assertIn("RECIPIENT_CHAT", code)
