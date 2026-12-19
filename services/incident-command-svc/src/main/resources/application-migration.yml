@@ -1,0 +1,14 @@
+# One-off schema migration: migrates sumak_incident_write and exits.
+# The database bootstrap must create the postgis extension first (it needs a superuser).
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    user: ${INCIDENT_DB_MIGRATION_USERNAME}
+    password: ${INCIDENT_DB_MIGRATION_PASSWORD}
+    # The postgis extension already put its own table in the schema.
+    baseline-on-migrate: true
+    baseline-version: "0"
+    init-sqls:
+      - SET ROLE incident_owner
