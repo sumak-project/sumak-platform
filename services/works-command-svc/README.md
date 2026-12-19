@@ -23,3 +23,7 @@ Database `sumak_works_write` with `works_owner`, `works_migration` and `works_ru
 `migration` profile (`WORKS_DB_MIGRATION_USERNAME`, `WORKS_DB_MIGRATION_PASSWORD`). Runtime variables:
 `WORKS_DB_URL`, `WORKS_DB_USERNAME`, `WORKS_DB_PASSWORD`, `WORKS_OUTBOX_RELAY_ENABLED` (default `false`) and
 `WORKS_KAFKA_BOOTSTRAP_SERVERS`. The database bootstrap, image list and deployment wiring are not part of this slice.
+
+## Synthetic seed data
+
+Draft works for local and demo use are not applied by default. To load them, run the migration with `WORKS_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed`. Never set it in PROD.
