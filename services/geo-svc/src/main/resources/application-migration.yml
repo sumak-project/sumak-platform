@@ -1,0 +1,10 @@
+# One-off schema migration: migrates sumak_geo and exits. The postgis extension must already exist.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    user: ${GEO_DB_MIGRATION_USERNAME}
+    password: ${GEO_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE geo_owner
