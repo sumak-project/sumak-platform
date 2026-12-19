@@ -23,7 +23,7 @@ final class LocationResultParser {
       throw new IllegalArgumentException("aggregateId must be the incidentRef");
     }
     var version = root.path("aggregateVersion");
-    if (!version.isIntegralNumber() || version.asLong() < 1) {
+    if (!version.isIntegralNumber() || !version.canConvertToLong() || version.asLong() < 1) {
       throw new IllegalArgumentException("aggregateVersion is invalid");
     }
     UUID parish = null;
