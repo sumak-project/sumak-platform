@@ -41,7 +41,10 @@ final class IncidentReportedParser {
       throw new MalformedEventException("field occurredAt is invalid");
     }
     JsonNode version = root.get("aggregateVersion");
-    if (version == null || !version.isIntegralNumber() || version.asLong() < 1) {
+    if (version == null
+        || !version.isIntegralNumber()
+        || !version.canConvertToLong()
+        || version.asLong() < 1) {
       throw new MalformedEventException("field aggregateVersion is invalid");
     }
     if (text(root, "category").length() > MAX_CATEGORY) {

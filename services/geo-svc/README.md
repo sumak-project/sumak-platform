@@ -10,7 +10,11 @@ decision [ADR-0022](../../architecture/decisions/ADR-0022-event-based-incident-l
 - gRPC `sumak.geo.v1.GeoService/ListParishes` (service credential, fail closed).
 - The reported point is never stored, logged or traced.
 
-The seeded territory is **synthetic** (RF-CFG-07 parish names, invented codes and rectangles).
+The optional seed territory is **synthetic** (RF-CFG-07 parish names, invented codes and
+rectangles). It is not loaded by default: set
+`GEO_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed` on the migration run of a local or
+DEV database. Never set it in QA or PROD. Once loaded, keep the same value on later migration runs,
+otherwise Flyway validation reports the seed as missing.
 
 ## Configuration
 

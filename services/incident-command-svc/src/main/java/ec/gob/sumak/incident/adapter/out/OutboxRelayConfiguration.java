@@ -1,6 +1,7 @@
 package ec.gob.sumak.incident.adapter.out;
 
 import ec.gob.sumak.incident.adapter.IncidentTelemetry;
+import ec.gob.sumak.incident.adapter.IncidentTopics;
 import ec.gob.sumak.incident.application.OutboxRelayService;
 import ec.gob.sumak.logging.CorrelationId;
 import ec.gob.sumak.messaging.OutboxKafkaSender;
@@ -31,12 +32,16 @@ class OutboxRelayConfiguration {
       @Value("${sumak.incident.outbox.kafka.bootstrap-servers:}") String bootstrapServers,
       @Value("${sumak.incident.outbox.reported-topic}") String reportedTopic,
       @Value("${sumak.incident.outbox.status-changed-topic}") String statusChangedTopic,
+      @Value("${SUMAK_ENV:dev}") String environment,
       IncidentTelemetry telemetry) {
     if (bootstrapServers.isBlank()) {
       throw new IllegalStateException("Kafka bootstrap servers are required by the relay");
     }
     return new KafkaEventPublisher(
-        OutboxKafkaSender.producer(bootstrapServers), telemetry, reportedTopic, statusChangedTopic);
+        OutboxKafkaSender.producer(bootstrapServers),
+        telemetry,
+        IncidentTopics.qualify(environment, reportedTopic),
+        IncidentTopics.qualify(environment, statusChangedTopic));
   }
 
   @Bean

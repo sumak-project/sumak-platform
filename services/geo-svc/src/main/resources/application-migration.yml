@@ -4,6 +4,8 @@ spring:
     web-application-type: none
   flyway:
     enabled: true
+    # Append ,classpath:db/seed only where the synthetic territory is wanted (never QA or PROD).
+    locations: ${GEO_FLYWAY_LOCATIONS:classpath:db/migration}
     user: ${GEO_DB_MIGRATION_USERNAME}
     password: ${GEO_DB_MIGRATION_PASSWORD}
     init-sqls:

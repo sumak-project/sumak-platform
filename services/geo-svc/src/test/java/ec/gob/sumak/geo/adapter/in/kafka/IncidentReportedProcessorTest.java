@@ -65,6 +65,20 @@ class IncidentReportedProcessorTest {
   }
 
   @Test
+  void aggregateVersionOutsideTheLongRangeIsDeadLettered() {
+    var json =
+        new String(
+            Samples.incidentReported(UUID.randomUUID(), UUID.randomUUID()), StandardCharsets.UTF_8);
+    var huge = json.replaceFirst("(\"aggregateVersion\"\\s*:\\s*)\\d+", "$199999999999999999999");
+    assertThat(huge).isNotEqualTo(json);
+
+    assertThat(processor.process(record(huge.getBytes(StandardCharsets.UTF_8))))
+        .isEqualTo(Decision.COMMIT);
+    assertThat(deadLetters).containsExactly("EVENT_MALFORMED");
+    assertThat(geo.events).isEmpty();
+  }
+
+  @Test
   void reusedEventIdIsDeadLettered() {
     UUID eventId = UUID.randomUUID();
     processor.process(record(Samples.incidentReported(eventId, UUID.randomUUID())));

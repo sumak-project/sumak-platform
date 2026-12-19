@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.output.MigrateResult;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -20,6 +21,10 @@ public final class GeoDatabase {
   private GeoDatabase() {}
 
   public static PostgreSQLContainer<?> start() throws SQLException {
+    return start("classpath:db/migration", "classpath:db/seed");
+  }
+
+  public static PostgreSQLContainer<?> start(String... locations) throws SQLException {
     var postgres =
         new PostgreSQLContainer<>(
             DockerImageName.parse("postgis/postgis:16-3.4-alpine")
@@ -47,15 +52,17 @@ public final class GeoDatabase {
           "ALTER DEFAULT PRIVILEGES FOR ROLE geo_owner IN SCHEMA public GRANT SELECT, INSERT,"
               + " UPDATE, DELETE ON TABLES TO geo_runtime");
     }
-    var result =
-        Flyway.configure()
-            .dataSource(url(postgres), MIGRATION_USER, MIGRATION_PASSWORD)
-            .initSql("SET ROLE geo_owner")
-            .locations("classpath:db/migration")
-            .load()
-            .migrate();
-    assertThat(result.success).isTrue();
+    assertThat(migrate(postgres, locations).success).isTrue();
     return postgres;
+  }
+
+  public static MigrateResult migrate(PostgreSQLContainer<?> postgres, String... locations) {
+    return Flyway.configure()
+        .dataSource(url(postgres), MIGRATION_USER, MIGRATION_PASSWORD)
+        .initSql("SET ROLE geo_owner")
+        .locations(locations)
+        .load()
+        .migrate();
   }
 
   public static String url(PostgreSQLContainer<?> postgres) {
@@ -69,6 +76,10 @@ public final class GeoDatabase {
         + postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)
         + "/"
         + database;
+  }
+
+  static Connection admin(PostgreSQLContainer<?> postgres) throws SQLException {
+    return admin(postgres, DATABASE);
   }
 
   private static Connection admin(PostgreSQLContainer<?> postgres, String database)

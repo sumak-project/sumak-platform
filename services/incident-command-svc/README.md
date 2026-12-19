@@ -23,6 +23,9 @@ own incidents. Contracts: [`contracts/incident`](../../contracts/incident/README
 - Settings are the `INCIDENT_*` variables in `src/main/resources/application.yml`. The relay is off
   until `INCIDENT_OUTBOX_RELAY_ENABLED=true`; the consumer is off without
   `INCIDENT_KAFKA_BOOTSTRAP_SERVERS`.
+- Topics are `{env}.` plus the configured name (AsyncAPI address by default), with `{env}` taken
+  from `SUMAK_ENV` (`dev`, `qa`, `prod`; anything else is `dev`), as in `geo-svc`. The `*_TOPIC`
+  variables must not include the prefix.
 - Database `sumak_incident_write`, roles `incident_owner`, `incident_migration`,
   `incident_runtime`. The bootstrap must create the `postgis` extension with a superuser before the
   `migration` profile runs.
