@@ -1,0 +1,36 @@
+# incident-command-svc
+
+Command module of `incident-svc`, first slice
+([SCRUM-336](https://sumak-project.atlassian.net/browse/SCRUM-336)): citizens report and query their
+own incidents. Contracts: [`contracts/incident`](../../contracts/incident/README.md). Design:
+[ADR-0022](../../architecture/decisions/ADR-0022-event-based-incident-location-validation.md),
+[ADR-0010](../../architecture/decisions/ADR-0010-saga-outbox-idempotency.md). Data dictionary:
+`docs/10_Datos/incident-command-svc.md`.
+
+## Behavior
+
+- gRPC `ReportIncident`, `GetIncident`, `MyIncidents`, behind the service credential of the BFF,
+  which supplies `account_ref`. Another account's incident is `NOT_FOUND`.
+- A report is stored as `VALIDATING` with `IncidentReported` in the outbox, idempotent by
+  `command_id` and by (account, `client_operation_id`). No call to `geo-svc`.
+- `LocationValidated` / `LocationRejected` move it to `PENDING` / `REJECTED` and emit
+  `IncidentStatusChanged`, with inbox deduplication. An incident never creates a work.
+- The `IncidentReported` outbox row (the only one with GPS) is deleted as soon as the broker
+  acknowledges it.
+
+## Operation
+
+- Settings are the `INCIDENT_*` variables in `src/main/resources/application.yml`. The relay is off
+  until `INCIDENT_OUTBOX_RELAY_ENABLED=true`; the consumer is off without
+  `INCIDENT_KAFKA_BOOTSTRAP_SERVERS`.
+- Database `sumak_incident_write`, roles `incident_owner`, `incident_migration`,
+  `incident_runtime`. The bootstrap must create the `postgis` extension with a superuser before the
+  `migration` profile runs.
+- A report still `VALIDATING` after 24 hours logs `VALIDATION_STALE` at `ERROR`. Its timeout or
+  republication is not defined yet (required before production use).
+- If the relay is off or the broker is down, unpublished rows keep the point past 24 hours.
+
+## Not included
+
+Assignment, later status transitions, media, authorized category catalog, age rules, Dockerfile,
+local stack wiring and any AWS deploy. `description` is limited to 4000 characters.
