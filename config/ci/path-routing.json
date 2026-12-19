@@ -25,7 +25,8 @@
     "contracts/protobuf/identity/v1/identity_service.proto": [
       ":services:identity-svc",
       ":services:config-svc",
-      ":platform:bff-admin"
+      ":platform:bff-admin",
+      ":services:works-command-svc"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc",
@@ -60,7 +61,8 @@
       ":services:notification-svc"
     ],
     "contracts/events/works-v1.asyncapi.yaml": [
-      ":services:notification-svc"
+      ":services:notification-svc",
+      ":services:works-command-svc"
     ],
     "contracts/graphql/incident-v1.graphqls": [
       ":platform:api-gateway"
@@ -70,7 +72,8 @@
       ":platform:bff-admin"
     ],
     "contracts/protobuf/works/v1/works_service.proto": [
-      ":platform:bff-admin"
+      ":platform:bff-admin",
+      ":services:works-command-svc"
     ]
   },
   "plannedContractConsumers": {

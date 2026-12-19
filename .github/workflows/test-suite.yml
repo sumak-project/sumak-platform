@@ -54,6 +54,7 @@ jobs:
             :services:citizen-profile-svc:test \
             :services:identity-svc:test \
             :services:config-svc:test \
+            :services:works-command-svc:test \
             :platform:api-gateway:test \
             :platform:bff-admin:test
       - name: Summarize
@@ -79,10 +80,12 @@ jobs:
             services/citizen-profile-svc/build/reports/tests/test
             services/identity-svc/build/test-results/test
             services/config-svc/build/test-results/test
+            services/works-command-svc/build/test-results/test
             platform/api-gateway/build/test-results/test
             platform/bff-admin/build/test-results/test
             services/identity-svc/build/reports/tests/test
             services/config-svc/build/reports/tests/test
+            services/works-command-svc/build/reports/tests/test
             platform/api-gateway/build/reports/tests/test
             platform/bff-admin/build/reports/tests/test
           if-no-files-found: error
