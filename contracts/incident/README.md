@@ -10,6 +10,13 @@ Design freeze selected by `SCRUM-334`. See
 - Kafka facts: `IncidentReported`, `LocationValidated`, `LocationRejected`,
   `IncidentStatusChanged`, `WorkPublished`.
 
+## Client exposure
+
+`reportIncident`, `incident`, `myIncidents` and `parishes`
+(`contracts/graphql/geo-v1.graphqls`) are served by `bff-admin` as a scoped
+exception while `bff-mobile` is not implemented (SCRUM-339). `publishWork` and
+`works` are not exposed yet.
+
 ## Flow
 
 1. `incident-svc` stores the report as `VALIDATING` and emits `IncidentReported`.

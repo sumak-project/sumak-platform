@@ -44,7 +44,11 @@ class BoundaryTest {
     noClasses()
         .should()
         .dependOnClassesThat()
-        .resideInAnyPackage("ec.gob.sumak.identity..", "ec.gob.sumak.config..")
+        .resideInAnyPackage(
+            "ec.gob.sumak.identity..",
+            "ec.gob.sumak.config..",
+            "ec.gob.sumak.incident..",
+            "ec.gob.sumak.geo..")
         .check(classes);
   }
 

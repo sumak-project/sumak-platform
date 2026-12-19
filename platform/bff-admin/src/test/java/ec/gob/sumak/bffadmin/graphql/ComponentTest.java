@@ -1,7 +1,9 @@
 package ec.gob.sumak.bffadmin.graphql;
 
 import ec.gob.sumak.bffadmin.support.FakeConfigServer;
+import ec.gob.sumak.bffadmin.support.FakeGeoServer;
 import ec.gob.sumak.bffadmin.support.FakeIdentityServer;
+import ec.gob.sumak.bffadmin.support.FakeIncidentServer;
 import ec.gob.sumak.bffadmin.support.FakeNotificationServer;
 import ec.gob.sumak.bffadmin.support.LocalIssuer;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +22,10 @@ abstract class ComponentTest {
   static final FakeConfigServer CONFIG = new FakeConfigServer();
   static final FakeNotificationServer NOTIFICATION = new FakeNotificationServer();
   static final String SERVICE_TOKEN = "synthetic-notification-" + "service-token";
+  static final FakeIncidentServer INCIDENT = new FakeIncidentServer();
+  static final FakeGeoServer GEO = new FakeGeoServer();
+  static final String INCIDENT_TOKEN = "synthetic-incident-" + "service-token";
+  static final String GEO_TOKEN = "synthetic-geo-" + "service-token";
   static final LocalIssuer ISSUER = new LocalIssuer();
 
   @LocalServerPort int port;
@@ -34,6 +40,12 @@ abstract class ComponentTest {
     properties.add("sumak.bff-admin.notification.grpc.target", NOTIFICATION::target);
     properties.add("sumak.bff-admin.notification.grpc.service-token", () -> SERVICE_TOKEN);
     properties.add("sumak.bff-admin.notification.grpc.query-deadline", () -> "PT1S");
+    properties.add("sumak.bff-admin.incident.grpc.target", INCIDENT::target);
+    properties.add("sumak.bff-admin.incident.grpc.service-token", () -> INCIDENT_TOKEN);
+    properties.add("sumak.bff-admin.incident.grpc.query-deadline", () -> "PT1S");
+    properties.add("sumak.bff-admin.geo.grpc.target", GEO::target);
+    properties.add("sumak.bff-admin.geo.grpc.service-token", () -> GEO_TOKEN);
+    properties.add("sumak.bff-admin.geo.grpc.query-deadline", () -> "PT1S");
     properties.add("sumak.bff-admin.oidc.issuer", () -> LocalIssuer.ISSUER);
     properties.add("sumak.bff-admin.oidc.audience", () -> LocalIssuer.AUDIENCE);
     properties.add("sumak.bff-admin.oidc.jwks-uri", () -> ISSUER.jwksUri().toString());
@@ -45,6 +57,8 @@ abstract class ComponentTest {
     IDENTITY.reset();
     CONFIG.reset();
     NOTIFICATION.reset();
+    INCIDENT.reset();
+    GEO.reset();
     client = new GraphQlTestClient(port);
   }
 }
