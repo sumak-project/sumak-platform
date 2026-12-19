@@ -15,7 +15,7 @@ list of published works over internal gRPC (`contracts/protobuf/works/v1/works_s
 
 ## Scoped exceptions of this slice
 
-No work creation (synthetic drafts are seeded by `V2`), no geometry, budget, contract, progress or media data.
+No work creation (synthetic drafts come from the opt-in seed below), no geometry, budget, contract, progress or media data.
 
 ## Operation
 
