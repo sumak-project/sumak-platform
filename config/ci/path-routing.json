@@ -56,7 +56,11 @@
     "contracts/events/identity-v1.asyncapi.yaml": [
       ":services:identity-svc"
     ],
+    "contracts/events/geo-v1.asyncapi.yaml": [
+      ":services:incident-command-svc"
+    ],
     "contracts/events/incident-v1.asyncapi.yaml": [
+      ":services:incident-command-svc",
       ":services:notification-svc"
     ],
     "contracts/events/works-v1.asyncapi.yaml": [
@@ -71,18 +75,17 @@
     ],
     "contracts/protobuf/works/v1/works_service.proto": [
       ":platform:bff-admin"
+    ],
+    "contracts/protobuf/incident/v1/incident_service.proto": [
+      ":services:incident-command-svc"
     ]
   },
   "plannedContractConsumers": {
-    "contracts/events/geo-v1.asyncapi.yaml": [
-      ":services:incident-command-svc"
-    ],
     "contracts/protobuf/geo/v1/geo_service.proto": [
       ":services:geo-svc",
       ":platform:bff-mobile"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
-      ":services:incident-command-svc",
       ":platform:bff-mobile"
     ]
   }
