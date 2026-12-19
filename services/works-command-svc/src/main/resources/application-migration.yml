@@ -1,0 +1,12 @@
+# One-off schema migration: migrates sumak_works_write and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    # Synthetic data is opt-in (local and demo only): add classpath:db/seed.
+    locations: ${WORKS_FLYWAY_LOCATIONS:classpath:db/migration}
+    user: ${WORKS_DB_MIGRATION_USERNAME}
+    password: ${WORKS_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE works_owner
