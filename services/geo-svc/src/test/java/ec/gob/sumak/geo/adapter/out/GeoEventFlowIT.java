@@ -65,7 +65,7 @@ class GeoEventFlowIT {
             "--GEO_DB_USERNAME=" + GeoDatabase.RUNTIME_USER,
             "--GEO_DB_PASSWORD=" + GeoDatabase.RUNTIME_PASSWORD,
             "--sumak.geo.kafka.enabled=true",
-            "--sumak.geo.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
+            "--GEO_KAFKA_BOOTSTRAP_SERVERS=" + kafka.getBootstrapServers(),
             "--sumak.geo.outbox.relay.enabled=true");
   }
 
