@@ -13,6 +13,8 @@ import java.util.UUID;
  *   <li>citizen-profile events: {@code payload.accountRef} when the producer sends it, else {@code
  *       payload.citizenRef}, else the aggregate reference (today the profile id, see README);
  *   <li>{@code ConfigurationRulePublished}: broadcast;
+ *   <li>{@code IncidentStatusChanged}: {@code payload.recipientRef}, required (the aggregate is the
+ *       incident, never a recipient);
  *   <li>Keycloak login/logout/replaced session: the aggregate reference is the Keycloak user id.
  * </ul>
  */
@@ -30,6 +32,8 @@ public final class EventNotificationMapper {
   /** A LOGOUT ended by the single-session authenticator because of a newer sign-in (SCRUM-261). */
   public static final String SESSION_REPLACED = "KeycloakSessionReplaced";
 
+  public static final String INCIDENT_STATUS_CHANGED = "IncidentStatusChanged";
+
   /** Event types this service turns into notifications. */
   public static final java.util.Set<String> SUPPORTED =
       java.util.Set.of(
@@ -42,7 +46,8 @@ public final class EventNotificationMapper {
           CONFIG_RULE_PUBLISHED,
           LOGIN,
           LOGOUT,
-          SESSION_REPLACED);
+          SESSION_REPLACED,
+          INCIDENT_STATUS_CHANGED);
 
   public Optional<NotificationPlan> map(DomainEvent event) {
     var occurred = Map.of("occurred_at", event.occurredAt().toString());
@@ -58,6 +63,12 @@ public final class EventNotificationMapper {
       case LOGIN -> person("LOGIN_SUCCEEDED", event, occurred);
       case LOGOUT -> person("LOGOUT_SUCCEEDED", event, occurred);
       case SESSION_REPLACED -> person("SESSION_REPLACED", event, occurred);
+      case INCIDENT_STATUS_CHANGED ->
+          Optional.of(
+              new NotificationPlan(
+                  "INCIDENT_STATUS_CHANGED",
+                  UUID.fromString(required(event, "recipientRef")),
+                  with(occurred, "status", event, "status")));
       case CONFIG_RULE_PUBLISHED -> {
         var variables = new LinkedHashMap<String, String>();
         variables.put("rule_code", required(event, "ruleCode"));

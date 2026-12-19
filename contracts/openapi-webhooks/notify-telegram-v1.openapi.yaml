@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SUMAK notify-telegram webhook
-  version: 1.5.0
+  version: 1.6.0
   description: >-
     Signed machine-to-machine webhook from config-svc and api-gateway to n8n.
     Sprint 1 reduced flow with synthetic data only; not a business REST API.
@@ -13,6 +13,8 @@ info:
     1.4.0 (additive): template SESSION_REPLACED (variable occurredAt), sent when a
     session ends because the user signed in elsewhere.
     1.5.0 (additive): UP_COMPLETED is a synthetic CLI test-chat notification.
+    1.6.0 (additive): template INCIDENT_STATUS_CHANGED (variables occurredAt and
+    status ACCEPTED or REJECTED), sent by notification-svc.
     Signing, replay, idempotency and retry rules are in integration/n8n/README.md.
 servers:
   - url: https://n8n.invalid
@@ -239,6 +241,7 @@ components:
             - SESSION_REPLACED
             - CONFIG_RULE_PUBLISHED
             - TELEGRAM_WELCOME
+            - INCIDENT_STATUS_CHANGED
         variables:
           $ref: '#/components/schemas/RecipientVariables'
         sentAt:

@@ -140,7 +140,7 @@ if running identity-svc; then
   check "identity-svc /version" curl -fsS "http://127.0.0.1:${http[identity]}/version"
   if running kafka; then
     topics=$("${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null)
-    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 sumak.config.configuration-rule-published.v1; do
+    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 sumak.config.configuration-rule-published.v1 sumak.incident.incident-status-changed.v1; do
       if grep -qx "$t" <<<"$topics"; then ok "kafka topic $t"; else bad "kafka topic $t missing"; fi
     done
   fi
@@ -218,11 +218,11 @@ if running identity-svc; then
       ncall() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
         -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
         "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1; }
-      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"incident_code\":\"INC-1\",\"status\":\"RESUELTO\"}}"
+      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"occurred_at\":\"2026-01-01T00:00:00Z\",\"status\":\"ACCEPTED\"}}"
       out=$(ncall RequestNotification "$body"); grep -q '"status": "CREATED"' <<<"$out" || return 1
       out=$(ncall RequestNotification "$body"); grep -q 'DUPLICATE' <<<"$out" || return 1
       out=$(ncall MyNotifications "{\"recipientRef\":\"$rid\",\"unreadOnly\":true}")
-      grep -q 'INC-1' <<<"$out" || return 1
+      grep -q 'ACCEPTED' <<<"$out" || return 1
       local nid; nid=$(grep -o '"notificationId": "[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
       ncall MarkNotificationRead "{\"recipientRef\":\"$rid\",\"notificationId\":\"$nid\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -q readAt || return 1
       ncall CountUnread "{\"recipientRef\":\"$rid\"}" | grep -q '"count"' && return 1

@@ -627,9 +627,10 @@ class Deployer:
                              "NOTIFICATION_KEYCLOAK_USER_REALM": "master"})
                 copy += [(KEYCLOAK_SECRET, "NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_CLIENT_SECRET"),
                          (KEYCLOAK_SECRET, "NOTIFICATION_KEYCLOAK_USER_PASSWORD", "NOTIFICATION_KEYCLOAK_USER_PASSWORD")]
-            # Topics carry the environment prefix; config-svc publishes without one.
+            # Topics carry the environment prefix; config-svc and incident-svc publish without one.
             data["NOTIFICATION_KAFKA_TOPICS"] = ",".join([n + ".sumak.identity.restricted.v1", n + ".sumak.citizen_profile.restricted.v1",
-                                                          "sumak.config.configuration-rule-published.v1"])
+                                                          "sumak.config.configuration-rule-published.v1",
+                                                          "sumak.incident.incident-status-changed.v1"])
             data["NOTIFICATION_KAFKA_DLQ_TOPIC"] = n + ".sumak.notification.dlq.v1"
             data["NOTIFICATION_OUTBOX_TOPIC"] = n + ".sumak.notification.restricted.v1"
             data["NOTIFICATION_TELEGRAM_BOT_USERNAME"] = self.settings.get("NOTIFICATION_TELEGRAM_BOT_USERNAME", "")
