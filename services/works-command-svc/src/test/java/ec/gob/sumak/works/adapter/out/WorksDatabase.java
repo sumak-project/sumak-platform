@@ -37,7 +37,7 @@ final class WorksDatabase {
     Flyway.configure()
         .dataSource(url(postgres), "works_migration", MIGRATION_PASSWORD)
         .initSql("SET ROLE works_owner")
-        .locations("classpath:db/migration")
+        .locations("classpath:db/migration", "classpath:db/seed")
         .load()
         .migrate();
   }
