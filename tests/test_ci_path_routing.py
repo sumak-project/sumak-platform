@@ -186,6 +186,19 @@ class PathRoutingTest(unittest.TestCase):
                     self.assertEqual(result["blocked"], "false")
                     self.assertEqual(result["blocked_reason"], "")
 
+    def test_geo_contracts_route_the_geo_service(self):
+        repository = Path(__file__).resolve().parents[1]
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          repository / "config/ci/path-routing.json"), \
+             patch.object(detect_changes, "REPOSITORY", repository):
+            for source in ("contracts/events/geo-v1.asyncapi.yaml",
+                           "contracts/protobuf/geo/v1/geo_service.proto",
+                           "contracts/events/incident-v1.asyncapi.yaml"):
+                with self.subTest(source=source):
+                    result = detect_changes.route([source])
+                    self.assertIn(":services:geo-svc:check", result["gradle_tasks"].split())
+                    self.assertEqual(result["blocked"], "false")
+
     def test_missing_and_invalid_contract_mapping_block(self):
         for source, mapping in (
             ("contracts/protobuf/unmapped.proto", {}),
