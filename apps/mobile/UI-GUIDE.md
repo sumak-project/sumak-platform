@@ -1,6 +1,6 @@
 # mobile UI guide (SCRUM-269, SCRUM-315, SCRUM-318)
 
-The app follows the web design decisions ([ADR-0018](../../architecture/decisions/ADR-0018-web-ui-design-system.md), [admin-web UI guide](../admin-web/UI-GUIDE.md)): tokens, atomic layers, typed Spanish/Kichwa dictionaries and user preferences. The client is citizen-only, with no admin identity query, Users screen, section navigation, or placeholder sections. Home provides a citizen greeting and Telegram entry point; Settings provide preferences, with logout in the top bar. Authoritative product UX: [RF-AUTH](../../docs/01_Producto/Requisitos_Trazados/RF_AUTH.md) and the [mobile UI decisions](https://sumak-project.atlassian.net/wiki/spaces/SUMAK/pages/10158109). Do not edit `docs/`.
+The app follows the web design decisions ([ADR-0018](../../architecture/decisions/ADR-0018-web-ui-design-system.md), [admin-web UI guide](../admin-web/UI-GUIDE.md)): tokens, atomic layers, typed Spanish/Kichwa dictionaries and user preferences. The client is citizen-only, with no admin identity query, Users screen, or placeholder sections. Home provides a citizen greeting, the Telegram entry point and the incident actions; inner screens have a back button in the top bar (and the Android back key); Settings provide preferences, with logout in the top bar. Authoritative product UX: [RF-AUTH](../../docs/01_Producto/Requisitos_Trazados/RF_AUTH.md) and the [mobile UI decisions](https://sumak-project.atlassian.net/wiki/spaces/SUMAK/pages/10158109). Do not edit `docs/`.
 
 ## Citizen access and refusal
 
@@ -34,7 +34,7 @@ The app follows the web design decisions ([ADR-0018](../../architecture/decision
 
 ## Screens
 
-Login -> citizen Home (greeting and Telegram entry point). Registration success returns to login with cedula prefilled. Top bar contains Settings and logout. No admin identity, Users, section navigation, or placeholder screens are in scope.
+Login -> citizen Home (greeting, Telegram entry point, incidents) -> Report incident / My incidents -> Incident detail. Registration success returns to login with cedula prefilled. Top bar contains Settings and logout. No admin identity, Users, or placeholder screens are in scope. Navigation is a small route state in `src/screens/`; there is no navigation library.
 
 The logo assets have white backgrounds; dark themes show them on a light rounded tile.
 
