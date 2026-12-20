@@ -4,8 +4,8 @@
 Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.sh to Python, parameterised by
 environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
 config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
-secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc: secrets
-from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc,
+incident-command-svc, geo-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
 
 Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
 missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
@@ -31,12 +31,17 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
-SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc")
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-command-svc", "geo-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
-               "notification-svc": "notification"}
+               "notification-svc": "notification", "incident-command-svc": "incident", "geo-svc": "geo"}
+DATABASE = {"incident": "sumak_incident_write"}  # every other service: sumak_<key>
+# Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
+CITIZEN_FLOW = (("INCIDENT", "incident-command-svc"), ("GEO", "geo-svc"))
+# Opt-in synthetic parishes (QA only): invented boundaries, without them every reported incident is rejected.
+GEO_SEED_SETTING = "SUMAK_GEO_SYNTHETIC_SEED"
 NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
 CHART = os.path.join("infra", "helm", "service")
 GRPC_TOKEN_SECRET = "grpc-service-tokens"
@@ -531,7 +536,7 @@ class Deployer:
         grpc_keys = ["CITIZEN_GRPC_SERVICE_TOKEN"]
         if self.name != "prod":
             keycloak_keys += ["NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_USER_PASSWORD"]
-            grpc_keys.append("NOTIFICATION_GRPC_SERVICE_TOKEN")
+            grpc_keys += ["NOTIFICATION_GRPC_SERVICE_TOKEN", "INCIDENT_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"]
             self.ensure_secret("rabbitmq", "rabbitmq-secrets", ["RABBITMQ_DEFAULT_USER=sumak", "RABBITMQ_DEFAULT_PASS"])
         self.ensure_secret("keycloak", KEYCLOAK_SECRET, keycloak_keys)
         self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, grpc_keys)
@@ -591,7 +596,7 @@ class Deployer:
         """ConfigMap data, keys to copy from in-cluster Secrets and the migration Job setup (port of the QA script)."""
         prefix, n = key.upper(), self.name
         data: Dict[str, str] = {
-            prefix + "_DB_URL": "jdbc:postgresql://" + db_host + ":" + str(db_port) + "/sumak_" + key + "?sslmode=require",
+            prefix + "_DB_URL": "jdbc:postgresql://" + db_host + ":" + str(db_port) + "/" + DATABASE.get(key, "sumak_" + key) + "?sslmode=require",
             "SUMAK_ENVIRONMENT": n, "SUMAK_ENV": n, "AWS_REGION": access.REGION}
         copy: List[Tuple[str, str, str]] = []
         kafka_up = self.exists("deployment", "kafka")
@@ -610,6 +615,22 @@ class Deployer:
             copy.append((GRPC_TOKEN_SECRET, "CITIZEN_GRPC_SERVICE_TOKEN", "CITIZEN_GRPC_SERVICE_TOKEN"))
             if kafka_up:
                 data["CITIZEN_KAFKA_ENABLED"] = "true"
+        elif key == "incident":
+            # No broker address: the one-off migration process starts no consumer and no relay.
+            flags += [("INCIDENT_OUTBOX_RELAY_ENABLED", "false"), ("INCIDENT_KAFKA_BOOTSTRAP_SERVERS", ""),
+                      ("INCIDENT_GRPC_ENABLED", "false")]
+            copy.append((GRPC_TOKEN_SECRET, "INCIDENT_GRPC_SERVICE_TOKEN", "INCIDENT_GRPC_SERVICE_TOKEN"))
+        elif key == "geo":
+            flags += [("GEO_OUTBOX_RELAY_ENABLED", "false"), ("GEO_KAFKA_ENABLED", "false"), ("GEO_GRPC_ENABLED", "false")]
+            # A database seeded once stays valid when a later run leaves the seed location out.
+            flags.append(("SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS", "repeatable:missing,*:future"))
+            if self.name == "qa" and self.settings.get(GEO_SEED_SETTING, "").strip().lower() == "true":
+                flags.append(("GEO_FLYWAY_LOCATIONS", "classpath:db/migration,classpath:db/seed"))
+                _log(logging.WARNING, "deploy_service", "synthetic parish seed enabled", component="geo-svc",
+                     error_code="synthetic_seed")
+            copy.append((GRPC_TOKEN_SECRET, "GEO_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"))
+            if kafka_up:
+                data["GEO_KAFKA_ENABLED"] = "true"
         else:
             flags += [("NOTIFICATION_GRPC_ENABLED", "false"), ("NOTIFICATION_KAFKA_ENABLED", "false"),
                       ("NOTIFICATION_OUTBOX_RELAY_ENABLED", "false"), ("NOTIFICATION_RABBIT_CONSUMER_ENABLED", "false"),
@@ -627,10 +648,10 @@ class Deployer:
                              "NOTIFICATION_KEYCLOAK_USER_REALM": "master"})
                 copy += [(KEYCLOAK_SECRET, "NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_CLIENT_SECRET"),
                          (KEYCLOAK_SECRET, "NOTIFICATION_KEYCLOAK_USER_PASSWORD", "NOTIFICATION_KEYCLOAK_USER_PASSWORD")]
-            # Topics carry the environment prefix; config-svc and incident-svc publish without one.
+            # Topics carry the environment prefix; only config-svc publishes without one.
             data["NOTIFICATION_KAFKA_TOPICS"] = ",".join([n + ".sumak.identity.restricted.v1", n + ".sumak.citizen_profile.restricted.v1",
                                                           "sumak.config.configuration-rule-published.v1",
-                                                          "sumak.incident.incident-status-changed.v1"])
+                                                          n + ".sumak.incident.incident-status-changed.v1"])
             data["NOTIFICATION_KAFKA_DLQ_TOPIC"] = n + ".sumak.notification.dlq.v1"
             data["NOTIFICATION_OUTBOX_TOPIC"] = n + ".sumak.notification.restricted.v1"
             data["NOTIFICATION_TELEGRAM_BOT_USERNAME"] = self.settings.get("NOTIFICATION_TELEGRAM_BOT_USERNAME", "")
@@ -719,15 +740,24 @@ class Deployer:
                    "SUMAK_ENV": n, "SUMAK_ENVIRONMENT": n, "AWS_REGION": access.REGION}
             if n != "prod":
                 env["BFF_ADMIN_NOTIFICATION_GRPC_TARGET"] = "dns:///notification-svc-headless." + self.domain + ":9090"
-            # The notification gRPC token is copied from the in-cluster Secret; it never reaches a command line.
+            # gRPC service tokens are copied from the in-cluster Secret; they never reach a command line.
+            if n != "prod":
+                for prefix, service in CITIZEN_FLOW:
+                    env["BFF_ADMIN_" + prefix + "_GRPC_TARGET"] = "dns:///" + service + "-headless." + self.domain + ":9090"
             if n != "prod" and self.exists("secret", GRPC_TOKEN_SECRET):
                 res = self.kube(component, ["get", "secret", GRPC_TOKEN_SECRET, "--namespace", self.ns, "-o", "json"])
                 try:
-                    token = json.loads(res.stdout)["data"]["NOTIFICATION_GRPC_SERVICE_TOKEN"]
+                    stored = json.loads(res.stdout)["data"]
+                    tokens = {"BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN": stored["NOTIFICATION_GRPC_SERVICE_TOKEN"]}
                 except (ValueError, KeyError):
                     raise DeployError(component + ": NOTIFICATION_GRPC_SERVICE_TOKEN missing in " + GRPC_TOKEN_SECRET)
-                self.apply(component, secret("bff-admin-secrets", self.ns, data={"BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN": token}),
-                           server_side=True)
+                for prefix, service in CITIZEN_FLOW:
+                    if prefix + "_GRPC_SERVICE_TOKEN" in stored:
+                        tokens["BFF_ADMIN_" + prefix + "_GRPC_SERVICE_TOKEN"] = stored[prefix + "_GRPC_SERVICE_TOKEN"]
+                    else:
+                        _log(logging.WARNING, "deploy_edge", "no gRPC token; " + service + " operations stay unavailable",
+                             component=component, error_code="grpc_token_absent")
+                self.apply(component, secret("bff-admin-secrets", self.ns, data=tokens), server_side=True)
                 extra = ["--set-string", "config.existingSecret=bff-admin-secrets"]
         else:
             env = {"GATEWAY_BFF_ADMIN_URI": "http://bff-admin." + self.domain + ":8080", "GATEWAY_KEYCLOAK_URI": self.keycloak_url,

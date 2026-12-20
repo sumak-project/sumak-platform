@@ -13,8 +13,9 @@ decision [ADR-0022](../../architecture/decisions/ADR-0022-event-based-incident-l
 The optional seed territory is **synthetic** (RF-CFG-07 parish names, invented codes and
 rectangles). It is not loaded by default: set
 `GEO_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed` on the migration run of a local or
-DEV database. Never set it in QA or PROD. Once loaded, keep the same value on later migration runs,
-otherwise Flyway validation reports the seed as missing.
+DEV database. In QA it is an explicit opt-in (`SUMAK_GEO_SYNTHETIC_SEED=true` for `sumak deploy qa`,
+synthetic data only); never load it in PROD. Once loaded, later local runs need the same value or
+Flyway validation reports the seed as missing (`sumak deploy` already ignores missing repeatables).
 
 ## Configuration
 
@@ -25,4 +26,5 @@ otherwise Flyway validation reports the seed as missing.
 
 The database bootstrap must create the `postgis` extension with a privileged role before migrating.
 The local Compose stack runs the service with topics and seed (SCRUM-341,
-[infra/local](../../infra/local/README.md)). No AWS deployment, topics or ACLs exist yet.
+[infra/local](../../infra/local/README.md)). QA deployment is prepared (SCRUM-342,
+[scripts/qa](../../scripts/qa/README.md)) and not yet run; Kafka ACLs do not exist.

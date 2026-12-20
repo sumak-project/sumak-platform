@@ -37,3 +37,23 @@ output "citizen_profile_repository_url" {
   description = "QA citizen-profile-svc ECR repository URL."
   value       = module.citizen_profile_ecr.repository_url
 }
+
+output "incident_command_repository_arn" {
+  description = "QA incident-command-svc ECR repository ARN."
+  value       = module.incident_command_ecr.repository_arn
+}
+
+output "incident_command_repository_url" {
+  description = "QA incident-command-svc ECR repository URL."
+  value       = module.incident_command_ecr.repository_url
+}
+
+output "geo_repository_arn" {
+  description = "QA geo-svc ECR repository ARN."
+  value       = module.geo_ecr.repository_arn
+}
+
+output "geo_repository_url" {
+  description = "QA geo-svc ECR repository URL."
+  value       = module.geo_ecr.repository_url
+}

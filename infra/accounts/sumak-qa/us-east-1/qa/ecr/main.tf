@@ -60,3 +60,27 @@ module "citizen_profile_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "incident_command_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/incident-command-svc"
+
+  tags = {
+    Artifact    = "incident-command-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "geo_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/geo-svc"
+
+  tags = {
+    Artifact    = "geo-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}

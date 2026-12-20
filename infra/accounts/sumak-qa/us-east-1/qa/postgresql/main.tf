@@ -26,11 +26,12 @@ module "private_postgresql" {
     citizen      = var.identity_service_security_group_id
     notification = var.identity_service_security_group_id
   }
-  secret_owners = ["identity", "config", "citizen", "notification"]
+  # incident and geo pods use that same group, so they need no extra ingress rule.
+  secret_owners = ["identity", "config", "citizen", "notification", "incident", "geo"]
 
   tags = {
     Environment = "qa"
     Project     = "SUMAK"
-    Scope       = "identity-config-citizen-notification"
+    Scope       = "identity-config-citizen-notification-incident-geo"
   }
 }
