@@ -1,8 +1,17 @@
-# mobile: SUMAK app (SCRUM-177, SCRUM-269, SCRUM-315, SCRUM-318)
+# mobile: SUMAK app (SCRUM-177, SCRUM-269, SCRUM-315, SCRUM-318, SCRUM-340)
 
 Expo SDK 51 (React Native). This citizen client accepts sign-in only when the access token's `realm_access.roles` explicitly contains `CITIZEN`. Mixed-role accounts see only the citizen UI. Credentials are never stored; access tokens remain in memory only. Home provides a greeting and Telegram entry point; Settings provide theme/language preferences. Logout is in the top bar. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Use synthetic data only.
 
 Android packages call their configured gateway over HTTPS. Local browser and Expo Go development use the proxy in `apps/admin-web`; set that up first ([admin web README](../admin-web/README.md)).
+
+## Citizen incidents (SCRUM-340)
+
+Home opens **Reportar incidencia** and **Mis incidencias**; each incident has a detail with its status and parish name. The app calls `POST <base URL>/graphql` (`reportIncident`, `myIncidents`, `incident`, `parishes`) with the citizen access token; the base URL is the same configured address used for sign-in.
+
+- The form reads the device location once, in the foreground (`expo-location`). The point, the text and the token are never logged.
+- A retry of an unchanged report sends the same `commandId` and `clientOperationId`. Leaving the screen discards them.
+- The categories are the seven of RF-INC-02, sent as `ROADS`, `WATER`, `DRAINS`, `STREET_LIGHTING`, `COMMUNITY_SPACES`, `SEWERAGE`, `WORK_COMPLAINT`. Photos and linking a work are not implemented.
+- Backend needed: `bff-admin` with `BFF_ADMIN_INCIDENT_GRPC_*` and `BFF_ADMIN_GEO_GRPC_*`, plus `incident-command-svc`, `geo-svc` and Kafka. The local Compose stack and the deploy scripts do not run or configure these yet, so the screens show "El servicio no está disponible". End-to-end run: `NOT_RUN`.
 
 ## Android packages
 
