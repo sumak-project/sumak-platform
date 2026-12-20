@@ -17,7 +17,7 @@ class LocalComposeStackTest(unittest.TestCase):
         for image in images:
             if image.startswith("sumak-") and image.endswith(":local"):
                 continue  # built locally (n8n image, application services)
-            self.assertRegex(image, r":v?\d+\.\d+", image)
+            self.assertRegex(image, r":v?\d+(-\d+)?\.\d+", image)
             self.assertNotIn("latest", image)
 
     def test_no_aws_references(self):
@@ -64,6 +64,32 @@ class LocalComposeStackTest(unittest.TestCase):
         defined = set(re.findall(r"^([A-Z_]+)=", ENV_EXAMPLE, re.M))
         required = set(re.findall(r"\$\{([A-Z_]+):\?", COMPOSE))
         self.assertFalse(required - defined, required - defined)
+
+    @staticmethod
+    def _service(name):
+        return re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", COMPOSE, re.M | re.S).group(1)
+
+    def test_citizen_incident_flow_is_wired(self):
+        bff = self._service("bff-admin")
+        for prefix, svc in (("INCIDENT", "incident-command-svc"), ("GEO", "geo-svc")):
+            self.assertIn(f"BFF_ADMIN_{prefix}_GRPC_TARGET: {svc}:9090", bff)
+            token = f"${{{prefix}_GRPC_SERVICE_TOKEN:?}}"
+            self.assertIn(f"BFF_ADMIN_{prefix}_GRPC_SERVICE_TOKEN: {token}", bff)
+            self.assertIn(f"{prefix}_GRPC_SERVICE_TOKEN: {token}", self._service(svc))
+            self.assertIn(f"{prefix}_OUTBOX_RELAY_ENABLED: \"true\"", self._service(svc))
+            self.assertIn(f"OTEL_SERVICE_NAME: {svc}", self._service(svc))
+        for migration in ("incident-migration", "geo-migration"):
+            self.assertIn("spatial-db-init: {condition: service_completed_successfully}", self._service(migration))
+
+    def test_incident_topics_are_prefixed_and_gps_topics_keep_24_hours(self):
+        topics = self._service("kafka-topics-init")
+        restricted = topics[topics.index("for t in dev.sumak.incident.incident-reported.v1"):]
+        self.assertIn("dev.sumak.geo.incident-reported.dlq.v1; do", restricted)
+        self.assertIn("retention.ms=86400000", restricted)
+        self.assertIn(",dev.sumak.incident.incident-status-changed.v1", self._service("notification-svc"))
+
+    def test_parish_seed_is_opt_in(self):
+        self.assertIn("GEO_FLYWAY_LOCATIONS: ${GEO_FLYWAY_LOCATIONS:-classpath:db/migration}", self._service("geo-migration"))
 
     def test_collector_is_otlp_only_and_has_no_vendor_sdk_backend(self):
         config = (LOCAL / "otel" / "collector.yaml").read_text()

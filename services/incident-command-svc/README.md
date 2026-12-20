@@ -35,5 +35,5 @@ own incidents. Contracts: [`contracts/incident`](../../contracts/incident/README
 
 ## Not included
 
-Assignment, later status transitions, media, authorized category catalog, age rules, Dockerfile,
-local stack wiring and any AWS deploy. `description` is limited to 4000 characters.
+Assignment, later status transitions, media, authorized category catalog, age rules and any AWS
+deploy. The local Compose stack runs the service (SCRUM-341, [infra/local](../../infra/local/README.md)). `description` is limited to 4000 characters.
