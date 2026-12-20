@@ -71,7 +71,12 @@
       ":services:works-command-svc"
     ],
     "contracts/graphql/incident-v1.graphqls": [
-      ":platform:api-gateway"
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/graphql/geo-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
     ],
     "contracts/graphql/works-v1.graphqls": [
       ":platform:api-gateway",
@@ -82,9 +87,11 @@
       ":services:works-command-svc"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
+      ":platform:bff-admin",
       ":services:incident-command-svc"
     ],
     "contracts/protobuf/geo/v1/geo_service.proto": [
+      ":platform:bff-admin",
       ":services:geo-svc"
     ]
   },

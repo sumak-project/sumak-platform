@@ -1,8 +1,8 @@
 # Admin BFF
 
 GraphQL backend for the administration client. It exposes
-`contracts/graphql/identity-v1.graphqls`, `config-v1.graphqls` and
-`notification-v1.graphqls` (packaged at build time, never copied) and calls
+`contracts/graphql/identity-v1.graphqls`, `config-v1.graphqls`,
+`notification-v1.graphqls`, `incident-v1.graphqls` and `geo-v1.graphqls` (packaged at build time, never copied) and calls
 `sumak.auth.v1.IdentityService`, `sumak.config.v1.ConfigService` and
 `sumak.notification.v1.NotificationService` over gRPC (`contracts/protobuf`). It has no
 database, domain rules or business REST, and no dependency on service code.
@@ -33,6 +33,21 @@ conflict fails startup.
 | `registerMyDevice(commandId, deviceKey, platform, fcmToken)` | `RegisterDevice` (`REGISTERED`, `UNCHANGED`) | 5 s |
 | `revokeMyDevice(deviceKey)` | `RevokeDevice` (`REVOKED`, `NOT_REGISTERED`) | 5 s |
 
+| `reportIncident` | `ReportIncident` | 5 s |
+| `incident` | `GetIncident` (owner only) | 2 s |
+| `myIncidents` (`first` 1..50) | `MyIncidents` | 2 s |
+| `parishes` | `ListParishes` | 2 s |
+
+Citizen operations (SCRUM-339): incident-svc and geo-svc authenticate the BFF with
+a service token (`BFF_ADMIN_INCIDENT_GRPC_SERVICE_TOKEN`,
+`BFF_ADMIN_GEO_GRPC_SERVICE_TOKEN`); without it they answer `UNAVAILABLE`. The
+account is always the verified token `sub`. Calls use `libs/sumak-resilience`:
+circuit breaker and one retry on `UNAVAILABLE`; `ReportIncident` is safe to repeat
+because it carries `commandId` and `clientOperationId`. They live here as a scoped
+exception: the documented mobile BFF (`bff-mobile`) is not implemented. The
+citizen `works` query is not exposed yet, because works-svc only lets
+institutional roles read.
+
 config-svc does not implement `FeatureAvailability` yet (`UNIMPLEMENTED`), so
 `featureAvailability` answers `INTERNAL`.
 
@@ -49,7 +64,8 @@ The BFF verifies the token (signature, algorithm allowlist, issuer, audience,
 `exp`, `nbf`, access-token type), forwards it as `authorization` metadata and
 sets a generated `RequestContext.request_id`. **identity-svc and config-svc
 authorize every action**; `@requiresAction` and `@requiresInstitutionalScope` are not enforced
-here. All calls of one HTTP request share a 5 s budget. There are no retries.
+here. All calls of one HTTP request share a 5 s budget. There are no retries except for the
+citizen operations below.
 After `DEADLINE_EXCEEDED` or `UNAVAILABLE` a command outcome is unknown: replay
 it with the same `commandId`.
 

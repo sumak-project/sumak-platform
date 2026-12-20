@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,7 @@ class LimitsAndSurfaceTest extends ComponentTest {
   @Autowired GraphQlSource graphQl;
 
   @Test
-  void theSchemaIsExactlyTheTwoContracts() throws Exception {
+  void theSchemaIsExactlyThePackagedContracts() throws Exception {
     var schema = graphQl.schema();
 
     assertThat(schema.getQueryType().getFieldDefinitions())
@@ -36,7 +37,10 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "configuration",
             "ageThresholds",
             "featureAvailability",
-            "myTelegramLink");
+            "myTelegramLink",
+            "incident",
+            "myIncidents",
+            "parishes");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
@@ -46,14 +50,17 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "updateAgeThresholds",
             "createTelegramLink",
             "registerMyDevice",
-            "revokeMyDevice");
+            "revokeMyDevice",
+            "reportIncident");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
         new String[] {
           "identity-v1.graphqls",
           "citizen-registration-v1.graphqls",
           "config-v1.graphqls",
-          "notification-v1.graphqls"
+          "notification-v1.graphqls",
+          "incident-v1.graphqls",
+          "geo-v1.graphqls"
         }) {
       try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
         assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
@@ -64,7 +71,10 @@ class LimitsAndSurfaceTest extends ComponentTest {
     for (var root : List.of(schema.getQueryType(), schema.getMutationType())) {
       for (var field : root.getFieldDefinitions()) {
         // Self-service Telegram operations are not scoped to institutional administration.
-        if (field.getName().endsWith("TelegramLink") || field.getName().endsWith("MyDevice")) {
+        if (field.getName().endsWith("TelegramLink")
+            || field.getName().endsWith("MyDevice")
+            || Set.of("incident", "myIncidents", "reportIncident", "parishes")
+                .contains(field.getName())) {
           assertThat(field.getAppliedDirectives())
               .extracting(GraphQLAppliedDirective::getName)
               .containsExactly("requiresAction");

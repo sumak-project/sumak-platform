@@ -2,6 +2,7 @@ package ec.gob.sumak.bffadmin.graphql;
 
 import com.google.protobuf.Timestamp;
 import ec.gob.sumak.bffadmin.ApiError;
+import ec.gob.sumak.bffadmin.backend.CallContext;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -26,6 +27,15 @@ final class Wire {
       throw new ApiError(ApiError.Code.INTERNAL);
     }
     return (int) version;
+  }
+
+  /**
+   * The {@code sub} of the verified token as the account or recipient reference; a subject that is
+   * not a UUID is refused.
+   */
+  static String subject(CallContext caller) {
+    String subject = caller.claim("sub");
+    return uuid(subject == null ? "" : subject);
   }
 
   static String uuid(String text) {

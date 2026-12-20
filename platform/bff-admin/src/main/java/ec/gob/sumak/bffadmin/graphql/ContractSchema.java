@@ -29,7 +29,12 @@ import org.springframework.core.io.Resource;
  */
 final class ContractSchema {
   private static final List<String> CONTRACTS =
-      List.of("identity-v1.graphqls", "config-v1.graphqls", "notification-v1.graphqls");
+      List.of(
+          "identity-v1.graphqls",
+          "config-v1.graphqls",
+          "notification-v1.graphqls",
+          "incident-v1.graphqls",
+          "geo-v1.graphqls");
   private static final Set<String> ROOT_TYPES = Set.of("Query", "Mutation");
 
   private ContractSchema() {}

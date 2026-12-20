@@ -1,0 +1,17 @@
+"""Versioned territory read contract. Version: v1."""
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+
+type Query {
+  "Active parishes of the published territory version."
+  parishes: [Parish!]!
+    @requiresAction(name: "geo.parishes.read")
+}
+
+type Parish {
+  "Matches parishRef of incidents and works."
+  parishRef: ID!
+  "Official territory code."
+  code: String!
+  name: String!
+  territoryVersion: Int!
+}
