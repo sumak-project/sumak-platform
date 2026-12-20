@@ -24,4 +24,5 @@ otherwise Flyway validation reports the seed as missing.
 `GEO_MAX_ACCURACY_METERS` (default 100, not yet approved), `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 The database bootstrap must create the `postgis` extension with a privileged role before migrating.
-No deployment, topics or ACLs exist yet.
+The local Compose stack runs the service with topics and seed (SCRUM-341,
+[infra/local](../../infra/local/README.md)). No AWS deployment, topics or ACLs exist yet.

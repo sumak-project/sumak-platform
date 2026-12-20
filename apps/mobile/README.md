@@ -11,7 +11,7 @@ Home opens **Reportar incidencia** and **Mis incidencias**; each incident has a 
 - The form reads the device location once, in the foreground (`expo-location`). The point, the text and the token are never logged.
 - A retry of an unchanged report sends the same `commandId` and `clientOperationId`. Leaving the screen discards them.
 - The categories are the seven of RF-INC-02, sent as `ROADS`, `WATER`, `DRAINS`, `STREET_LIGHTING`, `COMMUNITY_SPACES`, `SEWERAGE`, `WORK_COMPLAINT`. Photos and linking a work are not implemented.
-- Backend needed: `bff-admin` with `BFF_ADMIN_INCIDENT_GRPC_*` and `BFF_ADMIN_GEO_GRPC_*`, plus `incident-command-svc`, `geo-svc` and Kafka. The local Compose stack and the deploy scripts do not run or configure these yet, so the screens show "El servicio no está disponible". End-to-end run: `NOT_RUN`.
+- Backend needed: `bff-admin` with `BFF_ADMIN_INCIDENT_GRPC_*` and `BFF_ADMIN_GEO_GRPC_*`, plus `incident-command-svc`, `geo-svc` and Kafka. The local Compose stack runs them ([infra/local](../../infra/local/README.md), "Citizen incident flow"); the AWS deploy scripts do not yet, so there the screens show "El servicio no está disponible". End-to-end run: `NOT_RUN`.
 
 ## Android packages
 
