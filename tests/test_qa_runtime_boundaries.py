@@ -114,7 +114,8 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         self.assertEqual({path.name for path in files}, {
             "api-gateway-values.yaml", "base-service-values.yaml", "bff-admin-values.yaml",
             "config-svc-values.yaml", "identity-svc-values.yaml",
-            "citizen-profile-svc-values.yaml", "notification-svc-values.yaml"
+            "citizen-profile-svc-values.yaml", "notification-svc-values.yaml",
+            "incident-command-svc-values.yaml", "geo-svc-values.yaml"
         })
         for path in files:
             with self.subTest(file=path.name):

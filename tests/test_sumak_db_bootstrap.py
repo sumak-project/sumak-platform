@@ -84,17 +84,26 @@ class DbBootstrapTests(unittest.TestCase):
     def setUp(self):
         use_private_runtime_dir(self)
 
-    def test_all_four_services_handled(self):
+    def test_postgis_only_for_the_spatial_databases_and_never_in_prod(self):
+        sql = dbb.build_sql(dbb.role_names(), [])
+        for db in ("sumak_incident_write", "sumak_geo"):
+            block = sql.split("\\connect " + db + "\n", 1)[1].split("\\connect postgres", 1)[0]
+            self.assertIn("CREATE EXTENSION IF NOT EXISTS postgis;", block)
+        self.assertEqual(sql.count("CREATE EXTENSION"), 2)
+        self.assertNotIn("postgis", dbb.build_sql([], [], "prod"))
+
+    def test_all_services_handled(self):
         f = Fake()
         rc, _ = run(f)
         self.assertEqual(rc, 0)
-        for svc in ("identity", "config", "citizen", "notification"):
+        databases = {"incident": "sumak_incident_write"}
+        for svc in ("identity", "config", "citizen", "notification", "incident", "geo"):
             for kind in ("migration", "runtime"):
                 self.assertIn("rds-core-qa/%s-%s" % (svc, kind), f.stored)
                 self.assertIn("CREATE ROLE %s_%s" % (svc, kind) if False else "'%s_%s'" % (svc, kind), f.sql)
-            self.assertIn("CREATE DATABASE sumak_" + svc, f.sql)
+            self.assertIn("CREATE DATABASE " + databases.get(svc, "sumak_" + svc), f.sql)
             self.assertIn(svc + "_owner", f.sql)
-        self.assertEqual(len(f.stored), 9)
+        self.assertEqual(len(f.stored), 13)
 
     def test_qa_bootstraps_keycloak_runtime_without_migration_role(self):
         f = Fake()
@@ -287,14 +296,14 @@ class DbBootstrapTests(unittest.TestCase):
         f = Fake(existing=["identity_migration", "identity_runtime"])
         run(f)
         self.assertNotIn("rds-core-qa/identity-migration", f.stored)
-        self.assertEqual(len(f.stored), 7)
+        self.assertEqual(len(f.stored), 11)
 
     def test_rotate_only_when_requested(self):
         existing = dbb.role_names()
         f = Fake(existing=existing)
         run(f, rotate=True)
-        self.assertEqual(len(f.stored), 9)
-        self.assertEqual(f.sql.count("ALTER ROLE"), 9)
+        self.assertEqual(len(f.stored), 13)
+        self.assertEqual(f.sql.count("ALTER ROLE"), 13)
         f2 = Fake(existing=existing)
         run(f2, rotate=False)
         self.assertEqual(f2.stored, {})
@@ -357,7 +366,7 @@ class DbBootstrapTests(unittest.TestCase):
         f = Fake(missing_secret=True)
         rc, _ = run(f)
         self.assertEqual(rc, 0)
-        self.assertEqual(len(f.stored), 9)
+        self.assertEqual(len(f.stored), 13)
 
     def test_dev_is_refused(self):
         with self.assertRaises(dbb.BootstrapError):

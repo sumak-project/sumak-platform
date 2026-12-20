@@ -121,8 +121,8 @@ else
     copy_keys+=(keycloak-secrets:NOTIFICATION_KEYCLOAK_CLIENT_SECRET:NOTIFICATION_KEYCLOAK_CLIENT_SECRET
       keycloak-secrets:NOTIFICATION_KEYCLOAK_USER_PASSWORD:NOTIFICATION_KEYCLOAK_USER_PASSWORD)
   fi
-  # Topics carry the environment prefix; config-svc and incident-svc publish without one.
-  env_args+=(--from-literal=NOTIFICATION_KAFKA_TOPICS=qa.sumak.identity.restricted.v1,qa.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1,sumak.incident.incident-status-changed.v1
+  # Topics carry the environment prefix; only config-svc publishes without one.
+  env_args+=(--from-literal=NOTIFICATION_KAFKA_TOPICS=qa.sumak.identity.restricted.v1,qa.sumak.citizen_profile.restricted.v1,sumak.config.configuration-rule-published.v1,qa.sumak.incident.incident-status-changed.v1
     --from-literal=NOTIFICATION_KAFKA_DLQ_TOPIC=qa.sumak.notification.dlq.v1
     --from-literal=NOTIFICATION_OUTBOX_TOPIC=qa.sumak.notification.restricted.v1
     --from-literal=NOTIFICATION_TELEGRAM_BOT_USERNAME="${NOTIFICATION_TELEGRAM_BOT_USERNAME:-}")

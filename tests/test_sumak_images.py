@@ -81,7 +81,7 @@ class ImagesTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def test_image_list_and_paths_exist_on_disk(self):
-        self.assertEqual(len(images.IMAGES), 9)
+        self.assertEqual(len(images.IMAGES), 11)
         for s in images.IMAGES:
             if s.mirror_of:
                 self.assertIn("@sha256:", s.mirror_of)
