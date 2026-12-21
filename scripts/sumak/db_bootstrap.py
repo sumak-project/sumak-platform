@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """`sumak db-bootstrap <qa|prod>` (SCRUM-289): idempotent databases and least-privilege roles; stdlib only.
 
-For identity-svc, config-svc, citizen-profile-svc and (QA only) notification-svc it creates (only when missing)
+For identity-svc, config-svc, citizen-profile-svc and (QA only) notification-svc, incident-command-svc and geo-svc
+(database sumak_incident_write / sumak_geo, with the postgis extension) it creates (only when missing)
 <svc>_owner (NOLOGIN), <svc>_migration and <svc>_runtime (LOGIN, no superuser/createdb/createrole), the
 database sumak_<svc> owned by the owner role, and the grants/default privileges of the former
 infra/accounts/*/postgresql/bootstrap.sql. Passwords (32 random bytes, hex) are stored in Secrets Manager
@@ -34,7 +35,11 @@ SERVICES: Tuple[Tuple[str, str, str], ...] = (
     ("config", "config", "config-svc"),
     ("citizen", "citizen", "citizen-profile-svc"),
     ("notification", "notification", "notification-svc"),
+    ("incident", "incident_write", "incident-command-svc"),
+    ("geo", "geo", "geo-svc"),
 )
+# Created by the RDS master user: the migration role cannot create extensions.
+POSTGIS_PREFIXES = ("incident", "geo")
 KINDS = ("migration", "runtime")
 SUPPORTED_ENVIRONMENTS = ("qa", "prod")
 
@@ -92,6 +97,8 @@ def build_sql(pending: Sequence[str], rotate: Sequence[str], environment: str = 
             "\\connect " + db,
             "REVOKE CONNECT, TEMPORARY ON DATABASE " + db + " FROM PUBLIC;",
         ]
+        if p in POSTGIS_PREFIXES:
+            lines.append("CREATE EXTENSION IF NOT EXISTS postgis;")
         if p == "keycloak":
             # Liquibase creates and upgrades its own objects, without database ownership.
             lines += [

@@ -94,6 +94,7 @@ class Fake:
             kind_name = argv[2] + "/" + argv[3]
             if kind_name in self.present:
                 body = {"data": {"EXISTING": "eA==", "NOTIFICATION_GRPC_SERVICE_TOKEN": "dG9r", "CITIZEN_GRPC_SERVICE_TOKEN": "dG9r",
+                                 "INCIDENT_GRPC_SERVICE_TOKEN": "aW5j", "GEO_GRPC_SERVICE_TOKEN": "Z2Vv",
                                  "RABBITMQ_DEFAULT_USER": "dQ==", "RABBITMQ_DEFAULT_PASS": "cA==",
                                  "NOTIFICATION_KEYCLOAK_CLIENT_SECRET": "Yw==", "NOTIFICATION_KEYCLOAK_USER_PASSWORD": "dQ==",
                                  "IDENTITY_ADMIN_CLIENT_SECRET": "YQ=="}}
@@ -602,13 +603,60 @@ class DeployTest(unittest.TestCase):
         import db_bootstrap
         make_repo(self.root)
         fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
-        run(self.root, fake, only="identity-svc,config-svc,citizen-profile-svc,notification-svc")
+        run(self.root, fake, only=",".join(deploy.SERVICES))
         ids = [c[0][c[0].index("--secret-id") + 1] for c in fake.calls if "secretsmanager" in c[0]]
         for p, _d, s in db_bootstrap.SERVICES:
             self.assertIn("rds-core-qa/%s-runtime" % p, ids)
             self.assertIn("rds-core-qa/%s-migration" % p, ids)
         cm = [json.loads(c[1]) for c in fake.calls if c[1] and '"kind": "ConfigMap"' in c[1] and "identity-svc-env" in c[1]][0]
         self.assertEqual(cm["data"]["IDENTITY_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_identity?sslmode=require")
+
+    # -- citizen incident flow (SCRUM-342)
+    def _manifests(self, fake, kind, name):
+        found = [json.loads(s) for _a, s, _e in fake.calls if s and s.startswith("{")]
+        return [m for m in found if m.get("kind") == kind and m["metadata"]["name"] == name]
+
+    def _migration_env(self, fake, component):
+        job = self._manifests(fake, "Job", component + "-migration")[0]
+        return {e["name"]: e["value"] for e in job["spec"]["template"]["spec"]["containers"][0]["env"]}
+
+    def test_incident_and_geo_config_migration_and_prefixed_topics(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="notification-svc,incident-command-svc,geo-svc,bff-admin")
+        incident = self._manifests(fake, "ConfigMap", "incident-command-svc-env")[0]["data"]
+        self.assertEqual(incident["INCIDENT_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_incident_write?sslmode=require")
+        self.assertEqual(incident["INCIDENT_OUTBOX_RELAY_ENABLED"], "true")
+        self.assertEqual(incident["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
+        geo = self._manifests(fake, "ConfigMap", "geo-svc-env")[0]["data"]
+        self.assertEqual(geo["GEO_KAFKA_ENABLED"], "true")
+        self.assertEqual(self._migration_env(fake, "incident-command-svc")["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "")
+        flags = self._migration_env(fake, "geo-svc")
+        self.assertEqual(flags["GEO_KAFKA_ENABLED"], "false")
+        self.assertNotIn("GEO_FLYWAY_LOCATIONS", flags)
+        topics = self._manifests(fake, "ConfigMap", "notification-svc-env")[0]["data"]["NOTIFICATION_KAFKA_TOPICS"]
+        self.assertIn(",qa.sumak.incident.incident-status-changed.v1", topics)
+        env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
+        self.assertEqual(env["BFF_ADMIN_GEO_GRPC_TARGET"], "dns:///geo-svc-headless.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(env["BFF_ADMIN_INCIDENT_GRPC_TARGET"],
+                         "dns:///incident-command-svc-headless.sumak-qa.svc.cluster.local:9090")
+        tokens = self._manifests(fake, "Secret", "bff-admin-secrets")[0]["data"]
+        self.assertEqual((tokens["BFF_ADMIN_INCIDENT_GRPC_SERVICE_TOKEN"], tokens["BFF_ADMIN_GEO_GRPC_SERVICE_TOKEN"]),
+                         ("aW5j", "Z2Vv"))
+
+    def test_synthetic_parish_seed_is_opt_in(self):
+        make_repo(self.root)
+        fake = Fake(present={"secret/grpc-service-tokens"})
+        run(self.root, fake, only="geo-svc", settings={deploy.GEO_SEED_SETTING: "true"})
+        self.assertEqual(self._migration_env(fake, "geo-svc")["GEO_FLYWAY_LOCATIONS"],
+                         "classpath:db/migration,classpath:db/seed")
+
+    def test_qa_platform_generates_the_new_grpc_tokens(self):
+        make_repo(self.root)
+        fake = Fake()
+        run(self.root, fake, only="grpc-headless")
+        keys = {k for _a, s, _e in fake.calls if s and '"stringData"' in s for k in json.loads(s)["stringData"]}
+        self.assertLessEqual({"INCIDENT_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"}, keys)
 
 
 if __name__ == "__main__":

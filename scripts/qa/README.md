@@ -325,3 +325,21 @@ and the [browser edge renderer](browser_edge.py). Validation references:
 [`test_qa_browser_edge.py`](../../tests/test_qa_browser_edge.py). Local checks
 and PR CI results must be recorded with their actual command output; no live QA
 recovery is claimed by this operational note.
+
+## Citizen incident flow (SCRUM-342)
+
+Prepared, not yet run on QA. `./sumak` covers `incident-command-svc` and `geo-svc`; the legacy shell scripts do not.
+QA only: neither service is in the PROD inventory. Each step changes AWS or the cluster and needs approval.
+
+1. `./sumak apply qa`: two ECR repositories and four Secrets Manager placeholders (`rds-core-qa/incident-*`,
+   `rds-core-qa/geo-*`). No new node, database instance or ingress rule.
+2. `./sumak images qa` from a clean checkout of the promoted commit.
+3. `./sumak db-bootstrap qa`: `sumak_incident_write` and `sumak_geo` with postgis and their roles.
+4. `SUMAK_GEO_SYNTHETIC_SEED=true ./sumak deploy qa` with the usual QA variables. Without the seed flag no parish
+   exists and every reported incident is rejected. The seed is invented data.
+5. On an n8n host that already existed, reload the workflows (SCRUM-338 template) with the
+   [in-place update](../../integration/n8n/README.md) after step 1. A newly created host already has them.
+
+Kafka: the broker keeps every topic 24 hours (ADR-0022 limit for the GPS topics). A consumer stopped for longer
+loses those events. Topics are auto-created and have **no ACLs**: the listener is PLAINTEXT, so the "restricted"
+GPS topic and dead-letter topic are readable by any pod until broker authentication exists.

@@ -17,6 +17,10 @@ const GLYPHS = {
   eye: 'eye-outline',
   eyeOff: 'eye-off-outline',
   close: 'close',
+  back: 'arrow-back',
+  add: 'add-circle-outline',
+  list: 'list-outline',
+  location: 'location-outline',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;

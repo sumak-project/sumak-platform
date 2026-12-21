@@ -36,6 +36,17 @@ class PathRoutingTest(unittest.TestCase):
         self.config_patch.stop()
         self.temp.cleanup()
 
+    def test_repository_works_contracts_route_the_works_command_service(self):
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          Path(__file__).resolve().parents[1] / "config/ci/path-routing.json"), \
+                patch.object(detect_changes, "REPOSITORY", Path(__file__).resolve().parents[1]):
+            for source in ("contracts/protobuf/works/v1/works_service.proto",
+                           "contracts/events/works-v1.asyncapi.yaml",
+                           "contracts/protobuf/identity/v1/identity_service.proto"):
+                result = detect_changes.route([source])
+                self.assertIn(":services:works-command-svc:check", result["gradle_tasks"].split())
+                self.assertEqual(result["blocked"], "false")
+
     def test_direct_gradle_component_source_routes_only_component(self):
         result = detect_changes.route(["services/identity/src/main/Example.java"])
         self.assertEqual(result["gradle_tasks"], ":services:identity:check")
@@ -71,6 +82,7 @@ class PathRoutingTest(unittest.TestCase):
                 ":services:identity-svc",
                 ":services:config-svc",
                 ":platform:bff-admin",
+                ":services:works-command-svc",
             ],
         }
         self.assertEqual(
@@ -186,6 +198,19 @@ class PathRoutingTest(unittest.TestCase):
                     self.assertEqual(result["blocked"], "false")
                     self.assertEqual(result["blocked_reason"], "")
 
+    def test_geo_contracts_route_the_geo_service(self):
+        repository = Path(__file__).resolve().parents[1]
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          repository / "config/ci/path-routing.json"), \
+             patch.object(detect_changes, "REPOSITORY", repository):
+            for source in ("contracts/events/geo-v1.asyncapi.yaml",
+                           "contracts/protobuf/geo/v1/geo_service.proto",
+                           "contracts/events/incident-v1.asyncapi.yaml"):
+                with self.subTest(source=source):
+                    result = detect_changes.route([source])
+                    self.assertIn(":services:geo-svc:check", result["gradle_tasks"].split())
+                    self.assertEqual(result["blocked"], "false")
+
     def test_missing_and_invalid_contract_mapping_block(self):
         for source, mapping in (
             ("contracts/protobuf/unmapped.proto", {}),
@@ -200,6 +225,37 @@ class PathRoutingTest(unittest.TestCase):
             result = detect_changes.route([source])
             self.assertEqual(result["blocked"], "true")
             self.assertIn("BLOCKED:", result["blocked_reason"])
+
+    def test_planned_consumer_resolves_until_it_has_a_build_file(self):
+        pending = self.root / "services/pending"
+        pending.mkdir()
+        self.config.write_text(json.dumps({
+            "contractSourcePrefixes": ["contracts/protobuf/"],
+            "contractConsumers": {},
+            "plannedContractConsumers": {
+                "contracts/protobuf/pending.proto": [":services:pending"]
+            },
+        }))
+        result = detect_changes.route(["contracts/protobuf/pending.proto"])
+        self.assertEqual((result["blocked"], result["gradle_tasks"]), ("false", ""))
+
+        (pending / "build.gradle").touch()
+        result = detect_changes.route(["contracts/protobuf/pending.proto"])
+        self.assertEqual(result["blocked"], "true")
+
+    def test_every_repository_contract_is_routed_without_blocking(self):
+        repository = Path(__file__).resolve().parents[1]
+        sources = [
+            path.relative_to(repository).as_posix()
+            for folder in ("events", "graphql", "openapi-webhooks", "protobuf")
+            for path in (repository / "contracts" / folder).rglob("*")
+            if path.is_file() and path.name != ".gitkeep"
+        ]
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          repository / "config/ci/path-routing.json"), \
+             patch.object(detect_changes, "REPOSITORY", repository):
+            result = detect_changes.route(sources)
+        self.assertEqual(result["blocked_reason"], "")
 
     def test_deleted_file_is_included_by_git_diff_filter(self):
         with patch.object(detect_changes.subprocess, "run") as run:

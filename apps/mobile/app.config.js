@@ -39,7 +39,12 @@ module.exports = ({ config }) => {
         'android.permission.SYSTEM_ALERT_WINDOW',
       ],
       // Android 13+ runtime notification permission (requested after sign-in).
-      permissions: ['android.permission.POST_NOTIFICATIONS'],
+      // Location is read only while the citizen reports an incident (foreground).
+      permissions: [
+        'android.permission.POST_NOTIFICATIONS',
+        'android.permission.ACCESS_COARSE_LOCATION',
+        'android.permission.ACCESS_FINE_LOCATION',
+      ],
       adaptiveIcon: { foregroundImage: './assets/icon.png', backgroundColor: '#FFFFFF' },
     },
     plugins: [

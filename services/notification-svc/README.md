@@ -41,6 +41,7 @@ gRPC `LinkTelegramDestination`/`UnlinkTelegramDestination` and the Keycloak logi
 | `CitizenProfileUpdated` | same | `PROFILE_UPDATED` | same | `occurred_at` |
 | `ConsentChanged` | same | `CONSENT_CHANGED` | same | `occurred_at` |
 | `ConfigurationRulePublished` (config-svc, flat payload, no `eventType`) | `sumak.config.configuration-rule-published.v1` | `CONFIG_RULE_PUBLISHED` | broadcast | `rule_code`, `rule_version`, `effective_from` |
+| `IncidentStatusChanged` (incident-svc, flat payload, no `eventType`; SCRUM-338, migration V9, n8n contract 1.6.0) | `sumak.incident.incident-status-changed.v1` | `INCIDENT_STATUS_CHANGED` | `recipientRef` (required) | `occurred_at`, `status` (`ACCEPTED`/`REJECTED`) |
 | Keycloak `LOGIN` / `LOGOUT` (poller) | Keycloak admin events API | `LOGIN_SUCCEEDED` / `LOGOUT_SUCCEEDED` | Keycloak `userId` (UUID) | `occurred_at` |
 | Keycloak `LOGOUT` with detail `reason=session_replaced` (poller, SCRUM-261) | Keycloak admin events API | `SESSION_REPLACED` ("Tu sesión se cerró porque iniciaste sesión en otro dispositivo"; migration V8, n8n contract 1.4.0) | Keycloak `userId` (UUID) | `occurred_at` |
 
@@ -225,7 +226,8 @@ Testcontainers tests.
   no template is seeded in production data.
 - Dictionary note: `idempotency_record.status` defaults to `COMPLETED` here because the record is
   written in the same transaction as its effect (no PENDING state is needed).
-- `IncidentStatusChanged` is still not consumed: its recipient resolution contract is undefined in the reviewed docs.
+- `IncidentStatusChanged` notices name no incident: the event carries no readable code, `reasonCode` is not
+  shown and there is no deep link. A producer contract change would be needed for that.
 
 ## Architecture
 
@@ -244,7 +246,7 @@ ADR-0008. No business REST: the only HTTP surface is `/health/*` (actuator).
 | `NOTIFICATION_GRPC_SERVICE_TOKEN` | Bearer credential of the calling service. Empty: every call is refused | empty |
 | `NOTIFICATION_READ_*`, `NOTIFICATION_WRITE_*` (`TIMEOUT`, `RETRY_ATTEMPTS`, `BREAKER_FAILURES`, `BREAKER_OPEN`) | Resilience of reads and command writes | PT2S/PT3S, 3, 5, PT30S |
 | `NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS` | Broker; empty disables the consumer | empty |
-| `NOTIFICATION_KAFKA_ENABLED`, `_GROUP_ID`, `_TOPICS`, `_DLQ_TOPIC`, `_PAUSE_DURATION` | Consumer: switch, group, comma-separated topics, dead-letter topic, pause of a blocked partition | true, `notification-svc`, the 3 topics above, `dev.sumak.notification.dlq.v1`, PT30S |
+| `NOTIFICATION_KAFKA_ENABLED`, `_GROUP_ID`, `_TOPICS`, `_DLQ_TOPIC`, `_PAUSE_DURATION` | Consumer: switch, group, comma-separated topics, dead-letter topic, pause of a blocked partition | true, `notification-svc`, the 4 topics above, `dev.sumak.notification.dlq.v1`, PT30S |
 | `NOTIFICATION_EVENT_APPLY_TIMEOUT`, `_APPLY_RETRY_ATTEMPTS`, `_BREAKER_FAILURES`, `_BREAKER_OPEN` | Resilience of one event transaction | PT30S, 3, 5, PT30S |
 | `NOTIFICATION_N8N_WEBHOOK_URL`, `_CREDENTIAL`, `_HMAC_KEY`, `NOTIFICATION_N8N_PINNED_CERT_PATH` | Signed webhook; empty URL disables Telegram. HTTPS only, credential must differ from the key, PEM pins a self-signed certificate | empty |
 | `NOTIFICATION_TELEGRAM_BOT_USERNAME` | Bot of the "Connect with Telegram" deep link (`https://t.me/<bot>?start=<token>`); empty: `CreateTelegramLink` answers `UNAVAILABLE` | empty (local compose: `SumakLocalBot`) |

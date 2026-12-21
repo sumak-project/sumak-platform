@@ -1,0 +1,111 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Incident Facts
+  version: 1.0.0
+  description: Incident facts owned by incident-svc.
+defaultContentType: application/json
+channels:
+  incidentReported:
+    address: sumak.incident.incident-reported.v1
+    description: >-
+      Restricted topic carrying the exact GPS point. Only incident-svc may produce and only geo-svc
+      may consume. Retention is 24 hours, also for its dead letter topic.
+    x-sumak-consumers: [geo-svc]
+    bindings:
+      kafka:
+        topicConfiguration:
+          cleanup.policy: [delete]
+          retention.ms: 86400000
+        bindingVersion: 0.5.0
+    messages:
+      IncidentReported:
+        $ref: '#/components/messages/IncidentReported'
+  incidentReportedDeadLetter:
+    address: sumak.geo.incident-reported.dlq.v1
+    description: Dead letter topic of geo-svc for IncidentReported; same restriction and retention.
+    x-sumak-consumers: [geo-svc]
+    bindings:
+      kafka:
+        topicConfiguration:
+          cleanup.policy: [delete]
+          retention.ms: 86400000
+        bindingVersion: 0.5.0
+    messages:
+      IncidentReported:
+        $ref: '#/components/messages/IncidentReported'
+  incidentStatusChanged:
+    address: sumak.incident.incident-status-changed.v1
+    description: Restricted topic. This is the only incident fact that notifies the citizen.
+    x-sumak-consumers: [notification-svc]
+    messages:
+      IncidentStatusChanged:
+        $ref: '#/components/messages/IncidentStatusChanged'
+operations:
+  publishIncidentReported:
+    action: send
+    channel:
+      $ref: '#/channels/incidentReported'
+  publishIncidentStatusChanged:
+    action: send
+    channel:
+      $ref: '#/channels/incidentStatusChanged'
+components:
+  messages:
+    IncidentReported:
+      name: IncidentReported
+      description: Ordering key is incidentRef. The location must never be logged or traced.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/IncidentReported'
+    IncidentStatusChanged:
+      name: IncidentStatusChanged
+      description: Ordering key is incidentRef. Carries no coordinates.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/IncidentStatusChanged'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    IncidentReported:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [incidentRef, category, location]
+          properties:
+            incidentRef: { type: string, format: uuid }
+            category: { type: string, maxLength: 40 }
+            location: { $ref: '#/components/schemas/GeoPoint' }
+    GeoPoint:
+      type: object
+      description: WGS 84 (SRID 4326). Restricted personal data.
+      required: [latitude, longitude, accuracyMeters]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        accuracyMeters: { type: number, minimum: 0 }
+    IncidentStatusChanged:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [incidentRef, recipientRef, status]
+          properties:
+            incidentRef: { type: string, format: uuid }
+            recipientRef:
+              type: string
+              format: uuid
+              description: Opaque account reference of the reporter.
+            status: { type: string, enum: [ACCEPTED, REJECTED] }
+            reasonCode:
+              type: string
+              maxLength: 40
+              description: Present when status is REJECTED.

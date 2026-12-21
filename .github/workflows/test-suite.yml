@@ -52,8 +52,10 @@ jobs:
             :libs:sumak-resilience:test \
             :libs:sumak-service-support:test \
             :services:citizen-profile-svc:test \
+            :services:geo-svc:test \
             :services:identity-svc:test \
             :services:config-svc:test \
+            :services:works-command-svc:test \
             :platform:api-gateway:test \
             :platform:bff-admin:test
       - name: Summarize
@@ -71,18 +73,22 @@ jobs:
             libs/sumak-resilience/build/test-results/test
             libs/sumak-service-support/build/test-results/test
             services/citizen-profile-svc/build/test-results/test
+            services/geo-svc/build/test-results/test
             libs/sumak-logging/build/reports/tests/test
             libs/sumak-messaging/build/reports/tests/test
             libs/sumak-observability/build/reports/tests/test
             libs/sumak-resilience/build/reports/tests/test
             libs/sumak-service-support/build/reports/tests/test
             services/citizen-profile-svc/build/reports/tests/test
+            services/geo-svc/build/reports/tests/test
             services/identity-svc/build/test-results/test
             services/config-svc/build/test-results/test
+            services/works-command-svc/build/test-results/test
             platform/api-gateway/build/test-results/test
             platform/bff-admin/build/test-results/test
             services/identity-svc/build/reports/tests/test
             services/config-svc/build/reports/tests/test
+            services/works-command-svc/build/reports/tests/test
             platform/api-gateway/build/reports/tests/test
             platform/bff-admin/build/reports/tests/test
           if-no-files-found: error

@@ -16,12 +16,20 @@ function TopbarButton({ icon, label, onPress }: { icon: IconName; label: string;
   );
 }
 
-export function Topbar({ title, onSettings, onLogout }: { title: string; onSettings: () => void; onLogout?: () => void }) {
+interface TopbarProps {
+  title: string;
+  onSettings: () => void;
+  onLogout?: () => void;
+  onBack?: () => void;
+}
+
+export function Topbar({ title, onSettings, onLogout, onBack }: TopbarProps) {
   const { colors } = useTheme();
   const { t } = useI18n();
   return (
     <SafeAreaView edges={['top']} style={{ backgroundColor: colors.navBg, borderBottomColor: colors.border, borderBottomWidth: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space[4], paddingVertical: space[2] }}>
+        {onBack && <TopbarButton icon="back" label={t('back')} onPress={onBack} />}
         <Typography variant="heading" style={{ flex: 1 }} numberOfLines={1} accessibilityRole="header">{title}</Typography>
         <TopbarButton icon="settings" label={t('settings')} onPress={onSettings} />
         {onLogout && <TopbarButton icon="logout" label={t('logout')} onPress={onLogout} />}

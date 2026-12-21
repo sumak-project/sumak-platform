@@ -43,6 +43,14 @@ class DomainEventRecordProcessorTest {
             1,
             "T",
             "{{rule_code}} {{rule_version}} {{effective_from}}"));
+    stores.template(
+        new MessageTemplate(
+            UUID.randomUUID(),
+            "INCIDENT_STATUS_CHANGED",
+            "es",
+            2,
+            "T",
+            "{{occurred_at}} {{status}}"));
     Policy direct =
         new Policy() {
           @Override
@@ -129,6 +137,31 @@ class DomainEventRecordProcessorTest {
     assertThat(events.notificationsOf(account).get(0).variables())
         .containsEntry("rule_code", "VOTING_WINDOW")
         .containsEntry("rule_version", "2");
+  }
+
+  @Test
+  void anIncidentStatusChangeNotifiesTheRecipientOnce() {
+    var incident = UUID.randomUUID();
+    var json =
+        "{\"eventId\":\""
+            + UUID.randomUUID()
+            + "\",\"occurredAt\":\"2026-12-19T12:00:00Z\",\"aggregateId\":\""
+            + incident
+            + "\",\"aggregateVersion\":2,\"incidentRef\":\""
+            + incident
+            + "\",\"recipientRef\":\""
+            + account
+            + "\",\"status\":\"REJECTED\",\"reasonCode\":\"OUTSIDE_TERRITORY\"}";
+    for (int delivery = 0; delivery < 2; delivery++) {
+      assertThat(processor.process(record("sumak.incident.incident-status-changed.v1", json)))
+          .isEqualTo(Decision.COMMIT);
+    }
+    assertThat(events.notificationsOf(account)).hasSize(1);
+    assertThat(events.notificationsOf(account).get(0).variables())
+        .containsEntry("status", "REJECTED")
+        .doesNotContainKey("reason_code");
+    assertThat(events.notificationsOf(incident)).isEmpty();
+    assertThat(letters).isEmpty();
   }
 
   @Test

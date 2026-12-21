@@ -52,13 +52,15 @@ class ImageSpec(NamedTuple):
     mirror_of: str = ""    # pinned upstream reference for mirrors
 
 
-# Decided list of 8 + the rabbitmq mirror. n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
+# Decided list of 10 + the rabbitmq mirror (incident-command-svc and geo-svc are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
 # api-gateway bundles apps/admin-web (its Dockerfile copies it), so its context is the repo root.
 IMAGES = (
     ImageSpec("identity-svc", "services/identity-svc/Dockerfile"),
     ImageSpec("config-svc", "services/config-svc/Dockerfile"),
     ImageSpec("citizen-profile-svc", "services/citizen-profile-svc/Dockerfile"),
     ImageSpec("notification-svc", "services/notification-svc/Dockerfile"),
+    ImageSpec("incident-command-svc", "services/incident-command-svc/Dockerfile"),
+    ImageSpec("geo-svc", "services/geo-svc/Dockerfile"),
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
     ImageSpec("kafka", "infra/images/kafka/Dockerfile", "infra/images/kafka"),
@@ -209,6 +211,13 @@ def _prepare(ctx: _Ctx, spec: ImageSpec) -> None:
         _log(logging.INFO, "build", "building image", image=spec.name, dockerfile=spec.dockerfile)
         # Optimized Keycloak fixes its database provider at build time.
         args = ["--build-arg", "KC_DB=postgres"] if ctx.environment == "qa" and spec.name == "keycloak" else []
+        # Rebuild the runtime stage every time so `apk upgrade` picks up fresh OS fixes
+        # instead of a stale cached layer that trivy then rejects.
+        dockerfile = os.path.join(ctx.repo_root, spec.dockerfile)
+        if os.path.isfile(dockerfile):
+            with open(dockerfile, encoding="utf-8") as handle:
+                if " AS runtime" in handle.read():
+                    args = [*args, "--no-cache-filter", "runtime"]
         res = _run(ctx, ["docker", "buildx", "build", "--load", "--platform", PLATFORM, *args, "--file",
                          os.path.join(ctx.repo_root, spec.dockerfile), "--tag", local,
                          os.path.join(ctx.repo_root, spec.context)], "docker build")

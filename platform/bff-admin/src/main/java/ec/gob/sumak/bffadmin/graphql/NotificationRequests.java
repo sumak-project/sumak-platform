@@ -21,12 +21,12 @@ final class NotificationRequests {
   private NotificationRequests() {}
 
   static GetTelegramLinkStatusRequest.Builder status(CallContext caller) {
-    return GetTelegramLinkStatusRequest.newBuilder().setRecipientRef(recipient(caller));
+    return GetTelegramLinkStatusRequest.newBuilder().setRecipientRef(Wire.subject(caller));
   }
 
   static CreateTelegramLinkRequest.Builder create(CallContext caller, String commandId) {
     return CreateTelegramLinkRequest.newBuilder()
-        .setRecipientRef(recipient(caller))
+        .setRecipientRef(Wire.subject(caller))
         .setDisplayName(displayName(caller))
         .setCommandId(Wire.uuid(commandId));
   }
@@ -35,7 +35,7 @@ final class NotificationRequests {
   static RegisterDeviceRequest.Builder register(
       CallContext caller, String commandId, String deviceKey, String platform, String fcmToken) {
     return RegisterDeviceRequest.newBuilder()
-        .setRecipientRef(recipient(caller))
+        .setRecipientRef(Wire.subject(caller))
         .setCommandId(Wire.uuid(commandId))
         .setDeviceKey(deviceKey)
         .setPlatform(platform)
@@ -44,14 +44,8 @@ final class NotificationRequests {
 
   static RevokeDeviceRequest.Builder revoke(CallContext caller, String deviceKey) {
     return RevokeDeviceRequest.newBuilder()
-        .setRecipientRef(recipient(caller))
+        .setRecipientRef(Wire.subject(caller))
         .setDeviceKey(deviceKey);
-  }
-
-  /** A subject that is not a UUID cannot be a notification recipient. */
-  private static String recipient(CallContext caller) {
-    String subject = caller.claim("sub");
-    return Wire.uuid(subject == null ? "" : subject);
   }
 
   /** First name from {@code given_name}, else the first word of {@code name}, else a fallback. */

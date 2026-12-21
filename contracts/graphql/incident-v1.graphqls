@@ -1,0 +1,75 @@
+"""Versioned citizen incident contract. Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "Owner only."
+  incident(incidentId: ID!): Incident
+    @requiresAction(name: "incident.own.read")
+  myIncidents(first: Int! = 20, after: String): IncidentPage!
+    @requiresAction(name: "incident.own.read")
+}
+
+type Mutation {
+  reportIncident(input: ReportIncidentInput!): ReportIncidentResult!
+    @requiresAction(name: "incident.report")
+}
+
+input ReportIncidentInput {
+  category: String!
+  summary: String!
+  description: String!
+  geo: GeoInput!
+  workRef: ID
+  clientOperationId: ID!
+  commandId: ID!
+}
+
+"WGS 84 point. Never logged or traced."
+input GeoInput {
+  latitude: Float!
+  longitude: Float!
+  accuracyMeters: Float!
+}
+
+type ReportIncidentResult {
+  incidentId: ID!
+  status: IncidentStatus!
+  version: Int!
+  acceptedAt: DateTime!
+}
+
+type IncidentPage {
+  items: [Incident!]!
+  nextCursor: String
+}
+
+type Incident {
+  incidentId: ID!
+  category: String!
+  summary: String!
+  description: String!
+  status: IncidentStatus!
+  parishRef: ID
+  workRef: ID
+  reasonCode: String
+  version: Int!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+enum IncidentStatus {
+  VALIDATING
+  PENDING
+  IN_REVIEW
+  ASSIGNED
+  RESOLVED
+  REJECTED
+}

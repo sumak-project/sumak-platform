@@ -49,6 +49,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.assertj:assertj-core")
     testImplementation(testFixtures(project(":libs:sumak-logging")))
+    testImplementation(testFixtures(project(":libs:sumak-service-support")))
     testImplementation(testFixtures(project(":libs:sumak-observability")))
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
 

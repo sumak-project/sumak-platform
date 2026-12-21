@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package sumak.incident.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.incident.v1";
+
+// Citizen incident slice of incident-svc. Internal gRPC only; clients reach it through the BFF
+// GraphQL operations `reportIncident`, `incident` and `myIncidents`. The BFF takes account_ref from
+// the verified token.
+service IncidentService {
+  // Stores the report in VALIDATING state and emits IncidentReported through the outbox. No call to
+  // geo-svc is made. Idempotent by command_id and by (account_ref, client_operation_id).
+  rpc ReportIncident(ReportIncidentRequest) returns (ReportIncidentResponse);
+  // Owner only; an incident of another account is NOT_FOUND.
+  rpc GetIncident(GetIncidentRequest) returns (GetIncidentResponse);
+  // Incidents of the owner, newest first, keyset pagination.
+  rpc MyIncidents(MyIncidentsRequest) returns (MyIncidentsResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+// WGS 84 point. Restricted personal data: never log or trace it.
+message GeoPoint {
+  double latitude = 1;
+  double longitude = 2;
+  double accuracy_meters = 3;
+}
+
+message ReportIncidentRequest {
+  RequestContext context = 1;
+  string account_ref = 2;
+  // At most 40 characters.
+  string category = 3;
+  // At most 240 characters.
+  string summary = 4;
+  string description = 5;
+  GeoPoint location = 6;
+  // Optional: empty when the report is not about a published work.
+  string work_ref = 7;
+  // UUID of the offline draft on the device.
+  string client_operation_id = 8;
+  // Client idempotency key (UUID).
+  string command_id = 9;
+}
+
+message ReportIncidentResponse {
+  string incident_ref = 1;
+  IncidentStatus status = 2;
+  int64 version = 3;
+  google.protobuf.Timestamp accepted_at = 4;
+}
+
+message GetIncidentRequest {
+  RequestContext context = 1;
+  string account_ref = 2;
+  string incident_ref = 3;
+}
+
+message GetIncidentResponse {
+  Incident incident = 1;
+}
+
+message MyIncidentsRequest {
+  RequestContext context = 1;
+  string account_ref = 2;
+  // Page size, 1..50 (default 20).
+  int32 first = 3;
+  // Opaque cursor returned by the previous page.
+  string after = 4;
+}
+
+message MyIncidentsResponse {
+  repeated Incident items = 1;
+  // Empty when there is no further page.
+  string next_cursor = 2;
+}
+
+// Carries no coordinates.
+message Incident {
+  string incident_ref = 1;
+  string category = 2;
+  string summary = 3;
+  string description = 4;
+  IncidentStatus status = 5;
+  // Empty until the location is validated.
+  string parish_ref = 6;
+  // Empty when not linked to a work.
+  string work_ref = 7;
+  // Set when the status is REJECTED.
+  string reason_code = 8;
+  int64 version = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+enum IncidentStatus {
+  INCIDENT_STATUS_UNSPECIFIED = 0;
+  // "validando": waiting for the geo-svc result.
+  INCIDENT_STATUS_VALIDATING = 1;
+  // "pendiente": location accepted.
+  INCIDENT_STATUS_PENDING = 2;
+  INCIDENT_STATUS_IN_REVIEW = 3;
+  INCIDENT_STATUS_ASSIGNED = 4;
+  INCIDENT_STATUS_RESOLVED = 5;
+  // "rechazada": location rejected.
+  INCIDENT_STATUS_REJECTED = 6;
+}

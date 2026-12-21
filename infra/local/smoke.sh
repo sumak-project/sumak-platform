@@ -140,7 +140,7 @@ if running identity-svc; then
   check "identity-svc /version" curl -fsS "http://127.0.0.1:${http[identity]}/version"
   if running kafka; then
     topics=$("${DC[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list 2>/dev/null)
-    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 sumak.config.configuration-rule-published.v1; do
+    for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 sumak.config.configuration-rule-published.v1 dev.sumak.incident.incident-reported.v1 dev.sumak.geo.location-validated.v1 dev.sumak.geo.location-rejected.v1 dev.sumak.incident.incident-status-changed.v1 dev.sumak.geo.incident-reported.dlq.v1 dev.sumak.incident.location-result.dlq.v1; do
       if grep -qx "$t" <<<"$topics"; then ok "kafka topic $t"; else bad "kafka topic $t missing"; fi
     done
   fi
@@ -218,11 +218,11 @@ if running identity-svc; then
       ncall() { docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
         -proto notification/v1/notification_service.proto -H "authorization: Bearer ${NOTIFICATION_GRPC_SERVICE_TOKEN}" -d "$2" \
         "127.0.0.1:${grpc[notification]}" "sumak.notification.v1.NotificationService/$1" 2>&1; }
-      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"incident_code\":\"INC-1\",\"status\":\"RESUELTO\"}}"
+      local body="{\"templateCode\":\"INCIDENT_STATUS_CHANGED\",\"recipientRef\":\"$rid\",\"eventRef\":\"$ev\",\"commandId\":\"$cmd\",\"allowedVariables\":{\"occurred_at\":\"2026-01-01T00:00:00Z\",\"status\":\"ACCEPTED\"}}"
       out=$(ncall RequestNotification "$body"); grep -q '"status": "CREATED"' <<<"$out" || return 1
       out=$(ncall RequestNotification "$body"); grep -q 'DUPLICATE' <<<"$out" || return 1
       out=$(ncall MyNotifications "{\"recipientRef\":\"$rid\",\"unreadOnly\":true}")
-      grep -q 'INC-1' <<<"$out" || return 1
+      grep -q 'ACCEPTED' <<<"$out" || return 1
       local nid; nid=$(grep -o '"notificationId": "[^"]*"' <<<"$out" | head -1 | cut -d'"' -f4)
       ncall MarkNotificationRead "{\"recipientRef\":\"$rid\",\"notificationId\":\"$nid\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -q readAt || return 1
       ncall CountUnread "{\"recipientRef\":\"$rid\"}" | grep -q '"count"' && return 1
@@ -349,6 +349,56 @@ if running identity-svc; then
     tempo_has() { curl -fsS -G "http://127.0.0.1:${TEMPO_PORT:-13200}/api/search" --data-urlencode "tags=service.name=$svc" --data-urlencode limit=1 | grep -q '"traceID"'; }
     check "tempo has traces of $svc" retry 30 tempo_has
   done
+fi
+
+# SCRUM-341: citizen incident flow through bff-admin (GraphQL) -> incident-command-svc -> Kafka -> geo-svc -> back,
+# then the citizen notification. Synthetic point inside the seeded territory; the token and the point are not printed.
+if running incident-command-svc && running geo-svc; then
+  check "incident-command-svc /health/ready 200" curl -fsS "http://127.0.0.1:${INCIDENT_HTTP_PORT:-18107}/health/ready"
+  check "geo-svc /health/ready 200" curl -fsS "http://127.0.0.1:${GEO_HTTP_PORT:-18108}/health/ready"
+  spatial_db() { "${DC[@]}" exec -T -e PGPASSWORD="$1" postgres psql -h 127.0.0.1 -U "$2" -d "$3" -tAc "$4"; }
+  check "incident migrations applied" spatial_db "$INCIDENT_RUNTIME_PASSWORD" incident_runtime sumak_incident_write 'select 1 from flyway_schema_history where success limit 1'
+  check "geo migrations applied" spatial_db "$GEO_RUNTIME_PASSWORD" geo_runtime sumak_geo 'select 1 from flyway_schema_history where success limit 1'
+  for pair in "incident_runtime:$INCIDENT_RUNTIME_PASSWORD:sumak_geo" "geo_runtime:$GEO_RUNTIME_PASSWORD:sumak_incident_write"; do
+    IFS=: read -r role pw other <<<"$pair"
+    if spatial_db "$pw" "$role" "$other" 'select 1' >/dev/null 2>&1; then bad "postgres $role must NOT connect to $other"; else ok "postgres $role denied on $other"; fi
+  done
+  if running bff-admin && running keycloak; then
+    citizen_token=$(curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
+      -H "host: localhost:${KEYCLOAK_PORT:-18080}" -d grant_type=password -d client_id=sumak-dev-cli -d username=9999999901 \
+      --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+    gql() { # $1 = JSON request body; the token goes through stdin, not argv
+      printf 'header = "authorization: Bearer %s"\n' "$citizen_token" |
+        curl -fsS -K - -H 'content-type: application/json' -d "$1" "http://127.0.0.1:${BFF_ADMIN_HTTP_PORT:-18106}/graphql"
+    }
+    parishes_listed() { gql '{"query":"{ parishes { name } }"}' | grep -q '"name"'; }
+    check "bff-admin parishes from geo-svc" retry 5 parishes_listed
+    incident_id=""
+    report_incident() {
+      local body out
+      body="{\"query\":\"mutation(\$i: ReportIncidentInput!) { reportIncident(input: \$i) { incidentId } }\",\"variables\":{\"i\":{\"category\":\"ROADS\",\"summary\":\"Smoke incident\",\"description\":\"Synthetic smoke report\",\"geo\":{\"latitude\":0.05,\"longitude\":-78.275,\"accuracyMeters\":10},\"clientOperationId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}}}"
+      out=$(gql "$body") || return 1
+      incident_id=$(grep -o '"incidentId":"[^"]*"' <<<"$out" | cut -d'"' -f4)
+      [ -n "$incident_id" ]
+    }
+    if report_incident; then
+      ok "bff-admin reportIncident accepted"
+      validated() { gql "{\"query\":\"{ incident(incidentId: \\\"$incident_id\\\") { status } }\"}" | grep -q '"status":"PENDING"'; }
+      check "incident VALIDATING -> PENDING (Kafka round trip with geo-svc)" retry 30 validated
+      if declare -F grpc_notification >/dev/null && command -v docker >/dev/null 2>&1; then
+        citizen_sub=$(cut -d. -f2 <<<"$citizen_token" | tr '_-' '/+' | { read -r p; printf '%s==' "$p"; } | base64 -d 2>/dev/null | grep -o '"sub":"[^"]*"' | cut -d'"' -f4)
+        notified() { local out; out=$(grpc_notification MyNotifications "{\"recipientRef\":\"$citizen_sub\",\"first\":5}"); grep -q 'INCIDENT_STATUS_CHANGED' <<<"$out"; }
+        check "notification-svc inbox has the incident status notice" retry 15 notified
+      else
+        log_warn "docker CLI or notification helper missing: incident notification check NOT_RUN"
+      fi
+    else
+      bad "bff-admin reportIncident"
+    fi
+    unset citizen_token
+  else
+    log_warn "bff-admin or keycloak not running: incident flow check NOT_RUN"
+  fi
 fi
 
 if running notification-svc; then

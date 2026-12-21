@@ -3,7 +3,7 @@
 Local-first DEV per ADR-0009 (SCRUM-206). Synthetic data and throwaway credentials only; no AWS. One broker/one node: a
 local demonstration, not HA, not a performance environment. Local results are not evidence for QA or PROD gates.
 
-Requirements: Docker Engine with Compose v2 (validated with Docker 29.10 / Compose 5.8), about 8 GB RAM for all profiles (the first build of the four Java images takes several minutes), `bash`, `curl`, `openssl`.
+Requirements: Docker Engine with Compose v2 (validated with Docker 29.10 / Compose 5.8), about 10 GB RAM for all profiles, amd64 (the first build of the Java images takes several minutes), `bash`, `curl`, `openssl`.
 
 ## Commands
 
@@ -23,18 +23,18 @@ Plain compose also works: `docker compose --env-file .env --profile core --profi
 
 | Profile | Services | Ports |
 |---|---|---|
-| core | PostgreSQL 16: `sumak_identity`, `sumak_citizen`, `sumak_notification`, `sumak_config`; each with `<owner>_owner` (NOLOGIN), `_migration`, `_runtime` roles that can connect only to their own DB. Also `gad_external`, a synthetic stand-in for the GAD staff database (see below) | 15432 |
+| core | PostgreSQL 16 with PostGIS: `sumak_incident_write`, `sumak_geo` (created by the one-shot `spatial-db-init`), `sumak_identity`, `sumak_citizen`, `sumak_notification`, `sumak_config`; each with `<owner>_owner` (NOLOGIN), `_migration`, `_runtime` roles that can connect only to their own DB. Also `gad_external`, a synthetic stand-in for the GAD staff database (see below) | 15432 |
 | messaging | Kafka 4.1 KRaft single broker (auto topic creation off), RabbitMQ 4.1 with vhost `dev` | Kafka 19094, AMQP 15672, management 25672 |
 | telemetry | OTel Collector, Loki, Tempo, Prometheus, Grafana | OTLP gRPC 14317, OTLP HTTP 14318, collector health 13133, Loki 13100, Tempo 13200, Prometheus 19090, Grafana 13000 |
 | identity | Keycloak 26.8.2 + SUMAK providers (image built by `keycloak/Dockerfile`; realm `sumak-dev`, public PKCE client `sumak-local-cli` plus non-PKCE demo client `sumak-dev-cli`, no client secrets), local Microsoft-compatible Active Directory (Samba AD DC 4.17, `ad`, 512 MB cap) with the 30 synthetic staff | Keycloak 18080 (mgmt 19000), LDAPS 10636 |
 | automation | n8n (image built from `infra/images/n8n`, workflow `sumak-notify-telegram`), the TLS edge `n8n-edge` (self-signed, pinned by config-svc; SCRUM-230) and the Telegram stub (`integration/n8n/tests/telegram_stub.js`) | n8n 15679, edge 18443, stub 18081 |
-| apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104 |
+| apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc, incident-command-svc, geo-svc; plus bff-admin | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104, incident 18107/19107, geo 18108/19108; bff-admin 18106 |
 
 ### GAD staff database stand-in (`gad_external`)
 
 The real GAD keeps its staff in a system we do not own, so locally it is a separate database, not a service and not owned by any service (decision 2026-12-07: no new microservice before the four in progress are finished). The one-shot `gad-external-seed` job (profile `core`, idempotent) creates `gad_external.gad_staff_registry` with 30 synthetic rows: `national_id`, `first_names`, `last_names`. Identification numbers use province code `99`, which does not exist, so none can be a real cédula. `identity-svc` reads it through the read-only role `gad_reader` and, at startup (`SUMAK_IDENTITY_GAD_IMPORT_ON_START`, idempotent), creates one `PRE_REGISTERED` account per row (SCRUM-244). Accounts keep no cédula, only an opaque HMAC reference (`SUMAK_IDENTITY_GAD_REFERENCE_KEY`, local default only), and cannot sign in until the first-login ticket activates them.
 
-First login of staff (SCRUM-246): the `ad` service (profile `identity`; built from `infra/local/ad/`, base image pinned by digest, Samba 4.17.12) provisions a local Active Directory domain (`AD_REALM`, `AD_DOMAIN`, admin password `AD_ADMIN_PASSWORD`) on first start and, idempotently, creates the 30 synthetic staff of `gad_external.gad_staff_registry` in `OU=staff` (names read from the same `seed/gad-external.sql`). `sAMAccountName` = `employeeID` = the `99xxxxxxxx` national id, mail `<id>@sumak.invalid`, initial password `STAFF_INITIAL_PASSWORD` (local only, never a real credential) and `pwdLastSet=0` (AD "must change password at next logon"). Password complexity is off locally only so the synthetic initial password works. The DC generates a self-signed LDAPS certificate at first start into the `ad-tls` volume (private key) and publishes only the public certificate in `ad-trust`, which Keycloak mounts and trusts through `KC_TRUSTSTORE_PATHS` (`AD_TRUSTSTORE_PATHS`); the healthcheck binds over verified LDAPS and is green only when the 30 staff are visible. Keycloak federation `sumak-staff-ad` is an LDAP provider with vendor `ad` over `ldaps://`, `WRITABLE`, `importEnabled`, username `sAMAccountName`, UUID `objectGUID`, mappers for given name, surname and mail plus the "MSAD account controls" mapper, which turns `pwdLastSet=0` into the `UPDATE_PASSWORD` required action. Direct grant for an unchanged user answers `Account is not fully set up`; after the browser-flow password change Keycloak writes the new password to AD over LDAPS (`pwdLastSet` becomes non-zero), so it is never forced twice. `ad-staff-keycloak-seed` only triggers the full sync that imports the 30 users. Limit: Samba, like Windows, keeps accepting the previous password for a short window after a change. `api-gateway` and `bff-admin` are not implemented yet.
+First login of staff (SCRUM-246): the `ad` service (profile `identity`; built from `infra/local/ad/`, base image pinned by digest, Samba 4.17.12) provisions a local Active Directory domain (`AD_REALM`, `AD_DOMAIN`, admin password `AD_ADMIN_PASSWORD`) on first start and, idempotently, creates the 30 synthetic staff of `gad_external.gad_staff_registry` in `OU=staff` (names read from the same `seed/gad-external.sql`). `sAMAccountName` = `employeeID` = the `99xxxxxxxx` national id, mail `<id>@sumak.invalid`, initial password `STAFF_INITIAL_PASSWORD` (local only, never a real credential) and `pwdLastSet=0` (AD "must change password at next logon"). Password complexity is off locally only so the synthetic initial password works. The DC generates a self-signed LDAPS certificate at first start into the `ad-tls` volume (private key) and publishes only the public certificate in `ad-trust`, which Keycloak mounts and trusts through `KC_TRUSTSTORE_PATHS` (`AD_TRUSTSTORE_PATHS`); the healthcheck binds over verified LDAPS and is green only when the 30 staff are visible. Keycloak federation `sumak-staff-ad` is an LDAP provider with vendor `ad` over `ldaps://`, `WRITABLE`, `importEnabled`, username `sAMAccountName`, UUID `objectGUID`, mappers for given name, surname and mail plus the "MSAD account controls" mapper, which turns `pwdLastSet=0` into the `UPDATE_PASSWORD` required action. Direct grant for an unchanged user answers `Account is not fully set up`; after the browser-flow password change Keycloak writes the new password to AD over LDAPS (`pwdLastSet` becomes non-zero), so it is never forced twice. `ad-staff-keycloak-seed` only triggers the full sync that imports the 30 users. Limit: Samba, like Windows, keeps accepting the previous password for a short window after a change. `api-gateway` is not implemented yet.
 
 ### Local Active Directory vs a real AD (switch = environment only)
 
@@ -63,15 +63,35 @@ it with all profiles (the default) rather than alone. All credentials come from 
 | identity-svc | Flyway migration as `identity_migration` (`SET ROLE identity_owner`); outbox relay on, Kafka `kafka:9092`; OIDC issuer `http://localhost:18080/realms/sumak-dev`, audience `identity-svc`, JWKS over `keycloak:8080` (HTTP allowed locally only). Admin client `identity-svc-admin` (service account, synthetic secret `IDENTITY_ADMIN_CLIENT_SECRET`, role `manage-users`) is imported with the realm and wired through `IDENTITY_OIDC_ADMIN_*` for session termination; `sumak-local-cli` tokens carry `aud=identity-svc` through an `oidc-audience-mapper`. Logs of all four services leave as OTLP to the Collector (OpenTelemetry logback appender, no Loki SDK) and reach Loki as `service_name` |
 | config-svc | `migration` profile; outbox relay on; gRPC target `identity-svc:9090` (plaintext, local only); demo age range 1..120. The signed webhook to n8n is on: it goes to `https://n8n-edge:8443` and pins the certificate `./.tls/n8n-edge.crt` that `stack.sh` generates (SCRUM-230; no domain needed) |
 | citizen-profile-svc | `migration` profile; IdentityLinked consumer and outbox relay on; gRPC token from `.env` |
-| notification-svc | `migration` profile; gRPC token from `.env`; 768 MB. Signed webhook to n8n through the same TLS edge and pinned certificate as config-svc (`NOTIFICATION_N8N_WEBHOOK_URL`, `NOTIFICATION_N8N_WEBHOOK_CREDENTIAL`, `NOTIFICATION_N8N_WEBHOOK_HMAC_KEY` reuse `SUMAK_NOTIFY_WEBHOOK_*`, `NOTIFICATION_N8N_PINNED_CERT_PATH=/etc/sumak/tls/n8n-edge.crt`). Kafka consumer: `NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS=kafka:9092`, `NOTIFICATION_KAFKA_TOPICS` (identity restricted, citizen-profile restricted, config rule published), dead letters in `NOTIFICATION_KAFKA_DLQ_TOPIC=dev.sumak.notification.dlq.v1`. Keycloak login/logout poller: `NOTIFICATION_KEYCLOAK_BASE_URL=http://keycloak:8080`, `_REALM=sumak-dev`, `_CLIENT_ID=notification-svc-events`, `_CLIENT_SECRET` (synthetic, `.env`), `_ALLOW_HTTP=true` (local only). Locally the poller logs in as the master-realm user `notification-events` (`NOTIFICATION_KEYCLOAK_USER_NAME`/`_PASSWORD`, created by the one-shot `keycloak-events-init`) because Keycloak 26 answers 401 to service-account tokens on the admin events API. Starts after `kafka-topics-init` and `n8n-edge` |
+| notification-svc | `migration` profile; gRPC token from `.env`; 768 MB. Signed webhook to n8n through the same TLS edge and pinned certificate as config-svc (`NOTIFICATION_N8N_WEBHOOK_URL`, `NOTIFICATION_N8N_WEBHOOK_CREDENTIAL`, `NOTIFICATION_N8N_WEBHOOK_HMAC_KEY` reuse `SUMAK_NOTIFY_WEBHOOK_*`, `NOTIFICATION_N8N_PINNED_CERT_PATH=/etc/sumak/tls/n8n-edge.crt`). Kafka consumer: `NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS=kafka:9092`, `NOTIFICATION_KAFKA_TOPICS` (identity restricted, citizen-profile restricted, config rule published, incident status changed), dead letters in `NOTIFICATION_KAFKA_DLQ_TOPIC=dev.sumak.notification.dlq.v1`. Keycloak login/logout poller: `NOTIFICATION_KEYCLOAK_BASE_URL=http://keycloak:8080`, `_REALM=sumak-dev`, `_CLIENT_ID=notification-svc-events`, `_CLIENT_SECRET` (synthetic, `.env`), `_ALLOW_HTTP=true` (local only). Locally the poller logs in as the master-realm user `notification-events` (`NOTIFICATION_KEYCLOAK_USER_NAME`/`_PASSWORD`, created by the one-shot `keycloak-events-init`) because Keycloak 26 answers 401 to service-account tokens on the admin events API. Starts after `kafka-topics-init` and `n8n-edge` |
 
 Kafka topics are created by `kafka-topics-init` (auto creation is off): `dev.sumak.identity.restricted.v1`,
-`dev.sumak.citizen_profile.restricted.v1`, `dev.sumak.citizen-profile.dlq.v1`, `dev.sumak.notification.dlq.v1`, `sumak.config.configuration-rule-published.v1`
+`dev.sumak.citizen_profile.restricted.v1`, `dev.sumak.citizen-profile.dlq.v1`, `dev.sumak.notification.dlq.v1`, `dev.sumak.notification.restricted.v1`, `sumak.config.configuration-rule-published.v1`, and the incident topics listed below
 (derived from `KafkaEventPublisher`/`KafkaTopics` in the services). Each service exports OTLP only to `otel-collector:4317`
 (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_TRACES_SAMPLER_ARG=1.0`, `SUMAK_ENV=dev`). Application logs are JSON on
 stdout (`docker compose logs <svc>`); they are not shipped to Loki locally because the services export traces only.
 Healthchecks call `/health/ready`; each service container is limited to 640 MB. `smoke.sh` checks health, gRPC port, applied Flyway migrations, topics and
 traces in Tempo for identity, config and citizen-profile (notification-svc emits spans only on gRPC calls, so it is not required to have traces).
+
+## Citizen incident flow (SCRUM-341)
+
+App -> `bff-admin` GraphQL -> `incident-command-svc` / `geo-svc` gRPC -> Kafka -> `notification-svc`. The command service also
+answers the queries; `incident-query-svc` has no implementation and is not part of the stack.
+
+```bash
+cd infra/local && TELEGRAM_MODE=stub ./stack.sh up && ./stack.sh smoke
+# app in the browser (http://localhost:8081), from the repository root; sign in as 9999999901 / DEMO_USER_PASSWORD
+SUMAK_REALM=sumak-dev SUMAK_KEYCLOAK_TARGET=http://127.0.0.1:18080 SUMAK_GATEWAY_TARGET=http://127.0.0.1:18106 \
+  scripts/dev/demo-ui.sh mobile
+```
+
+- Topics (prefix `dev.`): `sumak.incident.incident-reported.v1` and `sumak.geo.incident-reported.dlq.v1` carry the GPS point and
+  keep it 24 h; `sumak.geo.location-validated.v1`, `location-rejected.v1`, `sumak.incident.incident-status-changed.v1` and
+  `sumak.incident.location-result.dlq.v1`. No topic ACLs locally, so the "restricted" consumers are not enforced.
+- Parishes are **synthetic** (`GEO_FLYWAY_LOCATIONS` in `.env`): invented rectangles, latitude -0.02..0.12, longitude
+  -78.32..-78.17. A report from anywhere else is `REJECTED`; set a location override in the browser (for example 0.05, -78.275).
+- Service tokens (`INCIDENT_GRPC_SERVICE_TOKEN`, `GEO_GRPC_SERVICE_TOKEN`) come from `.env`; `bff-admin` sends the same values.
+- An existing `.env` gets the new keys on the next `./stack.sh up`; the existing PostgreSQL volume is kept.
 
 ## Where the patterns are wired
 
@@ -143,6 +163,7 @@ so use `localhost` (not `127.0.0.1`) when calling the BFF with a token from Keyc
 | notification-svc Telegram link completion (signed, smoke only) | http://127.0.0.1:18105/internal/telegram/link |
 | identity / config / citizen-profile / notification HTTP | http://127.0.0.1:18101 / 18102 / 18103 / 18104 (`/health/ready`) |
 | gRPC (same order) | 127.0.0.1:19101 / 19102 / 19103 / 19104 |
+| incident-command / geo HTTP and gRPC | http://127.0.0.1:18107 / 18108 (`/health/ready`), 127.0.0.1:19107 / 19108 |
 | Grafana / Loki / Tempo / Prometheus | http://127.0.0.1:13000 / 13100 / 13200 / 19090 |
 | RabbitMQ management | http://127.0.0.1:25672 |
 | Kafka (host) | 127.0.0.1:19094 |

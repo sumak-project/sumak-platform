@@ -46,6 +46,10 @@ spec:
             - {name: CLUSTER_ID, value: "5L6g3nShT-eMCtK--X86sw"}
             - {name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data}
             - {name: KAFKA_LOG_FLUSH_INTERVAL_MESSAGES, value: "1"}
+            # ADR-0022: the topics with the GPS point (incident-reported and the geo DLQ) keep data 24 h at most. The
+            # native image has no CLI for per-topic settings, so the limit is the broker default for every topic.
+            - {name: KAFKA_LOG_RETENTION_HOURS, value: "24"}
+            - {name: KAFKA_LOG_ROLL_HOURS, value: "1"}
             - {name: KAFKA_PROCESS_ROLES, value: "broker,controller"}
             - {name: KAFKA_LISTENERS, value: "PLAINTEXT://:9092,CONTROLLER://:9093"}
             - {name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://kafka.sumak-qa.svc.cluster.local:9092"}

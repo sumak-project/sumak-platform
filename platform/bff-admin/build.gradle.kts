@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":libs:sumak-logging"))
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
     implementation(project(":libs:sumak-observability"))
+    implementation(project(":libs:sumak-resilience"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     // Metrics: Micrometer exported over OTLP to the Collector only (ADR-0008); no Prometheus or vendor registry.
     runtimeOnly("io.micrometer:micrometer-registry-otlp")
@@ -49,6 +50,8 @@ sourceSets {
                     rootProject.file("contracts/protobuf/identity"),
                     rootProject.file("contracts/protobuf/config"),
                     rootProject.file("contracts/protobuf/notification"),
+                    rootProject.file("contracts/protobuf/incident"),
+                    rootProject.file("contracts/protobuf/geo"),
                 ),
             )
         }
@@ -57,7 +60,7 @@ sourceSets {
 
 tasks.processResources {
     // Outside the default graphql/ location: ContractSchema merges the files at startup.
-    listOf("identity", "citizen-registration", "config", "notification").forEach { name ->
+    listOf("identity", "citizen-registration", "config", "notification", "incident", "geo").forEach { name ->
         from(rootProject.file("contracts/graphql/$name-v1.graphqls")) {
             into("contracts/graphql")
         }
