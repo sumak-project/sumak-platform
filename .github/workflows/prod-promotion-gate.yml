@@ -1,9 +1,9 @@
 name: PROD Promotion Gate
 
 # Approval only: nothing is deployed. Staged promotion (ADR-0023): each slice PR
-# comes from promote/prod-NN, is an ancestor of qa, stays within the file cap and is
-# merge-eligible once the configured PROD reviewer approves it. The six-gate
-# evidence is the one of the current qa tree.
+# comes from promote/prod-NN, changes at most 80 files, every one byte-identical to
+# the current qa tree, and is merge-eligible once the configured PROD reviewer
+# approves it. The six-gate evidence is the one of the current qa tree.
 on:
   pull_request:
     branches:
@@ -33,17 +33,25 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: qa
+          path: qa
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Reject invalid, stale or oversized slice (ADR-0023)
+      - name: Check out the slice
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: slice
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Reject invalid, stale or non-qa slice (ADR-0023)
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
-          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
           MAX_SLICE_FILES: "80"
         run: |
@@ -52,36 +60,25 @@ jobs:
             echo "::error::Promotion requires a non-draft pull request from a promote/prod-NN branch of this repository"
             exit 1
           fi
-          current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
-          if [[ "$HEAD_REF" == "promote/prod-00" ]]; then
-            # Bootstrap exception: only this workflow, identical to its qa version.
-            changed="$(gh api "repos/${REPOSITORY}/pulls/${{ github.event.pull_request.number }}/files" --paginate --jq '.[].filename')"
-            if [[ "$changed" != ".github/workflows/prod-promotion-gate.yml" ]]; then
-              echo "::error::promote/prod-00 may change only .github/workflows/prod-promotion-gate.yml"
-              exit 1
-            fi
-            head_blob="$(gh api "repos/${REPOSITORY}/contents/.github/workflows/prod-promotion-gate.yml?ref=${HEAD_SHA}" --jq '.sha')"
-            qa_blob="$(gh api "repos/${REPOSITORY}/contents/.github/workflows/prod-promotion-gate.yml?ref=${current_qa_sha}" --jq '.sha')"
-            if [[ "$head_blob" != "$qa_blob" ]]; then
-              echo "::error::The slice-00 gate workflow differs from the qa version"
-              exit 1
-            fi
-          else
-            if (( CHANGED_FILES > MAX_SLICE_FILES )); then
-              echo "::error::Slice changes ${CHANGED_FILES} files; the limit is ${MAX_SLICE_FILES}"
-              exit 1
-            fi
-            status="$(gh api "repos/${REPOSITORY}/compare/${HEAD_SHA}...${current_qa_sha}" --jq '.status')"
-            if [[ "$status" != "identical" && "$status" != "ahead" ]]; then
-              echo "::error::The slice head is not an ancestor of the current qa commit (compare status: ${status})"
-              exit 1
-            fi
-            behind="$(gh api "repos/${REPOSITORY}/compare/prod...${HEAD_SHA}" --jq '.status')"
-            if [[ "$behind" == "behind" || "$behind" == "identical" ]]; then
-              echo "::error::The slice head is already contained in prod"
-              exit 1
-            fi
+          mapfile -t changed < <(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')
+          if (( ${#changed[@]} == 0 || ${#changed[@]} > MAX_SLICE_FILES )); then
+            echo "::error::Slice changes ${#changed[@]} files; allowed 1 to ${MAX_SLICE_FILES}"
+            exit 1
           fi
+          if [[ "$HEAD_REF" == "promote/prod-00" && "${changed[*]}" != ".github/workflows/prod-promotion-gate.yml" ]]; then
+            echo "::error::promote/prod-00 may change only .github/workflows/prod-promotion-gate.yml"
+            exit 1
+          fi
+          # Every changed path must be byte-identical to the current qa tree
+          # (or absent in both, for a deletion that qa also has).
+          for path in "${changed[@]}"; do
+            slice_blob="$(git -C slice rev-parse --verify -q "HEAD:${path}" || true)"
+            qa_blob="$(git -C qa rev-parse --verify -q "HEAD:${path}" || true)"
+            if [[ "$slice_blob" != "$qa_blob" ]]; then
+              echo "::error::${path} differs from the qa tree"
+              exit 1
+            fi
+          done
 
       - name: Validate the gate evidence of the current qa tree
         id: evidence
@@ -118,7 +115,7 @@ jobs:
           fi
           gh api "repos/${REPOSITORY}/actions/artifacts/${ids[0]}/zip" >"$RUNNER_TEMP/evidence.zip"
           unzip -q "$RUNNER_TEMP/evidence.zip" -d "$RUNNER_TEMP/evidence"
-          python3 config/quality-gates/validate_promotion.py \
+          python3 qa/config/quality-gates/validate_promotion.py \
             "$RUNNER_TEMP/evidence/promotion-evidence.json" \
             --expected-commit "$promotion_commit" \
             --defer-manual-approval
@@ -132,20 +129,12 @@ jobs:
       - name: Recheck qa after the approval and record eligibility
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           QA_TREE: ${{ needs.qa-evidence.outputs.qa_tree }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
-          if [[ "$HEAD_REF" != "promote/prod-00" ]]; then
-            status="$(gh api "repos/${REPOSITORY}/compare/${HEAD_SHA}...${current_qa_sha}" --jq '.status')"
-            if [[ "$status" != "identical" && "$status" != "ahead" ]]; then
-              echo "::error::Stale promotion after approval: the slice is no longer an ancestor of qa"
-              exit 1
-            fi
-          fi
           if [[ "$(gh api "repos/${REPOSITORY}/git/commits/${current_qa_sha}" --jq '.tree.sha')" != "$QA_TREE" ]]; then
             echo "::error::Stale promotion after approval: qa advanced since the evidence was validated"
             exit 1

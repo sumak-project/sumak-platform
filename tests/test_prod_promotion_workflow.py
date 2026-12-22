@@ -35,12 +35,12 @@ class ProdPromotionWorkflowTests(unittest.TestCase):
         self.assertIn('"$HEAD_REPOSITORY" != "$REPOSITORY"', self.source)
         self.assertIn('"$IS_DRAFT" == "true"', self.source)
 
-    def test_slice_must_be_an_ancestor_of_qa_and_within_the_file_cap(self):
-        self.assertIn("compare/${HEAD_SHA}...${current_qa_sha}", self.source)
-        self.assertRegex(self.source, r'status" != "identical" && "\$status" != "ahead"')
+    def test_slice_files_must_be_identical_to_qa_and_within_the_cap(self):
         self.assertIn('MAX_SLICE_FILES: "80"', self.source)
-        self.assertIn("CHANGED_FILES > MAX_SLICE_FILES", self.source)
-        self.assertIn("already contained in prod", self.source)
+        self.assertIn("${#changed[@]} > MAX_SLICE_FILES", self.source)
+        self.assertIn('"$slice_blob" != "$qa_blob"', self.source)
+        self.assertIn('git -C qa rev-parse', self.source)
+        self.assertIn("ref: qa", self.source)
 
     def test_evidence_commit_must_carry_the_qa_tree(self):
         self.assertIn("Promotion-Commit", self.source)
@@ -48,8 +48,7 @@ class ProdPromotionWorkflowTests(unittest.TestCase):
 
     def test_slice_zero_is_limited_to_the_gate_workflow_itself(self):
         self.assertIn('"$HEAD_REF" == "promote/prod-00"', self.source)
-        self.assertIn('"$changed" != ".github/workflows/prod-promotion-gate.yml"', self.source)
-        self.assertIn('"$head_blob" != "$qa_blob"', self.source)
+        self.assertIn(".github/workflows/prod-promotion-gate.yml", self.source)
 
     def test_the_gate_cannot_deploy(self):
         for forbidden in ("secrets.", "aws ", "kubectl", "helm", "write"):

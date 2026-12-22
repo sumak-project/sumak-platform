@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,46 +15,59 @@ planner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(planner)
 
 
-def fake(sizes):
-    """Commits c1..cN where each adds `sizes[i]` files on a linear history."""
-    names = [f"c{i + 1}" for i in range(len(sizes))]
-    index = {name: i for i, name in enumerate(names)}
-    index["base"] = -1
-
-    def files_added(heads, commit):
-        return sum(sizes[index[heads[-1]] + 1:index[commit] + 1])
-
-    def commits_added(heads, commit):
-        return index[commit] - index[heads[-1]]
-
-    return names, files_added, commits_added
-
-
-class PlanSlicesTest(unittest.TestCase):
-    def test_slices_respect_the_limit_and_end_at_the_tip(self):
-        names, files, commits = fake([30, 30, 30, 10, 40, 40, 5])
-        result = planner.plan_slices(names, "base", files, commits, limit=75)
-        self.assertEqual([s["head"] for s in result], ["c2", "c4", "c5", "c7"])
-        self.assertEqual(result[-1]["head"], names[-1])
+class PartitionTest(unittest.TestCase):
+    def test_slices_respect_the_cap_and_cover_every_path_once(self):
+        paths = [f"services/notification-svc/f{i}.java" for i in range(160)] + \
+                [f"libs/sumak-x/f{i}.java" for i in range(10)] + ["tests/test_a.py"]
+        result = planner.partition(paths, limit=75)
         self.assertTrue(all(s["files"] <= 75 for s in result))
-        self.assertFalse(any(s["oversize"] for s in result))
+        covered = [p for s in result for p in s["paths"]]
+        self.assertEqual(sorted(covered), sorted(paths))
 
-    def test_every_commit_is_covered_exactly_once(self):
-        names, files, commits = fake([20] * 10)
-        result = planner.plan_slices(names, "base", files, commits, limit=75)
-        self.assertEqual(sum(s["commits"] for s in result), len(names))
-        self.assertEqual(sum(s["files"] for s in result), 200)
+    def test_dependency_order_libs_before_services_before_tests(self):
+        result = planner.partition(["tests/t.py", "services/identity-svc/a", "libs/x/a", ".github/workflows/a.yml"])
+        order = [s["paths"][0] for s in result]
+        self.assertEqual(order, [".github/workflows/a.yml"])
+        joined = [p for s in result for p in s["paths"]]
+        self.assertEqual(joined, [".github/workflows/a.yml", "libs/x/a", "services/identity-svc/a", "tests/t.py"])
 
-    def test_a_single_large_commit_is_its_own_flagged_slice(self):
-        names, files, commits = fake([10, 200, 10])
-        result = planner.plan_slices(names, "base", files, commits, limit=75)
-        self.assertEqual([s["head"] for s in result], ["c1", "c2", "c3"])
-        self.assertEqual([s["oversize"] for s in result], [False, True, False])
+    def test_gate_file_is_left_to_slice_zero(self):
+        result = planner.partition([planner.GATE_FILE, "libs/x/a"])
+        self.assertEqual([p for s in result for p in s["paths"]], ["libs/x/a"])
 
-    def test_slices_chain_from_the_previous_head(self):
-        names, files, commits = fake([50, 50, 50])
-        result = planner.plan_slices(names, "base", files, commits, limit=75)
-        self.assertEqual([s["base"] for s in result], ["base", "c1", "c2"])
+    def test_small_adjacent_areas_share_a_slice(self):
+        result = planner.partition(["libs/a/1", "contracts/protobuf/1"])
+        self.assertEqual(len(result), 1)
+        self.assertIn("Shared libraries", result[0]["objective"])
+
+
+class BuildBranchesTest(unittest.TestCase):
+    def test_last_slice_tree_equals_qa_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            def git(*args):
+                return subprocess.run(["git", "-C", temp, "-c", "user.name=t", "-c", "user.email=t@t.invalid", *args],
+                                      check=True, capture_output=True, text=True).stdout.strip()
+            git("init", "-q", "-b", "prod")
+            (Path(temp) / "old.txt").write_text("old")
+            git("add", "."); git("commit", "-q", "-m", "prod")
+            git("checkout", "-q", "-b", "qa")
+            (Path(temp) / "libs").mkdir()
+            (Path(temp) / "libs/a.txt").write_text("a")
+            (Path(temp) / "old.txt").unlink()
+            (Path(temp) / planner.GATE_FILE).parent.mkdir(parents=True)
+            (Path(temp) / planner.GATE_FILE).write_text("gate")
+            git("add", "-A"); git("commit", "-q", "-m", "qa")
+            import os
+            cwd = os.getcwd()
+            os.chdir(temp)
+            try:
+                paths = planner.changed_paths("prod", "qa")
+                built = planner.build_branches(planner.partition(paths), "prod", "qa")
+            finally:
+                os.chdir(cwd)
+            self.assertEqual([b for b, _ in built], ["promote/prod-00", "promote/prod-01"])
+            self.assertEqual(git("rev-parse", "promote/prod-01^{tree}"), git("rev-parse", "qa^{tree}"))
+            self.assertEqual(git("diff", "--name-only", "prod", "promote/prod-00"), planner.GATE_FILE)
 
 
 if __name__ == "__main__":
