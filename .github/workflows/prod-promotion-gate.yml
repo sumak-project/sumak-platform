@@ -1,7 +1,9 @@
 name: PROD Promotion Gate
 
-# Approval only: nothing is deployed. The pull request is merge-eligible once the
-# configured PROD reviewer approves the current qa commit.
+# Approval only: nothing is deployed. Staged promotion (ADR-0023): each slice PR
+# comes from promote/prod-NN, changes at most 80 files, every one byte-identical to
+# the current qa tree, and is merge-eligible once the configured PROD reviewer
+# approves it. The six-gate evidence is the one of the current qa tree.
 on:
   pull_request:
     branches:
@@ -24,44 +26,87 @@ jobs:
   qa-evidence:
     name: QA candidate and gate evidence
     runs-on: ubuntu-latest
+    outputs:
+      qa_tree: ${{ steps.evidence.outputs.qa_tree }}
     steps:
-      - name: Check out the reviewed commit
+      - name: Check out the qa tip (trusted validator and policy)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: qa
+          path: qa
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Check out the slice
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          path: slice
+          fetch-depth: 1
           persist-credentials: false
 
-      - name: Reject invalid or stale promotion request
+      - name: Reject invalid, stale or non-qa slice (ADR-0023)
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
+          MAX_SLICE_FILES: "80"
         run: |
           set -euo pipefail
-          if [[ "$HEAD_REF" != "qa" || "$HEAD_REPOSITORY" != "$REPOSITORY" || "$IS_DRAFT" == "true" ]]; then
-            echo "::error::Promotion requires a non-draft pull request from the repository qa branch"
+          if [[ ! "$HEAD_REF" =~ ^promote/prod-[0-9]{2}$ || "$HEAD_REPOSITORY" != "$REPOSITORY" || "$IS_DRAFT" == "true" ]]; then
+            echo "::error::Promotion requires a non-draft pull request from a promote/prod-NN branch of this repository"
             exit 1
           fi
-          current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
-          if [[ "$HEAD_SHA" != "$current_qa_sha" ]]; then
-            echo "::error::Stale promotion: PR head SHA is not the current qa commit"
+          mapfile -t changed < <(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename')
+          if (( ${#changed[@]} == 0 || ${#changed[@]} > MAX_SLICE_FILES )); then
+            echo "::error::Slice changes ${#changed[@]} files; allowed 1 to ${MAX_SLICE_FILES}"
             exit 1
           fi
+          if [[ "$HEAD_REF" == "promote/prod-00" && "${changed[*]}" != ".github/workflows/prod-promotion-gate.yml" ]]; then
+            echo "::error::promote/prod-00 may change only .github/workflows/prod-promotion-gate.yml"
+            exit 1
+          fi
+          # Every changed path must be byte-identical to the current qa tree
+          # (or absent in both, for a deletion that qa also has).
+          for path in "${changed[@]}"; do
+            slice_blob="$(git -C slice rev-parse --verify -q "HEAD:${path}" || true)"
+            qa_blob="$(git -C qa rev-parse --verify -q "HEAD:${path}" || true)"
+            if [[ "$slice_blob" != "$qa_blob" ]]; then
+              echo "::error::${path} differs from the qa tree"
+              exit 1
+            fi
+          done
 
-      - name: Validate the gate evidence of this commit
+      - name: Validate the gate evidence of the current qa tree
+        id: evidence
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          name="promotion-evidence-${HEAD_SHA}"
+          current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
+          promotion_commit="$(printf '%s\n' "$PR_BODY" | sed -n 's/^Promotion-Commit: \([0-9a-f]\{40\}\)\s*$/\1/p')"
+          if [[ "$(printf '%s\n' "$promotion_commit" | grep -c .)" != "1" ]]; then
+            echo "::error::Promotion-Commit must appear exactly once in the PR body"
+            exit 1
+          fi
+          # The evidence commit must carry the same tree as the current qa tip
+          # (a dev commit promoted to qa by a merge commit has the same tree).
+          qa_tree="$(gh api "repos/${REPOSITORY}/git/commits/${current_qa_sha}" --jq '.tree.sha')"
+          evidence_tree="$(gh api "repos/${REPOSITORY}/git/commits/${promotion_commit}" --jq '.tree.sha')"
+          if [[ "$qa_tree" != "$evidence_tree" ]]; then
+            echo "::error::Promotion-Commit does not have the tree of the current qa commit"
+            exit 1
+          fi
+          echo "qa_tree=${qa_tree}" >>"$GITHUB_OUTPUT"
+          name="promotion-evidence-${promotion_commit}"
           mapfile -t ids < <(
             gh api -X GET "repos/${REPOSITORY}/actions/artifacts" -f "name=${name}" -f per_page=100 |
-              jq -r --arg sha "$HEAD_SHA" \
+              jq -r --arg sha "$promotion_commit" \
                 '.artifacts[] | select(.expired == false and .workflow_run.head_sha == $sha) | .id'
           )
           if (( ${#ids[@]} != 1 )); then
@@ -70,9 +115,9 @@ jobs:
           fi
           gh api "repos/${REPOSITORY}/actions/artifacts/${ids[0]}/zip" >"$RUNNER_TEMP/evidence.zip"
           unzip -q "$RUNNER_TEMP/evidence.zip" -d "$RUNNER_TEMP/evidence"
-          python3 config/quality-gates/validate_promotion.py \
+          python3 qa/config/quality-gates/validate_promotion.py \
             "$RUNNER_TEMP/evidence/promotion-evidence.json" \
-            --expected-commit "$HEAD_SHA" \
+            --expected-commit "$promotion_commit" \
             --defer-manual-approval
 
   manual-prod-approval:
@@ -85,12 +130,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          QA_TREE: ${{ needs.qa-evidence.outputs.qa_tree }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           current_qa_sha="$(gh api "repos/${REPOSITORY}/git/ref/heads/qa" --jq '.object.sha')"
-          if [[ "$HEAD_SHA" != "$current_qa_sha" ]]; then
-            echo "::error::Stale promotion after approval: qa advanced"
+          if [[ "$(gh api "repos/${REPOSITORY}/git/commits/${current_qa_sha}" --jq '.tree.sha')" != "$QA_TREE" ]]; then
+            echo "::error::Stale promotion after approval: qa advanced since the evidence was validated"
             exit 1
           fi
           {
