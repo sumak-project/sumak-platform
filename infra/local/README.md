@@ -28,7 +28,7 @@ Plain compose also works: `docker compose --env-file .env --profile core --profi
 | telemetry | OTel Collector, Loki, Tempo, Prometheus, Grafana | OTLP gRPC 14317, OTLP HTTP 14318, collector health 13133, Loki 13100, Tempo 13200, Prometheus 19090, Grafana 13000 |
 | identity | Keycloak 26.8.2 + SUMAK providers (image built by `keycloak/Dockerfile`; realm `sumak-dev`, public PKCE client `sumak-local-cli` plus non-PKCE demo client `sumak-dev-cli`, no client secrets), local Microsoft-compatible Active Directory (Samba AD DC 4.17, `ad`, 512 MB cap) with the 30 synthetic staff | Keycloak 18080 (mgmt 19000), LDAPS 10636 |
 | automation | n8n (image built from `infra/images/n8n`, workflow `sumak-notify-telegram`), the TLS edge `n8n-edge` (self-signed, pinned by config-svc; SCRUM-230) and the Telegram stub (`integration/n8n/tests/telegram_stub.js`) | n8n 15679, edge 18443, stub 18081 |
-| apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc, incident-command-svc, geo-svc; plus bff-admin | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104, incident 18107/19107, geo 18108/19108; bff-admin 18106 |
+| apps | `kafka-topics-init` (one-shot), and per service a one-shot `*-migration` container (migration role) followed by the service (runtime role): identity-svc, config-svc, citizen-profile-svc, notification-svc, incident-svc, geo-svc; plus bff-admin | HTTP/gRPC: identity 18101/19101, config 18102/19102, citizen-profile 18103/19103, notification 18104/19104, incident 18107/19107, geo 18108/19108; bff-admin 18106 |
 
 ### GAD staff database stand-in (`gad_external`)
 
@@ -75,8 +75,8 @@ traces in Tempo for identity, config and citizen-profile (notification-svc emits
 
 ## Citizen incident flow (SCRUM-341)
 
-App -> `bff-admin` GraphQL -> `incident-command-svc` / `geo-svc` gRPC -> Kafka -> `notification-svc`. The command service also
-answers the queries; `incident-query-svc` has no implementation and is not part of the stack.
+App -> `bff-admin` GraphQL -> `incident-svc` / `geo-svc` gRPC -> Kafka -> `notification-svc`. `incident-svc` holds the command and query modules (ADR-0014); the query module has no implementation yet and
+the stack runs both profiles in one process.
 
 ```bash
 cd infra/local && TELEGRAM_MODE=stub ./stack.sh up && ./stack.sh smoke

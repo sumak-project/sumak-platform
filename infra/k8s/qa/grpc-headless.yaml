@@ -26,10 +26,10 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: incident-command-svc-headless, namespace: sumak-qa}
+metadata: {name: incident-svc-headless, namespace: sumak-qa}
 spec:
   clusterIP: None
-  selector: {app.kubernetes.io/instance: incident-command-svc}
+  selector: {app.kubernetes.io/instance: incident-svc}
   ports: [{name: grpc, port: 9090, targetPort: grpc}]
 ---
 apiVersion: v1

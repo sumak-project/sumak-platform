@@ -1,5 +1,5 @@
 #!/bin/sh
-# PostGIS owner databases of incident-command-svc and geo-svc (SCRUM-341): same role model as init-owners.sh, plus the
+# PostGIS owner databases of incident-svc and geo-svc (SCRUM-341): same role model as init-owners.sh, plus the
 # postgis extension (superuser only). Idempotent and run on every `up`, so it also covers an existing data volume.
 set -eu
 

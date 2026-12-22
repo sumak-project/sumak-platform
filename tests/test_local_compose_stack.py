@@ -71,7 +71,7 @@ class LocalComposeStackTest(unittest.TestCase):
 
     def test_citizen_incident_flow_is_wired(self):
         bff = self._service("bff-admin")
-        for prefix, svc in (("INCIDENT", "incident-command-svc"), ("GEO", "geo-svc")):
+        for prefix, svc in (("INCIDENT", "incident-svc"), ("GEO", "geo-svc")):
             self.assertIn(f"BFF_ADMIN_{prefix}_GRPC_TARGET: {svc}:9090", bff)
             token = f"${{{prefix}_GRPC_SERVICE_TOKEN:?}}"
             self.assertIn(f"BFF_ADMIN_{prefix}_GRPC_SERVICE_TOKEN: {token}", bff)
