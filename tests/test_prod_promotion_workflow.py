@@ -23,12 +23,33 @@ class ProdPromotionWorkflowTests(unittest.TestCase):
 
     def test_evidence_of_the_current_qa_commit_precedes_the_protected_approval(self):
         evidence, approval = self.source.split("manual-prod-approval:")
-        self.assertIn('"$HEAD_REF" != "qa"', evidence)
         self.assertIn("validate_promotion.py", evidence)
-        self.assertIn('--expected-commit "$HEAD_SHA"', evidence)
+        self.assertIn('--expected-commit "$promotion_commit"', evidence)
         self.assertRegex(approval, r"(?m)^\s+needs:\s*qa-evidence\s*$")
         self.assertRegex(approval, r"(?m)^\s+environment:\s*prod-promotion-approval\s*$")
         self.assertIn("git/ref/heads/qa", approval)
+        self.assertIn("needs.qa-evidence.outputs.qa_tree", approval)
+
+    def test_only_slice_branches_of_this_repository_are_accepted(self):
+        self.assertIn("^promote/prod-[0-9]{2}$", self.source)
+        self.assertIn('"$HEAD_REPOSITORY" != "$REPOSITORY"', self.source)
+        self.assertIn('"$IS_DRAFT" == "true"', self.source)
+
+    def test_slice_must_be_an_ancestor_of_qa_and_within_the_file_cap(self):
+        self.assertIn("compare/${HEAD_SHA}...${current_qa_sha}", self.source)
+        self.assertRegex(self.source, r'status" != "identical" && "\$status" != "ahead"')
+        self.assertIn('MAX_SLICE_FILES: "80"', self.source)
+        self.assertIn("CHANGED_FILES > MAX_SLICE_FILES", self.source)
+        self.assertIn("already contained in prod", self.source)
+
+    def test_evidence_commit_must_carry_the_qa_tree(self):
+        self.assertIn("Promotion-Commit", self.source)
+        self.assertIn('"$qa_tree" != "$evidence_tree"', self.source)
+
+    def test_slice_zero_is_limited_to_the_gate_workflow_itself(self):
+        self.assertIn('"$HEAD_REF" == "promote/prod-00"', self.source)
+        self.assertIn('"$changed" != ".github/workflows/prod-promotion-gate.yml"', self.source)
+        self.assertIn('"$head_blob" != "$qa_blob"', self.source)
 
     def test_the_gate_cannot_deploy(self):
         for forbidden in ("secrets.", "aws ", "kubectl", "helm", "write"):
