@@ -22,7 +22,7 @@ All technical artifacts (tickets, branches, commits, PRs, code) MUST be in Engli
    - Process backlog work in epic order unless Jira priority, an explicit dependency, or a documented blocker requires a different sequence. Verify that the preceding epic is complete before starting the next one, and record any exception in the selected ticket.
    - Before moving a selected ticket to In Progress, complete its Jira description in English with: objective and bounded scope, authoritative `docs/` references, concrete deliverables, verifiable acceptance criteria, exclusions or constraints, and expected validation evidence. Keep this documentation concise and specific to the selected task.
    - If the existing summary is generic, use the authoritative documentation and epic context to clarify the ticket without expanding it beyond one bounded objective. Never invent requirements; record unresolved ambiguity as a blocker.
-   - Complete each implemented ticket with proportionate documentation as an explicit deliverable. This documentation must briefly capture the implemented behavior or decision, relevant setup or operational notes, and links to the authoritative source and validation evidence when applicable. Update tracked, code-adjacent documentation when behavior, contracts, setup, or operations change; otherwise record `No documentation impact` with the reason in the PR and Jira evidence. Never edit the ignored `docs/` source of truth for this purpose.
+   - Complete each implemented ticket with proportionate documentation as an explicit deliverable. This documentation must briefly capture the implemented behavior or decision, relevant setup or operational notes, and links to the authoritative source and validation evidence when applicable. Update tracked, code-adjacent documentation when behavior, contracts, setup, or operations change; otherwise record `No documentation impact` with the reason in the PR and Jira evidence. The ignored `docs/` source of truth is updated under the rule in "Challenge the documentation", never as a substitute for tracked documentation.
    - Before closing a ticket, verify that its Jira description and completion evidence agree with the delivered scope, acceptance criteria, tests, and documentation impact. Do not retroactively rewrite unrelated backlog tickets; improve them only when they are selected.
    - Before creating a new branch or starting a task, run `git fetch --prune origin` to refresh remote refs and remove deleted branches, then create the branch cleanly from `origin/dev` (avoid automatic `git pull` on branches with uncommitted changes).
 - Synchronization rule (mandatory): before starting any new task or creating a new branch after a merge, sync the local dev branch by running:
@@ -66,7 +66,7 @@ Each stage must receive the issue key and the relevant output of the previous st
 - Do not run `git init`, add remotes, create the first commit, or perform the first push. The remote already exists with `dev` as its main branch; the user owns repository initialization and first publication.
 - The repository is now only an initial monorepo skeleton. There is no Gradle Wrapper or implemented application yet; do not report builds, deployments, tests, capacity, security, or AWS resources as implemented or passing.
 - Commands in `docs/09_DevOps/01_Monorepo_Gradle.md` describe the target monorepo and remain non-runnable until the corresponding toolchains and modules are implemented.
-- `docs/` is intentionally ignored by Git and must remain available locally as a read-only source of truth. Do not edit, move, delete, or force-add it, except to record a change the user and agents have jointly decided (see "Challenge the documentation"); it is never force-added to Git.
+- `docs/` is intentionally ignored by Git and must remain available locally as the source of truth. Do not move, delete, or force-add it. Edit it only to record a change the user and agents have jointly decided, in the same ticket (see "Challenge the documentation"); it is never committed.
 - Machine-readable contracts are stored only in `docs/11_Contratos/SUMAK_MVP_v2_1_Contratos_Ejecutables.{zip,tar.gz}`. The `ejecutables/` links in `07_Contratos_implementables.md` do not resolve in the working tree.
 
 ## Logging standard (mandatory, everywhere)
@@ -105,8 +105,9 @@ Proposed in `architecture/decisions/ADR-0010-saga-outbox-idempotency.md` (SCRUM-
 
 Documentation is not always right. Agents MUST give the user opinions, corrections and improvement recommendations about the platform whenever they see a better path, always with reasons (for example concurrency, cost, security, simplicity, delivery risk) and the trade-off against the documented choice. Do not silently follow a flawed document nor silently deviate from it.
 
-- `docs/` stays read-only by default. Once the user and agents jointly decide a change, agents MAY (and must) update `docs/` so it matches the decision, and record the decision in the ticket or an ADR.
+- `docs/` is not edited on opinion alone. Once the user and agents jointly decide a change, the SAME ticket that changes the decision MUST also update `docs/` and the matching Confluence page, and record the decision in the ticket or an ADR. `docs/` stays ignored and is never committed or force-added.
 - Never edit `docs/` on a unilateral agent opinion.
+- The PR states whether `docs/` and Confluence were updated or are not applicable (PR template checkbox).
 - Tickets: when new work supersedes an older ticket that is still in Backlog/To Do or an early phase and was poorly done, delete it and recreate it properly. Keep tickets that are already closed and done. Apply the same rule to future tickets.
 - Confluence mirrors `docs/`: when a decision changes documentation, update the matching Confluence page too (minimal edit) and link the page in the related Jira tickets.
 
@@ -133,6 +134,7 @@ Documentation is not always right. Agents MUST give the user opinions, correctio
 
 ## Non-obvious constraints
 
+- `docs/` is the source of truth and is updated with each decided change (with Confluence), in the same ticket; it is never committed and never edited on a unilateral agent opinion.
 - Preserve evidence language: `propuesto`, `pendiente`, `NOT_RUN`, or a documented blocker is not `PASS`, approval, or implementation. A document or screenshot alone is not runtime evidence.
 - Do not introduce business REST merely to provide Swagger. The target split is GraphQL for clients, gRPC internally, Kafka for facts/replay, RabbitMQ for work, WSS for notifications, and HTTP only for authorized webhooks/technical interfaces.
 - The proposed 22 services own 19 independent PostgreSQL databases and 3 DynamoDB tables. No cross-owner SQL/FKs/migrations or shared JPA/domain DTOs; integrations use versioned contracts. Keep voter eligibility, anonymous ballot, and tally stores/services separated.
