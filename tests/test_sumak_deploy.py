@@ -623,14 +623,14 @@ class DeployTest(unittest.TestCase):
     def test_incident_and_geo_config_migration_and_prefixed_topics(self):
         make_repo(self.root)
         fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
-        run(self.root, fake, only="notification-svc,incident-command-svc,geo-svc,bff-admin")
-        incident = self._manifests(fake, "ConfigMap", "incident-command-svc-env")[0]["data"]
+        run(self.root, fake, only="notification-svc,incident-svc,geo-svc,bff-admin")
+        incident = self._manifests(fake, "ConfigMap", "incident-svc-env")[0]["data"]
         self.assertEqual(incident["INCIDENT_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_incident_write?sslmode=require")
         self.assertEqual(incident["INCIDENT_OUTBOX_RELAY_ENABLED"], "true")
         self.assertEqual(incident["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
         geo = self._manifests(fake, "ConfigMap", "geo-svc-env")[0]["data"]
         self.assertEqual(geo["GEO_KAFKA_ENABLED"], "true")
-        self.assertEqual(self._migration_env(fake, "incident-command-svc")["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "")
+        self.assertEqual(self._migration_env(fake, "incident-svc")["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "")
         flags = self._migration_env(fake, "geo-svc")
         self.assertEqual(flags["GEO_KAFKA_ENABLED"], "false")
         self.assertNotIn("GEO_FLYWAY_LOCATIONS", flags)
@@ -639,7 +639,7 @@ class DeployTest(unittest.TestCase):
         env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
         self.assertEqual(env["BFF_ADMIN_GEO_GRPC_TARGET"], "dns:///geo-svc-headless.sumak-qa.svc.cluster.local:9090")
         self.assertEqual(env["BFF_ADMIN_INCIDENT_GRPC_TARGET"],
-                         "dns:///incident-command-svc-headless.sumak-qa.svc.cluster.local:9090")
+                         "dns:///incident-svc-headless.sumak-qa.svc.cluster.local:9090")
         tokens = self._manifests(fake, "Secret", "bff-admin-secrets")[0]["data"]
         self.assertEqual((tokens["BFF_ADMIN_INCIDENT_GRPC_SERVICE_TOKEN"], tokens["BFF_ADMIN_GEO_GRPC_SERVICE_TOKEN"]),
                          ("aW5j", "Z2Vv"))

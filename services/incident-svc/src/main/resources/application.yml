@@ -1,0 +1,68 @@
+spring:
+  # ADR-0014: command and query modules; both active by default (one Deployment). Not applied with the migration profile.
+  profiles:
+    default: command,query
+  application:
+    name: incident-svc
+  datasource:
+    url: ${INCIDENT_DB_URL}
+    username: ${INCIDENT_DB_USERNAME}
+    password: ${INCIDENT_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  incident:
+    grpc:
+      enabled: ${INCIDENT_GRPC_ENABLED:true}
+      port: ${INCIDENT_GRPC_PORT:9090}
+      shutdown-grace: ${INCIDENT_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of the BFF. Empty: every call is refused.
+      service-token: ${INCIDENT_GRPC_SERVICE_TOKEN:}
+    kafka:
+      # LocationValidated / LocationRejected consumer; runs only with a broker address.
+      bootstrap-servers: ${INCIDENT_KAFKA_BOOTSTRAP_SERVERS:}
+      group-id: ${INCIDENT_KAFKA_GROUP_ID:incident-svc}
+      location-validated-topic: ${INCIDENT_KAFKA_LOCATION_VALIDATED_TOPIC:sumak.geo.location-validated.v1}
+      location-rejected-topic: ${INCIDENT_KAFKA_LOCATION_REJECTED_TOPIC:sumak.geo.location-rejected.v1}
+      dlq-topic: ${INCIDENT_KAFKA_DLQ_TOPIC:sumak.incident.location-result.dlq.v1}
+      pause-duration: ${INCIDENT_KAFKA_PAUSE_DURATION:PT30S}
+    outbox:
+      # Rows are always written in the business transaction; they stay PENDING until the relay is
+      # enabled. IncidentReported rows carry the GPS point and are deleted once acknowledged.
+      relay:
+        enabled: ${INCIDENT_OUTBOX_RELAY_ENABLED:false}
+        delay: ${INCIDENT_OUTBOX_RELAY_DELAY:PT1S}
+      kafka:
+        bootstrap-servers: ${INCIDENT_OUTBOX_KAFKA_BOOTSTRAP_SERVERS:${INCIDENT_KAFKA_BOOTSTRAP_SERVERS:}}
+      reported-topic: ${INCIDENT_OUTBOX_REPORTED_TOPIC:sumak.incident.incident-reported.v1}
+      status-changed-topic: ${INCIDENT_OUTBOX_STATUS_TOPIC:sumak.incident.incident-status-changed.v1}
+    validation:
+      # ADR-0022: a report still VALIDATING after this long is reported as an ERROR.
+      stale-after: ${INCIDENT_VALIDATION_STALE_AFTER:PT24H}
+      check-interval: ${INCIDENT_VALIDATION_CHECK_INTERVAL:PT10M}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState

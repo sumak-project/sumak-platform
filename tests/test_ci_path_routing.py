@@ -44,7 +44,7 @@ class PathRoutingTest(unittest.TestCase):
                            "contracts/events/works-v1.asyncapi.yaml",
                            "contracts/protobuf/identity/v1/identity_service.proto"):
                 result = detect_changes.route([source])
-                self.assertIn(":services:works-command-svc:check", result["gradle_tasks"].split())
+                self.assertIn(":services:works-svc:check", result["gradle_tasks"].split())
                 self.assertEqual(result["blocked"], "false")
 
     def test_direct_gradle_component_source_routes_only_component(self):
@@ -82,7 +82,7 @@ class PathRoutingTest(unittest.TestCase):
                 ":services:identity-svc",
                 ":services:config-svc",
                 ":platform:bff-admin",
-                ":services:works-command-svc",
+                ":services:works-svc",
             ],
         }
         self.assertEqual(

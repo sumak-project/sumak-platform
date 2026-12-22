@@ -52,14 +52,14 @@ class ImageSpec(NamedTuple):
     mirror_of: str = ""    # pinned upstream reference for mirrors
 
 
-# Decided list of 10 + the rabbitmq mirror (incident-command-svc and geo-svc are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
+# Decided list of 10 + the rabbitmq mirror (incident-svc and geo-svc are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
 # api-gateway bundles apps/admin-web (its Dockerfile copies it), so its context is the repo root.
 IMAGES = (
     ImageSpec("identity-svc", "services/identity-svc/Dockerfile"),
     ImageSpec("config-svc", "services/config-svc/Dockerfile"),
     ImageSpec("citizen-profile-svc", "services/citizen-profile-svc/Dockerfile"),
     ImageSpec("notification-svc", "services/notification-svc/Dockerfile"),
-    ImageSpec("incident-command-svc", "services/incident-command-svc/Dockerfile"),
+    ImageSpec("incident-svc", "services/incident-svc/Dockerfile"),
     ImageSpec("geo-svc", "services/geo-svc/Dockerfile"),
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
