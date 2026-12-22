@@ -1,6 +1,6 @@
 import type { Category, GeoInput, ReportIncidentInput } from '../../api/incidents';
 
-/** Same bounds as incident-command-svc, counted in code points. */
+/** Same bounds as incident-svc, counted in code points. */
 export const MAX_SUMMARY = 240;
 export const MAX_DESCRIPTION = 4000;
 

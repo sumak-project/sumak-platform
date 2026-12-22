@@ -26,7 +26,7 @@
       ":services:identity-svc",
       ":services:config-svc",
       ":platform:bff-admin",
-      ":services:works-command-svc"
+      ":services:works-svc"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc",
@@ -58,17 +58,17 @@
       ":services:identity-svc"
     ],
     "contracts/events/geo-v1.asyncapi.yaml": [
-      ":services:incident-command-svc",
+      ":services:incident-svc",
       ":services:geo-svc"
     ],
     "contracts/events/incident-v1.asyncapi.yaml": [
-      ":services:incident-command-svc",
+      ":services:incident-svc",
       ":services:notification-svc",
       ":services:geo-svc"
     ],
     "contracts/events/works-v1.asyncapi.yaml": [
       ":services:notification-svc",
-      ":services:works-command-svc"
+      ":services:works-svc"
     ],
     "contracts/graphql/incident-v1.graphqls": [
       ":platform:api-gateway",
@@ -84,11 +84,11 @@
     ],
     "contracts/protobuf/works/v1/works_service.proto": [
       ":platform:bff-admin",
-      ":services:works-command-svc"
+      ":services:works-svc"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
       ":platform:bff-admin",
-      ":services:incident-command-svc"
+      ":services:incident-svc"
     ],
     "contracts/protobuf/geo/v1/geo_service.proto": [
       ":platform:bff-admin",

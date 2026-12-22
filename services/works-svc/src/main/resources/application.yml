@@ -1,0 +1,55 @@
+spring:
+  # ADR-0014: command and query modules; both active by default (one Deployment). Not applied with the migration profile.
+  profiles:
+    default: command,query
+  application:
+    name: works-svc
+  datasource:
+    url: ${WORKS_DB_URL}
+    username: ${WORKS_DB_USERNAME}
+    password: ${WORKS_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+# Without a broker the relay stays off and events remain pending in the outbox.
+sumak:
+  works:
+    grpc:
+      enabled: ${WORKS_GRPC_ENABLED:true}
+      port: ${WORKS_GRPC_PORT:9090}
+      shutdown-grace: ${WORKS_GRPC_SHUTDOWN_GRACE:PT10S}
+    # Identity validates caller tokens and returns roles; without a target every call is refused.
+    identity:
+      grpc-target: ${WORKS_IDENTITY_GRPC_TARGET:}
+      allow-plaintext: ${WORKS_IDENTITY_GRPC_ALLOW_PLAINTEXT:false}
+      timeout: ${WORKS_IDENTITY_GRPC_TIMEOUT:PT2S}
+    outbox:
+      relay:
+        enabled: ${WORKS_OUTBOX_RELAY_ENABLED:false}
+      kafka:
+        bootstrap-servers: ${WORKS_KAFKA_BOOTSTRAP_SERVERS:}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState
