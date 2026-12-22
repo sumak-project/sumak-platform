@@ -58,7 +58,7 @@ services:
   # ---------------------------------------------------------------- core
   postgres:
     <<: *restart
-    # PostgreSQL 16 with the PostGIS binaries (incident-command-svc, geo-svc); amd64 only.
+    # PostgreSQL 16 with the PostGIS binaries (incident-svc, geo-svc); amd64 only.
     image: postgis/postgis:16-3.5-alpine@sha256:47e961a569fd52ff31f0fe205ed91eeab17d9f5fff6722e6d7ea6b588748b293
     profiles: [core]
     networks: [sumak-local]
@@ -83,7 +83,7 @@ services:
       timeout: 3s
       retries: 40
 
-  # PostGIS databases of incident-command-svc and geo-svc (SCRUM-341); idempotent, also covers an existing volume.
+  # PostGIS databases of incident-svc and geo-svc (SCRUM-341); idempotent, also covers an existing volume.
   spatial-db-init:
     <<: *restart
     image: postgres:16.16-alpine
@@ -411,7 +411,7 @@ services:
   # ---------------------------------------------------------------- apps
   # Kafka topics (auto creation is off). Names come from the code: KafkaEventPublisher (identity, config, citizen-profile)
   # and KafkaTopics (citizen-profile consumer and its dead-letter topic). The notification topics are configuration (NOTIFICATION_OUTBOX_TOPIC, NOTIFICATION_KAFKA_DLQ_TOPIC).
-  # incident-command-svc and geo-svc prefix every AsyncAPI address with SUMAK_ENV. The two topics that carry the GPS
+  # incident-svc and geo-svc prefix every AsyncAPI address with SUMAK_ENV. The two topics that carry the GPS
   # point keep it 24 h at most (ADR-0022); segment.ms lets the broker delete closed segments. No ACLs locally.
   kafka-topics-init:
     <<: *restart
@@ -716,8 +716,8 @@ services:
 
   incident-migration:
     <<: *app-migration
-    build: {context: ../.., dockerfile: services/incident-command-svc/Dockerfile}
-    image: sumak-incident-command-svc:local
+    build: {context: ../.., dockerfile: services/incident-svc/Dockerfile}
+    image: sumak-incident-svc:local
     environment:
       SPRING_PROFILES_ACTIVE: migration
       INCIDENT_GRPC_ENABLED: "false"
@@ -730,16 +730,16 @@ services:
     depends_on:
       spatial-db-init: {condition: service_completed_successfully}
 
-  incident-command-svc:
+  incident-svc:
     <<: *app-common
-    image: sumak-incident-command-svc:local
+    image: sumak-incident-svc:local
     pull_policy: never
     ports:
       - "127.0.0.1:${INCIDENT_HTTP_PORT:-18107}:8080"
       - "127.0.0.1:${INCIDENT_GRPC_HOST_PORT:-19107}:9090"
     environment:
       <<: *app-env
-      OTEL_SERVICE_NAME: incident-command-svc
+      OTEL_SERVICE_NAME: incident-svc
       INCIDENT_DB_URL: jdbc:postgresql://postgres:5432/sumak_incident_write
       INCIDENT_DB_USERNAME: incident_runtime
       INCIDENT_DB_PASSWORD: ${INCIDENT_RUNTIME_PASSWORD:?}
@@ -884,7 +884,7 @@ services:
       BFF_ADMIN_NOTIFICATION_GRPC_TARGET: notification-svc:9090
       BFF_ADMIN_NOTIFICATION_GRPC_SERVICE_TOKEN: ${NOTIFICATION_GRPC_SERVICE_TOKEN:?}
       # Citizen incidents (SCRUM-339): the same service credentials the two services validate.
-      BFF_ADMIN_INCIDENT_GRPC_TARGET: incident-command-svc:9090
+      BFF_ADMIN_INCIDENT_GRPC_TARGET: incident-svc:9090
       BFF_ADMIN_INCIDENT_GRPC_SERVICE_TOKEN: ${INCIDENT_GRPC_SERVICE_TOKEN:?}
       BFF_ADMIN_GEO_GRPC_TARGET: geo-svc:9090
       BFF_ADMIN_GEO_GRPC_SERVICE_TOKEN: ${GEO_GRPC_SERVICE_TOKEN:?}
@@ -894,7 +894,7 @@ services:
       identity-svc: {condition: service_healthy}
       config-svc: {condition: service_healthy}
       notification-svc: {condition: service_healthy}
-      incident-command-svc: {condition: service_healthy}
+      incident-svc: {condition: service_healthy}
       geo-svc: {condition: service_healthy}
       local-admin-keycloak-seed: {condition: service_completed_successfully}
       local-admin-identity-seed: {condition: service_completed_successfully}

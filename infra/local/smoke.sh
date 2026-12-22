@@ -351,10 +351,10 @@ if running identity-svc; then
   done
 fi
 
-# SCRUM-341: citizen incident flow through bff-admin (GraphQL) -> incident-command-svc -> Kafka -> geo-svc -> back,
+# SCRUM-341: citizen incident flow through bff-admin (GraphQL) -> incident-svc -> Kafka -> geo-svc -> back,
 # then the citizen notification. Synthetic point inside the seeded territory; the token and the point are not printed.
-if running incident-command-svc && running geo-svc; then
-  check "incident-command-svc /health/ready 200" curl -fsS "http://127.0.0.1:${INCIDENT_HTTP_PORT:-18107}/health/ready"
+if running incident-svc && running geo-svc; then
+  check "incident-svc /health/ready 200" curl -fsS "http://127.0.0.1:${INCIDENT_HTTP_PORT:-18107}/health/ready"
   check "geo-svc /health/ready 200" curl -fsS "http://127.0.0.1:${GEO_HTTP_PORT:-18108}/health/ready"
   spatial_db() { "${DC[@]}" exec -T -e PGPASSWORD="$1" postgres psql -h 127.0.0.1 -U "$2" -d "$3" -tAc "$4"; }
   check "incident migrations applied" spatial_db "$INCIDENT_RUNTIME_PASSWORD" incident_runtime sumak_incident_write 'select 1 from flyway_schema_history where success limit 1'

@@ -62,7 +62,7 @@ class EdgeDeployBoundariesTest(unittest.TestCase):
         for env in ACCOUNTS:
             with self.subTest(env=env):
                 manifest = read(f"infra/k8s/{env}/grpc-headless.yaml")
-                # QA also exposes notification-svc, incident-command-svc and geo-svc to bff-admin.
+                # QA also exposes notification-svc, incident-svc and geo-svc to bff-admin.
                 expected = 5 if env == "qa" else 2
                 self.assertEqual(manifest.count("clusterIP: None"), expected)
                 self.assertEqual(manifest.count(f"namespace: sumak-{env}"), expected)

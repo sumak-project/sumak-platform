@@ -5,7 +5,7 @@ Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.
 environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
 config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
 secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc,
-incident-command-svc, geo-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+incident-svc, geo-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
 
 Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
 missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
@@ -31,15 +31,15 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
-SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-command-svc", "geo-svc")
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
-               "notification-svc": "notification", "incident-command-svc": "incident", "geo-svc": "geo"}
+               "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo"}
 DATABASE = {"incident": "sumak_incident_write"}  # every other service: sumak_<key>
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
-CITIZEN_FLOW = (("INCIDENT", "incident-command-svc"), ("GEO", "geo-svc"))
+CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
 # Opt-in synthetic parishes (QA only): invented boundaries, without them every reported incident is rejected.
 GEO_SEED_SETTING = "SUMAK_GEO_SYNTHETIC_SEED"
 NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")

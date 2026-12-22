@@ -61,13 +61,13 @@ module "citizen_profile_ecr" {
   }
 }
 
-module "incident_command_ecr" {
+module "incident_ecr" {
   source = "../../../../../modules/ecr-repository"
 
-  repository_name = "sumak/qa/incident-command-svc"
+  repository_name = "sumak/qa/incident-svc"
 
   tags = {
-    Artifact    = "incident-command-svc"
+    Artifact    = "incident-svc"
     Environment = "qa"
     Project     = "SUMAK"
   }

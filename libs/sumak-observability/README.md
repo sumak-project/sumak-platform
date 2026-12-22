@@ -1,6 +1,6 @@
 # sumak-observability
 
-Shared OpenTelemetry standard (SCRUM-191, ADR-0008). Services speak only OTLP to an OpenTelemetry Collector; backends (CloudWatch, X-Ray, later Grafana/Loki/Tempo) are Collector configuration. No vendor SDK is allowed here or in services. This library covers traces and log correlation; metrics and service adoption are separate tickets (SCRUM-192 and later).
+Shared OpenTelemetry standard (SCRUM-191, ADR-0008). Services speak only OTLP to an OpenTelemetry Collector; backends (the Grafana stack: Loki, Tempo, Prometheus; ADR-0008 amendment 2026-12-17) are Collector configuration. No vendor SDK is allowed here or in services. This library covers traces and log correlation; metrics and service adoption are separate tickets (SCRUM-192 and later).
 
 ## Configuration (environment)
 

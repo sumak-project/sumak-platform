@@ -328,7 +328,7 @@ recovery is claimed by this operational note.
 
 ## Citizen incident flow (SCRUM-342)
 
-Prepared, not yet run on QA. `./sumak` covers `incident-command-svc` and `geo-svc`; the legacy shell scripts do not.
+Prepared, not yet run on QA. `./sumak` covers `incident-svc` and `geo-svc`; the legacy shell scripts do not.
 QA only: neither service is in the PROD inventory. Each step changes AWS or the cluster and needs approval.
 
 1. `./sumak apply qa`: two ECR repositories and four Secrets Manager placeholders (`rds-core-qa/incident-*`,
