@@ -86,8 +86,8 @@ Decided by the user on 2026-12-06 (SCRUM-184). Every service, adapter, handler, 
 Decided by the user on 2026-12-06 (SCRUM-190, `architecture/decisions/ADR-0008-opentelemetry-observability.md`). Implementation is `pendiente`; nothing is deployed.
 
 - OpenTelemetry is the single instrumentation standard for every service, adapter, handler, job, function and script: traces, metrics and log correlation (`trace_id`, `span_id`).
-- Services speak only OTLP to an OpenTelemetry Collector (AWS ADOT). Never call X-Ray, CloudWatch, Loki, Tempo, Prometheus or vendor SDKs directly; an ArchUnit rule is planned in SCRUM-191.
-- Backends are configured only in the Collector: CloudWatch (logs, EMF metrics) and X-Ray (traces) first; Grafana/Loki/Tempo/Prometheus are added or replace them by Collector configuration, with no service code change.
+- Services speak only OTLP to an OpenTelemetry Collector (AWS ADOT). Never call Loki, Tempo, Prometheus, CloudWatch, X-Ray or vendor SDKs directly; an ArchUnit rule is planned in SCRUM-191.
+- Backends are configured only in the Collector. The backend is the Grafana stack (Loki logs, Tempo traces, Prometheus metrics, Grafana UI), decided by the user on 2026-12-17 (ADR-0008 amendment, SCRUM-345); CloudWatch/X-Ray are not the observability backend. Locally this stack already runs in `infra/local`; where it runs in QA/PROD is open. AWS managed services (ALB, RDS) still emit their own CloudWatch metrics, which Grafana may read as a datasource. Backend changes are Collector configuration only, with no service code change.
 - Urna (ballot box): OpenTelemetry is a no-op (no exporter, no instrumentation, no `traceparent` in or out); no `trace_id`/`span_id`; correlation only through `correlation_id`.
 - Span attributes, events and metric labels follow the same sensitive-data rules as logs (`LogSanitizer`); labels are low cardinality.
 - Sampling: 100% in DEV, QA and PROD for now (low volume; user decision 2026-12-06), parent-based, ratio configurable by `OTEL_TRACES_SAMPLER_ARG` (default 1.0); head-vs-tail sampling is revisited with real traffic in SCRUM-194.
