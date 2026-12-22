@@ -18,7 +18,7 @@
 1. **DEV runs locally with docker compose** (`infra/local/compose.yaml`, synthetic data only): services, PostgreSQL, messaging and the OTel Collector with Grafana, Loki and Tempo.
 2. **AWS (Terraform) starts at QA**, then PROD. QA is the first environment deployed to AWS.
 3. **Promotion `dev` -> `qa` happens only when a whole functionality is finished**, not per ticket. Ticket branches still merge into the `dev` branch through PRs with required CI. `qa` deploys to AWS; `qa` -> `prod` follows the existing rules in `AGENTS.md`.
-4. **Observability:** locally, services send OTLP to the Collector, which exports to Grafana/Loki/Tempo. From QA, the Collector exports to CloudWatch and X-Ray (ADR-0008). Service code does not change.
+4. **Observability:** locally, services send OTLP to the Collector, which exports to Grafana/Loki/Tempo. From QA, the Collector keeps the same Grafana-stack backends (ADR-0008 amendment of 2026-12-17, which replaces the earlier CloudWatch/X-Ray choice); where Grafana runs in QA is open. Service code does not change.
 5. **Never copy data or secrets between environments.** Each environment has its own synthetic seed and its own secrets.
 6. Promotion rules and quality gates are unchanged: the same reviewed commit and image digest are promoted; no `NOT_RUN` or failed gate is skipped.
 

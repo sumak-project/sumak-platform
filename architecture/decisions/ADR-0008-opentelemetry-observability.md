@@ -6,6 +6,7 @@
 - **Jira:** SCRUM-190 (this ADR); implementation SCRUM-191..198
 - **Decision owner:** SUMAK platform architecture
 - **Runtime evidence:** none. Nothing is deployed in AWS in this phase; every runtime statement below is `propuesto`, `pendiente` or `NOT_RUN`.
+- **Amended:** 2026-12-17 (SCRUM-345): the Grafana stack replaces CloudWatch/X-Ray as backend. See "Amendment 2026-12-17"; where it conflicts with older sections below, the amendment prevails.
 - **Supersedes in part:** the telemetry sentence of `docs/09_DevOps/04_Observabilidad_SLO_alertas_y_costos.md` ("Micrometer/OpenTelemetry + Prometheus/Grafana/CloudWatch si permisos"), which left the instrumentation and backend open.
 
 ## Context
@@ -130,3 +131,37 @@ Everything about runtime behavior, permissions, cost, sampling results, Collecto
 - Jira: SCRUM-190 (ADR and rules), SCRUM-191 (shared library and ArchUnit), SCRUM-192 (service adoption), SCRUM-193 (Collector), SCRUM-194 (backends and sampling), SCRUM-195..198 (follow-up adoption and validation).
 - Confluence: "MVP v2.1 · 09_DevOps · Observabilidad por microservicio, riesgos y medición de costos" (page 10191056) and child page "ADR-0008 · OpenTelemetry observability standard".
 - `AGENTS.md` "Logging standard" and "Observability standard"; `libs/sumak-logging/README.md`; `docs/09_DevOps/04_Observabilidad_SLO_alertas_y_costos.md`; `docs/01_Producto/Requisitos_Trazados/RTO_OBS.md`; `docs/06_AWS/02_Servicios_y_PoC.md`.
+
+## Amendment 2026-12-17: Grafana stack replaces CloudWatch/X-Ray
+
+- **Status:** `Accepted` (user decision, 2026-12-17; Jira SCRUM-345). Implementation in QA/PROD `pendiente`; nothing is deployed.
+
+### Context
+
+- The original decision selected Option A (CloudWatch + X-Ray) first and Grafana later. The user decided to drop CloudWatch/X-Ray as the observability backend and use the same Grafana stack in every environment.
+- `infra/local` already runs the OTel Collector with Loki, Tempo, Prometheus and Grafana (traces to Tempo, logs to Loki, metrics scraped by Prometheus, provisioned datasources). This exists in DEV compose only; no QA/PROD Collector or Grafana is deployed (SCRUM-193/311 are not evidence).
+
+### Decision
+
+1. The backend is Loki (logs), Tempo (traces), Prometheus (metrics) and Grafana (UI/alerts), fed by the Collector. This supersedes decision item 3 (CloudWatch/X-Ray first) and the "selected first" mark of Option A; the Migration path below is no longer a future step but the target, without the CloudWatch/X-Ray dual-export phase.
+2. Unchanged: services speak only OTLP to the Collector; backends are configured only in the Collector; urna no-op; sensitive-data and sampling rules; no service code change.
+3. AWS managed services (ALB, RDS) still emit their own CloudWatch metrics; Grafana may read them as a datasource. Services do not call CloudWatch.
+
+### Consequences
+
+- Same tooling and queries (LogQL, TraceQL, PromQL) from local to QA/PROD, which supports environment parity.
+- The team operates 4+ stateful components (or buys a managed offer) instead of using managed CloudWatch/X-Ray; capacity, storage, retention and upgrades become our responsibility.
+- Tickets worded "CloudWatch first" (for example SCRUM-194) need to be reworded when selected.
+
+### Trade-offs and Learner Lab limits
+
+- Hosting cost and node headroom: 9 running EC2 and 32 vCPU per account per region; Loki/Tempo/Prometheus/Grafana compete with services. Not measured.
+- Persistent storage: S3 access from pods without IRSA and EBS availability are `pendiente`.
+- Managed Grafana/Prometheus availability in the Lab is not assumed; Grafana Cloud needs egress and a data-transfer review (Option C).
+- Ingestion cost is replaced by compute and storage cost; both unmeasured.
+
+### Still open (not decided here)
+
+- Where Grafana and its backends run in QA and PROD (self-hosted in EKS, one per account or shared, managed or SaaS). Option B or C is chosen in the owning ticket with a capacity measurement and, if needed, a new ADR.
+- Retention, alert routing and dashboards-as-code format.
+- ADR-0013 section 9 hosting per account.
