@@ -87,7 +87,7 @@ QA runs one replica per service; PROD runs two or more per critical service. HPA
 
 ### 9. OpenTelemetry Collector per account (Proposed)
 
-One Collector per node as a DaemonSet (ADR-0008) in every account, exporting to that account's CloudWatch and X-Ray. A central Collector or Grafana in a shared account is not possible without a cross-account path. This replaces the documentation entry "telemetry 2 large in `shared-services`" (`01_Cuentas_red_y_capacidad.md` L17) and settles its contradiction with `03_Mapa_de_recursos_y_dependencias_por_cuenta.md` L134.
+One Collector per node as a DaemonSet (ADR-0008) in every account, exporting to the Grafana-stack backends (ADR-0008 amendment 2026-12-17, which replaces CloudWatch/X-Ray; hosting per account is open). A central Collector or Grafana in a shared account is not possible without a cross-account path. This replaces the documentation entry "telemetry 2 large in `shared-services`" (`01_Cuentas_red_y_capacidad.md` L17) and settles its contradiction with `03_Mapa_de_recursos_y_dependencias_por_cuenta.md` L134.
 
 ### 10. Measurement first (Accepted)
 
