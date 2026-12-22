@@ -10,7 +10,10 @@ import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
-/** ADR-0014: command and query are separate modules inside works-svc; the query side never touches the command side. */
+/**
+ * ADR-0014: command and query are separate modules inside works-svc; the query side never touches
+ * the command side.
+ */
 @AnalyzeClasses(
     packages = "ec.gob.sumak.works",
     importOptions = {ImportOption.DoNotIncludeTests.class, ImportOption.DoNotIncludeJars.class})
@@ -24,8 +27,7 @@ class CqrsSeparationTest {
           .resideInAPackage(ROOT + ".query..")
           .should()
           .dependOnClassesThat()
-          .resideInAnyPackage(
-              ROOT + ".domain..", ROOT + ".application..", ROOT + ".adapter..");
+          .resideInAnyPackage(ROOT + ".domain..", ROOT + ".application..", ROOT + ".adapter..");
 
   @ArchTest
   static final ArchRule QUERY_NEVER_USES_POSTGRESQL_ACCESS =

@@ -8,8 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * OpenTelemetry for works-svc (ADR-0008). OTLP only: {@code OTEL_EXPORTER_OTLP_ENDPOINT}
- * (absent: no exporter, spans still feed {@code trace_id}/{@code span_id} in the logs), {@code
+ * OpenTelemetry for works-svc (ADR-0008). OTLP only: {@code OTEL_EXPORTER_OTLP_ENDPOINT} (absent:
+ * no exporter, spans still feed {@code trace_id}/{@code span_id} in the logs), {@code
  * OTEL_TRACES_SAMPLER_ARG} (default 1.0), {@code APP_VERSION}, {@code SUMAK_ENV}.
  */
 @Configuration(proxyBeanMethods = false)
