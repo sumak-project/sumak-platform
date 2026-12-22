@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import importlib.util
 import subprocess
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/ci/plan_prod_slices.py"
@@ -57,12 +59,14 @@ class BuildBranchesTest(unittest.TestCase):
             (Path(temp) / planner.GATE_FILE).parent.mkdir(parents=True)
             (Path(temp) / planner.GATE_FILE).write_text("gate")
             git("add", "-A"); git("commit", "-q", "-m", "qa")
-            import os
+            identity = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.invalid"}
             cwd = os.getcwd()
             os.chdir(temp)
             try:
-                paths = planner.changed_paths("prod", "qa")
-                built = planner.build_branches(planner.partition(paths), "prod", "qa")
+                with patch.dict(os.environ, identity):
+                    paths = planner.changed_paths("prod", "qa")
+                    built = planner.build_branches(planner.partition(paths), "prod", "qa")
             finally:
                 os.chdir(cwd)
             self.assertEqual([b for b, _ in built], ["promote/prod-00", "promote/prod-01"])
