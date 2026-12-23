@@ -50,6 +50,12 @@ class ProdPromotionWorkflowTests(unittest.TestCase):
         self.assertIn('"$HEAD_REF" == "promote/prod-00"', self.source)
         self.assertIn(".github/workflows/prod-promotion-gate.yml", self.source)
 
+    def test_legacy_provenance_check_is_skipped_only_for_slice_branches(self):
+        legacy = (ROOT / ".github/workflows/qa-provenance.yml").read_text(encoding="utf-8")
+        self.assertIn("if: ${{ !startsWith(github.head_ref, 'promote/prod-') }}", legacy)
+        self.assertIn("name: Release provenance (qa source, gates, approval and tests)", legacy)
+        self.assertRegex(legacy, r"(?m)^    branches: \[prod\]\s*$|branches: \[prod\]")
+
     def test_the_gate_cannot_deploy(self):
         for forbidden in ("secrets.", "aws ", "kubectl", "helm", "write"):
             self.assertNotIn(forbidden, self.source)
