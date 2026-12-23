@@ -4,7 +4,7 @@ fullnameOverride: api-gateway
 
 image:
   repository: 369879349549.dkr.ecr.us-east-1.amazonaws.com/sumak/prod/api-gateway
-  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # placeholder: always overridden by .sumak/digests-prod.json
   pullPolicy: IfNotPresent
 
 replicaCount: 1
@@ -17,8 +17,8 @@ service:
   nodePort: 30445
   annotations: {}
 
-# TLS with the per-environment self-signed certificate. The objects below are
-# created by the PROD first bring-up, which is not automated yet.
+# TLS with the per-environment self-signed certificate. All three objects are
+# created by `sumak deploy prod`.
 tlsSecret: api-gateway-tls
 
 config:

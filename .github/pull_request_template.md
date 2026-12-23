@@ -22,6 +22,8 @@
 
 ## Documentation impact
 
+- [ ] `docs/` and Confluence updated, or not applicable (reason below)
+
 <!-- Updated docs, or "No documentation impact" with the reason. -->
 
 ## Risk and rollback

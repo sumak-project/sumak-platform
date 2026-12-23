@@ -1,0 +1,39 @@
+name: CD credential preflight
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+    secrets:
+      access_key:
+        required: false
+      secret_key:
+        required: false
+      session_token:
+        required: false
+    outputs:
+      ready:
+        value: ${{ jobs.probe.outputs.ready }}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      ready: ${{ steps.identity.outputs.ready }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: identity
+        env:
+          TARGET_ENV: ${{ inputs.target }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.access_key }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.secret_key }}
+          AWS_SESSION_TOKEN: ${{ secrets.session_token }}
+          EXPECTED_AWS_ACCOUNT_ID: ${{ vars[format('SUMAK_{0}_AWS_ACCOUNT_ID', inputs.target)] }}
+        run: python3 scripts/ci/cd_probe.py

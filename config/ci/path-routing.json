@@ -2,11 +2,21 @@
   "schemaVersion": 1,
   "contractSourcePrefixes": [
     "contracts/asyncapi/",
+    "contracts/events/",
     "contracts/graphql/",
     "contracts/openapi-webhooks/",
     "contracts/protobuf/"
   ],
   "contractConsumers": {
+    "contracts/graphql/citizen-registration-v1.graphqls": [
+      ":services:identity-svc",
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/identity/v1/citizen_registration.proto": [
+      ":services:identity-svc",
+      ":platform:bff-admin"
+    ],
     "contracts/graphql/identity-v1.graphqls": [
       ":services:identity-svc",
       ":platform:api-gateway",
@@ -15,7 +25,8 @@
     "contracts/protobuf/identity/v1/identity_service.proto": [
       ":services:identity-svc",
       ":services:config-svc",
-      ":platform:bff-admin"
+      ":platform:bff-admin",
+      ":services:works-svc"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc",
@@ -39,6 +50,57 @@
     "contracts/openapi-webhooks/notify-telegram-v1.openapi.yaml": [
       ":services:config-svc",
       ":platform:api-gateway"
+    ],
+    "contracts/events/config-v1.asyncapi.yaml": [
+      ":services:config-svc"
+    ],
+    "contracts/events/identity-v1.asyncapi.yaml": [
+      ":services:identity-svc"
+    ],
+    "contracts/events/geo-v1.asyncapi.yaml": [
+      ":services:incident-svc",
+      ":services:geo-svc"
+    ],
+    "contracts/events/incident-v1.asyncapi.yaml": [
+      ":services:incident-svc",
+      ":services:notification-svc",
+      ":services:geo-svc"
+    ],
+    "contracts/events/works-v1.asyncapi.yaml": [
+      ":services:notification-svc",
+      ":services:works-svc"
+    ],
+    "contracts/graphql/incident-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/graphql/geo-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/graphql/works-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/works/v1/works_service.proto": [
+      ":platform:bff-admin",
+      ":services:works-svc"
+    ],
+    "contracts/protobuf/incident/v1/incident_service.proto": [
+      ":platform:bff-admin",
+      ":services:incident-svc"
+    ],
+    "contracts/protobuf/geo/v1/geo_service.proto": [
+      ":platform:bff-admin",
+      ":services:geo-svc"
+    ]
+  },
+  "plannedContractConsumers": {
+    "contracts/protobuf/geo/v1/geo_service.proto": [
+      ":platform:bff-mobile"
+    ],
+    "contracts/protobuf/incident/v1/incident_service.proto": [
+      ":platform:bff-mobile"
     ]
   }
 }

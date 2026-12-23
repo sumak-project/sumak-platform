@@ -4,12 +4,12 @@ fullnameOverride: bff-admin
 
 image:
   repository: 369879349549.dkr.ecr.us-east-1.amazonaws.com/sumak/prod/bff-admin
-  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # placeholder: always overridden by .sumak/digests-prod.json
   pullPolicy: IfNotPresent
 
 replicaCount: 1
 
-# Created by the PROD first bring-up, which is not automated yet.
+# Created by `sumak deploy prod`.
 config:
   existingConfigMap: bff-admin-env
   existingSecret: ""

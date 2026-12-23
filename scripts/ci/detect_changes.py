@@ -78,10 +78,25 @@ def validate_consumer(project: str) -> bool:
     )
 
 
+def is_pending_consumer(project: str) -> bool:
+    """A declared project directory that has no build file yet."""
+    parts = project.removeprefix(":").split(":")
+    return (
+        len(parts) == 2
+        and parts[0] in {"services", "platform"}
+        and REPOSITORY.joinpath(*parts).is_dir()
+        and not validate_consumer(project)
+    )
+
+
 def route(paths: list[str]) -> dict[str, str]:
     config = json.loads(ROUTING_CONFIG.read_text(encoding="utf-8"))
     source_prefixes = tuple(config["contractSourcePrefixes"])
     consumer_map: dict[str, list[str]] = config["contractConsumers"]
+
+    # Contracts designed before their consumers exist. Once a listed project
+    # gets a build file the entry is rejected, so it must move to contractConsumers.
+    planned_map: dict[str, list[str]] = config.get("plannedContractConsumers", {})
 
     terraform_changed = any(
         path.endswith(".tf")
@@ -95,8 +110,16 @@ def route(paths: list[str]) -> dict[str, str]:
 
     for source in contract_sources:
         consumers = consumer_map.get(source)
+        planned = planned_map.get(source, [])
+        stale = [project for project in planned if not is_pending_consumer(project)]
+        if stale:
+            unresolved_contracts.append(
+                f"{source} (invalid planned consumers: {', '.join(stale)})"
+            )
+            continue
         if not consumers:
-            unresolved_contracts.append(source)
+            if not planned:
+                unresolved_contracts.append(source)
             continue
         invalid_consumers = [consumer for consumer in consumers if not validate_consumer(consumer)]
         if invalid_consumers:
