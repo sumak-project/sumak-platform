@@ -26,6 +26,10 @@ from typing import Sequence
 LOG = logging.getLogger("plan_prod_slices")
 DEFAULT_LIMIT = 75
 GATE_FILE = ".github/workflows/prod-promotion-gate.yml"
+# Slice 00 (bootstrap exception) also carries the provenance workflow: a PR to prod runs the
+# workflows that prod already has, so the fix that skips the legacy check must be in slice 00.
+PROVENANCE_FILE = ".github/workflows/qa-provenance.yml"
+BOOTSTRAP_FILES = (GATE_FILE, PROVENANCE_FILE)
 
 # (objective, path prefixes) in dependency order; the first matching rule wins and
 # unmatched paths fall into the last "other" area.
@@ -60,8 +64,8 @@ def partition(paths: Sequence[str], limit: int = DEFAULT_LIMIT) -> list[dict]:
     """Group paths into dependency-ordered slices of at most `limit` files."""
     groups: dict[int, list[str]] = {}
     for path in sorted(paths):
-        if path == GATE_FILE:
-            continue  # slice 00 (bootstrap exception) carries it
+        if path in BOOTSTRAP_FILES:
+            continue  # slice 00 (bootstrap exception) carries them
         groups.setdefault(area_of(path), []).append(path)
     slices: list[dict] = []
     current: list[str] = []
@@ -107,7 +111,7 @@ def changed_paths(prod: str, qa: str) -> list[str]:
 
 
 def build_branches(slices: list[dict], prod: str, qa: str) -> list[tuple[str, str]]:
-    """Create local branches promote/prod-NN; slice 00 holds only the gate file."""
+    """Create local branches promote/prod-NN; slice 00 holds only the bootstrap files."""
     entries = {}
     for line in git("ls-tree", "-r", "-z", qa).split("\0"):
         if line:
@@ -115,7 +119,7 @@ def build_branches(slices: list[dict], prod: str, qa: str) -> list[tuple[str, st
             mode, _, sha = meta.split()
             entries[path] = (mode, sha)
     parent = git("rev-parse", prod).strip()
-    plan = [{"slice": 0, "objective": "Gate workflow bootstrap exception", "paths": [GATE_FILE]}, *slices]
+    plan = [{"slice": 0, "objective": "Gate workflow bootstrap exception", "paths": list(BOOTSTRAP_FILES)}, *slices]
     built = []
     for item in plan:
         with tempfile.TemporaryDirectory() as temp:
@@ -159,7 +163,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps([{k: v for k, v in s.items() if k != "paths"} for s in slices], indent=2))
     else:
         print("slice  branch           files  objective")
-        print(f"{0:>5}  promote/prod-00      1  Gate workflow bootstrap exception")
+        print(f"{0:>5}  promote/prod-00      {len(BOOTSTRAP_FILES)}  Gate workflow bootstrap exception")
         for item in slices:
             print(f"{item['slice']:>5}  promote/prod-{item['slice']:02d}  {item['files']:>5}  {item['objective']}")
         print(f"total: {len(slices) + 1} slices including slice 00; cap {args.limit} files; {len(paths)} paths")
