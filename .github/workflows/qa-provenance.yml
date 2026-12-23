@@ -16,6 +16,11 @@ permissions:
 jobs:
   provenance:
     name: Release provenance (qa source, gates, approval and tests)
+    # Staged promotion slices (ADR-0023) are validated by prod-promotion-gate.yml
+    # (byte-identical to the qa tree, six-gate evidence, approval). This legacy
+    # manifest check would contradict it, so it is skipped for promote/prod-NN.
+    # A skipped job satisfies the required check; every other PR keeps it.
+    if: ${{ !startsWith(github.head_ref, 'promote/prod-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
