@@ -64,3 +64,7 @@ PR is opened.
 ## Validation
 
 `python3 -m unittest tests.test_plan_prod_slices tests.test_prod_promotion_workflow`.
+
+## Amendment (SCRUM-350): legacy provenance check skipped for slices
+
+The legacy `Release provenance` check (`qa-provenance.yml`, manifest based) contradicts the staged gate: it needs `config/release/manifest.json` (removed on `qa`) and rejects any file not declared as adapted. For heads named `promote/prod-NN` the job is skipped (a skipped job satisfies the required check) because `prod-promotion-gate.yml` already proves content identity with `qa`, six-gate evidence and approval. Every other PR to `prod` still runs the full check.
