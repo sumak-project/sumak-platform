@@ -37,6 +37,10 @@ class PartitionTest(unittest.TestCase):
         result = planner.partition([planner.GATE_FILE, "libs/x/a"])
         self.assertEqual([p for s in result for p in s["paths"]], ["libs/x/a"])
 
+    def test_provenance_workflow_is_left_to_slice_zero(self):
+        result = planner.partition([planner.PROVENANCE_FILE, "libs/x/a"])
+        self.assertEqual([p for s in result for p in s["paths"]], ["libs/x/a"])
+
     def test_small_adjacent_areas_share_a_slice(self):
         result = planner.partition(["libs/a/1", "contracts/protobuf/1"])
         self.assertEqual(len(result), 1)
