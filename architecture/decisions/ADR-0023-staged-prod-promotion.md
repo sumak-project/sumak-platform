@@ -33,8 +33,10 @@ Promote `qa` to `prod` in content slices of at most 80 files (planned at 75).
    `prod-promotion-approval` of the PROD reviewer, with a re-check that `qa` did not
    advance since the evidence. The PR is merged by the PROD reviewer with a merge commit.
 4. Slice 00 is the only bootstrap exception: it changes exactly
-   `.github/workflows/prod-promotion-gate.yml` (identical to `qa`), because `prod` has
-   no gate yet. It needs the engineer's written acceptance.
+   `.github/workflows/prod-promotion-gate.yml` and `.github/workflows/qa-provenance.yml`
+   (both identical to `qa`), because `prod` has no gate yet and a PR to `prod` runs the
+   workflows `prod` already has, so the fix that skips the legacy provenance check
+   (amendment below, SCRUM-350) must travel in slice 00 (SCRUM-352). It needs the engineer's written acceptance.
 5. `qa` is frozen while slices are open; a new promotion into `qa` invalidates the
    evidence and the slices must be rebuilt.
 6. Nobody except the PROD reviewer accepts or merges a PROD PR. Only the PROD

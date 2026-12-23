@@ -46,9 +46,10 @@ class ProdPromotionWorkflowTests(unittest.TestCase):
         self.assertIn("Promotion-Commit", self.source)
         self.assertIn('"$qa_tree" != "$evidence_tree"', self.source)
 
-    def test_slice_zero_is_limited_to_the_gate_workflow_itself(self):
+    def test_slice_zero_is_limited_to_the_gate_and_provenance_workflows(self):
         self.assertIn('"$HEAD_REF" == "promote/prod-00"', self.source)
         self.assertIn(".github/workflows/prod-promotion-gate.yml", self.source)
+        self.assertIn(".github/workflows/qa-provenance.yml", self.source)
 
     def test_legacy_provenance_check_is_skipped_only_for_slice_branches(self):
         legacy = (ROOT / ".github/workflows/qa-provenance.yml").read_text(encoding="utf-8")

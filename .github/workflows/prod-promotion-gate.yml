@@ -65,9 +65,13 @@ jobs:
             echo "::error::Slice changes ${#changed[@]} files; allowed 1 to ${MAX_SLICE_FILES}"
             exit 1
           fi
-          if [[ "$HEAD_REF" == "promote/prod-00" && "${changed[*]}" != ".github/workflows/prod-promotion-gate.yml" ]]; then
-            echo "::error::promote/prod-00 may change only .github/workflows/prod-promotion-gate.yml"
-            exit 1
+          if [[ "$HEAD_REF" == "promote/prod-00" ]]; then
+            for path in "${changed[@]}"; do
+              if [[ "$path" != ".github/workflows/prod-promotion-gate.yml" && "$path" != ".github/workflows/qa-provenance.yml" ]]; then
+                echo "::error::promote/prod-00 may change only the gate and the provenance workflows, not $path"
+                exit 1
+              fi
+            done
           fi
           # Every changed path must be byte-identical to the current qa tree
           # (or absent in both, for a deletion that qa also has).
