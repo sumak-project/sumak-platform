@@ -1,0 +1,78 @@
+name: QA up/down
+
+# Manual operator workflow (SCRUM-354). The operator phone has no Docker daemon, so
+# ./sumak runs on a GitHub-hosted runner. QA only; never prod. Uses only SUMAK_QA_* secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "up, down or dry-run"
+        type: choice
+        options: [dry-run, up, down]
+        default: dry-run
+      account_id:
+        description: "QA AWS account id (must match the secrets; confirmation for down)"
+        required: true
+      from_phase:
+        description: "Optional: redo this phase and later ones (up only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-up
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Write credentials.env (runner only, never printed)
+        env:
+          ACCOUNT_ID: ${{ inputs.account_id }}
+          AK: ${{ secrets.SUMAK_QA_AWS_ACCESS_KEY_ID }}
+          SK: ${{ secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY }}
+          ST: ${{ secrets.SUMAK_QA_AWS_SESSION_TOKEN }}
+          TB: ${{ secrets.SUMAK_QA_TELEGRAM_BOT_TOKEN }}
+          TC: ${{ secrets.SUMAK_QA_TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo "account_id must be 12 digits"; exit 1; }
+          umask 077
+          {
+            echo "SUMAK_QA_AWS_ACCOUNT_ID=$ACCOUNT_ID"
+            echo "SUMAK_QA_AWS_ACCESS_KEY_ID=$AK"
+            echo "SUMAK_QA_AWS_SECRET_ACCESS_KEY=$SK"
+            echo "SUMAK_QA_AWS_SESSION_TOKEN=$ST"
+            echo "SUMAK_QA_TELEGRAM_BOT_TOKEN=$TB"
+            echo "SUMAK_QA_TELEGRAM_CHAT_ID=$TC"
+          } > credentials.env
+      - name: sumak
+        env:
+          ACTION: ${{ inputs.action }}
+          ACCOUNT_ID: ${{ inputs.account_id }}
+          FROM_PHASE: ${{ inputs.from_phase }}
+        run: |
+          set -euo pipefail
+          case "$ACTION" in
+            dry-run) ./sumak up qa --dry-run ;;
+            up)
+              args=(--yes)
+              [[ -z "$FROM_PHASE" ]] || args+=(--from "$FROM_PHASE")
+              ./sumak up qa "${args[@]}" ;;
+            down) ./sumak down qa --confirm "$ACCOUNT_ID" ;;
+          esac
+      - name: Upload sumak logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sumak-qa-${{ inputs.action }}-${{ github.run_id }}
+          path: .sumak/
+          if-no-files-found: ignore
+          retention-days: 7
