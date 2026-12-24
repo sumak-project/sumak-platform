@@ -17,6 +17,10 @@ on:
         description: "Enable NAT egress for application subnets (needed for FCM/Telegram push)"
         type: boolean
         default: true
+      web_origin:
+        description: "Public HTTPS origin of QA, e.g. https://qa.example.com (no trailing slash); required for up"
+        required: false
+        default: ""
       from_phase:
         description: "Optional: redo this phase and later ones (up only)"
         required: false
@@ -68,6 +72,7 @@ jobs:
           ACTION: ${{ inputs.action }}
           ACCOUNT_ID: ${{ inputs.account_id }}
           FROM_PHASE: ${{ inputs.from_phase }}
+          SUMAK_QA_WEB_ORIGIN: ${{ inputs.web_origin }}
         run: |
           set -euo pipefail
           case "$ACTION" in
