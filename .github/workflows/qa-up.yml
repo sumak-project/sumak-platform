@@ -13,6 +13,10 @@ on:
       account_id:
         description: "QA AWS account id (must match the secrets; confirmation for down)"
         required: true
+      application_egress:
+        description: "Enable NAT egress for application subnets (needed for FCM/Telegram push)"
+        type: boolean
+        default: true
       from_phase:
         description: "Optional: redo this phase and later ones (up only)"
         required: false
@@ -53,6 +57,12 @@ jobs:
             echo "SUMAK_QA_TELEGRAM_BOT_TOKEN=$TB"
             echo "SUMAK_QA_TELEGRAM_CHAT_ID=$TC"
           } > credentials.env
+      - name: Write untracked operator tfvars (runner only)
+        env:
+          EGRESS: ${{ inputs.application_egress }}
+        run: |
+          printf 'application_egress_enabled = %s\n' "$EGRESS" \
+            > infra/accounts/sumak-qa/us-east-1/qa/network/operator.auto.tfvars
       - name: sumak
         env:
           ACTION: ${{ inputs.action }}
