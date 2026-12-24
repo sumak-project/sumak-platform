@@ -12,7 +12,7 @@ be verified against the live broker versions before acceptance.
 Mount Kafka storage at `/var/lib/kafka/data` and configure Kafka `log.dirs` to
 that exact path. Mount RabbitMQ storage at `/var/lib/rabbitmq`; retain the fixed
 hostname `rabbitmq`. Keep queues durable and apply normal retention policies.
-QA RabbitMQ uses `4.4.2-alpine` without the management plugin. Verify the
+QA RabbitMQ is built from `infra/images/rabbitmq/Dockerfile` (`4.4.2-alpine` plus `apk upgrade`) without the management plugin. Verify the
 selected image's supported clean digest and scan findings before rollout.
 Existing `emptyDir` data is not migrated automatically: drain and export any
 needed data before switching storage.

@@ -166,13 +166,15 @@ class ImagesTest(unittest.TestCase):
         prod_build = next(c for c in prod.names(["docker", "buildx", "build"]))
         self.assertFalse(any(arg == "KC_DB=postgres" for arg in prod_build))
 
-    def test_mirror_pulls_pinned_reference(self):
+    def test_qa_rabbitmq_is_built_from_the_patched_dockerfile(self):
         r = FakeRunner()
         run(self.root, r, only="rabbitmq", skip_scan=True)
-        self.assertIn(["docker", "pull", "--platform", images.PLATFORM, images.RABBITMQ_UPSTREAM], r.calls)
+        self.assertTrue(any(c[:3] == ["docker", "buildx", "build"] and "infra/images/rabbitmq/Dockerfile" in " ".join(c)
+                            for c in r.calls))
+        self.assertFalse(any(c[:2] == ["docker", "pull"] for c in r.calls))
 
     def test_rabbitmq_upstream_is_qa_only_and_dev_pin_is_preserved(self):
-        self.assertEqual(images.select_images("rabbitmq", "qa")[0].mirror_of, images.RABBITMQ_UPSTREAM)
+        self.assertEqual(images.select_images("rabbitmq", "qa")[0].mirror_of, "")
         self.assertEqual(images.select_images("rabbitmq", "dev")[0].mirror_of, images.DEV_RABBITMQ_UPSTREAM)
 
     def test_dirty_tree_refused_unless_allowed(self):
