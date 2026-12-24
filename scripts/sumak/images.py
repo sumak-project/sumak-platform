@@ -22,8 +22,8 @@ LOG = logging.getLogger("sumak.images")
 REGION = "us-east-1"
 PLATFORM = "linux/amd64"  # EKS nodes are x86_64; explicit so the digest does not depend on the host arch
 # QA exposes only AMQP. Keep the development management image separate.
-RABBITMQ_UPSTREAM = ("rabbitmq:4.4.1-alpine@"
-                     "sha256:b88d9adc356e6b754d0e22610752aec36b9f79f472ed3bdc6b99fc7e898dca1b")
+RABBITMQ_UPSTREAM = ("rabbitmq:4.4.2-alpine@"
+                     "sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151")
 DEV_RABBITMQ_UPSTREAM = ("rabbitmq:4.1.4-management-alpine@"
                          "sha256:5cbd7145b0306399ad68422c3350b6cbd1bb95704b39f5896480e5b6d4238a04")
 DIGEST_RE = re.compile(r"digest:\s*(sha256:[0-9a-f]{64})")
