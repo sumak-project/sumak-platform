@@ -224,11 +224,15 @@ if $K get users/__ID__ -r __REALM__ >/dev/null 2>&1; then echo ADMIN_EXISTS; els
 """
 
 
-def keycloak_user_json(environment: str, password: str) -> str:
-    return json.dumps({"id": admin_ids(environment)["user"], "username": ADMIN_USERNAME, "enabled": True,
-                       "firstName": "SUMAK", "lastName": "Administrator", "email": ADMIN_USERNAME + "@example.invalid",
-                       "emailVerified": True,
-                       "credentials": [{"type": "password", "value": password, "temporary": False}]})
+def keycloak_user_json(environment: str, password: str, require_change: bool = False) -> str:
+    """User payload; require_change forces UPDATE_PASSWORD at first login (the stored password is only a bootstrap)."""
+    user = {"id": admin_ids(environment)["user"], "username": ADMIN_USERNAME, "enabled": True,
+            "firstName": "SUMAK", "lastName": "Administrator", "email": ADMIN_USERNAME + "@example.invalid",
+            "emailVerified": True,
+            "credentials": [{"type": "password", "value": password, "temporary": False}]}
+    if require_change:
+        user["requiredActions"] = ["UPDATE_PASSWORD"]
+    return json.dumps(user)
 
 
 def _run(runner, argv: List[str], env: Dict[str, str], stdin: Optional[str], what: str) -> Result:
@@ -298,7 +302,7 @@ def run_admin(environment, env: Dict[str, str], repo_root: str, rotate: bool = F
             kenv = dict(env, KUBECONFIG=eks["kubeconfig"])
             script = (KCADM_SCRIPT.replace("__ROTATE__", "1" if (rotate and fresh) else "0")
                       .replace("__ID__", admin_ids(name)["user"]).replace("__REALM__", "sumak-" + name))
-            payload = keycloak_user_json(name, password)
+            payload = keycloak_user_json(name, password, require_change=not origin)
             if origin:
                 # Keycloak generates the subject. Verify control before binding a privileged
                 # account, even when the username already exists after a partial recovery.
@@ -312,10 +316,12 @@ $K config credentials --config "$HOME/kcadm.config" --server http://localhost:80
   --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
 lookup() { $K get users --config "$HOME/kcadm.config" -r sumak-qa -q username=sumak-admin -q exact=true --fields id; }
 existing=$(lookup)
+created=0
 if [[ $existing == *'"id"'* ]]; then
   echo ADMIN_EXISTS
 else
   $K create users --config "$HOME/kcadm.config" -r sumak-qa -f - >/dev/null
+  created=1
   echo ADMIN_CREATED
 fi
 candidate=$(lookup)
@@ -325,6 +331,12 @@ IFS= read -r -t 15 status <&3
 [[ "$status" == "HTTP/1.1 200 "* ]]
 exec 3>&-
 [[ "$candidate" == "$(lookup)" ]]
+# Forced only after the grant above proved control (a required action blocks the password grant),
+# and only for a newly created account, so a rerun never undoes a password the person already chose.
+if [ "$created" = "1" ]; then
+  uid=$(printf '%s' "$candidate" | tr -d '\n' | sed 's/.*"id" *: *"\([^"]*\)".*/\1/')
+  $K update "users/$uid" --config "$HOME/kcadm.config" -r sumak-qa -s 'requiredActions=["UPDATE_PASSWORD"]' >/dev/null
+fi
 printf '%s\\n' "$candidate"
 """
                 grant = urllib.parse.urlencode(dict(client_id="sumak-qa-cli", grant_type="password",
