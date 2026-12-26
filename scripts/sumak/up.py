@@ -359,7 +359,7 @@ printf '%s\\n' "$candidate"
                 except (IndexError, ValueError, TypeError, KeyError, AttributeError):
                     raise UpError("Could not verify a unique QA administrator subject") from None
             _log(logging.INFO, "admin", "keycloak user ensured", environment=name,
-                 created="ADMIN_CREATED" in kc.stdout)
+                 created="ADMIN_CREATED" in kc.stdout, password_change_required=("ADMIN_CREATED" in kc.stdout or not origin))
         with access.terminate_on_signals(), access.rds_access(environment, env, runner, **tunnel_kwargs) as rds:
             info, port = rds["info"], rds["port"]
             if not info.master_secret_arn:
