@@ -340,6 +340,32 @@ class AdminTest(Base):
         account_upsert = sql.split("INSERT INTO role_assignment", 1)[0]
         self.assertIn("WHERE identity_account.channel='STAFF'", account_upsert)
 
+    def test_user_json_requires_password_change_only_when_asked(self):
+        plain = json.loads(up.keycloak_user_json("dev", "pw"))
+        self.assertNotIn("requiredActions", plain)
+        forced = json.loads(up.keycloak_user_json("dev", "pw", require_change=True))
+        self.assertEqual(forced["requiredActions"], ["UPDATE_PASSWORD"])
+
+    def test_non_qa_admin_is_created_with_forced_password_change(self):
+        rc, runner = self.run_admin()
+        self.assertEqual(rc, 0)
+        kc = [c for c in runner.calls if c[0][0] == "kubectl"][0]
+        self.assertIn("UPDATE_PASSWORD", kc[2])
+
+    def test_qa_admin_forces_change_only_after_control_check_and_only_when_created(self):
+        rc, runner = self.run_admin(
+            runner=QaRecoveryRunner(), extra_env={"SUMAK_QA_WEB_ORIGIN": "https://qa.sumak.example"})
+        self.assertEqual(rc, 0)
+        kc = [c for c in runner.calls if c[0][0] == "kubectl"][0]
+        script, stdin = kc[0][-1], kc[2]
+        # the password grant used to verify control fails on accounts with a required action,
+        # so the creation payload must not carry it and the script applies it afterwards
+        self.assertNotIn("UPDATE_PASSWORD", stdin)
+        self.assertIn("UPDATE_PASSWORD", script)
+        self.assertLess(script.index("/protocol/openid-connect/token"), script.index("UPDATE_PASSWORD"))
+        self.assertIn('created=1', script)
+        self.assertIn('if [ "$created" = "1" ]', script)
+
     def test_qa_recovery_accepts_existing_marker_with_single_actual_user(self):
         runner = QaRecoveryRunner(marker="ADMIN_EXISTS")
 
