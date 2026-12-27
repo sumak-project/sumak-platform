@@ -28,6 +28,17 @@ variable "owner_security_group_ids" {
   }
 }
 
+variable "secret_recovery_window_in_days" {
+  description = "Secrets Manager recovery window for the owner credential secrets. 0 deletes immediately (ephemeral environments that are rebuilt by name); 7 to 30 keeps them recoverable."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.secret_recovery_window_in_days == 0 || (var.secret_recovery_window_in_days >= 7 && var.secret_recovery_window_in_days <= 30)
+    error_message = "secret_recovery_window_in_days must be 0 or between 7 and 30."
+  }
+}
+
 variable "secret_owners" {
   description = "Service owners whose runtime and migration credential secrets are created."
   type        = set(string)
