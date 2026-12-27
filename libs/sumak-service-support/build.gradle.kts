@@ -15,6 +15,8 @@ dependencies {
     api("io.grpc:grpc-services")
     api("io.projectreactor.netty:reactor-netty-http")
     implementation(project(":libs:sumak-logging"))
+    api(project(":libs:sumak-observability"))
+    api("io.opentelemetry:opentelemetry-api")
     constraints {
         // Patched transitive gRPC Guava (CVE-2026-102554)
         implementation("com.google.guava:guava:33.7.2-jre")

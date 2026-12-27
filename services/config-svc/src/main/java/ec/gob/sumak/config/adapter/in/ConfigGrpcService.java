@@ -17,6 +17,7 @@ import ec.gob.sumak.contracts.config.v1.GetEffectiveRuleResponse;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsRequest;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsResponse;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import io.grpc.Context;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;

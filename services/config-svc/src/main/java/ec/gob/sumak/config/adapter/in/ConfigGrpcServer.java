@@ -1,5 +1,6 @@
 package ec.gob.sumak.config.adapter.in;
 
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import ec.gob.sumak.support.ManagedGrpcServer;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
