@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { HomePage } from './features/home/HomePage';
+import { BudgetPage } from './features/budget/BudgetPage';
 import { PushControl } from './features/push/PushControl';
 import { SectionPlaceholder } from './features/sections/SectionPlaceholder';
 import { visibleSections } from './features/sections/sections';
@@ -45,6 +46,7 @@ export function Shell({ username, identity, accessToken, firebase, onLogout }: S
         <HomePage username={username} identity={identity} accessToken={accessToken} pushSlot={<PushControl firebase={firebase} accessToken={accessToken} />} />
       )}
       {active.id === 'users' && <UsersPage accessToken={accessToken} />}
+      {active.id === 'budget' && <BudgetPage accessToken={accessToken} />}
       {!active.built && <SectionPlaceholder icon={active.icon} title={t(active.label)} />}
     </AppLayout>
   );

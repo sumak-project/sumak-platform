@@ -44,6 +44,7 @@ describe('Shell', () => {
       'Inicio',
       'Usuarios',
       'Obras y finanzas',
+      'Presupuesto',
       'Incidentes y quejas',
       'Comunicación y participación',
     ]);
@@ -62,7 +63,7 @@ describe('Shell', () => {
   it('shows works for the WORKS role', () => {
     mount({ ...superAdmin, roles: [{ role: 'WORKS_AND_FINANCE_ADMINISTRATOR', scope: 'GLOBAL' }], effectiveActions: [] });
     const nav = screen.getByRole('navigation', { name: 'Secciones' });
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Inicio', 'Obras y finanzas']);
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Inicio', 'Obras y finanzas', 'Presupuesto']);
   });
 
   it('switches to a placeholder section and back', async () => {
