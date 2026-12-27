@@ -57,3 +57,13 @@ output "geo_repository_url" {
   description = "QA geo-svc ECR repository URL."
   value       = module.geo_ecr.repository_url
 }
+
+output "works_repository_arn" {
+  description = "QA works-svc ECR repository ARN."
+  value       = module.works_ecr.repository_arn
+}
+
+output "works_repository_url" {
+  description = "QA works-svc ECR repository URL."
+  value       = module.works_ecr.repository_url
+}

@@ -61,7 +61,7 @@ class PlanTests(unittest.TestCase):
         expected = [c for c in deploy.PLATFORM + deploy.SERVICES + deploy.EDGE if c != "grpc-headless"]
         self.assertEqual(names, expected)
         self.assertNotIn("grpc-headless", names)
-        self.assertNotIn("works-svc", names)
+        self.assertIn("works-svc", names)
 
     def test_adding_a_service_adds_a_check(self):
         with mock.patch.object(deploy, "SERVICES", deploy.SERVICES + ("new-svc",)):

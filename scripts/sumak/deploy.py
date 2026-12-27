@@ -5,7 +5,7 @@ Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.
 environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
 config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
 secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc,
-incident-svc, geo-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+incident-svc, geo-svc, works-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
 
 Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
 missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
@@ -31,13 +31,13 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
-SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc")
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
-               "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo"}
-DATABASE = {"incident": "sumak_incident_write"}  # every other service: sumak_<key>
+               "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo", "works-svc": "works"}
+DATABASE = {"incident": "sumak_incident_write", "works": "sumak_works_write"}  # every other service: sumak_<key>
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
 CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
 # Opt-in synthetic parishes (QA only): invented boundaries, without them every reported incident is rejected.
@@ -631,6 +631,10 @@ class Deployer:
             copy.append((GRPC_TOKEN_SECRET, "GEO_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"))
             if kafka_up:
                 data["GEO_KAFKA_ENABLED"] = "true"
+        elif key == "works":
+            # The one-off migration process starts no relay and no gRPC server; the runtime needs no service token
+            # because callers are validated by identity-svc.
+            flags += [("WORKS_OUTBOX_RELAY_ENABLED", "false"), ("WORKS_GRPC_ENABLED", "false")]
         else:
             flags += [("NOTIFICATION_GRPC_ENABLED", "false"), ("NOTIFICATION_KAFKA_ENABLED", "false"),
                       ("NOTIFICATION_OUTBOX_RELAY_ENABLED", "false"), ("NOTIFICATION_RABBIT_CONSUMER_ENABLED", "false"),
@@ -660,6 +664,9 @@ class Deployer:
             data[prefix + "_KAFKA_BOOTSTRAP_SERVERS"] = "kafka." + self.domain + ":9092"
         elif key == "notification":
             data["NOTIFICATION_KAFKA_ENABLED"] = "false"
+        if key == "works":
+            data.update({"WORKS_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
+                         "WORKS_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
         if key == "config":
             data.update({"CONFIG_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "CONFIG_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true",

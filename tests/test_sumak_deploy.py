@@ -658,6 +658,41 @@ class DeployTest(unittest.TestCase):
         keys = {k for _a, s, _e in fake.calls if s and '"stringData"' in s for k in json.loads(s)["stringData"]}
         self.assertLessEqual({"INCIDENT_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"}, keys)
 
+    # -- works-svc (SCRUM-361)
+    def test_works_svc_is_a_registered_qa_component(self):
+        self.assertIn("works-svc", deploy.SERVICES)
+        self.assertIn("works-svc", deploy.ALL_COMPONENTS)
+        self.assertEqual(deploy.SERVICE_KEY["works-svc"], "works")
+        self.assertEqual(deploy.DATABASE["works"], "sumak_works_write")
+
+    def test_works_svc_config_migration_and_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="works-svc")
+        data = self._manifests(fake, "ConfigMap", "works-svc-env")[0]["data"]
+        self.assertEqual(data["WORKS_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_works_write?sslmode=require")
+        self.assertEqual(data["WORKS_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(data["WORKS_IDENTITY_GRPC_ALLOW_PLAINTEXT"], "true")
+        self.assertEqual(data["WORKS_OUTBOX_RELAY_ENABLED"], "true")
+        self.assertEqual(data["WORKS_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
+        self.assertFalse([k for k in data if k.startswith("NOTIFICATION_")])
+        flags = self._migration_env(fake, "works-svc")
+        self.assertEqual(flags["WORKS_OUTBOX_RELAY_ENABLED"], "false")
+        self.assertEqual(flags["WORKS_GRPC_ENABLED"], "false")
+        self.assertEqual(flags["SPRING_PROFILES_ACTIVE"], "migration")
+        self.assertFalse([k for k in flags if k.startswith("NOTIFICATION_")])
+        self.assertNotIn("WORKS_GRPC_SERVICE_TOKEN", flags)
+        secret = self._manifests(fake, "Secret", "works-svc-db")[0]
+        self.assertEqual(secret["stringData"]["WORKS_DB_USERNAME"], "works_runtime")
+        self.assertNotIn("WORKS_GRPC_SERVICE_TOKEN", json.dumps(secret))
+
+    def test_works_svc_without_kafka_keeps_the_relay_off(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="works-svc")
+        data = self._manifests(fake, "ConfigMap", "works-svc-env")[0]["data"]
+        self.assertNotEqual(data.get("WORKS_OUTBOX_RELAY_ENABLED"), "true")
+
 
 if __name__ == "__main__":
     unittest.main()

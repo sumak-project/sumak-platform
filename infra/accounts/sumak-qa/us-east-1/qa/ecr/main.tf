@@ -84,3 +84,15 @@ module "geo_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "works_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/works-svc"
+
+  tags = {
+    Artifact    = "works-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
