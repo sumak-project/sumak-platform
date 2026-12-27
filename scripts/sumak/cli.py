@@ -861,6 +861,8 @@ def _run_up(environment: str, credentials_path: str, options, phase_overrides=No
             "admin": lambda: session(lambda env: up.run_admin(env_def, env, _repo_root(),
                                                               rotate=bool(options.rotate_admin), emit=print)),
             "smoke": lambda: session(lambda env: up.run_smoke(env_def, env, emit=print)),
+            "verify": lambda: session(lambda env: _load_module("verify").run_verify_phase(
+                env_def, env, _repo_root(), emit=print)),
             "notify": notify,
         }
         phases.update(phase_overrides or {})
@@ -928,7 +930,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     check.add_argument("environment", help="environment to check: dev, qa or prod")
 
     up = subparsers.add_parser(
-        "up", help="bring a whole environment up: check, infra, images, database, deploy, admin, smoke, notify")
+        "up", help="bring a whole environment up: check, infra, images, database, deploy, admin, smoke, verify, notify")
     up.add_argument("environment", help="environment: qa or prod")
     up.add_argument("--yes", action="store_true", help="skip the single infra confirmation (required without a TTY)")
     up.add_argument("--from", dest="from_phase", default=None, metavar="PHASE", help="redo this phase and every later one")

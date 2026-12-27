@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """`sumak up <qa|prod>` (SCRUM-292): bring a whole environment up from an empty account; stdlib only.
 
-Phases (fixed order): check, infra, images, database, deploy, admin, smoke, notify. The orchestrator (`run_up`) only
+Phases (fixed order): check, infra, images, database, deploy, admin, smoke, verify, notify. The orchestrator (`run_up`) only
 sequences callables and keeps `.sumak/state-<env>.json`; the real phase bodies are built by cli.py (check/infra/images/
-database/deploy) and by this module (`run_admin`, `run_smoke`, `notify_phase`). A failed phase records nothing, stops the
+database/deploy) and by this module (`run_admin`, `run_smoke`, `notify_phase`) and by verify.py (`run_verify_phase`). A failed phase records nothing, stops the
 run, and prints the exact resume command. Expired AWS credentials get an actionable message and the state is kept.
 
 `admin` creates the first administrator idempotently: password generated once and stored ONLY in Secrets Manager
@@ -35,7 +35,7 @@ from access import AccessError, Result, _log
 from db_bootstrap import BootstrapError, psql_argv, read_master
 
 PROG = "sumak"
-PHASES = ("check", "infra", "images", "database", "deploy", "admin", "smoke", "notify")
+PHASES = ("check", "infra", "images", "database", "deploy", "admin", "smoke", "verify", "notify")
 SUPPORTED_ENVIRONMENTS = ("qa", "prod")
 ADMIN_USERNAME = "sumak-admin"
 EXPIRED_RE = re.compile(r"ExpiredToken|RequestExpired|token[^.\n]{0,40}expired|credentials?[^.\n]{0,20}expired", re.I)
