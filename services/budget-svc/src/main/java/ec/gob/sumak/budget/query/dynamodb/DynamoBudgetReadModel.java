@@ -119,17 +119,18 @@ public final class DynamoBudgetReadModel implements ProjectionStore, PublishedBu
     Map<String, AttributeValue> start = Map.of();
     try {
       do {
-        QueryResponse page =
-            client.query(
-                QueryRequest.builder()
-                    .tableName(table)
-                    .keyConditionExpression("PK = :pk AND begins_with(SK, :prefix)")
-                    .expressionAttributeValues(
-                        Map.of(
-                            ":pk", AttributeValue.fromS(ReadItems.yearKey(year)),
-                            ":prefix", AttributeValue.fromS(ReadItems.OVERVIEW_PREFIX)))
-                    .exclusiveStartKey(start)
-                    .build());
+        var request =
+            QueryRequest.builder()
+                .tableName(table)
+                .keyConditionExpression("PK = :pk AND begins_with(SK, :prefix)")
+                .expressionAttributeValues(
+                    Map.of(
+                        ":pk", AttributeValue.fromS(ReadItems.yearKey(year)),
+                        ":prefix", AttributeValue.fromS(ReadItems.OVERVIEW_PREFIX)));
+        if (!start.isEmpty()) {
+          request.exclusiveStartKey(start);
+        }
+        QueryResponse page = client.query(request.build());
         page.items().stream()
             .filter(item -> !ReadItems.isTombstone(item))
             .map(ReadItems::toPublishedBudget)

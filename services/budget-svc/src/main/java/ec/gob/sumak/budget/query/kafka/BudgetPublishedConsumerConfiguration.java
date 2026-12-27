@@ -12,6 +12,7 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -39,7 +40,7 @@ class BudgetPublishedConsumerConfiguration {
   @Bean
   BudgetPublishedConsumer budgetPublishedConsumer(
       BudgetPublishedProjector projector,
-      KafkaDeadLetterSender deadLetters,
+      @Qualifier("budgetReadDeadLetters") KafkaDeadLetterSender deadLetters,
       SumakObservability observability,
       @Value("${sumak.budget.read.kafka.bootstrap-servers:}") String bootstrapServers,
       @Value("${sumak.budget.read.kafka.topic}") String topic,
