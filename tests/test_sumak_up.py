@@ -77,7 +77,7 @@ class OrchestratorTest(Base):
         self.go()
         self.calls.clear()
         self.go(from_phase="deploy")
-        self.assertEqual(self.calls, ["deploy", "admin", "smoke", "notify"])
+        self.assertEqual(self.calls, ["deploy", "admin", "smoke", "verify", "notify"])
 
     def test_only_runs_one_phase(self):
         self.go(only="smoke")
@@ -113,6 +113,7 @@ class OrchestratorTest(Base):
                 "PLAN up qa: deploy -> SKIP (not selected)",
                 "PLAN up qa: admin -> SKIP (not selected)",
                 "PLAN up qa: smoke -> SKIP (not selected)",
+                "PLAN up qa: verify -> SKIP (not selected)",
                 "PLAN up qa: notify -> RUN",
             ],
         )
@@ -131,6 +132,7 @@ class OrchestratorTest(Base):
                 "PLAN up qa: deploy -> RUN",
                 "PLAN up qa: admin -> RUN",
                 "PLAN up qa: smoke -> RUN",
+                "PLAN up qa: verify -> RUN",
                 "PLAN up qa: notify -> RUN",
             ],
         )
@@ -148,7 +150,7 @@ class OrchestratorTest(Base):
         self.go(phases=self.phases(fail="database"))
         self.calls.clear()
         self.assertEqual(self.go(), 0)
-        self.assertEqual(self.calls, ["database", "deploy", "admin", "smoke", "notify"])
+        self.assertEqual(self.calls, ["database", "deploy", "admin", "smoke", "verify", "notify"])
 
     def test_nonzero_return_is_failure(self):
         ph = self.phases()
