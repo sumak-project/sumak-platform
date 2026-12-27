@@ -25,6 +25,11 @@ dependencies {
     implementation("io.grpc:grpc-services")
     implementation("com.google.protobuf:protobuf-java")
     implementation("org.apache.kafka:kafka-clients")
+    // Read side (SCRUM-363): DynamoDB projection through the AWS SDK v2; the SDK is used only by query.dynamodb.
+    implementation(platform("software.amazon.awssdk:bom:2.61.7"))
+    implementation("software.amazon.awssdk:dynamodb") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
     implementation(project(":libs:sumak-logging"))
     implementation(project(":libs:sumak-service-support"))
     implementation(project(":libs:sumak-messaging"))
