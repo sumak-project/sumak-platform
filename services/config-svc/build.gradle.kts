@@ -33,6 +33,8 @@ dependencies {
     implementation(project(":libs:sumak-messaging"))
     // OpenTelemetry standard, OTLP only (SCRUM-192, ADR-0008).
     implementation(project(":libs:sumak-observability"))
+    // Timeout, circuit breaker and idempotent-only retry for outbound calls (SCRUM-355, ADR-0003).
+    implementation(project(":libs:sumak-resilience"))
     constraints {
         // Patched transitive Kafka compression libraries (CVE-2026-106451, CVE-2026-108106, CVE-2026-93451)
         implementation("at.yawk.lz4:lz4-java:1.11.4")

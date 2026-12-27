@@ -334,3 +334,7 @@ Spans: `SERVER` per inbound gRPC call (`sumak.config.v1.ConfigService/<operation
 - `docs/11_Contratos/01_Comunicacion_y_eventos.md`
 
 The local `docs/` directory is the read-only source of truth and is not part of this module.
+
+## Resilience (SCRUM-355, ADR-0003, ADR-0024)
+
+The identity caller check (`ResilientCallerAuthority`, idempotent: retry, breaker, timeout) and the notification webhook (`ResilientNotificationGateway`, not idempotent: breaker and timeout, never retried; an open circuit returns `RETRY_NOT_SENT`, a timeout `RETRY_UNCERTAIN`) are decorators over the existing ports. Properties: `sumak.config.identity.resilience.*` and `sumak.config.notify.webhook.resilience.*` (defaults: 2 attempts, breaker opens after 5 failures for 30 s). `NotificationWebhookService` still owns delivery retries.

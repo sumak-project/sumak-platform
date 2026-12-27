@@ -156,7 +156,8 @@ class HexagonalArchitectureTest {
                         "ec.gob.sumak.logging..",
                         "ec.gob.sumak.messaging..",
                         "ec.gob.sumak.support..",
-                        "ec.gob.sumak.observability..")));
+                        "ec.gob.sumak.observability..",
+                        "ec.gob.sumak.resilience..")));
   }
 
   static ArchRule noRestOrJpaDependencies(String root) {

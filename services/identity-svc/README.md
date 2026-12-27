@@ -631,3 +631,7 @@ grant `CITIZEN` before enabling a new account; check disabled accounts after
 provider failures. Only directory users mapped to `STAFF_DIRECTORY` without
 `CITIZEN` may activate staff links. The demo login is `9999999901` with the
 existing `DEMO_USER_PASSWORD`. Use a separate non-staff number for signup.
+
+## Resilience (SCRUM-355, ADR-0003, ADR-0024)
+
+Keycloak admin calls go through `ResilientKeycloakProvider` (decorator over the existing ports). `terminateSessions` is idempotent: timeout, bounded retry with backoff and circuit breaker. `create` is not idempotent: timeout and breaker only, never retried. Properties under `sumak.identity.oidc.admin.resilience.*` (defaults: 2 attempts, breaker opens after 5 failures for 30 s). Not wrapped on purpose: the JWKS fetch (Nimbus already applies timeout, cache and fail-closed).
