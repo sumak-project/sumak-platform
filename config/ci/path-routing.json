@@ -26,7 +26,8 @@
       ":services:identity-svc",
       ":services:config-svc",
       ":platform:bff-admin",
-      ":services:works-svc"
+      ":services:works-svc",
+      ":services:budget-svc"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc",
@@ -69,6 +70,12 @@
     "contracts/events/works-v1.asyncapi.yaml": [
       ":services:notification-svc",
       ":services:works-svc"
+    ],
+    "contracts/events/budget-v1.asyncapi.yaml": [
+      ":services:budget-svc"
+    ],
+    "contracts/protobuf/budget/v1/budget_service.proto": [
+      ":services:budget-svc"
     ],
     "contracts/graphql/incident-v1.graphqls": [
       ":platform:api-gateway",
