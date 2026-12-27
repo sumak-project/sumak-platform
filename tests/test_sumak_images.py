@@ -81,7 +81,7 @@ class ImagesTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def test_image_list_and_paths_exist_on_disk(self):
-        self.assertEqual(len(images.IMAGES), 11)
+        self.assertEqual(len(images.IMAGES), 12)  # works-svc added (SCRUM-361)
         for s in images.IMAGES:
             if s.mirror_of:
                 self.assertIn("@sha256:", s.mirror_of)
@@ -101,6 +101,11 @@ class ImagesTest(unittest.TestCase):
         prod = tf_text("prod", "sumak-prod-core")
         for name in inventory:
             self.assertIn('"' + images.repository_name("prod", name) + '"', prod, name)
+
+    def test_works_svc_image_is_built_from_its_dockerfile(self):
+        spec = [i for i in images.IMAGES if i.name == "works-svc"]
+        self.assertEqual(len(spec), 1)
+        self.assertEqual(spec[0].dockerfile, "services/works-svc/Dockerfile")
 
     def test_registry_name_per_env(self):
         self.assertEqual(images.registry_host(ACCOUNT), ACCOUNT + ".dkr.ecr.us-east-1.amazonaws.com")

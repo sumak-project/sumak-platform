@@ -30,7 +30,7 @@ HEALTH_PATH = "/health/ready"
 HTTP_PORT = 8080
 # Components that are not Spring services: Keycloak, Kafka and RabbitMQ only get a deployment-readiness check.
 READINESS_ONLY = ("keycloak", "kafka", "rabbitmq")
-NO_DEPLOYMENT = ("grpc-headless",)  # headless Service only; works-svc is not deployed in this sprint
+NO_DEPLOYMENT = ("grpc-headless",)  # headless Service only
 AUTH_CHECK = "authenticated end-to-end call"
 AUTH_REASON = "token source for QA not decided (admin has forced password change)"
 _STATUS_BY_REASON = {"ServiceUnavailable": 503, "NotFound": 404, "Forbidden": 403, "Unauthorized": 401,

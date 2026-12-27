@@ -2,7 +2,7 @@
 
 Works publication slice ([SCRUM-337](https://sumak-project.atlassian.net/browse/SCRUM-337)): `PublishWork` and the
 list of published works over internal gRPC (`contracts/protobuf/works/v1/works_service.proto`). Publishing emits
-`WorkPublished` (`contracts/events/works-v1.asyncapi.yaml`) through a transactional outbox. Nothing is deployed.
+`WorkPublished` (`contracts/events/works-v1.asyncapi.yaml`) through a transactional outbox. Not deployed yet.
 
 ## Behavior
 
@@ -22,7 +22,7 @@ No work creation (synthetic drafts come from the opt-in seed below), no geometry
 Database `sumak_works_write` with `works_owner`, `works_migration` and `works_runtime` roles; migrate with the
 `migration` profile (`WORKS_DB_MIGRATION_USERNAME`, `WORKS_DB_MIGRATION_PASSWORD`). Runtime variables:
 `WORKS_DB_URL`, `WORKS_DB_USERNAME`, `WORKS_DB_PASSWORD`, `WORKS_OUTBOX_RELAY_ENABLED` (default `false`) and
-`WORKS_KAFKA_BOOTSTRAP_SERVERS`. The database bootstrap, image list and deployment wiring are not part of this slice.
+`WORKS_KAFKA_BOOTSTRAP_SERVERS`. QA wiring ([SCRUM-361](https://sumak-project.atlassian.net/browse/SCRUM-361)): `sumak db-bootstrap` creates `sumak_works_write` (no PostGIS), `sumak deploy qa` renders `works-svc-env` with the identity gRPC target, and `config/qa/works-svc-values.yaml` plus the ECR repository and secret owner are in Terraform. No gRPC service token is needed because callers are validated by identity-svc. Nothing is applied: QA is off.
 
 ## Synthetic seed data
 
