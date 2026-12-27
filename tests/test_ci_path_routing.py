@@ -47,6 +47,17 @@ class PathRoutingTest(unittest.TestCase):
                 self.assertIn(":services:works-svc:check", result["gradle_tasks"].split())
                 self.assertEqual(result["blocked"], "false")
 
+    def test_repository_budget_contracts_route_the_budget_service(self):
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          Path(__file__).resolve().parents[1] / "config/ci/path-routing.json"), \
+                patch.object(detect_changes, "REPOSITORY", Path(__file__).resolve().parents[1]):
+            for source in ("contracts/protobuf/budget/v1/budget_service.proto",
+                           "contracts/events/budget-v1.asyncapi.yaml",
+                           "contracts/protobuf/identity/v1/identity_service.proto"):
+                result = detect_changes.route([source])
+                self.assertIn(":services:budget-svc:check", result["gradle_tasks"].split())
+                self.assertEqual(result["blocked"], "false")
+
     def test_direct_gradle_component_source_routes_only_component(self):
         result = detect_changes.route(["services/identity/src/main/Example.java"])
         self.assertEqual(result["gradle_tasks"], ":services:identity:check")
@@ -83,6 +94,7 @@ class PathRoutingTest(unittest.TestCase):
                 ":services:config-svc",
                 ":platform:bff-admin",
                 ":services:works-svc",
+                ":services:budget-svc",
             ],
         }
         self.assertEqual(

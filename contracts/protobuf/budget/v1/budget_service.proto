@@ -1,0 +1,141 @@
+syntax = "proto3";
+
+package sumak.budget.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.budget.v1";
+
+// Write model of budget-svc (slice 1). Internal gRPC only; clients reach it through the BFF GraphQL
+// operations. Every command is idempotent by command_id (per acting account) and refused with
+// FAILED_PRECONDITION once the fiscal year is closed. Amounts are decimal strings in USD with at
+// most two decimals (never floating point). The caller identity and permission come from the
+// verified call metadata.
+service BudgetService {
+  // Opens a fiscal year (1 January to 31 December) in DRAFT.
+  rpc CreateFiscalYear(CreateFiscalYearRequest) returns (CommandResponse);
+  // Creates the next DRAFT budget version of a fiscal year.
+  rpc CreateBudgetVersion(CreateBudgetVersionRequest) returns (CommandResponse);
+  rpc AddFundingSource(AddFundingSourceRequest) returns (CommandResponse);
+  rpc AddBudgetProgram(AddBudgetProgramRequest) returns (CommandResponse);
+  // Adds a line to a DRAFT version; enforces paid <= accrued <= committed <= codified.
+  rpc AddBudgetLine(AddBudgetLineRequest) returns (CommandResponse);
+  // Publishes a DRAFT version and emits BudgetPublished. A stale expected_version is ABORTED.
+  rpc PublishBudgetVersion(PublishBudgetVersionRequest) returns (CommandResponse);
+  // Closes a fiscal year; afterwards every write is refused. A stale expected_version is ABORTED.
+  rpc CloseFiscalYear(CloseFiscalYearRequest) returns (CommandResponse);
+  // Published budget versions only, newest first, keyset pagination. Totals only, no line detail.
+  rpc PublishedBudgets(PublishedBudgetsRequest) returns (PublishedBudgetsResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+enum FundingKind {
+  FUNDING_KIND_UNSPECIFIED = 0;
+  FUNDING_KIND_TAX = 1;
+  FUNDING_KIND_NON_TAX = 2;
+  FUNDING_KIND_TRANSFER = 3;
+  FUNDING_KIND_OTHER = 4;
+}
+
+message CreateFiscalYearRequest {
+  RequestContext context = 1;
+  // Calendar year, 2000..2100.
+  int32 year = 2;
+  // Client idempotency key (UUID).
+  string command_id = 3;
+}
+
+message CreateBudgetVersionRequest {
+  RequestContext context = 1;
+  string fiscal_year_ref = 2;
+  string command_id = 3;
+}
+
+message AddFundingSourceRequest {
+  RequestContext context = 1;
+  string fiscal_year_ref = 2;
+  string code = 3;
+  string name = 4;
+  FundingKind kind = 5;
+  string estimated_amount = 6;
+  string command_id = 7;
+}
+
+message AddBudgetProgramRequest {
+  RequestContext context = 1;
+  string fiscal_year_ref = 2;
+  string code = 3;
+  string name = 4;
+  string description = 5;
+  // Optional territorial scope.
+  string parish_ref = 6;
+  string command_id = 7;
+}
+
+message AddBudgetLineRequest {
+  RequestContext context = 1;
+  string budget_version_ref = 2;
+  string program_ref = 3;
+  string classifier_item_ref = 4;
+  string funding_source_ref = 5;
+  string initial_amount = 6;
+  string codified_amount = 7;
+  string committed_amount = 8;
+  string accrued_amount = 9;
+  string paid_amount = 10;
+  string command_id = 11;
+}
+
+message PublishBudgetVersionRequest {
+  RequestContext context = 1;
+  string budget_version_ref = 2;
+  int64 expected_version = 3;
+  string command_id = 4;
+}
+
+message CloseFiscalYearRequest {
+  RequestContext context = 1;
+  string fiscal_year_ref = 2;
+  int64 expected_version = 3;
+  string command_id = 4;
+}
+
+message CommandResponse {
+  // The created or changed resource.
+  string resource_ref = 1;
+  // Row version of the resource after the command.
+  int64 version = 2;
+  // Budget version number (create and publish of a budget version); 0 otherwise.
+  int64 sequence = 3;
+}
+
+message PublishedBudgetsRequest {
+  RequestContext context = 1;
+  // Optional fiscal year filter; 0 means all years.
+  int32 year = 2;
+  // Page size, 1..50 (default 20).
+  int32 first = 3;
+  // Opaque cursor returned by the previous page.
+  string after = 4;
+}
+
+message PublishedBudgetsResponse {
+  repeated PublishedBudget items = 1;
+  // Empty when there is no further page.
+  string next_cursor = 2;
+}
+
+message PublishedBudget {
+  string budget_version_ref = 1;
+  int32 year = 2;
+  int64 publication_version = 3;
+  google.protobuf.Timestamp published_at = 4;
+  string total_codified = 5;
+  string total_committed = 6;
+  string total_accrued = 7;
+  int64 line_count = 8;
+}
