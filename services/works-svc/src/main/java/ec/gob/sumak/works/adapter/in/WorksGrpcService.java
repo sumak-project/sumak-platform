@@ -10,6 +10,7 @@ import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksResponse;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import ec.gob.sumak.works.adapter.WorksTelemetry;
 import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
 import ec.gob.sumak.works.application.PublishWorkCommand;

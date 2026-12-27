@@ -28,6 +28,7 @@ import ec.gob.sumak.contracts.budget.v1.PublishBudgetVersionRequest;
 import ec.gob.sumak.contracts.budget.v1.PublishedBudgetsRequest;
 import ec.gob.sumak.contracts.budget.v1.PublishedBudgetsResponse;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import io.opentelemetry.api.trace.SpanKind;

@@ -10,6 +10,7 @@ dependencies {
     api(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
     api("org.slf4j:slf4j-api")
     api("org.springframework:spring-context")
+    api("org.springframework:spring-tx")
     api("io.grpc:grpc-api")
     api("io.grpc:grpc-services")
     api("io.projectreactor.netty:reactor-netty-http")
