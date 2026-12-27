@@ -3,12 +3,13 @@ package ec.gob.sumak.identity.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ec.gob.sumak.identity.application.port.CitizenProvider;
 import ec.gob.sumak.identity.application.port.IdentityProvider;
 import ec.gob.sumak.identity.application.port.IdentityProviderSessions;
 import ec.gob.sumak.identity.application.port.ProviderSessionTerminationException;
 import ec.gob.sumak.identity.domain.OidcIdentity;
-import ec.gob.sumak.identity.infrastructure.oidc.KeycloakProviderSessions;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
+import ec.gob.sumak.identity.infrastructure.oidc.ResilientKeycloakProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSessions;
 import java.time.Clock;
@@ -101,7 +102,8 @@ class OidcConfigurationTest {
   @Test
   void completeAdministrationClientBindsKeycloakSessions() {
     assertThat(sessions(ISSUER, REALM, TOKEN_URI, "synthetic-client", "synthetic-secret"))
-        .isInstanceOf(KeycloakProviderSessions.class);
+        .isInstanceOf(ResilientKeycloakProvider.class)
+        .isInstanceOf(CitizenProvider.class);
   }
 
   @ParameterizedTest
@@ -127,7 +129,20 @@ class OidcConfigurationTest {
   private static IdentityProviderSessions sessions(
       String issuer, String realmUrl, String tokenUri, String clientId, String clientSecret) {
     return new OidcConfiguration()
-        .identityProviderSessions(issuer, realmUrl, tokenUri, clientId, clientSecret, false);
+        .identityProviderSessions(
+            issuer,
+            realmUrl,
+            tokenUri,
+            clientId,
+            clientSecret,
+            false,
+            java.time.Duration.ofSeconds(6),
+            2,
+            java.time.Duration.ofSeconds(12),
+            java.time.Duration.ofMillis(200),
+            5,
+            java.time.Duration.ofSeconds(30),
+            null);
   }
 
   private static IdentityProvider provider(

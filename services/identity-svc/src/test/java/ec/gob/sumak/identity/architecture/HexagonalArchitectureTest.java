@@ -159,7 +159,9 @@ class HexagonalArchitectureTest {
                         "ec.gob.sumak.contracts..",
                         // Technical library without domain types (SCRUM-184).
                         "ec.gob.sumak.logging..",
-                        "ec.gob.sumak.observability..")));
+                        "ec.gob.sumak.observability..",
+                        // Technical library without domain types (SCRUM-355).
+                        "ec.gob.sumak.resilience..")));
   }
 
   static ArchRule noJpa(String root) {

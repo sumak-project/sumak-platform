@@ -11,8 +11,11 @@ import ec.gob.sumak.identity.infrastructure.oidc.KeycloakAdminSettings;
 import ec.gob.sumak.identity.infrastructure.oidc.KeycloakProviderSessions;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.OidcSettings;
+import ec.gob.sumak.identity.infrastructure.oidc.ResilientKeycloakProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProvider;
 import ec.gob.sumak.identity.infrastructure.oidc.UnavailableIdentityProviderSessions;
+import ec.gob.sumak.observability.SumakObservability;
+import ec.gob.sumak.resilience.ResilienceTelemetry;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -61,13 +64,39 @@ class OidcConfiguration {
       @Value("${sumak.identity.oidc.admin.token-uri:}") String tokenUri,
       @Value("${sumak.identity.oidc.admin.client-id:}") String clientId,
       @Value("${sumak.identity.oidc.admin.client-secret:}") String clientSecret,
-      @Value("${sumak.identity.oidc.admin.allow-http:false}") boolean allowHttp) {
+      @Value("${sumak.identity.oidc.admin.allow-http:false}") boolean allowHttp,
+      @Value("${sumak.identity.oidc.admin.resilience.sessions-timeout:PT6S}")
+          Duration sessionsTimeout,
+      @Value("${sumak.identity.oidc.admin.resilience.sessions-attempts:2}") int sessionsAttempts,
+      @Value("${sumak.identity.oidc.admin.resilience.create-timeout:PT12S}") Duration createTimeout,
+      @Value("${sumak.identity.oidc.admin.resilience.retry-delay:PT0.2S}") Duration retryDelay,
+      @Value("${sumak.identity.oidc.admin.resilience.failure-threshold:5}") int failureThreshold,
+      @Value("${sumak.identity.oidc.admin.resilience.open-duration:PT30S}") Duration openDuration,
+      SumakObservability observability) {
     if (Stream.of(realmUrl, tokenUri, clientId, clientSecret).allMatch(String::isBlank)) {
       return new UnavailableIdentityProviderSessions();
     }
-    return new KeycloakProviderSessions(
-        new KeycloakAdminSettings(
-            issuer, URI.create(realmUrl), URI.create(tokenUri), clientId, clientSecret, allowHttp));
+    var keycloak =
+        new KeycloakProviderSessions(
+            new KeycloakAdminSettings(
+                issuer,
+                URI.create(realmUrl),
+                URI.create(tokenUri),
+                clientId,
+                clientSecret,
+                allowHttp));
+    // Decorator: timeout, circuit breaker and idempotent-only retry (SCRUM-355, ADR-0003).
+    return new ResilientKeycloakProvider(
+        keycloak,
+        keycloak,
+        new ResilientKeycloakProvider.Settings(
+            sessionsTimeout,
+            sessionsAttempts,
+            createTimeout,
+            retryDelay,
+            failureThreshold,
+            openDuration),
+        ResilienceTelemetry.of(observability));
   }
 
   @Bean
