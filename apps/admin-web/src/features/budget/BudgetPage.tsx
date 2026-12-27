@@ -69,7 +69,7 @@ export function BudgetPage({ accessToken }: { accessToken: string }) {
   return (
     <>
       <Card title={t('budget_create_title')}>
-        <form onSubmit={(event) => void submit(event)}>
+        <form noValidate onSubmit={(event) => void submit(event)}>
           <label htmlFor="budget-year">{t('budget_year')}</label>
           <input
             id="budget-year"
