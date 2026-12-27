@@ -39,4 +39,11 @@ public record Work(
         version + 1,
         incident);
   }
+
+  /** A voucher can only be registered once the work was published. */
+  public void requirePublished() {
+    if (publishedAt == null) {
+      throw new WorkNotPublishedException();
+    }
+  }
 }

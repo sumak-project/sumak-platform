@@ -3,6 +3,8 @@ package ec.gob.sumak.works.adapter.in;
 import com.google.protobuf.Timestamp;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkResponse;
+import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
+import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherResponse;
 import ec.gob.sumak.contracts.works.v1.WorkCard;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksResponse;
@@ -13,10 +15,13 @@ import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
 import ec.gob.sumak.works.application.PublishWorkCommand;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
+import ec.gob.sumak.works.application.RegisterPaymentVoucherCommand;
+import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
 import ec.gob.sumak.works.domain.Work;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import io.opentelemetry.api.trace.SpanKind;
+import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -33,16 +38,19 @@ public final class WorksGrpcService extends WorksServiceGrpc.WorksServiceImplBas
   private final AuthorizeWorksAccessService access;
   private final PublishWorkService publication;
   private final PublishedWorksQueryService works;
+  private final RegisterPaymentVoucherService vouchers;
   private final WorksTelemetry telemetry;
 
   public WorksGrpcService(
       AuthorizeWorksAccessService access,
       PublishWorkService publication,
       PublishedWorksQueryService works,
+      RegisterPaymentVoucherService vouchers,
       WorksTelemetry telemetry) {
     this.access = access;
     this.publication = publication;
     this.works = works;
+    this.vouchers = vouchers;
     this.telemetry = telemetry;
   }
 
@@ -84,6 +92,40 @@ public final class WorksGrpcService extends WorksServiceGrpc.WorksServiceImplBas
               .setNextCursor(page.nextCursor())
               .build();
         });
+  }
+
+  @Override
+  public void registerPaymentVoucher(
+      RegisterPaymentVoucherRequest request,
+      StreamObserver<RegisterPaymentVoucherResponse> observer) {
+    handle(
+        "RegisterPaymentVoucher",
+        observer,
+        () -> {
+          var caller = access.requirePublisher(BearerTokenInterceptor.ACCESS_TOKEN.get());
+          var command =
+              new RegisterPaymentVoucherCommand(
+                  uuid(request.getCertificateRef()),
+                  uuid(request.getWorkRef()),
+                  uuid(request.getLineRef()),
+                  uuid(request.getRequestRef()),
+                  amount(request.getClaimedAmount()));
+          var result = vouchers.register(command, caller);
+          return RegisterPaymentVoucherResponse.newBuilder()
+              .setCertificateRef(result.certificateRef().toString())
+              .setRequestRef(result.requestRef().toString())
+              .setState(result.state().name())
+              .setVersion(result.version())
+              .build();
+        });
+  }
+
+  private static BigDecimal amount(String value) {
+    try {
+      return new BigDecimal(value);
+    } catch (NumberFormatException invalid) {
+      throw new IllegalArgumentException("claimed_amount is not a decimal", invalid);
+    }
   }
 
   private static WorkCard card(Work work) {
