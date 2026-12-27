@@ -93,6 +93,16 @@ Decided by the user on 2026-12-06 (SCRUM-190, `architecture/decisions/ADR-0008-o
 - Sampling: 100% in DEV, QA and PROD for now (low volume; user decision 2026-12-06), parent-based, ratio configurable by `OTEL_TRACES_SAMPLER_ARG` (default 1.0); head-vs-tail sampling is revisited with real traffic in SCRUM-194.
 - No AWS deploy (Terraform, Helm, Collector) for this standard until the user approves it.
 
+## Engineering standards (mandatory, everywhere)
+
+Decided by the user on 2026-12-26 (SCRUM-354, `architecture/decisions/ADR-0024-binding-engineering-standards.md`).
+
+- TDD: write and run the failing test first, then make it pass, then refactor. The PR records the red and the green evidence, or says why no test applies.
+- SOLID and hexagonal architecture: small ports, injected adapters, no static singletons, framework-free domain (ArchUnit enforces it).
+- Transactional outbox, inbox (shared `libs/sumak-messaging`) and idempotency keys for state-changing services; CQRS with a `CqrsSeparationTest`; every outbound call through `libs/sumak-resilience`; saga and reference-data replication when a flow crosses services (ADR-0010, ADR-0016).
+- Configuration only by injected environment; the same code runs in local, QA and PROD.
+- Every PR fills "Patterns applied" in the template: which pattern, where, and any known gap. Never hide a gap.
+
 ## Cross-service consistency standard (SAGA, outbox, idempotency)
 
 Proposed in `architecture/decisions/ADR-0010-saga-outbox-idempotency.md` (SCRUM-215, status `Proposed`; implementation `pendiente`).

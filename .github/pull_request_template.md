@@ -15,6 +15,11 @@
 
 <!-- Commands run and results (tests, ArchUnit, security, CI). Never mark NOT_RUN as passed. -->
 
+## Patterns applied
+
+- [ ] TDD: failing test first (red evidence) then green, or the reason no test applies
+- [ ] Patterns used and where (SOLID/ports and adapters, outbox/inbox, idempotency, CQRS, resilience, saga), and any known gap
+
 ## Logging
 
 - [ ] New/changed code logs with the 4 standard levels and JSON fields (see `AGENTS.md`, "Logging standard")
