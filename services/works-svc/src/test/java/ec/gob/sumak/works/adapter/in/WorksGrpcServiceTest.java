@@ -8,6 +8,7 @@ import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import ec.gob.sumak.works.adapter.TestTelemetry;
 import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
 import ec.gob.sumak.works.application.InMemoryVouchers;

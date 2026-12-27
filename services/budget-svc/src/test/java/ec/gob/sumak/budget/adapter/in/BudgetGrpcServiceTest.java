@@ -32,6 +32,7 @@ import ec.gob.sumak.contracts.budget.v1.CreateFiscalYearRequest;
 import ec.gob.sumak.contracts.budget.v1.FundingKind;
 import ec.gob.sumak.contracts.budget.v1.PublishBudgetVersionRequest;
 import ec.gob.sumak.contracts.budget.v1.PublishedBudgetsRequest;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.Server;

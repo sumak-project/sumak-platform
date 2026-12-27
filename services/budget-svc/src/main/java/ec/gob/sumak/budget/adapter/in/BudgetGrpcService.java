@@ -27,14 +27,12 @@ import ec.gob.sumak.contracts.budget.v1.CreateFiscalYearRequest;
 import ec.gob.sumak.contracts.budget.v1.PublishBudgetVersionRequest;
 import ec.gob.sumak.contracts.budget.v1.PublishedBudgetsRequest;
 import ec.gob.sumak.contracts.budget.v1.PublishedBudgetsResponse;
-import ec.gob.sumak.logging.CorrelationId;
-import io.grpc.Status;
+import ec.gob.sumak.support.BearerTokenInterceptor;
+import ec.gob.sumak.support.GrpcCalls;
 import io.grpc.stub.StreamObserver;
-import io.opentelemetry.api.trace.SpanKind;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,7 +53,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   private final PublishBudgetVersionService publish;
   private final CloseFiscalYearService close;
   private final PublishedBudgetsQueryService budgets;
-  private final BudgetTelemetry telemetry;
+  private final GrpcCalls calls;
 
   public BudgetGrpcService(
       AuthorizeBudgetAccessService access,
@@ -77,13 +75,13 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
     this.publish = publish;
     this.close = close;
     this.budgets = budgets;
-    this.telemetry = telemetry;
+    this.calls = new GrpcCalls(LOG, SERVICE, telemetry, GrpcErrorMapper::toStatus);
   }
 
   @Override
   public void createFiscalYear(
       CreateFiscalYearRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "CreateFiscalYear",
         observer,
         () ->
@@ -98,7 +96,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void createBudgetVersion(
       CreateBudgetVersionRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "CreateBudgetVersion",
         observer,
         () ->
@@ -113,7 +111,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void addFundingSource(
       AddFundingSourceRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "AddFundingSource",
         observer,
         () ->
@@ -133,7 +131,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void addBudgetProgram(
       AddBudgetProgramRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "AddBudgetProgram",
         observer,
         () ->
@@ -153,7 +151,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void addBudgetLine(
       AddBudgetLineRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "AddBudgetLine",
         observer,
         () ->
@@ -178,7 +176,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void publishBudgetVersion(
       PublishBudgetVersionRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "PublishBudgetVersion",
         observer,
         () ->
@@ -195,7 +193,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void closeFiscalYear(
       CloseFiscalYearRequest request, StreamObserver<CommandResponse> observer) {
-    handle(
+    calls.handle(
         "CloseFiscalYear",
         observer,
         () ->
@@ -212,7 +210,7 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
   @Override
   public void publishedBudgets(
       PublishedBudgetsRequest request, StreamObserver<PublishedBudgetsResponse> observer) {
-    handle(
+    calls.handle(
         "PublishedBudgets",
         observer,
         () -> {
@@ -281,64 +279,5 @@ public final class BudgetGrpcService extends BudgetServiceGrpc.BudgetServiceImpl
 
   private static UUID optionalUuid(String value) {
     return value.isEmpty() ? null : uuid(value);
-  }
-
-  /** Correlation and span scope of one call. The reply is sent after the span ended. */
-  private <T> void handle(String operation, StreamObserver<T> observer, Supplier<T> call) {
-    try (var scope = CorrelationId.open(BearerTokenInterceptor.INBOUND_CORRELATION_ID.get())) {
-      var span =
-          telemetry.start(
-              SERVICE + "/" + operation,
-              SpanKind.SERVER,
-              BearerTokenInterceptor.TRACE_HEADERS.get());
-      span.setAttribute("rpc.system", "grpc");
-      span.setAttribute("rpc.service", SERVICE);
-      span.setAttribute("rpc.method", operation);
-      long started = System.nanoTime();
-      Runnable reply;
-      try (var current = span.makeCurrent();
-          var mdc = telemetry.mdc(span)) {
-        LOG.atDebug().addKeyValue("operation", operation).log("gRPC call started");
-        try {
-          T response = call.get();
-          span.setAttribute("rpc.grpc.status_code", 0L);
-          LOG.atInfo()
-              .addKeyValue("operation", operation)
-              .addKeyValue("duration_ms", millisSince(started))
-              .log("gRPC call completed");
-          reply =
-              () -> {
-                observer.onNext(response);
-                observer.onCompleted();
-              };
-        } catch (RuntimeException failure) {
-          var status = GrpcErrorMapper.toStatus(failure);
-          var code = status.getStatus().getCode();
-          span.setAttribute("rpc.grpc.status_code", (long) code.value());
-          if (code == Status.Code.INTERNAL || code == Status.Code.UNAVAILABLE) {
-            BudgetTelemetry.fail(span, failure);
-            LOG.atError()
-                .addKeyValue("operation", operation)
-                .addKeyValue("error_code", code.name())
-                .addKeyValue("duration_ms", millisSince(started))
-                .log("gRPC call failed: {}", failure.getClass().getName());
-          } else {
-            LOG.atWarn()
-                .addKeyValue("operation", operation)
-                .addKeyValue("error_code", code.name())
-                .addKeyValue("duration_ms", millisSince(started))
-                .log("gRPC call rejected");
-          }
-          reply = () -> observer.onError(status);
-        }
-      } finally {
-        span.end();
-      }
-      reply.run();
-    }
-  }
-
-  private static long millisSince(long startedNanos) {
-    return (System.nanoTime() - startedNanos) / 1_000_000;
   }
 }
