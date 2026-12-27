@@ -75,7 +75,12 @@
       ":services:budget-svc"
     ],
     "contracts/protobuf/budget/v1/budget_service.proto": [
+      ":platform:bff-admin",
       ":services:budget-svc"
+    ],
+    "contracts/graphql/budget-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
     ],
     "contracts/graphql/incident-v1.graphqls": [
       ":platform:api-gateway",

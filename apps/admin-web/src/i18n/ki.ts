@@ -19,6 +19,7 @@ export const ki: Partial<Record<TranslationKey, string>> = {
   nav_home: 'Kallari',
   nav_users: 'Runakuna',
   nav_works: 'Llankaykuna & kullki',
+  nav_budget: 'Kullki wakichiy',
   nav_incidents: 'Mutsuriykuna & llakikuna',
   nav_communication: 'Willaykuna & tantanakuy',
   nav_open: 'Menúta kichana',

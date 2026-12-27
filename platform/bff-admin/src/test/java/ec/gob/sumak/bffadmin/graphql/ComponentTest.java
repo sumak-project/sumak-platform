@@ -1,5 +1,6 @@
 package ec.gob.sumak.bffadmin.graphql;
 
+import ec.gob.sumak.bffadmin.support.FakeBudgetServer;
 import ec.gob.sumak.bffadmin.support.FakeConfigServer;
 import ec.gob.sumak.bffadmin.support.FakeGeoServer;
 import ec.gob.sumak.bffadmin.support.FakeIdentityServer;
@@ -24,6 +25,7 @@ abstract class ComponentTest {
   static final String SERVICE_TOKEN = "synthetic-notification-" + "service-token";
   static final FakeIncidentServer INCIDENT = new FakeIncidentServer();
   static final FakeGeoServer GEO = new FakeGeoServer();
+  static final FakeBudgetServer BUDGET = new FakeBudgetServer();
   static final String INCIDENT_TOKEN = "synthetic-incident-" + "service-token";
   static final String GEO_TOKEN = "synthetic-geo-" + "service-token";
   static final LocalIssuer ISSUER = new LocalIssuer();
@@ -46,6 +48,8 @@ abstract class ComponentTest {
     properties.add("sumak.bff-admin.geo.grpc.target", GEO::target);
     properties.add("sumak.bff-admin.geo.grpc.service-token", () -> GEO_TOKEN);
     properties.add("sumak.bff-admin.geo.grpc.query-deadline", () -> "PT1S");
+    properties.add("sumak.bff-admin.budget.grpc.target", BUDGET::target);
+    properties.add("sumak.bff-admin.budget.grpc.query-deadline", () -> "PT1S");
     properties.add("sumak.bff-admin.oidc.issuer", () -> LocalIssuer.ISSUER);
     properties.add("sumak.bff-admin.oidc.audience", () -> LocalIssuer.AUDIENCE);
     properties.add("sumak.bff-admin.oidc.jwks-uri", () -> ISSUER.jwksUri().toString());
@@ -59,6 +63,7 @@ abstract class ComponentTest {
     NOTIFICATION.reset();
     INCIDENT.reset();
     GEO.reset();
+    BUDGET.reset();
     client = new GraphQlTestClient(port);
   }
 }

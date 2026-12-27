@@ -1,0 +1,130 @@
+"""Versioned municipal budget contract. Version: v1."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "Published budget versions only, newest first. Totals only, no line detail."
+  publishedBudgets(year: Int, first: Int! = 20, after: String): PublishedBudgetPage!
+    @requiresAction(name: "budget.published.read")
+    @requiresInstitutionalScope
+}
+
+type Mutation {
+  "Opens a fiscal year (1 January to 31 December) in DRAFT."
+  createFiscalYear(input: CreateFiscalYearInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+  "Creates the next DRAFT budget version of a fiscal year."
+  createBudgetVersion(input: CreateBudgetVersionInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+  addFundingSource(input: AddFundingSourceInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+  addBudgetProgram(input: AddBudgetProgramInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+  "Adds a line to a DRAFT version; paid <= accrued <= committed <= codified."
+  addBudgetLine(input: AddBudgetLineInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+  "Publishes a DRAFT version; a stale expectedVersion is a conflict."
+  publishBudgetVersion(input: PublishBudgetVersionInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+  "Closes a fiscal year; afterwards every write is refused."
+  closeFiscalYear(input: CloseFiscalYearInput!): BudgetCommandResult!
+    @requiresAction(name: "budget.write")
+    @requiresInstitutionalScope
+}
+
+enum FundingKind {
+  TAX
+  NON_TAX
+  TRANSFER
+  OTHER
+}
+
+"Amounts are decimal strings in USD with at most two decimals."
+input CreateFiscalYearInput {
+  year: Int!
+  commandId: ID!
+}
+
+input CreateBudgetVersionInput {
+  fiscalYearRef: ID!
+  commandId: ID!
+}
+
+input AddFundingSourceInput {
+  fiscalYearRef: ID!
+  code: String!
+  name: String!
+  kind: FundingKind!
+  estimatedAmount: String!
+  commandId: ID!
+}
+
+input AddBudgetProgramInput {
+  fiscalYearRef: ID!
+  code: String!
+  name: String!
+  description: String!
+  parishRef: ID
+  commandId: ID!
+}
+
+input AddBudgetLineInput {
+  budgetVersionRef: ID!
+  programRef: ID!
+  classifierItemRef: ID!
+  fundingSourceRef: ID!
+  initialAmount: String!
+  codifiedAmount: String!
+  committedAmount: String!
+  accruedAmount: String!
+  paidAmount: String!
+  commandId: ID!
+}
+
+input PublishBudgetVersionInput {
+  budgetVersionRef: ID!
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+input CloseFiscalYearInput {
+  fiscalYearRef: ID!
+  expectedVersion: Int!
+  commandId: ID!
+}
+
+type BudgetCommandResult {
+  resourceRef: ID!
+  version: Int!
+  "Budget version number for create and publish of a version; 0 otherwise."
+  sequence: Int!
+}
+
+type PublishedBudgetPage {
+  items: [PublishedBudget!]!
+  nextCursor: String
+}
+
+type PublishedBudget {
+  budgetVersionRef: ID!
+  year: Int!
+  publicationVersion: Int!
+  publishedAt: DateTime!
+  totalCodified: String!
+  totalCommitted: String!
+  totalAccrued: String!
+  lineCount: Int!
+}
