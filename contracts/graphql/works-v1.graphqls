@@ -13,12 +13,34 @@ type Query {
   "Published works only."
   works(parishRef: ID, first: Int! = 20, after: String): WorkPage!
     @requiresAction(name: "works.published.read")
+    @requiresInstitutionalScope
 }
 
 type Mutation {
   publishWork(input: PublishWorkInput!): WorkPublication!
     @requiresAction(name: "works.publish")
     @requiresInstitutionalScope
+  "Registers a payment voucher on a published work. The budget answers asynchronously, so the first state is PENDING_FUNDS; idempotent by requestRef."
+  registerPaymentVoucher(input: RegisterPaymentVoucherInput!): PaymentVoucher!
+    @requiresAction(name: "works.publish")
+    @requiresInstitutionalScope
+}
+
+"Amounts are decimal strings in USD, positive, with at most two decimals."
+input RegisterPaymentVoucherInput {
+  certificateRef: ID!
+  workId: ID!
+  lineRef: ID!
+  requestRef: ID!
+  claimedAmount: String!
+}
+
+type PaymentVoucher {
+  certificateRef: ID!
+  requestRef: ID!
+  "PENDING_FUNDS, FUNDS_RESERVED or FUNDS_REJECTED."
+  state: String!
+  version: Int!
 }
 
 input PublishWorkInput {

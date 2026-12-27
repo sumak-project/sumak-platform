@@ -35,7 +35,8 @@ final class ContractSchema {
           "notification-v1.graphqls",
           "incident-v1.graphqls",
           "geo-v1.graphqls",
-          "budget-v1.graphqls");
+          "budget-v1.graphqls",
+          "works-v1.graphqls");
   private static final Set<String> ROOT_TYPES = Set.of("Query", "Mutation");
 
   private ContractSchema() {}

@@ -2,7 +2,7 @@
 
 GraphQL backend for the administration client. It exposes
 `contracts/graphql/identity-v1.graphqls`, `config-v1.graphqls`,
-`notification-v1.graphqls`, `incident-v1.graphqls`, `geo-v1.graphqls` and `budget-v1.graphqls` (packaged at build time, never copied) and calls
+`notification-v1.graphqls`, `incident-v1.graphqls`, `geo-v1.graphqls`, `budget-v1.graphqls` and `works-v1.graphqls` (packaged at build time, never copied) and calls
 `sumak.auth.v1.IdentityService`, `sumak.config.v1.ConfigService` and
 `sumak.notification.v1.NotificationService` over gRPC (`contracts/protobuf`). It has no
 database, domain rules or business REST, and no dependency on service code.
@@ -54,6 +54,12 @@ Budget operations (SCRUM-365): `publishedBudgets` and seven commands (`createFis
 token; budget-svc decides role and scope. Every command carries `commandId`, so commands share
 the circuit breaker and the single retry on `UNAVAILABLE`. budget-svc has no list query for fiscal
 years or versions yet, so none is exposed.
+
+Works operations (SCRUM-368): `works`, `publishWork` and `registerPaymentVoucher` call
+`sumak.works.v1.WorksService` with the caller token; works-svc decides role and scope. `publishWork`
+is idempotent by `commandId` and `registerPaymentVoucher` by `requestRef`, so both share the circuit
+breaker and the single retry on `UNAVAILABLE` with the read. `works` now requires institutional scope
+in the contract (the earlier note about the citizen `works` query still holds).
 
 config-svc does not implement `FeatureAvailability` yet (`UNIMPLEMENTED`), so
 `featureAvailability` answers `INTERNAL`.
@@ -110,6 +116,9 @@ until then.
 | `BFF_ADMIN_BUDGET_GRPC_TARGET` | `localhost:9095`. budget-svc authorizes with the forwarded caller token; no service token |
 | `BFF_ADMIN_BUDGET_GRPC_QUERY_DEADLINE` | `PT2S` (max 5 s) |
 | `BFF_ADMIN_BUDGET_GRPC_COMMAND_DEADLINE` | `PT5S` (max 5 s) |
+| `BFF_ADMIN_WORKS_GRPC_TARGET` | `localhost:9096`. works-svc authorizes with the forwarded caller token; no service token |
+| `BFF_ADMIN_WORKS_GRPC_QUERY_DEADLINE` | `PT2S` (max 5 s) |
+| `BFF_ADMIN_WORKS_GRPC_COMMAND_DEADLINE` | `PT5S` (max 5 s) |
 | `BFF_ADMIN_GRAPHQL_MAX_DEPTH` | `8` |
 | `BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY` | `2000` |
 | `BFF_ADMIN_GRAPHQL_MAX_REQUEST_BYTES` | `65536` |
