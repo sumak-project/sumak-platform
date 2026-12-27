@@ -53,16 +53,46 @@ the query module apart from the command side (`CqrsSeparationTest`) and the SDK 
 - Not exposed yet: no gRPC or GraphQL adapter reads the query services (CQRS forbids the command-side adapter from
   using them); that wiring and RF-BUDG-14 are the next read-side slice.
 
+## Funds reservation saga (SCRUM-364, choreography, ADR-0010)
+
+`ReserveFundsService` (application) consumes `PaymentVoucherRegistered` and answers with `FundsReserved` or
+`FundsRejected`. One local PostgreSQL transaction: inbox dedupe by `event_id` (shared `JdbcInbox`, table `inbox_event`,
+reshaped by `V2`), one decision per `requestRef`, `SELECT ... FOR UPDATE` on the `budget_line` row, available =
+`codified_amount - committed_amount`, the decision row in `funds_commitment` (unique `request_ref`), `committed_amount`
+increased by the exact amount, and the outcome in the transactional outbox. Money is `NUMERIC(18,2)` / `BigDecimal`;
+the amount must be positive with at most two decimals.
+
+- In: `PaymentVoucherRegistered` (producer `works-svc`, key `certificateRef`; default topic
+  `sumak.works.payment-voucher-registered.v1`): `eventId`, `certificateRef`, `workRef`, `lineRef`, `requestRef`,
+  `claimedAmount` (JSON number or decimal string), `state`, `version`. The source of the funds is the voucher
+  (`sourceKind = PAYMENT_VOUCHER`, `sourceRef = certificateRef`).
+- Out (same envelope as `BudgetPublished`: `eventId`, `occurredAt`, `aggregateId` = `requestRef`, `aggregateVersion`;
+  key `requestRef`):
+  - `FundsReserved` (topic `sumak.budget.funds-reserved.v1`): `requestRef`, `sourceKind`, `sourceRef`, `commitmentRef`,
+    `amount`, `state = RESERVED`, `version`.
+  - `FundsRejected` (topic `sumak.budget.funds-rejected.v1`): `requestRef`, `sourceKind`, `sourceRef`, `reasonCode`
+    (`INSUFFICIENT_FUNDS`, `LINE_NOT_FOUND`, `LINE_NOT_PUBLISHED`), `state = REJECTED`, `version`.
+- Idempotency: the same event id has no second effect; another event for an already decided `requestRef` creates no
+  commitment and emits nothing (a rejection stays final); an event id reused with other content is dead-lettered.
+  Malformed events (including a non-positive or non-exact amount) are dead-lettered with ids and digest only.
+- Consumer variables (off by default): `BUDGET_FUNDS_KAFKA_ENABLED` (`false`), `BUDGET_FUNDS_KAFKA_BOOTSTRAP_SERVERS`,
+  `BUDGET_FUNDS_KAFKA_TOPIC`, `BUDGET_FUNDS_KAFKA_DEAD_LETTER_TOPIC`, `BUDGET_FUNDS_KAFKA_GROUP_ID`,
+  `BUDGET_FUNDS_KAFKA_PAUSE_DURATION`. The outbox relay (`BUDGET_OUTBOX_RELAY_ENABLED`) publishes the outcome events.
+- The three event contracts are not yet in `contracts/events` (AsyncAPI); the contract-package process owns that change.
+
 ## Scoped exceptions of this slice
+
+- Funds saga exceptions (SCRUM-364): no synchronous `ReserveFunds` gRPC (docs 11_Contratos/02 vs ADR-0010: events
+  only, decision pending), no `FundsReleased` compensation, no `ValidateBudgetLine`, no `ApplyApprovedExecution`,
+  no incident-svc request path, no timeout or `PENDING` reconciliation, no per-source budget check beyond the line.
+  `funds_commitment` also stores rejected decisions (state `REJECTED`) so a replay gets the same answer.
 
 - GraphQL reads and the per-line, program, funding and assessment items of RF-BUDG-14: `BudgetPublished` carries no
   totals or lines, so the read model holds only the OVERVIEW publication record (without amounts) until the fact is
-  enriched (additive contract change) or a snapshot API is used; lines cannot be queried yet. Funds saga with `works-svc` (reserve, release,
-  `PaymentVoucherRegistered`, RF-BUDG-11/13): S3. Reforms (RF-BUDG-10), protected bags (05/06/07) and incident
+  enriched (additive contract change) or a snapshot API is used; lines cannot be queried yet. Release and execution of the funds saga (RF-BUDG-11/13): S3. Reforms (RF-BUDG-10), protected bags (05/06/07) and incident
   repairs (12): S4. Regulatory annexes and reports (RF-BUDG-17..22): out of this sprint.
 - No RF-BUDG-04 check (sum of sources equals sum of destinations) yet, no accounting chart, no reopening of a closed
-  year (the audited reopening of RF-BUDG-15), no withdrawal of a publication, no inbox consumer (the `inbox_event`
-  table exists, empty).
+  year (the audited reopening of RF-BUDG-15), no withdrawal of a publication, the only inbox consumer is the funds saga.
 - `BudgetPublished` has no `manifestRef` (documented in `docs/11_Contratos/01`): the manifest belongs to the S2
   projection. Fiscal years are limited to 2000..2100 (chosen bound; the data dictionary only says "CHECK year").
 - Classifier: only `classification_release` and `budget_classifier_item`, with no import; the synthetic seed is
@@ -90,4 +120,5 @@ be created.
 
 `./gradlew :services:budget-svc:check` runs unit, ArchUnit (hexagonal, CQRS, SOLID, logging, observability) and
 gRPC contract tests, then `integrationTest` (PostgreSQL Testcontainers: write flow, DB CHECK, concurrent
-publication, outbox lease, runtime role without DDL, application boot; needs Docker).
+publication, outbox lease, runtime role without DDL, application boot, funds reservation transaction, replay and
+concurrency; needs Docker).

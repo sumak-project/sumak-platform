@@ -48,6 +48,17 @@ sumak:
         dead-letter-topic: ${BUDGET_READ_KAFKA_DEAD_LETTER_TOPIC:sumak.budget.budget-published.dlq.v1}
         group-id: ${BUDGET_READ_KAFKA_GROUP_ID:budget-svc.read}
 
+    # Funds reservation saga (SCRUM-364): consumes PaymentVoucherRegistered and answers through the outbox
+    # with FundsReserved or FundsRejected. Off by default; credentials and endpoints come from the environment.
+    funds:
+      kafka:
+        enabled: ${BUDGET_FUNDS_KAFKA_ENABLED:false}
+        bootstrap-servers: ${BUDGET_FUNDS_KAFKA_BOOTSTRAP_SERVERS:}
+        topic: ${BUDGET_FUNDS_KAFKA_TOPIC:sumak.works.payment-voucher-registered.v1}
+        dead-letter-topic: ${BUDGET_FUNDS_KAFKA_DEAD_LETTER_TOPIC:sumak.budget.funds-request.dlq.v1}
+        group-id: ${BUDGET_FUNDS_KAFKA_GROUP_ID:budget-svc.funds}
+        pause-duration: ${BUDGET_FUNDS_KAFKA_PAUSE_DURATION:PT30S}
+
 management:
   endpoints:
     web:
