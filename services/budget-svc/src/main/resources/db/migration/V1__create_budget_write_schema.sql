@@ -7,7 +7,7 @@
 CREATE TABLE fiscal_year (
     id UUID PRIMARY KEY,
     year SMALLINT NOT NULL,
-    currency CHAR(3) NOT NULL DEFAULT 'USD',
+    currency VARCHAR(3) NOT NULL DEFAULT 'USD',
     starts_on DATE NOT NULL,
     ends_on DATE NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
@@ -182,7 +182,7 @@ CREATE TABLE inbox_event (
     producer VARCHAR(80) NOT NULL,
     event_id UUID NOT NULL,
     schema_version INTEGER NOT NULL,
-    payload_digest CHAR(64) NOT NULL,
+    payload_digest VARCHAR(64) NOT NULL,
     received_at TIMESTAMPTZ NOT NULL,
     processed_at TIMESTAMPTZ,
     status VARCHAR(16) NOT NULL DEFAULT 'RECEIVED',
@@ -197,7 +197,7 @@ CREATE TABLE idempotency_record (
     scope_key VARCHAR(160) NOT NULL,
     operation VARCHAR(80) NOT NULL,
     command_id UUID NOT NULL,
-    request_digest CHAR(64) NOT NULL,
+    request_digest VARCHAR(64) NOT NULL,
     resource_ref UUID NOT NULL,
     -- The original answer, returned again on replay. No personal data.
     result_version BIGINT NOT NULL,
