@@ -4,6 +4,7 @@ import ec.gob.sumak.works.adapter.WorksTelemetry;
 import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
+import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,8 +23,9 @@ class GrpcServerConfiguration {
       AuthorizeWorksAccessService access,
       PublishWorkService publication,
       PublishedWorksQueryService works,
+      RegisterPaymentVoucherService vouchers,
       WorksTelemetry telemetry) {
-    return new WorksGrpcService(access, publication, works, telemetry);
+    return new WorksGrpcService(access, publication, works, vouchers, telemetry);
   }
 
   @Bean

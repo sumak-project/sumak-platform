@@ -16,6 +16,13 @@ service WorksService {
   rpc PublishWork(PublishWorkRequest) returns (PublishWorkResponse);
   // Published works only, newest first, keyset pagination.
   rpc Works(WorksRequest) returns (WorksResponse);
+  // Registers a payment voucher on a published work and emits PaymentVoucherRegistered; the budget
+  // answers asynchronously (FundsReserved / FundsRejected), so the response state is always
+  // PENDING_FUNDS on first registration. Idempotent by request_ref: the same request returns the
+  // stored voucher; the same request_ref or certificate_ref with other content is refused with
+  // FAILED_PRECONDITION (IDEMPOTENCY_CONFLICT). A work that is not published is refused with
+  // FAILED_PRECONDITION (WORK_NOT_PUBLISHED). Same caller rules as PublishWork.
+  rpc RegisterPaymentVoucher(RegisterPaymentVoucherRequest) returns (RegisterPaymentVoucherResponse);
 }
 
 message RequestContext {
@@ -63,4 +70,26 @@ message WorkCard {
   google.protobuf.Timestamp published_at = 5;
   // Empty when not linked to an incident.
   string incident_ref = 6;
+}
+
+message RegisterPaymentVoucherRequest {
+  RequestContext context = 1;
+  // Certificate identifier (UUID); a certificate is registered once.
+  string certificate_ref = 2;
+  string work_ref = 3;
+  // Budget line the funds are reserved on (UUID owned by budget-svc).
+  string line_ref = 4;
+  // Idempotency key of the claim across the whole saga (UUID).
+  string request_ref = 5;
+  // Exact USD amount as a decimal string: positive, at most two decimals (for example "125.50").
+  string claimed_amount = 6;
+}
+
+message RegisterPaymentVoucherResponse {
+  string certificate_ref = 1;
+  string request_ref = 2;
+  // PENDING_FUNDS, FUNDS_RESERVED or FUNDS_REJECTED (the last two only on a replay after the answer).
+  string state = 3;
+  // Voucher row version.
+  int64 version = 4;
 }

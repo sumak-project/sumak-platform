@@ -32,6 +32,17 @@ sumak:
         enabled: ${WORKS_OUTBOX_RELAY_ENABLED:false}
       kafka:
         bootstrap-servers: ${WORKS_KAFKA_BOOTSTRAP_SERVERS:}
+    # Funds saga (SCRUM-364): consumes the budget's FundsReserved / FundsRejected and updates the payment
+    # voucher. Off by default; endpoints come from the environment.
+    funds:
+      kafka:
+        enabled: ${WORKS_FUNDS_KAFKA_ENABLED:false}
+        bootstrap-servers: ${WORKS_FUNDS_KAFKA_BOOTSTRAP_SERVERS:}
+        reserved-topic: ${WORKS_FUNDS_KAFKA_RESERVED_TOPIC:sumak.budget.funds-reserved.v1}
+        rejected-topic: ${WORKS_FUNDS_KAFKA_REJECTED_TOPIC:sumak.budget.funds-rejected.v1}
+        dead-letter-topic: ${WORKS_FUNDS_KAFKA_DEAD_LETTER_TOPIC:sumak.works.funds-outcome.dlq.v1}
+        group-id: ${WORKS_FUNDS_KAFKA_GROUP_ID:works-svc.funds}
+        pause-duration: ${WORKS_FUNDS_KAFKA_PAUSE_DURATION:PT30S}
 
 management:
   endpoints:
