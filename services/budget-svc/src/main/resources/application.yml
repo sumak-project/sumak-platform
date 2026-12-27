@@ -33,6 +33,21 @@ sumak:
       kafka:
         bootstrap-servers: ${BUDGET_KAFKA_BOOTSTRAP_SERVERS:}
 
+    # Read side (ADR-0014, query module): DynamoDB projection of BudgetPublished. Off by default; the table
+    # is created by infrastructure code. Credentials come from the SDK default chain, never from here.
+    read:
+      enabled: ${BUDGET_READ_ENABLED:false}
+      dynamodb:
+        table: ${BUDGET_READ_DYNAMODB_TABLE:sumak_budget_read}
+        region: ${BUDGET_READ_DYNAMODB_REGION:${AWS_REGION:}}
+        endpoint: ${BUDGET_READ_DYNAMODB_ENDPOINT:}
+      kafka:
+        enabled: ${BUDGET_READ_KAFKA_ENABLED:false}
+        bootstrap-servers: ${BUDGET_READ_KAFKA_BOOTSTRAP_SERVERS:}
+        topic: ${BUDGET_READ_KAFKA_TOPIC:sumak.budget.budget-published.v1}
+        dead-letter-topic: ${BUDGET_READ_KAFKA_DEAD_LETTER_TOPIC:sumak.budget.budget-published.dlq.v1}
+        group-id: ${BUDGET_READ_KAFKA_GROUP_ID:budget-svc.read}
+
 management:
   endpoints:
     web:

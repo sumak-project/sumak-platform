@@ -9,7 +9,8 @@ database bootstrap, Helm values, ECR, secrets) is a later ticket.
 Requirements covered: RF-BUDG-01 (annual budget per fiscal year), 02 (funding sources), 08 (lines), 09 (invariant),
 15 (closed year is immutable), 16 (publish a version). ADR-0014: one service with `command` and `query` modules; the
 query module (`ec.gob.sumak.budget.query`) is separated by ArchUnit (`CqrsSeparationTest`). In this slice the
-published-budget read (`PublishedBudgets`) is served from the write database; the DynamoDB read store is slice S2.
+published-budget read (`PublishedBudgets`) is still served from the write database by the command side; the DynamoDB read
+model below is slice S2a ([SCRUM-363](https://sumak-project.atlassian.net/browse/SCRUM-363)).
 
 ## Behavior
 
@@ -28,9 +29,35 @@ published-budget read (`PublishedBudgets`) is served from the write database; th
 - `BudgetPublished` carries `budgetVersionRef`, `year`, `publicationVersion` (the version number) and `asOf`; it is
   written in the same transaction as the publication.
 
+## Read model (query module, SCRUM-363)
+
+`ec.gob.sumak.budget.query` projects `BudgetPublished` into the dedicated DynamoDB table `sumak_budget_read`
+(`docs/10_Datos/budget-svc.md`, part B). Hexagonal layout: `ProjectionStore` and `PublishedBudgetReader` ports,
+`ProjectBudgetPublishedService` and `PublishedBudgetReadService` (by fiscal year, latest, or one version), a DynamoDB
+adapter (`query.dynamodb`, the only code that touches the AWS SDK) and a Kafka consumer (`query.kafka`). ArchUnit keeps
+the query module apart from the command side (`CqrsSeparationTest`) and the SDK inside its adapter
+(`ReadModelArchitectureTest`).
+
+- Items: `OVERVIEW` with PK `YEAR#<year>#PUBLIC_APPROVED` and SK `OVERVIEW#<publication version, 10 digits>`, plus an
+  `INBOX` control item (`EVENT#budget-svc#<eventId>`). Inbox and item are written in one conditional
+  `TransactWriteItems`: replaying an event id has no second effect, the same id with another digest is refused and
+  dead-lettered, and an older `aggregateVersion` never overwrites a newer item (`STALE`, still recorded).
+- Consumer: manual offset commit after the transaction; a store failure pauses the partition, a malformed or tampered
+  event goes to the dead-letter topic (ids and digest only, never the payload). A span per record (OTLP only).
+- Variables (all optional until enabled): `BUDGET_READ_ENABLED` (default `false`), `BUDGET_READ_DYNAMODB_TABLE`
+  (`sumak_budget_read`), `BUDGET_READ_DYNAMODB_REGION` (falls back to `AWS_REGION`), `BUDGET_READ_DYNAMODB_ENDPOINT`
+  (only for a local DynamoDB; empty in AWS), `BUDGET_READ_KAFKA_ENABLED` (default `false`),
+  `BUDGET_READ_KAFKA_BOOTSTRAP_SERVERS`, `BUDGET_READ_KAFKA_TOPIC`, `BUDGET_READ_KAFKA_DEAD_LETTER_TOPIC`,
+  `BUDGET_READ_KAFKA_GROUP_ID`. Credentials come from the SDK default chain (pod role), never from configuration. The
+  table is created by infrastructure code, not by the service (Terraform for it is not part of this ticket).
+- Not exposed yet: no gRPC or GraphQL adapter reads the query services (CQRS forbids the command-side adapter from
+  using them); that wiring and RF-BUDG-14 are the next read-side slice.
+
 ## Scoped exceptions of this slice
 
-- DynamoDB projection and GraphQL reads (RF-BUDG-14): slice S2. Funds saga with `works-svc` (reserve, release,
+- GraphQL reads and the per-line, program, funding and assessment items of RF-BUDG-14: `BudgetPublished` carries no
+  totals or lines, so the read model holds only the OVERVIEW publication record (without amounts) until the fact is
+  enriched (additive contract change) or a snapshot API is used; lines cannot be queried yet. Funds saga with `works-svc` (reserve, release,
   `PaymentVoucherRegistered`, RF-BUDG-11/13): S3. Reforms (RF-BUDG-10), protected bags (05/06/07) and incident
   repairs (12): S4. Regulatory annexes and reports (RF-BUDG-17..22): out of this sprint.
 - No RF-BUDG-04 check (sum of sources equals sum of destinations) yet, no accounting chart, no reopening of a closed
