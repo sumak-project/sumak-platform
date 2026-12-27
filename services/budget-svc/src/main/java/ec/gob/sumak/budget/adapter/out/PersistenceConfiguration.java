@@ -8,8 +8,10 @@ import ec.gob.sumak.budget.application.CreateBudgetVersionService;
 import ec.gob.sumak.budget.application.CreateFiscalYearService;
 import ec.gob.sumak.budget.application.PublishBudgetVersionService;
 import ec.gob.sumak.budget.application.PublishedBudgetsQueryService;
+import ec.gob.sumak.budget.application.ReserveFundsService;
 import ec.gob.sumak.budget.application.port.UnitOfWork;
 import java.time.Clock;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,6 +29,25 @@ class PersistenceConfiguration {
   @Bean
   PostgresOutboxStore postgresOutboxStore(JdbcTemplate jdbc) {
     return new PostgresOutboxStore(jdbc);
+  }
+
+  @Bean
+  PostgresFundsOutbox postgresFundsOutbox(JdbcTemplate jdbc) {
+    return new PostgresFundsOutbox(jdbc);
+  }
+
+  @Bean
+  ReserveFundsService reserveFundsService(
+      JdbcTemplate jdbc, PostgresFundsOutbox outbox, UnitOfWork unit) {
+    var funds = new PostgresFundsStore(jdbc);
+    return new ReserveFundsService(
+        new PostgresFundsInbox(jdbc),
+        funds,
+        funds,
+        outbox,
+        unit,
+        Clock.systemUTC(),
+        UUID::randomUUID);
   }
 
   @Bean
