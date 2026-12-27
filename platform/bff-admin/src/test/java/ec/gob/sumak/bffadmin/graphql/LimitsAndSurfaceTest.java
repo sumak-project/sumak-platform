@@ -41,7 +41,8 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "incident",
             "myIncidents",
             "parishes",
-            "publishedBudgets");
+            "publishedBudgets",
+            "works");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
@@ -59,7 +60,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "addBudgetProgram",
             "addBudgetLine",
             "publishBudgetVersion",
-            "closeFiscalYear");
+            "closeFiscalYear",
+            "publishWork",
+            "registerPaymentVoucher");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
         new String[] {
@@ -69,7 +72,8 @@ class LimitsAndSurfaceTest extends ComponentTest {
           "notification-v1.graphqls",
           "incident-v1.graphqls",
           "geo-v1.graphqls",
-          "budget-v1.graphqls"
+          "budget-v1.graphqls",
+          "works-v1.graphqls"
         }) {
       try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
         assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))

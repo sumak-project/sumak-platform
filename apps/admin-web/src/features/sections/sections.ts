@@ -16,7 +16,7 @@ export interface Section {
 export const SECTIONS: Section[] = [
   { id: 'home', label: 'nav_home', icon: 'home', built: true },
   { id: 'users', label: 'nav_users', icon: 'users', action: 'identity.users.read', built: true },
-  { id: 'works', label: 'nav_works', icon: 'works', roles: ['WORKS_AND_FINANCE_ADMINISTRATOR'], built: false },
+  { id: 'works', label: 'nav_works', icon: 'works', roles: ['WORKS_AND_FINANCE_ADMINISTRATOR'], built: true },
   {
     id: 'budget',
     label: 'nav_budget',

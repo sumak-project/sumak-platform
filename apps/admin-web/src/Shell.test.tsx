@@ -69,8 +69,8 @@ describe('Shell', () => {
   it('switches to a placeholder section and back', async () => {
     const user = userEvent.setup();
     mount(superAdmin);
-    await user.click(screen.getByRole('button', { name: 'Obras y finanzas' }));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Obras y finanzas');
+    await user.click(screen.getByRole('button', { name: 'Incidentes y quejas' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Incidentes y quejas');
     expect(screen.getByRole('status')).toHaveTextContent('Esta sección está en construcción.');
     expect(screen.queryByText('Hola, jperez')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Inicio' }));
