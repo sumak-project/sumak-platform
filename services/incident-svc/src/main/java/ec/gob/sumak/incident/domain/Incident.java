@@ -1,6 +1,8 @@
 package ec.gob.sumak.incident.domain;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -21,12 +23,14 @@ public record Incident(
     UUID clientOperationId,
     long version,
     Instant createdAt,
-    Instant updatedAt) {
+    Instant updatedAt,
+    List<UUID> mediaIds) {
 
   public static final int MAX_CATEGORY = 40;
   public static final int MAX_SUMMARY = 240;
   public static final int MAX_DESCRIPTION = 4000;
   public static final int MAX_REASON_CODE = 40;
+  public static final int MAX_MEDIA = 5;
 
   public Incident {
     Objects.requireNonNull(id, "id");
@@ -38,6 +42,78 @@ public record Incident(
     Objects.requireNonNull(clientOperationId, "clientOperationId");
     Objects.requireNonNull(createdAt, "createdAt");
     Objects.requireNonNull(updatedAt, "updatedAt");
+    mediaIds = validMedia(mediaIds);
+  }
+
+  /** An incident without media references. */
+  public Incident(
+      UUID id,
+      UUID reporterRef,
+      UUID workRef,
+      String category,
+      String summary,
+      String description,
+      UUID parishRef,
+      IncidentStatus status,
+      String reasonCode,
+      UUID clientOperationId,
+      long version,
+      Instant createdAt,
+      Instant updatedAt) {
+    this(
+        id,
+        reporterRef,
+        workRef,
+        category,
+        summary,
+        description,
+        parishRef,
+        status,
+        reasonCode,
+        clientOperationId,
+        version,
+        createdAt,
+        updatedAt,
+        List.of());
+  }
+
+  /** At most {@value #MAX_MEDIA} distinct, non-null references; the copy is immutable. */
+  private static List<UUID> validMedia(List<UUID> media) {
+    if (media == null) {
+      return List.of();
+    }
+    if (media.size() > MAX_MEDIA) {
+      throw new IllegalArgumentException("at most " + MAX_MEDIA + " media references");
+    }
+    var seen = new HashSet<UUID>();
+    for (UUID id : media) {
+      if (id == null) {
+        throw new IllegalArgumentException("media reference must not be null");
+      }
+      if (!seen.add(id)) {
+        throw new IllegalArgumentException("duplicate media reference");
+      }
+    }
+    return List.copyOf(media);
+  }
+
+  /** The same incident with other media references. */
+  public Incident withMediaIds(List<UUID> media) {
+    return new Incident(
+        id,
+        reporterRef,
+        workRef,
+        category,
+        summary,
+        description,
+        parishRef,
+        status,
+        reasonCode,
+        clientOperationId,
+        version,
+        createdAt,
+        updatedAt,
+        media);
   }
 
   /** The location was accepted: VALIDATING to PENDING. */
@@ -69,7 +145,8 @@ public record Incident(
         clientOperationId,
         version + 1,
         createdAt,
-        at);
+        at,
+        mediaIds);
   }
 
   private static void requireText(String value, int max, String field) {

@@ -157,6 +157,40 @@ class IncidentGrpcServiceTest {
   }
 
   @Test
+  void mediaReferencesRoundTripAndInvalidOnesAreRejected() {
+    var first = UUID.randomUUID().toString();
+    var second = UUID.randomUUID().toString();
+    var accepted =
+        client(TOKEN).reportIncident(report().addMediaIds(first).addMediaIds(second).build());
+    var read =
+        client(TOKEN)
+            .getIncident(
+                GetIncidentRequest.newBuilder()
+                    .setAccountRef(account)
+                    .setIncidentRef(accepted.getIncidentRef())
+                    .build())
+            .getIncident();
+    assertThat(read.getMediaIdsList()).containsExactly(first, second);
+
+    assertThatThrownBy(() -> client(TOKEN).reportIncident(report().addMediaIds("nope").build()))
+        .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.INVALID_ARGUMENT));
+    var six = report();
+    for (int i = 0; i < 6; i++) {
+      six.addMediaIds(UUID.randomUUID().toString());
+    }
+    assertThatThrownBy(() -> client(TOKEN).reportIncident(six.build()))
+        .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.INVALID_ARGUMENT));
+    var original = report().addMediaIds(first).build();
+    client(TOKEN).reportIncident(original);
+    assertThatThrownBy(
+            () ->
+                client(TOKEN)
+                    .reportIncident(
+                        original.toBuilder().clearMediaIds().addMediaIds(second).build()))
+        .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.ALREADY_EXISTS));
+  }
+
+  @Test
   void logsCarryNoCoordinatesTextOrAccount() {
     client(TOKEN).reportIncident(report().build());
 
