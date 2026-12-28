@@ -1,9 +1,5 @@
 # import incident-v1.graphqls
 """Versioned citizen media upload contract. Version: v1."""
-scalar DateTime
-
-directive @requiresAction(name: String!) on FIELD_DEFINITION
-
 extend type Mutation {
   "Authorizes one upload and returns a short-lived target. Idempotent by commandId."
   createUploadIntent(input: CreateUploadIntentInput!): UploadIntent!
