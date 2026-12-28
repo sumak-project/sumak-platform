@@ -1,5 +1,5 @@
 #!/bin/sh
-# Owner databases of budget-svc and works-svc (SCRUM-367): same role model as init-owners.sh.
+# Owner databases of budget-svc, works-svc and media-svc (SCRUM-367): same role model as init-owners.sh.
 # Idempotent and run on every `up`, so it also covers an existing data volume.
 set -eu
 
@@ -32,4 +32,5 @@ SQL
 
 bootstrap sumak_budget_write budget "${BUDGET_MIGRATION_PASSWORD:?}" "${BUDGET_RUNTIME_PASSWORD:?}"
 bootstrap sumak_works_write works "${WORKS_MIGRATION_PASSWORD:?}" "${WORKS_RUNTIME_PASSWORD:?}"
+bootstrap sumak_media media "${MEDIA_MIGRATION_PASSWORD:?}" "${MEDIA_RUNTIME_PASSWORD:?}"
 log INFO "business owner databases ready"

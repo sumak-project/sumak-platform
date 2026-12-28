@@ -2,7 +2,7 @@
 
 Write model of the media service ([SCRUM-371](https://sumak-project.atlassian.net/browse/SCRUM-371), slice S1):
 `CreateUploadIntent` and `ConfirmMediaUpload` over internal gRPC (`contracts/protobuf/media/v1/media_service.proto`).
-Binaries never pass through this service. Not deployed. Slice S2 ([SCRUM-372](https://sumak-project.atlassian.net/browse/SCRUM-372)) adds the S3 storage adapter.
+Binaries never pass through this service. Not deployed to AWS. Slice S2 ([SCRUM-372](https://sumak-project.atlassian.net/browse/SCRUM-372)) adds the S3 storage adapter.
 
 ## Behavior
 
@@ -63,7 +63,7 @@ default encryption, `AES256` or `aws:kms`; when set, the client must also send `
 ## Scoped exceptions of this slice
 
 No Terraform or AWS calls, no download intent or `mediaStatus` query, no variants, access grants or inbox consumers (the tables exist),
-no outbox relay, no GraphQL, bff-admin, compose or QA wiring, no lifecycle job for expired intents.
+no GraphQL or bff-admin wiring (the relay, expiry job and compose/QA wiring arrived in SCRUM-373 and SCRUM-374).
 
 ## Operation
 
@@ -85,4 +85,16 @@ Integration tests (`*IT`, Testcontainers PostgreSQL) run in CI.
 - Expiry sweep: expired `ISSUED` intents (older than the grace period) are marked expired, the unconfirmed object is aborted and `MediaExpired` is written.
 - Variables (all off or empty by default): `MEDIA_OUTBOX_RELAY_ENABLED` (`false`), `MEDIA_KAFKA_BOOTSTRAP_SERVERS`,
   `MEDIA_EXPIRY_ENABLED` (`false`), `MEDIA_EXPIRY_GRACE` (`PT1H`), `MEDIA_EXPIRY_DELAY` (`PT5M`), `MEDIA_EXPIRY_BATCH_SIZE` (`50`).
-- Migration `V2__media_capture_metadata.sql` adds capture metadata. No asyncapi file and no compose or QA wiring yet.
+- Migration `V2__media_capture_metadata.sql` adds capture metadata.
+
+## Contract and wiring (SCRUM-374)
+
+- Facts are described in `contracts/events/media-v1.asyncapi.yaml` (four channels `sumak.media.<kebab-event>.v1`, Kafka key
+  `mediaRef`; `MediaUploaded` carries `status`, the others `state`). Routed to `:services:media-svc` in `config/ci/path-routing.json`.
+- Local: `infra/local/compose.yaml` runs `media-migration`, `media-svc`, `localstack` (S3 only) and `media-bucket-init`; database
+  `sumak_media` comes from `business-db-init`. Roles `MEDIA_MIGRATION_PASSWORD` and `MEDIA_RUNTIME_PASSWORD` are in `.env.example`
+  (local values only). The relay is on; `MEDIA_EXPIRY_ENABLED` stays `false` unless set.
+- QA: `config/qa/media-svc-values.yaml`, headless gRPC service, ECR repository and database owner `media` (Terraform changes are
+  not applied), `sumak deploy qa` writes the ConfigMap (identity target, relay on, Kafka) and migration Job. It sets no
+  `MEDIA_S3_*` and no `MEDIA_EXPIRY_ENABLED`: uploads are refused (`STORAGE_UNAVAILABLE`) until a bucket and pod role are provisioned.
+- No GraphQL or bff-admin wiring yet.
