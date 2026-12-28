@@ -86,6 +86,15 @@ class MediaGrpcServiceTest {
           public Optional<StoredObject> inspect(String bucketClass, String objectKey) {
             return stored;
           }
+
+          @Override
+          public DownloadTarget issueDownloadTarget(
+              String bucketClass, String objectKey, java.time.Instant expiresAt) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void abort(String bucketClass, String objectKey) {}
         };
     UnitOfWork direct =
         new UnitOfWork() {

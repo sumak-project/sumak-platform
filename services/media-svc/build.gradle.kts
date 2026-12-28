@@ -28,6 +28,12 @@ dependencies {
     implementation(project(":libs:sumak-service-support"))
     implementation(project(":libs:sumak-messaging"))
     implementation(project(":libs:sumak-observability"))
+    implementation(project(":libs:sumak-resilience"))
+    // Object store (SCRUM-372): S3 through the AWS SDK v2; the SDK is used only by adapter.out.s3.
+    implementation(platform("software.amazon.awssdk:bom:2.61.7"))
+    implementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
     constraints {
         // Patched transitive gRPC Guava (CVE-2026-102554)
         implementation("com.google.guava:guava:33.7.2-jre")
@@ -47,6 +53,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
+    testImplementation("org.testcontainers:localstack:1.21.4")
 }
 
 // Stubs are generated from the versioned contract at build time and never committed.

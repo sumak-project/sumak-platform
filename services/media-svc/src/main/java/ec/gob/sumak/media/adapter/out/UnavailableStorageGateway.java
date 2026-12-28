@@ -7,8 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Placeholder until a storage adapter exists (a later slice): every call fails, so no upload is
- * authorized without a real store. It holds no vendor code.
+ * Default when no bucket is configured: every call fails, so no upload is authorized without a real
+ * store. It holds no vendor code.
  */
 final class UnavailableStorageGateway implements StorageGateway {
   private static final Logger LOG = LoggerFactory.getLogger(UnavailableStorageGateway.class);
@@ -26,6 +26,25 @@ final class UnavailableStorageGateway implements StorageGateway {
   public Optional<StoredObject> inspect(String bucketClass, String objectKey) {
     LOG.atError()
         .addKeyValue("operation", "storage_inspect")
+        .addKeyValue("error_code", "STORAGE_NOT_CONFIGURED")
+        .log("no storage adapter is configured");
+    throw new StorageUnavailableException();
+  }
+
+  @Override
+  public DownloadTarget issueDownloadTarget(
+      String bucketClass, String objectKey, java.time.Instant expiresAt) {
+    LOG.atError()
+        .addKeyValue("operation", "storage_issue_download_target")
+        .addKeyValue("error_code", "STORAGE_NOT_CONFIGURED")
+        .log("no storage adapter is configured");
+    throw new StorageUnavailableException();
+  }
+
+  @Override
+  public void abort(String bucketClass, String objectKey) {
+    LOG.atError()
+        .addKeyValue("operation", "storage_abort")
         .addKeyValue("error_code", "STORAGE_NOT_CONFIGURED")
         .log("no storage adapter is configured");
     throw new StorageUnavailableException();

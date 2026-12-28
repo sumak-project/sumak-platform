@@ -10,6 +10,7 @@ import java.util.Optional;
 final class FakeStorage implements StorageGateway {
   final List<UploadSpec> issued = new ArrayList<>();
   Optional<StoredObject> stored = Optional.empty();
+  final List<String> aborted = new ArrayList<>();
   boolean down;
 
   @Override
@@ -27,5 +28,22 @@ final class FakeStorage implements StorageGateway {
       throw new StorageUnavailableException();
     }
     return stored;
+  }
+
+  @Override
+  public DownloadTarget issueDownloadTarget(
+      String bucketClass, String objectKey, java.time.Instant expiresAt) {
+    if (down) {
+      throw new StorageUnavailableException();
+    }
+    return new DownloadTarget("fake-download");
+  }
+
+  @Override
+  public void abort(String bucketClass, String objectKey) {
+    if (down) {
+      throw new StorageUnavailableException();
+    }
+    aborted.add(objectKey);
   }
 }

@@ -32,6 +32,22 @@ sumak:
       # Maximum size per resource kind and content type (RF-MEDIA-04). Format:
       # KIND:content/type=bytes, comma separated. Overridable per environment.
       limits: ${MEDIA_UPLOAD_LIMITS:INCIDENT:image/jpeg=5242880,INCIDENT:image/png=5242880,INCIDENT:image/webp=5242880,WORK:image/jpeg=10485760,WORK:image/png=10485760,WORK:image/webp=10485760,WORK:application/pdf=26214400,REPORT:application/pdf=26214400,REPORT:audio/mpeg=52428800,REGISTRY:application/pdf=26214400}
+    # Object store. Without buckets the gateway refuses every call. Credentials: SDK default chain.
+    storage:
+      s3:
+        # CLASS=bucket pairs, comma separated (class PRIVATE today). Empty keeps refuse-all.
+        buckets: ${MEDIA_S3_BUCKETS:}
+        region: ${MEDIA_S3_REGION:us-east-1}
+        # Only for an S3-compatible local store (LocalStack); empty in AWS.
+        endpoint: ${MEDIA_S3_ENDPOINT:}
+        path-style: ${MEDIA_S3_PATH_STYLE:false}
+        # Empty = bucket default encryption; AES256 or aws:kms (the client must then send the header).
+        sse: ${MEDIA_S3_SSE:}
+        kms-key-id: ${MEDIA_S3_KMS_KEY_ID:}
+        download-ttl: ${MEDIA_S3_DOWNLOAD_TTL:PT300S}
+        timeout: ${MEDIA_S3_TIMEOUT:PT3S}
+        failure-threshold: ${MEDIA_S3_FAILURE_THRESHOLD:5}
+        open-duration: ${MEDIA_S3_OPEN_DURATION:PT30S}
     # Metadata policy of derived copies (RF-MEDIA-06 vs RF-WORKS-11); enforced by the processing slice.
     exif:
       policy: ${MEDIA_EXIF_POLICY:STRIP_PUBLICATION_COPIES}
