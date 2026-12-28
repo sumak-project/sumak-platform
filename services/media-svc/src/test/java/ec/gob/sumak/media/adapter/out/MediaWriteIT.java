@@ -184,7 +184,7 @@ class MediaWriteIT {
   @Test
   void theRuntimeRoleCannotChangeTheSchema() {
     assertThatThrownBy(() -> jdbc.execute("DROP TABLE media_variant"))
-        .hasMessageContaining("must be owner");
+        .hasRootCauseMessage("ERROR: must be owner of table media_variant");
   }
 
   @Test
