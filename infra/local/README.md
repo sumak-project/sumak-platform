@@ -99,6 +99,7 @@ bff-admin (GraphQL) -> `budget-svc` / `works-svc` gRPC (the caller token is forw
 `business-db-init` (idempotent, also on an existing volume) creates `sumak_budget_write` and `sumak_works_write` with `<owner>_owner`, `_migration` and `_runtime` roles.
 `dynamodb-local` plus the one-shot `dynamodb-init` provide the budget read-model table `sumak_budget_read` (key `PK`/`SK`; in QA the Terraform root `infra/accounts/sumak-qa/us-east-1/qa/dynamodb`, plan only until approved).
 Host ports: budget HTTP/gRPC 18109/19109, works 18110/19110, DynamoDB Local 18000.
+`media-svc` (SCRUM-374): database `sumak_media` (`business-db-init`), LocalStack S3 (`localstack`, port 14566, dummy credentials) with the bucket `sumak-local-media` created by `media-bucket-init`, Kafka topics `sumak.media.<event>.v1`; HTTP/gRPC 18111/19111. `MEDIA_EXPIRY_ENABLED` is off unless set.
 
 Consumer flags, OFF by default in every environment (compose defaults `false`; QA never sets them):
 

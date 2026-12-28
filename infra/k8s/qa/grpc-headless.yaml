@@ -56,3 +56,11 @@ spec:
   clusterIP: None
   selector: {app.kubernetes.io/instance: budget-svc}
   ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: media-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: media-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]

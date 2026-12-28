@@ -97,6 +97,18 @@ module "works_ecr" {
   }
 }
 
+module "media_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/media-svc"
+
+  tags = {
+    Artifact    = "media-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
 module "budget_ecr" {
   source = "../../../../../modules/ecr-repository"
 

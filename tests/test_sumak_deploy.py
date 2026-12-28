@@ -723,6 +723,29 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(env["BFF_ADMIN_BUDGET_GRPC_TARGET"], "dns:///budget-svc-headless.sumak-qa.svc.cluster.local:9090")
         self.assertEqual(env["BFF_ADMIN_WORKS_GRPC_TARGET"], "dns:///works-svc-headless.sumak-qa.svc.cluster.local:9090")
 
+    # -- media-svc (SCRUM-374)
+    def test_media_svc_is_a_registered_qa_component(self):
+        self.assertIn("media-svc", deploy.SERVICES)
+        self.assertEqual(deploy.SERVICE_KEY["media-svc"], "media")
+        self.assertEqual(deploy.DATABASE["media"], "sumak_media")
+
+    def test_media_svc_config_relay_on_expiry_off_no_bucket_and_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="media-svc")
+        data = self._manifests(fake, "ConfigMap", "media-svc-env")[0]["data"]
+        self.assertEqual(data["MEDIA_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_media?sslmode=require")
+        self.assertEqual(data["MEDIA_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(data["MEDIA_OUTBOX_RELAY_ENABLED"], "true")
+        self.assertEqual(data["MEDIA_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
+        for flag in ("MEDIA_EXPIRY_ENABLED", "MEDIA_S3_BUCKETS", "MEDIA_S3_ENDPOINT"):
+            self.assertNotIn(flag, data)  # off or refuse-all until the user provisions a bucket
+        flags = self._migration_env(fake, "media-svc")
+        self.assertEqual(flags["MEDIA_OUTBOX_RELAY_ENABLED"], "false")
+        self.assertEqual(flags["MEDIA_GRPC_ENABLED"], "false")
+        secret = self._manifests(fake, "Secret", "media-svc-db")[0]
+        self.assertEqual(secret["stringData"]["MEDIA_DB_USERNAME"], "media_runtime")
+
 
 if __name__ == "__main__":
     unittest.main()

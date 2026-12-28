@@ -116,6 +116,8 @@ services:
       BUDGET_RUNTIME_PASSWORD: ${BUDGET_RUNTIME_PASSWORD:?}
       WORKS_MIGRATION_PASSWORD: ${WORKS_MIGRATION_PASSWORD:?}
       WORKS_RUNTIME_PASSWORD: ${WORKS_RUNTIME_PASSWORD:?}
+      MEDIA_MIGRATION_PASSWORD: ${MEDIA_MIGRATION_PASSWORD:?}
+      MEDIA_RUNTIME_PASSWORD: ${MEDIA_RUNTIME_PASSWORD:?}
     volumes:
       - ./postgres/init-business-owners.sh:/opt/sumak/init-business-owners.sh:ro
     depends_on:
@@ -147,6 +149,44 @@ services:
       AWS_SECRET_ACCESS_KEY: local
     depends_on:
       dynamodb-local: {condition: service_started}
+
+  # S3-compatible object store for media-svc (SCRUM-374). Throwaway, S3 only; the bucket is created by media-bucket-init.
+  localstack:
+    <<: *restart
+    image: localstack/localstack:3.8.1
+    profiles: [core]
+    networks: [sumak-local]
+    environment:
+      SERVICES: s3
+      # LocalStack accepts any credential; these dummies never leave this network.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    ports: ["127.0.0.1:${LOCALSTACK_PORT:-14566}:4566"]
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:4566/_localstack/health | grep -Eq "s3.{1,4}(available|running)"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # Creates the private media bucket (idempotent). Browser uploads need CORS on it; add it in the same place when a web uploader exists.
+  media-bucket-init:
+    <<: *restart
+    image: amazon/aws-cli:2.22.35
+    profiles: [core]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        aws s3api head-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1 || aws s3api create-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-sumak-local-media}
+    depends_on:
+      localstack: {condition: service_healthy}
 
   # ----------------------------------------------------------- messaging
   kafka:
@@ -468,7 +508,7 @@ services:
     command:
       - |
         set -e
-        for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 dev.sumak.notification.restricted.v1 sumak.config.configuration-rule-published.v1 dev.sumak.geo.location-validated.v1 dev.sumak.geo.location-rejected.v1 dev.sumak.incident.incident-status-changed.v1 dev.sumak.incident.location-result.dlq.v1 sumak.budget.budget-published.v1 sumak.budget.budget-published.dlq.v1 sumak.budget.funds-reserved.v1 sumak.budget.funds-rejected.v1 sumak.budget.funds-request.dlq.v1 sumak.works.work-published.v1 sumak.works.payment-voucher-registered.v1 sumak.works.funds-outcome.dlq.v1; do
+        for t in dev.sumak.identity.restricted.v1 dev.sumak.citizen_profile.restricted.v1 dev.sumak.citizen-profile.dlq.v1 dev.sumak.notification.dlq.v1 dev.sumak.notification.restricted.v1 sumak.config.configuration-rule-published.v1 dev.sumak.geo.location-validated.v1 dev.sumak.geo.location-rejected.v1 dev.sumak.incident.incident-status-changed.v1 dev.sumak.incident.location-result.dlq.v1 sumak.budget.budget-published.v1 sumak.budget.budget-published.dlq.v1 sumak.budget.funds-reserved.v1 sumak.budget.funds-rejected.v1 sumak.budget.funds-request.dlq.v1 sumak.works.work-published.v1 sumak.works.payment-voucher-registered.v1 sumak.works.funds-outcome.dlq.v1 sumak.media.media-upload-confirmed.v1 sumak.media.media-uploaded.v1 sumak.media.media-rejected.v1 sumak.media.media-expired.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t" --partitions 1 --replication-factor 1
         done
         for t in dev.sumak.incident.incident-reported.v1 dev.sumak.geo.incident-reported.dlq.v1; do
@@ -935,6 +975,61 @@ services:
       WORKS_FUNDS_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       works-migration: {condition: service_completed_successfully}
+      identity-svc: {condition: service_healthy}
+      kafka-topics-init: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  media-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/media-svc/Dockerfile}
+    image: sumak-media-svc:local
+    environment:
+      SPRING_PROFILES_ACTIVE: migration
+      MEDIA_GRPC_ENABLED: "false"
+      MEDIA_DB_URL: jdbc:postgresql://postgres:5432/sumak_media
+      MEDIA_DB_USERNAME: media_runtime
+      MEDIA_DB_PASSWORD: ${MEDIA_RUNTIME_PASSWORD:?}
+      MEDIA_DB_MIGRATION_USERNAME: media_migration
+      MEDIA_DB_MIGRATION_PASSWORD: ${MEDIA_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # The expiry sweep is off by default in every environment; .env.example documents MEDIA_EXPIRY_ENABLED.
+  media-svc:
+    <<: *app-common
+    image: sumak-media-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${MEDIA_HTTP_PORT:-18111}:8080"
+      - "127.0.0.1:${MEDIA_GRPC_HOST_PORT:-19111}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: media-svc
+      MEDIA_DB_URL: jdbc:postgresql://postgres:5432/sumak_media
+      MEDIA_DB_USERNAME: media_runtime
+      MEDIA_DB_PASSWORD: ${MEDIA_RUNTIME_PASSWORD:?}
+      MEDIA_GRPC_PORT: "9090"
+      # Callers are validated by identity-svc (the BFF forwards the user token); plaintext only inside this network.
+      MEDIA_IDENTITY_GRPC_TARGET: identity-svc:9090
+      MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT: "true"
+      MEDIA_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MEDIA_OUTBOX_RELAY_ENABLED: "true"
+      MEDIA_EXPIRY_ENABLED: ${MEDIA_EXPIRY_ENABLED:-false}
+      MEDIA_EXPIRY_GRACE: ${MEDIA_EXPIRY_GRACE:-PT1H}
+      MEDIA_EXPIRY_DELAY: ${MEDIA_EXPIRY_DELAY:-PT5M}
+      MEDIA_EXPIRY_BATCH_SIZE: ${MEDIA_EXPIRY_BATCH_SIZE:-50}
+      MEDIA_S3_BUCKETS: PRIVATE=${MEDIA_S3_BUCKET:-sumak-local-media}
+      MEDIA_S3_REGION: us-east-1
+      MEDIA_S3_ENDPOINT: http://localstack:4566
+      MEDIA_S3_PATH_STYLE: "true"
+      # LocalStack accepts any credential; these dummies never leave this network.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    depends_on:
+      media-migration: {condition: service_completed_successfully}
+      media-bucket-init: {condition: service_completed_successfully}
       identity-svc: {condition: service_healthy}
       kafka-topics-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
