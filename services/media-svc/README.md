@@ -42,7 +42,7 @@ Binaries never pass through this service. Not deployed. Slice S2 ([SCRUM-372](ht
 
 Package `adapter.out.s3` is the only code that touches the AWS SDK (ArchUnit `StorageArchitectureTest`). It is wired
 only when `MEDIA_S3_BUCKETS` (`CLASS=bucket,...`, class `PRIVATE` today) is set. Variables: `MEDIA_S3_REGION`,
-`MEDIA_S3_ENDPOINT` (S3-compatible local store only, e.g. MinIO), `MEDIA_S3_PATH_STYLE`, `MEDIA_S3_SSE` (empty = bucket
+`MEDIA_S3_ENDPOINT` (S3-compatible local store only, e.g. LocalStack), `MEDIA_S3_PATH_STYLE`, `MEDIA_S3_SSE` (empty = bucket
 default encryption, `AES256` or `aws:kms`; when set, the client must also send `x-amz-server-side-encryption`),
 `MEDIA_S3_KMS_KEY_ID`, `MEDIA_S3_DOWNLOAD_TTL` (`PT300S`), `MEDIA_S3_TIMEOUT`, `MEDIA_S3_FAILURE_THRESHOLD`,
 `MEDIA_S3_OPEN_DURATION`. Credentials come from the SDK default chain (pod role in AWS; `AWS_ACCESS_KEY_ID` and

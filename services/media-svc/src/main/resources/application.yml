@@ -38,7 +38,7 @@ sumak:
         # CLASS=bucket pairs, comma separated (class PRIVATE today). Empty keeps refuse-all.
         buckets: ${MEDIA_S3_BUCKETS:}
         region: ${MEDIA_S3_REGION:us-east-1}
-        # Only for an S3-compatible local store (MinIO, LocalStack); empty in AWS.
+        # Only for an S3-compatible local store (LocalStack); empty in AWS.
         endpoint: ${MEDIA_S3_ENDPOINT:}
         path-style: ${MEDIA_S3_PATH_STYLE:false}
         # Empty = bucket default encryption; AES256 or aws:kms (the client must then send the header).

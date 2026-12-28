@@ -31,7 +31,7 @@ import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Real presigned PUT/GET, HEAD verification and abort against an S3-compatible container. */
-class S3StorageGatewayMinioIT {
+class S3StorageGatewayLocalStackIT {
   private static final String BUCKET = "sumak-media-test";
   private static LocalStackContainer s3local;
   private static S3Client client;
