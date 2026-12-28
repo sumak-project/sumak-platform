@@ -1,5 +1,5 @@
 # import incident-v1.graphqls
-"""Versioned citizen media upload contract. Version: v1."""
+# Versioned citizen media upload contract. Version: v1.
 extend type Mutation {
   "Authorizes one upload and returns a short-lived target. Idempotent by commandId."
   createUploadIntent(input: CreateUploadIntentInput!): UploadIntent!
