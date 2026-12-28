@@ -128,6 +128,17 @@ class S3StorageGatewayTest {
   }
 
   @Test
+  void uploadTargetExposesTheSignedHeadersTheClientMustSend() {
+    var headers = gateway("AES256").issueUploadTarget(spec("PRIVATE")).headers();
+
+    assertThat(headers)
+        .containsEntry("content-type", "image/jpeg")
+        .containsKey("x-amz-checksum-sha256")
+        .containsKey("x-amz-server-side-encryption")
+        .doesNotContainKey("host");
+  }
+
+  @Test
   void configuredEncryptionIsSigned() {
     var url = gateway("AES256").issueUploadTarget(spec("PRIVATE")).value().toLowerCase();
 

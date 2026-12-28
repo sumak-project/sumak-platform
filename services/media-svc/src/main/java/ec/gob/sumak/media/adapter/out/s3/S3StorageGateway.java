@@ -9,7 +9,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -81,7 +85,7 @@ final class S3StorageGateway implements StorageGateway {
       LOG.atInfo()
           .addKeyValue("operation", "storage_issue_upload_target")
           .log("upload target issued for bucket class {}", spec.bucketClass());
-      return new UploadTarget(presigned.url().toString());
+      return new UploadTarget(presigned.url().toString(), clientHeaders(presigned.signedHeaders()));
     } catch (SdkException | IllegalArgumentException e) {
       throw unavailable("storage_issue_upload_target", e);
     }
@@ -168,6 +172,22 @@ final class S3StorageGateway implements StorageGateway {
     } catch (SdkException | ResilienceException e) {
       throw unavailable("storage_abort", e);
     }
+  }
+
+  /**
+   * The signed headers the client must repeat. {@code host} and {@code content-length} are set by
+   * the HTTP client itself.
+   */
+  private static Map<String, String> clientHeaders(Map<String, List<String>> signed) {
+    var headers = new TreeMap<String, String>();
+    signed.forEach(
+        (name, values) -> {
+          var lower = name.toLowerCase(Locale.ROOT);
+          if (!lower.equals("host") && !lower.equals("content-length")) {
+            headers.put(lower, String.join(",", values));
+          }
+        });
+    return headers;
   }
 
   private void applyEncryption(PutObjectRequest.Builder put) {

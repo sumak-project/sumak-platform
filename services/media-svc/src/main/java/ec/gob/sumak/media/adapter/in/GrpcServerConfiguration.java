@@ -2,8 +2,10 @@ package ec.gob.sumak.media.adapter.in;
 
 import ec.gob.sumak.media.adapter.MediaTelemetry;
 import ec.gob.sumak.media.application.AuthorizeMediaAccessService;
+import ec.gob.sumak.media.application.CompleteMediaValidationService;
 import ec.gob.sumak.media.application.ConfirmMediaUploadService;
 import ec.gob.sumak.media.application.CreateUploadIntentService;
+import ec.gob.sumak.media.application.RefreshUploadIntentService;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,8 +24,10 @@ class GrpcServerConfiguration {
       AuthorizeMediaAccessService access,
       CreateUploadIntentService creation,
       ConfirmMediaUploadService confirmation,
+      RefreshUploadIntentService refresh,
+      CompleteMediaValidationService validation,
       MediaTelemetry telemetry) {
-    return new MediaGrpcService(access, creation, confirmation, telemetry);
+    return new MediaGrpcService(access, creation, confirmation, refresh, validation, telemetry);
   }
 
   @Bean

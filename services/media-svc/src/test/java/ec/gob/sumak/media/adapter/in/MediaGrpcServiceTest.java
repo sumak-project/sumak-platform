@@ -4,13 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.rpc.ErrorInfo;
+import ec.gob.sumak.contracts.media.v1.CompleteMediaValidationRequest;
 import ec.gob.sumak.contracts.media.v1.ConfirmMediaUploadRequest;
 import ec.gob.sumak.contracts.media.v1.CreateUploadIntentRequest;
 import ec.gob.sumak.contracts.media.v1.MediaServiceGrpc;
+import ec.gob.sumak.contracts.media.v1.RefreshUploadIntentRequest;
 import ec.gob.sumak.media.adapter.TestTelemetry;
 import ec.gob.sumak.media.application.AuthorizeMediaAccessService;
+import ec.gob.sumak.media.application.CompleteMediaValidationService;
 import ec.gob.sumak.media.application.ConfirmMediaUploadService;
 import ec.gob.sumak.media.application.CreateUploadIntentService;
+import ec.gob.sumak.media.application.RefreshUploadIntentService;
 import ec.gob.sumak.media.application.UploadPolicy;
 import ec.gob.sumak.media.application.port.Caller;
 import ec.gob.sumak.media.application.port.CallerAuthority;
@@ -67,9 +71,12 @@ class MediaGrpcServiceTest {
             throw authorityFailure;
           }
           var role =
-              token.equals("incident")
-                  ? InstitutionalRole.INCIDENTS_AND_COMPLAINTS_OPERATOR
-                  : InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR;
+              switch (token) {
+                case "incident" -> InstitutionalRole.INCIDENTS_AND_COMPLAINTS_OPERATOR;
+                case "citizen" -> InstitutionalRole.CITIZEN;
+                case "processor" -> InstitutionalRole.SUPER_ADMINISTRATOR;
+                default -> InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR;
+              };
           return new Caller(account, List.of(new RoleGrant(role, "GLOBAL")));
         };
     StorageGateway storage =
@@ -79,7 +86,8 @@ class MediaGrpcServiceTest {
             if (storageDown) {
               throw new StorageUnavailableException();
             }
-            return new UploadTarget("opaque-target-value");
+            return new UploadTarget(
+                "opaque-target-value", java.util.Map.of("content-type", "image/jpeg"));
           }
 
           @Override
@@ -117,6 +125,10 @@ class MediaGrpcServiceTest {
                 Duration.ofSeconds(300)),
             new ConfirmMediaUploadService(
                 store, store, storage, outbox, direct, Clock.systemUTC(), UUID::randomUUID),
+            new RefreshUploadIntentService(
+                store, storage, direct, Clock.systemUTC(), Duration.ofSeconds(300)),
+            new CompleteMediaValidationService(
+                store, store, outbox, direct, Clock.systemUTC(), UUID::randomUUID),
             otel.telemetry);
     var name = "media-" + UUID.randomUUID();
     server =
@@ -175,6 +187,7 @@ class MediaGrpcServiceTest {
     var intent = stub("incident").createUploadIntent(create("INCIDENT", 1024));
     assertThat(intent.getUploadTarget()).isEqualTo("opaque-target-value");
     assertThat(intent.getExpiresAt().getSeconds()).isPositive();
+    assertThat(intent.getHeadersMap()).containsEntry("content-type", "image/jpeg");
 
     stored = Optional.of(new StorageGateway.StoredObject(1024, SHA, "image/jpeg", "v1"));
     var confirmed =
@@ -190,6 +203,86 @@ class MediaGrpcServiceTest {
     assertThat(confirmed.getStatus()).isEqualTo("QUARANTINED");
     assertThat(confirmed.getReasonCode()).isEmpty();
     assertThat(events).hasSize(1);
+  }
+
+  private String quarantinedMedia() {
+    var intent = stub("incident").createUploadIntent(create("INCIDENT", 1024));
+    stored = Optional.of(new StorageGateway.StoredObject(1024, SHA, "image/jpeg", "v1"));
+    stub("incident")
+        .confirmMediaUpload(
+            ConfirmMediaUploadRequest.newBuilder()
+                .setIntentId(intent.getIntentId())
+                .setSha256(SHA)
+                .setCommandId(UUID.randomUUID().toString())
+                .build());
+    return intent.getMediaId();
+  }
+
+  private static CompleteMediaValidationRequest.Builder completion(String mediaId) {
+    return CompleteMediaValidationRequest.newBuilder()
+        .setMediaId(mediaId)
+        .setObjectVersion("v1")
+        .setSha256(SHA)
+        .setSizeBytes(1024)
+        .setContentType("image/jpeg")
+        .setOutcome("ACCEPTED")
+        .setTaskId(UUID.randomUUID().toString());
+  }
+
+  @Test
+  void theProcessorCompletesValidationAndRetriesAreIdempotent() {
+    var mediaId = quarantinedMedia();
+    events.clear();
+    var request = completion(mediaId).build();
+
+    var first = stub("processor").completeMediaValidation(request);
+    var retry = stub("processor").completeMediaValidation(request);
+
+    assertThat(first.getState()).isEqualTo("READY");
+    assertThat(retry).isEqualTo(first);
+    assertThat(events).hasSize(1);
+    assertThat(events.get(0).type().wireName()).isEqualTo("MediaUploaded");
+  }
+
+  @Test
+  void onlyTheProcessorMayCompleteValidation() {
+    var mediaId = quarantinedMedia();
+    refused(
+        () -> stub("incident").completeMediaValidation(completion(mediaId).build()),
+        Code.PERMISSION_DENIED,
+        "AUTHORIZATION_DENIED");
+  }
+
+  @Test
+  void aDecidedMediaCannotBeDecidedAgainByAnotherTask() {
+    var mediaId = quarantinedMedia();
+    stub("processor").completeMediaValidation(completion(mediaId).build());
+    refused(
+        () -> stub("processor").completeMediaValidation(completion(mediaId).build()),
+        Code.FAILED_PRECONDITION,
+        "INVALID_STATE");
+  }
+
+  @Test
+  void refreshRenewsTheTargetOfTheSameIntent() {
+    var intent = stub("incident").createUploadIntent(create("INCIDENT", 1024));
+    var refreshed =
+        stub("incident")
+            .refreshUploadIntent(
+                RefreshUploadIntentRequest.newBuilder().setIntentId(intent.getIntentId()).build());
+    assertThat(refreshed.getIntentId()).isEqualTo(intent.getIntentId());
+    assertThat(refreshed.getMediaId()).isEqualTo(intent.getMediaId());
+    assertThat(refreshed.getUploadTarget()).isNotEmpty();
+  }
+
+  @Test
+  void aCitizenMayUploadIncidentPhotosButNotWorkMedia() {
+    assertThat(stub("citizen").createUploadIntent(create("INCIDENT", 1024)).getMediaId())
+        .isNotEmpty();
+    refused(
+        () -> stub("citizen").createUploadIntent(create("WORK", 1024)),
+        Code.PERMISSION_DENIED,
+        "AUTHORIZATION_DENIED");
   }
 
   @Test

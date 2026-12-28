@@ -11,6 +11,7 @@ import ec.gob.sumak.media.application.port.CallerAuthorityUnavailableException;
 import ec.gob.sumak.media.application.port.CallerRejectedException;
 import ec.gob.sumak.media.application.port.MediaStoreException;
 import ec.gob.sumak.media.application.port.StorageUnavailableException;
+import ec.gob.sumak.media.domain.InvalidTransitionException;
 import io.grpc.Status.Code;
 import io.grpc.StatusRuntimeException;
 import io.grpc.protobuf.StatusProto;
@@ -43,6 +44,7 @@ final class GrpcErrorMapper {
           status(Code.FAILED_PRECONDITION, "IDEMPOTENCY_CONFLICT");
       case StorageUnavailableException storage -> status(Code.UNAVAILABLE, "STORAGE_UNAVAILABLE");
       case MediaStoreException store -> status(Code.UNAVAILABLE, "STORE_UNAVAILABLE");
+      case InvalidTransitionException invalid -> status(Code.FAILED_PRECONDITION, "INVALID_STATE");
       case IllegalArgumentException invalid -> status(Code.INVALID_ARGUMENT, "INVALID_REQUEST");
       default -> status(Code.INTERNAL, "INTERNAL");
     };
