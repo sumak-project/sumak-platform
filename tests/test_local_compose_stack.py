@@ -89,6 +89,14 @@ class LocalComposeStackTest(unittest.TestCase):
         self.assertIn("retention.ms=86400000", restricted)
         self.assertIn(",dev.sumak.incident.incident-status-changed.v1", self._service("notification-svc"))
 
+    def test_local_admin_seed_grants_finance_role_idempotently(self):
+        sql = (LOCAL / "seed" / "local-admins-identity.sql").read_text()
+        for admin in ("c1", "c2"):
+            account = f"00000000-0000-4000-8000-0000000000{admin}"
+            self.assertRegex(sql, rf"'{account}', 'SUPER_ADMINISTRATOR', 'GLOBAL'")
+            self.assertRegex(sql, rf"'{account}', 'WORKS_AND_FINANCE_ADMINISTRATOR', 'GLOBAL'")
+        self.assertEqual(sql.count("ON CONFLICT DO NOTHING"), 2)  # accounts + grants
+
     def test_budget_and_works_are_wired_with_consumer_flags_off_by_default(self):
         bff = self._service("bff-admin")
         for prefix, svc in (("BUDGET", "budget-svc"), ("WORKS", "works-svc")):
