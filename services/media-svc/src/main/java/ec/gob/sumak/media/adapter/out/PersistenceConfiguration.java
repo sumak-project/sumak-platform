@@ -8,7 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,8 +28,9 @@ class PersistenceConfiguration {
     return new PostgresOutboxStore(jdbc);
   }
 
+  /** Refuse-all default: used whenever no S3 bucket is configured. */
   @Bean
-  @ConditionalOnMissingBean(StorageGateway.class)
+  @ConditionalOnExpression("'${sumak.media.storage.s3.buckets:}'.trim() == ''")
   StorageGateway storageGateway() {
     return new UnavailableStorageGateway();
   }

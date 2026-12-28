@@ -2,7 +2,7 @@
 
 Write model of the media service ([SCRUM-371](https://sumak-project.atlassian.net/browse/SCRUM-371), slice S1):
 `CreateUploadIntent` and `ConfirmMediaUpload` over internal gRPC (`contracts/protobuf/media/v1/media_service.proto`).
-Binaries never pass through this service. Not deployed; no AWS code.
+Binaries never pass through this service. Not deployed. Slice S2 ([SCRUM-372](https://sumak-project.atlassian.net/browse/SCRUM-372)) adds the S3 storage adapter.
 
 ## Behavior
 
@@ -36,12 +36,33 @@ Binaries never pass through this service. Not deployed; no AWS code.
   configuration value now (RF-MEDIA-06 strips publication copies, RF-WORKS-11 needs capture data in the owner context).
 - Citizens are not institutional callers in Identity, so only institutional accounts can upload in this slice. Citizen
   and mobile access is an open decision.
-- Without a storage adapter the default `StorageGateway` refuses every call (`STORAGE_UNAVAILABLE`); the S3 adapter is a
-  later slice. Confirmation inspects storage inside the transaction (a head call).
+- Without `MEDIA_S3_BUCKETS` the default `StorageGateway` refuses every call (`STORAGE_UNAVAILABLE`). Confirmation inspects storage inside the transaction (a head call).
+
+## Storage adapter (S2, SCRUM-372)
+
+Package `adapter.out.s3` is the only code that touches the AWS SDK (ArchUnit `StorageArchitectureTest`). It is wired
+only when `MEDIA_S3_BUCKETS` (`CLASS=bucket,...`, class `PRIVATE` today) is set. Variables: `MEDIA_S3_REGION`,
+`MEDIA_S3_ENDPOINT` (S3-compatible local store only, e.g. MinIO), `MEDIA_S3_PATH_STYLE`, `MEDIA_S3_SSE` (empty = bucket
+default encryption, `AES256` or `aws:kms`; when set, the client must also send `x-amz-server-side-encryption`),
+`MEDIA_S3_KMS_KEY_ID`, `MEDIA_S3_DOWNLOAD_TTL` (`PT300S`), `MEDIA_S3_TIMEOUT`, `MEDIA_S3_FAILURE_THRESHOLD`,
+`MEDIA_S3_OPEN_DURATION`. Credentials come from the SDK default chain (pod role in AWS; `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` only for a local store).
+
+- Upload: presigned PUT that signs content type, exact length and SHA-256. The client must send `Content-Type` and
+  `x-amz-checksum-sha256` (base64 of the digest it declared); S3 rejects another body. The opaque target is the URL only,
+  because the proto has no headers field (open decision: add one, or document the headers in the contract).
+- Confirm: HEAD with checksum mode returns size, SHA-256 (hex) and type; a missing object is empty, no checksum never
+  matches. Version is the S3 version id, or the ETag when the bucket is not versioned.
+- Port additions: `issueDownloadTarget` (presigned GET, TTL from the caller) and `abort` (deletes an unconfirmed object).
+  No use case calls them yet (download intent and the expiry job are later slices).
+- HEAD and DELETE go through `libs/sumak-resilience` (timeout, circuit breaker; retry only for HEAD). Presigning is
+  local computation. URLs, keys and SDK messages are never logged (tested).
+- Integration test `S3StorageGatewayMinioIT` (Testcontainers MinIO) covers real upload, verification, download, abort,
+  a wrong checksum and an expired URL.
 
 ## Scoped exceptions of this slice
 
-No S3/AWS, no download intent or `mediaStatus` query, no variants, access grants or inbox consumers (the tables exist),
+No Terraform or AWS calls, no download intent or `mediaStatus` query, no variants, access grants or inbox consumers (the tables exist),
 no outbox relay, no GraphQL, bff-admin, compose or QA wiring, no lifecycle job for expired intents.
 
 ## Operation

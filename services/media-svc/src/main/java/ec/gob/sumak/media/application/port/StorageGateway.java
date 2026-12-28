@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Port to the object store. No vendor type crosses it: the upload target is opaque to the core. An
- * implementation (S3 or a local fake) belongs to a later slice.
+ * Port to the object store. No vendor type crosses it: upload and download targets are opaque to
+ * the core. Implementations: the S3 adapter (when buckets are configured) and a refuse-all default.
  */
 public interface StorageGateway {
 
@@ -26,6 +26,14 @@ public interface StorageGateway {
     }
   }
 
+  /** Opaque, short-lived target the client downloads from. It never appears in a log or a store. */
+  record DownloadTarget(String value) {
+    @Override
+    public String toString() {
+      return "DownloadTarget[redacted]";
+    }
+  }
+
   /** What the store holds for an object: size, digest and type are those of the stored bytes. */
   record StoredObject(long sizeBytes, String sha256, String contentType, String objectVersion) {}
 
@@ -39,4 +47,16 @@ public interface StorageGateway {
    * @throws StorageUnavailableException if the store cannot answer
    */
   Optional<StoredObject> inspect(String bucketClass, String objectKey);
+
+  /**
+   * @throws StorageUnavailableException if the store cannot answer
+   */
+  DownloadTarget issueDownloadTarget(String bucketClass, String objectKey, Instant expiresAt);
+
+  /**
+   * Removes an object that was never confirmed (orphan). Absent objects are not an error.
+   *
+   * @throws StorageUnavailableException if the store cannot answer
+   */
+  void abort(String bucketClass, String objectKey);
 }
