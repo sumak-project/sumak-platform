@@ -93,6 +93,23 @@ SUMAK_REALM=sumak-dev SUMAK_KEYCLOAK_TARGET=http://127.0.0.1:18080 SUMAK_GATEWAY
 - Service tokens (`INCIDENT_GRPC_SERVICE_TOKEN`, `GEO_GRPC_SERVICE_TOKEN`) come from `.env`; `bff-admin` sends the same values.
 - An existing `.env` gets the new keys on the next `./stack.sh up`; the existing PostgreSQL volume is kept.
 
+## Budget and works (SCRUM-367)
+
+bff-admin (GraphQL) -> `budget-svc` / `works-svc` gRPC (the caller token is forwarded and identity-svc authorizes it, no service token) -> Kafka funds saga.
+`business-db-init` (idempotent, also on an existing volume) creates `sumak_budget_write` and `sumak_works_write` with `<owner>_owner`, `_migration` and `_runtime` roles.
+`dynamodb-local` plus the one-shot `dynamodb-init` provide the budget read-model table `sumak_budget_read` (key `PK`/`SK`; in QA the Terraform root `infra/accounts/sumak-qa/us-east-1/qa/dynamodb`, plan only until approved).
+Host ports: budget HTTP/gRPC 18109/19109, works 18110/19110, DynamoDB Local 18000.
+
+Consumer flags, OFF by default in every environment (compose defaults `false`; QA never sets them):
+
+| Flag | Service | Effect when `true` |
+|---|---|---|
+| `BUDGET_FUNDS_KAFKA_ENABLED` | budget-svc | consumes `sumak.works.payment-voucher-registered.v1`, answers FundsReserved/FundsRejected through the outbox |
+| `WORKS_FUNDS_KAFKA_ENABLED` | works-svc | consumes `sumak.budget.funds-reserved.v1` / `funds-rejected.v1` and updates the payment voucher |
+| `BUDGET_READ_ENABLED` and `BUDGET_READ_KAFKA_ENABLED` | budget-svc | DynamoDB read model and the BudgetPublished projection |
+
+Local roles: `SUPER_ADMINISTRATOR` seeds do not cover works or budget; grant `WORKS_AND_FINANCE_ADMINISTRATOR` (GLOBAL) in identity to a local admin to call them.
+
 ## Where the patterns are wired
 
 - Logging: services write JSON (`AGENTS.md`); the Collector's own logs are JSON (`otel/collector.yaml`, `service.telemetry.logs`); scripts use `lib/log.sh`.
