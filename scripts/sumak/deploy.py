@@ -5,7 +5,7 @@ Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.
 environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
 config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
 secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc,
-incident-svc, geo-svc, works-svc, budget-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+incident-svc, geo-svc, works-svc, budget-svc, media-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
 
 Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
 missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
@@ -31,15 +31,15 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
-SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc")
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
                "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo", "works-svc": "works",
-               "budget-svc": "budget"}
+               "budget-svc": "budget", "media-svc": "media"}
 DATABASE = {"incident": "sumak_incident_write", "works": "sumak_works_write",
-            "budget": "sumak_budget_write"}  # every other service: sumak_<key>
+            "budget": "sumak_budget_write", "media": "sumak_media"}  # every other service: sumak_<key>
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
 CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
 BUDGET_WORKS = (("BUDGET", "budget-svc"), ("WORKS", "works-svc"))
@@ -642,6 +642,10 @@ class Deployer:
             # Same as works-svc. The funds-saga and read-model consumers (BUDGET_FUNDS_KAFKA_ENABLED, BUDGET_READ_*)
             # are not set here: they stay off in every environment until the user enables them.
             flags += [("BUDGET_OUTBOX_RELAY_ENABLED", "false"), ("BUDGET_GRPC_ENABLED", "false")]
+        elif key == "media":
+            # Same as works-svc. The expiry sweep (MEDIA_EXPIRY_ENABLED) and the S3 bucket (MEDIA_S3_*) are not set here:
+            # without a bucket the storage gateway refuses every call until the user provisions one.
+            flags += [("MEDIA_OUTBOX_RELAY_ENABLED", "false"), ("MEDIA_GRPC_ENABLED", "false")]
         else:
             flags += [("NOTIFICATION_GRPC_ENABLED", "false"), ("NOTIFICATION_KAFKA_ENABLED", "false"),
                       ("NOTIFICATION_OUTBOX_RELAY_ENABLED", "false"), ("NOTIFICATION_RABBIT_CONSUMER_ENABLED", "false"),
@@ -674,6 +678,9 @@ class Deployer:
         if key == "budget":
             data.update({"BUDGET_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "BUDGET_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
+        if key == "media":
+            data.update({"MEDIA_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
+                         "MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
         if key == "works":
             data.update({"WORKS_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "WORKS_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
