@@ -22,6 +22,8 @@ export interface ReportIncidentInput {
   geo: GeoInput;
   clientOperationId: string;
   commandId: string;
+  /** Ready uploads (at most 5, distinct); absent for a text-only report. */
+  mediaIds?: string[];
 }
 
 export interface Incident {
@@ -55,6 +57,8 @@ export type IncidentErrorCode =
   | 'error_incident_conflict'
   | 'error_incident_not_found'
   | 'error_rate_limited'
+  | 'error_upload_expired'
+  | 'error_upload_rejected'
   | 'error_unexpected';
 
 export class IncidentFailure extends Error {
@@ -110,7 +114,7 @@ async function send(connection: Connection, correlationId: string, body: string)
   }
 }
 
-async function execute<T>(
+export async function execute<T>(
   connection: Connection,
   operation: string,
   field: string,
