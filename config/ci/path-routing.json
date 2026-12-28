@@ -75,6 +75,9 @@
     "contracts/events/budget-v1.asyncapi.yaml": [
       ":services:budget-svc"
     ],
+    "contracts/events/media-v1.asyncapi.yaml": [
+      ":services:media-svc"
+    ],
     "contracts/protobuf/budget/v1/budget_service.proto": [
       ":platform:bff-admin",
       ":services:budget-svc"

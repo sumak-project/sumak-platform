@@ -1,0 +1,138 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Media Facts
+  version: 1.0.0
+  description: >-
+    Facts owned by media-svc, published from its transactional outbox (at least once). One topic per event,
+    sumak.media.<kebab-event>.v1. Ordering key is mediaRef; consumers keep the highest version. The facts carry no
+    storage location, signed link, digest, coordinates or personal data.
+defaultContentType: application/json
+channels:
+  mediaUploadConfirmed:
+    address: sumak.media.media-upload-confirmed.v1
+    messages:
+      MediaUploadConfirmed:
+        $ref: '#/components/messages/MediaUploadConfirmed'
+  mediaUploaded:
+    address: sumak.media.media-uploaded.v1
+    messages:
+      MediaUploaded:
+        $ref: '#/components/messages/MediaUploaded'
+  mediaRejected:
+    address: sumak.media.media-rejected.v1
+    messages:
+      MediaRejected:
+        $ref: '#/components/messages/MediaRejected'
+  mediaExpired:
+    address: sumak.media.media-expired.v1
+    messages:
+      MediaExpired:
+        $ref: '#/components/messages/MediaExpired'
+operations:
+  publishMediaUploadConfirmed:
+    action: send
+    channel:
+      $ref: '#/channels/mediaUploadConfirmed'
+  publishMediaUploaded:
+    action: send
+    channel:
+      $ref: '#/channels/mediaUploaded'
+  publishMediaRejected:
+    action: send
+    channel:
+      $ref: '#/channels/mediaRejected'
+  publishMediaExpired:
+    action: send
+    channel:
+      $ref: '#/channels/mediaExpired'
+components:
+  messages:
+    MediaUploadConfirmed:
+      name: MediaUploadConfirmed
+      description: Stored object matched the declared size, digest and type; the media waits for validation (QUARANTINED). Internal fact of the upload pipeline.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/MediaUploadConfirmed'
+    MediaUploaded:
+      name: MediaUploaded
+      description: Validation passed; the media is READY to be linked and served.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/MediaUploaded'
+    MediaRejected:
+      name: MediaRejected
+      description: Upload or validation rejected. reasonCode explains why (for example CHECKSUM_MISMATCH, SIZE_MISMATCH, TYPE_MISMATCH or a validation verdict).
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/MediaRejected'
+    MediaExpired:
+      name: MediaExpired
+      description: An upload intent nobody finished expired after its grace period; the unconfirmed object was aborted.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/MediaExpired'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid, description: Same value as mediaRef. }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    ResourceKind:
+      type: string
+      enum: [INCIDENT, WORK, REPORT, REGISTRY]
+    MediaUploadConfirmed:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [mediaRef, resourceKind, state, version]
+          properties:
+            mediaRef: { type: string, format: uuid }
+            resourceKind:
+              $ref: '#/components/schemas/ResourceKind'
+            state: { type: string, enum: [QUARANTINED] }
+            version: { type: integer, format: int64, minimum: 1, description: Same value as aggregateVersion. }
+    MediaUploaded:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [mediaRef, resourceKind, status, version]
+          properties:
+            mediaRef: { type: string, format: uuid }
+            resourceKind:
+              $ref: '#/components/schemas/ResourceKind'
+            status: { type: string, enum: [READY] }
+            version: { type: integer, format: int64, minimum: 1, description: Same value as aggregateVersion. }
+    MediaRejected:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [mediaRef, resourceKind, state, version, reasonCode]
+          properties:
+            mediaRef: { type: string, format: uuid }
+            resourceKind:
+              $ref: '#/components/schemas/ResourceKind'
+            state: { type: string, enum: [REJECTED] }
+            version: { type: integer, format: int64, minimum: 1, description: Same value as aggregateVersion. }
+            reasonCode: { type: string, description: Why the media was rejected. }
+    MediaExpired:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [mediaRef, resourceKind, state, version]
+          properties:
+            mediaRef: { type: string, format: uuid }
+            resourceKind:
+              $ref: '#/components/schemas/ResourceKind'
+            state: { type: string, enum: [DELETED] }
+            version: { type: integer, format: int64, minimum: 1, description: Same value as aggregateVersion. }

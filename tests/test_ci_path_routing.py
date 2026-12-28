@@ -52,6 +52,7 @@ class PathRoutingTest(unittest.TestCase):
                           Path(__file__).resolve().parents[1] / "config/ci/path-routing.json"), \
                 patch.object(detect_changes, "REPOSITORY", Path(__file__).resolve().parents[1]):
             for source in ("contracts/protobuf/media/v1/media_service.proto",
+                           "contracts/events/media-v1.asyncapi.yaml",
                            "contracts/protobuf/identity/v1/identity_service.proto"):
                 result = detect_changes.route([source])
                 self.assertIn(":services:media-svc:check", result["gradle_tasks"].split())
