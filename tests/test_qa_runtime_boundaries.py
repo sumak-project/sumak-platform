@@ -120,13 +120,25 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
         self.assertIn('repository_name = "sumak/qa/works-svc"', self.roots["ecr"])
         self.assertRegex(self.roots["postgresql"], r'secret_owners\s*=\s*\[[^\]]*"works"')
 
+    def test_budget_svc_values_ecr_postgres_owner_and_dynamodb_root(self):
+        values = (CONFIG / "budget-svc-values.yaml").read_text(encoding="utf-8")
+        self.assertIn("existingConfigMap: budget-svc-env", values)
+        self.assertIn(f"{ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/budget-svc", values)
+        self.assertIn('repository_name = "sumak/qa/budget-svc"', self.roots["ecr"])
+        self.assertRegex(self.roots["postgresql"], r'secret_owners\s*=\s*\[[^\]]*"budget"')
+        table = self.roots["dynamodb"]
+        self.assertIn('name         = "sumak_budget_read"', table)
+        self.assertIn('hash_key     = "PK"', table)
+        self.assertIn('range_key    = "SK"', table)
+
     def test_qa_helm_images_are_digest_pinned_and_platform_values_exist(self):
         files = sorted(CONFIG.glob("*-values.yaml"))
         self.assertEqual({path.name for path in files}, {
             "api-gateway-values.yaml", "base-service-values.yaml", "bff-admin-values.yaml",
             "config-svc-values.yaml", "identity-svc-values.yaml",
             "citizen-profile-svc-values.yaml", "notification-svc-values.yaml",
-            "incident-svc-values.yaml", "geo-svc-values.yaml", "works-svc-values.yaml"
+            "incident-svc-values.yaml", "geo-svc-values.yaml", "works-svc-values.yaml",
+            "budget-svc-values.yaml"
         })
         for path in files:
             with self.subTest(file=path.name):

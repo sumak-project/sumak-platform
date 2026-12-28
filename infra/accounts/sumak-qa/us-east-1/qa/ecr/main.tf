@@ -96,3 +96,15 @@ module "works_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "budget_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/budget-svc"
+
+  tags = {
+    Artifact    = "budget-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}

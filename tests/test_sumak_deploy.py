@@ -693,6 +693,36 @@ class DeployTest(unittest.TestCase):
         data = self._manifests(fake, "ConfigMap", "works-svc-env")[0]["data"]
         self.assertNotEqual(data.get("WORKS_OUTBOX_RELAY_ENABLED"), "true")
 
+    # -- budget-svc (SCRUM-367)
+    def test_budget_svc_is_a_registered_qa_component(self):
+        self.assertIn("budget-svc", deploy.SERVICES)
+        self.assertEqual(deploy.SERVICE_KEY["budget-svc"], "budget")
+        self.assertEqual(deploy.DATABASE["budget"], "sumak_budget_write")
+
+    def test_budget_svc_config_flags_off_and_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="budget-svc")
+        data = self._manifests(fake, "ConfigMap", "budget-svc-env")[0]["data"]
+        self.assertEqual(data["BUDGET_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_budget_write?sslmode=require")
+        self.assertEqual(data["BUDGET_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(data["BUDGET_OUTBOX_RELAY_ENABLED"], "true")
+        for flag in ("BUDGET_FUNDS_KAFKA_ENABLED", "BUDGET_READ_ENABLED", "BUDGET_READ_KAFKA_ENABLED"):
+            self.assertNotIn(flag, data)  # consumers stay off (application.yml default false)
+        flags = self._migration_env(fake, "budget-svc")
+        self.assertEqual(flags["BUDGET_OUTBOX_RELAY_ENABLED"], "false")
+        self.assertEqual(flags["BUDGET_GRPC_ENABLED"], "false")
+        secret = self._manifests(fake, "Secret", "budget-svc-db")[0]
+        self.assertEqual(secret["stringData"]["BUDGET_DB_USERNAME"], "budget_runtime")
+
+    def test_bff_admin_gets_budget_and_works_targets_without_tokens(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="bff-admin")
+        env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
+        self.assertEqual(env["BFF_ADMIN_BUDGET_GRPC_TARGET"], "dns:///budget-svc-headless.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(env["BFF_ADMIN_WORKS_GRPC_TARGET"], "dns:///works-svc-headless.sumak-qa.svc.cluster.local:9090")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -81,7 +81,7 @@ class ImagesTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def test_image_list_and_paths_exist_on_disk(self):
-        self.assertEqual(len(images.IMAGES), 12)  # works-svc added (SCRUM-361)
+        self.assertEqual(len(images.IMAGES), 13)  # works-svc (SCRUM-361), budget-svc (SCRUM-367)
         for s in images.IMAGES:
             if s.mirror_of:
                 self.assertIn("@sha256:", s.mirror_of)
