@@ -57,7 +57,7 @@ default encryption, `AES256` or `aws:kms`; when set, the client must also send `
   No use case calls them yet (download intent and the expiry job are later slices).
 - HEAD and DELETE go through `libs/sumak-resilience` (timeout, circuit breaker; retry only for HEAD). Presigning is
   local computation. URLs, keys and SDK messages are never logged (tested).
-- Integration test `S3StorageGatewayMinioIT` (Testcontainers MinIO) covers real upload, verification, download, abort,
+- Integration test `S3StorageGatewayLocalStackIT` (Testcontainers LocalStack) covers real upload, verification, download, abort,
   a wrong checksum and an expired URL.
 
 ## Scoped exceptions of this slice

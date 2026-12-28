@@ -20,7 +20,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.MinIOContainer;
+import org.testcontainers.containers.localstack.LocalStackContainer;
+import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -32,19 +33,21 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 /** Real presigned PUT/GET, HEAD verification and abort against an S3-compatible container. */
 class S3StorageGatewayMinioIT {
   private static final String BUCKET = "sumak-media-test";
-  private static MinIOContainer minio;
+  private static LocalStackContainer s3local;
   private static S3Client client;
   private static S3StorageGateway gateway;
   private static final HttpClient HTTP = HttpClient.newHttpClient();
 
   @BeforeAll
   static void start() {
-    minio = new MinIOContainer("minio/minio:RELEASE.2024-12-18T13-15-44Z");
-    minio.start();
+    s3local =
+        new LocalStackContainer(DockerImageName.parse("localstack/localstack:3.8.1"))
+            .withServices(LocalStackContainer.Service.S3);
+    s3local.start();
     var credentials =
         StaticCredentialsProvider.create(
-            AwsBasicCredentials.create(minio.getUserName(), minio.getPassword()));
-    var endpoint = URI.create(minio.getS3URL());
+            AwsBasicCredentials.create(s3local.getAccessKey(), s3local.getSecretKey()));
+    var endpoint = URI.create(s3local.getEndpoint().toString());
     var path = S3Configuration.builder().pathStyleAccessEnabled(true).build();
     client =
         S3Client.builder()
@@ -64,7 +67,7 @@ class S3StorageGatewayMinioIT {
     var settings =
         new S3Settings(
             "us-east-1",
-            minio.getS3URL(),
+            s3local.getEndpoint().toString(),
             true,
             Map.of("PRIVATE", BUCKET),
             "",
@@ -95,7 +98,7 @@ class S3StorageGatewayMinioIT {
   @AfterAll
   static void stop() {
     client.close();
-    minio.stop();
+    s3local.stop();
   }
 
   private static String sha(byte[] body) throws Exception {

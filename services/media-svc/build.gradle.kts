@@ -53,7 +53,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers:1.21.4")
     testImplementation("org.testcontainers:junit-jupiter:1.21.4")
     testImplementation("org.testcontainers:postgresql:1.21.4")
-    testImplementation("org.testcontainers:minio:1.21.4")
+    testImplementation("org.testcontainers:localstack:1.21.4")
 }
 
 // Stubs are generated from the versioned contract at build time and never committed.
