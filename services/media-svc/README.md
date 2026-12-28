@@ -34,8 +34,9 @@ Binaries never pass through this service. Not deployed to AWS. Slice S2 ([SCRUM-
 - Presigned URLs are never persisted or logged: the port returns an opaque `UploadTarget` whose `toString` is redacted.
 - Upload TTL `MEDIA_UPLOAD_TTL` default `PT300S` (value decided later). EXIF policy `MEDIA_EXIF_POLICY` is only a
   configuration value now (RF-MEDIA-06 strips publication copies, RF-WORKS-11 needs capture data in the owner context).
-- Citizens are not institutional callers in Identity, so only institutional accounts can upload in this slice. Citizen
-  and mobile access is an open decision.
+- The `CITIZEN` role may upload `INCIDENT` evidence only (see `AuthorizeMediaAccessService`); every other resource kind
+  needs an institutional role. Citizens reach it through the bff-admin GraphQL operations `createUploadIntent`,
+  `confirmMediaUpload` and `refreshUploadIntent` (SCRUM-375).
 - Without `MEDIA_S3_BUCKETS` the default `StorageGateway` refuses every call (`STORAGE_UNAVAILABLE`). Confirmation inspects storage inside the transaction (a head call).
 
 ## Storage adapter (S2, SCRUM-372)

@@ -102,7 +102,12 @@
       ":platform:bff-admin",
       ":services:works-svc"
     ],
+    "contracts/graphql/media-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
     "contracts/protobuf/media/v1/media_service.proto": [
+      ":platform:bff-admin",
       ":services:media-svc"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [

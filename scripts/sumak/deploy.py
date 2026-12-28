@@ -42,7 +42,7 @@ DATABASE = {"incident": "sumak_incident_write", "works": "sumak_works_write",
             "budget": "sumak_budget_write", "media": "sumak_media"}  # every other service: sumak_<key>
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
 CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
-BUDGET_WORKS = (("BUDGET", "budget-svc"), ("WORKS", "works-svc"))
+BUDGET_WORKS = (("BUDGET", "budget-svc"), ("WORKS", "works-svc"), ("MEDIA", "media-svc"))
 # Opt-in synthetic parishes (QA only): invented boundaries, without them every reported incident is rejected.
 GEO_SEED_SETTING = "SUMAK_GEO_SYNTHETIC_SEED"
 NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")

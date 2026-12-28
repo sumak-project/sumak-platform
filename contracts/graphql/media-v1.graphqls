@@ -1,0 +1,56 @@
+# import incident-v1.graphqls
+# Versioned citizen media upload contract. Version: v1.
+extend type Mutation {
+  "Authorizes one upload and returns a short-lived target. Idempotent by commandId."
+  createUploadIntent(input: CreateUploadIntentInput!): UploadIntent!
+    @requiresAction(name: "media.upload.create")
+  "Confirms that the content was uploaded; the object is verified before it is accepted."
+  confirmMediaUpload(input: ConfirmMediaUploadInput!): MediaUploadConfirmation!
+    @requiresAction(name: "media.upload.confirm")
+  "Renews the target of the same intent after it expired."
+  refreshUploadIntent(intentId: ID!): UploadIntent!
+    @requiresAction(name: "media.upload.refresh")
+}
+
+"Citizens may only upload evidence of their own incident reports."
+enum MediaResourceKind {
+  INCIDENT
+}
+
+input CreateUploadIntentInput {
+  resourceKind: MediaResourceKind!
+  "image/jpeg, image/png or image/webp."
+  contentType: String!
+  "1 to 5242880."
+  sizeBytes: Int!
+  "Lowercase hex SHA-256 of the content (64 characters)."
+  sha256: String!
+  commandId: ID!
+}
+
+input ConfirmMediaUploadInput {
+  intentId: ID!
+  sha256: String!
+  commandId: ID!
+}
+
+"The target and the headers are secrets of the upload: never logged or traced."
+type UploadIntent {
+  mediaId: ID!
+  intentId: ID!
+  uploadTarget: String!
+  expiresAt: DateTime!
+  headers: [UploadHeader!]!
+}
+
+type UploadHeader {
+  name: String!
+  value: String!
+}
+
+type MediaUploadConfirmation {
+  mediaId: ID!
+  "QUARANTINED, or REJECTED when the stored object does not match the intent."
+  status: String!
+  reasonCode: String
+}

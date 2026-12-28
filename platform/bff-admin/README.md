@@ -2,7 +2,7 @@
 
 GraphQL backend for the administration client. It exposes
 `contracts/graphql/identity-v1.graphqls`, `config-v1.graphqls`,
-`notification-v1.graphqls`, `incident-v1.graphqls`, `geo-v1.graphqls`, `budget-v1.graphqls` and `works-v1.graphqls` (packaged at build time, never copied) and calls
+`notification-v1.graphqls`, `incident-v1.graphqls`, `geo-v1.graphqls`, `budget-v1.graphqls` and `works-v1.graphqls`, `media-v1.graphqls` (packaged at build time, never copied) and calls
 `sumak.auth.v1.IdentityService`, `sumak.config.v1.ConfigService` and
 `sumak.notification.v1.NotificationService` over gRPC (`contracts/protobuf`). It has no
 database, domain rules or business REST, and no dependency on service code.
@@ -47,6 +47,17 @@ because it carries `commandId` and `clientOperationId`. They live here as a scop
 exception: the documented mobile BFF (`bff-mobile`) is not implemented. The
 citizen `works` query is not exposed yet, because works-svc only lets
 institutional roles read.
+
+Media upload operations (SCRUM-375): `createUploadIntent`, `confirmMediaUpload` and
+`refreshUploadIntent` call `sumak.media.v1.MediaService` with the forwarded caller token; media-svc
+decides the role (a citizen may upload `INCIDENT` evidence only, so `resourceKind` is a one-value
+enum). The BFF checks the shape before calling: `sha256` is 64 lowercase hex, `sizeBytes` is 1 to
+5242880, `contentType` is `image/jpeg`, `image/png` or `image/webp`, and ids are UUIDs. Create and
+confirm are idempotent by `commandId` and refresh repeats safely, so all three share the circuit
+breaker and the single retry on `UNAVAILABLE`. The upload target and signed headers are returned to
+the client and never logged. The binary goes straight to storage, never through the BFF.
+`BFF_ADMIN_MEDIA_GRPC_TARGET` (`localhost:9097`), `BFF_ADMIN_MEDIA_GRPC_QUERY_DEADLINE` and
+`BFF_ADMIN_MEDIA_GRPC_COMMAND_DEADLINE`; no service token.
 
 Budget operations (SCRUM-365): `publishedBudgets` and seven commands (`createFiscalYear`,
 `createBudgetVersion`, `addFundingSource`, `addBudgetProgram`, `addBudgetLine`,

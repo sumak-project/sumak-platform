@@ -9,8 +9,13 @@ const compilers = {
     const { Source, buildSchema, extendSchema, parse, validateSchema } = require("graphql");
     // An extension has no standalone query root. Validate the frozen base
     // independently first, then check every extension against that type system.
-    if (path.basename(file) === "citizen-registration-v1.graphqls") {
-      const base = path.join(path.dirname(file), "identity-v1.graphqls");
+    const extensionBases = {
+      "citizen-registration-v1.graphqls": "identity-v1.graphqls",
+      "media-v1.graphqls": "incident-v1.graphqls",
+    };
+    const baseName = extensionBases[path.basename(file)];
+    if (baseName) {
+      const base = path.join(path.dirname(file), baseName);
       const schema = buildSchema(new Source(fs.readFileSync(base, "utf8"), base));
       const extended = extendSchema(schema, parse(new Source(source, file)));
       return [...validateSchema(schema), ...validateSchema(extended)].map(String);
