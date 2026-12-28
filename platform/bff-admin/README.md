@@ -215,6 +215,13 @@ OpenTelemetry through `:libs:sumak-observability`, OTLP only; no vendor SDK.
 - Guards: `ObservabilityArchitectureTest`, `TracingTest` (in-memory exporter).
   Runtime against a real Collector is `NOT_RUN` (SCRUM-193).
 
+## Incident media references (SCRUM-376)
+
+`ReportIncidentInput.mediaIds` (optional, at most 5 distinct UUIDs) is passed through to
+incident-svc as `media_ids`; `Incident.mediaIds` returns them (empty list when none). The BFF checks
+only the UUID shape; the count limit, duplicates and idempotency belong to incident-svc. Ownership of
+the media is not verified anywhere yet (open gap).
+
 ## Limitations
 
 - Bearer tokens only; the cookie session (and with it CSRF protection) is
