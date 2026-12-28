@@ -1,0 +1,53 @@
+# media-svc
+
+Write model of the media service ([SCRUM-371](https://sumak-project.atlassian.net/browse/SCRUM-371), slice S1):
+`CreateUploadIntent` and `ConfirmMediaUpload` over internal gRPC (`contracts/protobuf/media/v1/media_service.proto`).
+Binaries never pass through this service. Not deployed; no AWS code.
+
+## Behavior
+
+- Every call carries the caller's access token; `identity-svc` (`MyAdminIdentity`) validates it. Without
+  `MEDIA_IDENTITY_GRPC_TARGET` every call is refused.
+- `CreateUploadIntent`: the resource kind (`INCIDENT`, `WORK`, `REPORT`, `REGISTRY`), content type and size are
+  validated against configured limits, then a `PENDING` media object and an `ISSUED` intent are stored with the
+  idempotency record in one transaction. The `StorageGateway` port then returns an opaque upload target. Idempotent by
+  `command_id` per account: a replay returns the same `media_id` and `intent_id` with a freshly issued target; the same
+  `command_id` with other content is `IDEMPOTENCY_CONFLICT`; a replay after expiry is `INTENT_NOT_ACTIVE`.
+- `ConfirmMediaUpload`: only the account that requested the intent. The port inspects the stored object (size, SHA-256,
+  content type). A match moves the media `PENDING -> UPLOADED -> QUARANTINED` and writes `MediaUploadConfirmed`; a
+  mismatch moves it to `REJECTED` and writes `MediaRejected` with `reason_code` (`CHECKSUM_MISMATCH`, `SIZE_MISMATCH`,
+  `TYPE_MISMATCH`). A missing object is `OBJECT_NOT_UPLOADED` and changes nothing. State, idempotency record and
+  outbox row commit together.
+- Roles (scope is not evaluated yet because the resource is unknown at upload time): `INCIDENT` needs the incidents
+  operator, `WORK` the works and finance administrator, `REPORT` the social communication role, `REGISTRY` the super
+  administrator; the super administrator may upload any kind.
+
+## Defaults chosen for documentation ambiguities (to confirm)
+
+- Status vocabulary `READY` (docs/10_Datos), not `ACCEPTED` (docs/11 matrix). Only the processing slice will set it.
+- Events `MediaUploaded` / `MediaRejected` / `MediaExpired` (docs/11 file 01). `MediaUploaded` (READY after validation)
+  and `MediaExpired` belong to later slices. This slice adds the internal fact `MediaUploadConfirmed` (quarantined, waiting
+  for validation); it is not a documented contract yet and no relay publishes it (rows stay `PENDING`).
+- Limits (RF-MEDIA-04) are configuration `MEDIA_UPLOAD_LIMITS` (`KIND:content/type=bytes,...`): citizen photo 5 MB
+  (`INCIDENT`), work photo 10 MB, PDF 25 MB, audio 50 MB (`REPORT`). The mapping of audio and PDF to kinds is an
+  assumption. The "5 photos per report" count needs the owner resource and is not enforced here.
+- Presigned URLs are never persisted or logged: the port returns an opaque `UploadTarget` whose `toString` is redacted.
+- Upload TTL `MEDIA_UPLOAD_TTL` default `PT300S` (value decided later). EXIF policy `MEDIA_EXIF_POLICY` is only a
+  configuration value now (RF-MEDIA-06 strips publication copies, RF-WORKS-11 needs capture data in the owner context).
+- Citizens are not institutional callers in Identity, so only institutional accounts can upload in this slice. Citizen
+  and mobile access is an open decision.
+- Without a storage adapter the default `StorageGateway` refuses every call (`STORAGE_UNAVAILABLE`); the S3 adapter is a
+  later slice. Confirmation inspects storage inside the transaction (a head call).
+
+## Scoped exceptions of this slice
+
+No S3/AWS, no download intent or `mediaStatus` query, no variants, access grants or inbox consumers (the tables exist),
+no outbox relay, no GraphQL, bff-admin, compose or QA wiring, no lifecycle job for expired intents.
+
+## Operation
+
+Database `sumak_media` with `media_owner`, `media_migration` and `media_runtime` roles; migrate with the `migration`
+profile (`MEDIA_DB_MIGRATION_USERNAME`, `MEDIA_DB_MIGRATION_PASSWORD`). Runtime variables: `MEDIA_DB_URL`,
+`MEDIA_DB_USERNAME`, `MEDIA_DB_PASSWORD`, `MEDIA_GRPC_PORT`, `MEDIA_IDENTITY_GRPC_TARGET`,
+`MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT`, `MEDIA_UPLOAD_TTL`, `MEDIA_UPLOAD_LIMITS`, `MEDIA_EXIF_POLICY`.
+Integration tests (`*IT`, Testcontainers PostgreSQL) run in CI.

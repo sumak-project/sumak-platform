@@ -27,7 +27,8 @@
       ":services:config-svc",
       ":platform:bff-admin",
       ":services:works-svc",
-      ":services:budget-svc"
+      ":services:budget-svc",
+      ":services:media-svc"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc",
@@ -97,6 +98,9 @@
     "contracts/protobuf/works/v1/works_service.proto": [
       ":platform:bff-admin",
       ":services:works-svc"
+    ],
+    "contracts/protobuf/media/v1/media_service.proto": [
+      ":services:media-svc"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
       ":platform:bff-admin",
