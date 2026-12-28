@@ -23,6 +23,18 @@ final class Fixtures {
     return new Caller(UUID.randomUUID(), List.of(new RoleGrant(role, "GLOBAL")));
   }
 
+  static Caller citizen() {
+    return caller(InstitutionalRole.CITIZEN);
+  }
+
+  /**
+   * The validation worker authenticates with a super administrator grant until a machine role
+   * exists.
+   */
+  static Caller processor() {
+    return caller(InstitutionalRole.SUPER_ADMINISTRATOR);
+  }
+
   static Caller incidentOperator() {
     return caller(InstitutionalRole.INCIDENTS_AND_COMPLAINTS_OPERATOR);
   }

@@ -12,6 +12,9 @@ import java.util.Optional;
  * {@code KIND:content/type=bytes,...}.
  */
 public final class UploadPolicy {
+  /** RF-MEDIA-04: a citizen attaches at most five photos to one incident. */
+  public static final int MAX_INCIDENT_PHOTOS = 5;
+
   private final Map<ResourceKind, Map<String, Long>> limits;
 
   private UploadPolicy(Map<ResourceKind, Map<String, Long>> limits) {
@@ -58,6 +61,11 @@ public final class UploadPolicy {
     if (max.isEmpty() || sizeBytes <= 0 || sizeBytes > max.get()) {
       throw new UploadNotAllowedException();
     }
+  }
+
+  /** Whether {@code count} files of this kind may belong to one resource. */
+  public boolean withinCount(ResourceKind kind, int count) {
+    return kind != ResourceKind.INCIDENT || count <= MAX_INCIDENT_PHOTOS;
   }
 
   private static String normalize(String contentType) {

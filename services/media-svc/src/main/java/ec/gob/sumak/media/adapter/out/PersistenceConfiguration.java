@@ -1,7 +1,10 @@
 package ec.gob.sumak.media.adapter.out;
 
+import ec.gob.sumak.media.application.CompleteMediaValidationService;
 import ec.gob.sumak.media.application.ConfirmMediaUploadService;
 import ec.gob.sumak.media.application.CreateUploadIntentService;
+import ec.gob.sumak.media.application.ExpireUploadIntentsService;
+import ec.gob.sumak.media.application.RefreshUploadIntentService;
 import ec.gob.sumak.media.application.UploadPolicy;
 import ec.gob.sumak.media.application.port.StorageGateway;
 import java.time.Clock;
@@ -55,6 +58,53 @@ class PersistenceConfiguration {
         Clock.systemUTC(),
         policy,
         ttl);
+  }
+
+  @Bean
+  RefreshUploadIntentService refreshUploadIntentService(
+      PostgresMediaStore store,
+      StorageGateway storage,
+      @Value("${sumak.media.upload.ttl:PT300S}") Duration ttl,
+      PlatformTransactionManager transactionManager) {
+    return new RefreshUploadIntentService(
+        store,
+        storage,
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC(),
+        ttl);
+  }
+
+  @Bean
+  CompleteMediaValidationService completeMediaValidationService(
+      PostgresMediaStore store,
+      PostgresOutboxStore outbox,
+      PlatformTransactionManager transactionManager) {
+    return new CompleteMediaValidationService(
+        store,
+        store,
+        outbox,
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC(),
+        UUID::randomUUID);
+  }
+
+  @Bean
+  ExpireUploadIntentsService expireUploadIntentsService(
+      PostgresMediaStore store,
+      PostgresOutboxStore outbox,
+      StorageGateway storage,
+      @Value("${sumak.media.expiry.grace:PT1H}") Duration grace,
+      @Value("${sumak.media.expiry.batch-size:50}") int batchSize,
+      PlatformTransactionManager transactionManager) {
+    return new ExpireUploadIntentsService(
+        store,
+        storage,
+        outbox,
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC(),
+        UUID::randomUUID,
+        grace,
+        batchSize);
   }
 
   @Bean

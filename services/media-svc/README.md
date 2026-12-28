@@ -72,3 +72,17 @@ profile (`MEDIA_DB_MIGRATION_USERNAME`, `MEDIA_DB_MIGRATION_PASSWORD`). Runtime 
 `MEDIA_DB_USERNAME`, `MEDIA_DB_PASSWORD`, `MEDIA_GRPC_PORT`, `MEDIA_IDENTITY_GRPC_TARGET`,
 `MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT`, `MEDIA_UPLOAD_TTL`, `MEDIA_UPLOAD_LIMITS`, `MEDIA_EXIF_POLICY`.
 Integration tests (`*IT`, Testcontainers PostgreSQL) run in CI.
+
+## Validation, events and expiry (SCRUM-373)
+
+- `CompleteMediaValidation` (gRPC) records the validation result: `QUARANTINED -> READY` (writes `MediaUploaded`) or
+  `REJECTED` (writes `MediaRejected`). Idempotent by `task_id`. Authorization is a placeholder (super administrator only)
+  until identity has a machine role. `RefreshUploadIntent` issues a new target for an expired or active intent.
+  Citizens may upload `INCIDENT` photos (role mapping from identity still to verify); the 5-photo limit is enforced in incident-svc.
+- Outbox relay: stored events are published to Kafka, one topic per event: `sumak.media.<kebab-event>.v1`
+  (`sumak.media.media-upload-confirmed.v1`, `...media-uploaded.v1`, `...media-rejected.v1`, `...media-expired.v1`).
+  Delivery is at least once; rows stay `PENDING` until acknowledged.
+- Expiry sweep: expired `ISSUED` intents (older than the grace period) are marked expired, the unconfirmed object is aborted and `MediaExpired` is written.
+- Variables (all off or empty by default): `MEDIA_OUTBOX_RELAY_ENABLED` (`false`), `MEDIA_KAFKA_BOOTSTRAP_SERVERS`,
+  `MEDIA_EXPIRY_ENABLED` (`false`), `MEDIA_EXPIRY_GRACE` (`PT1H`), `MEDIA_EXPIRY_DELAY` (`PT5M`), `MEDIA_EXPIRY_BATCH_SIZE` (`50`).
+- Migration `V2__media_capture_metadata.sql` adds capture metadata. No asyncapi file and no compose or QA wiring yet.

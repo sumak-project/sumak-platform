@@ -6,8 +6,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A fact of a media object. {@code reasonCode} is set only for {@link Type#MEDIA_REJECTED}. No URL,
- * key or personal data.
+ * A fact of a media object. {@code reasonCode} is set only for {@link Type#MEDIA_REJECTED}. {@code
+ * status} is READY for MediaUploaded, REJECTED for MediaRejected and DELETED for MediaExpired. No
+ * URL, key or personal data.
  */
 public record MediaEvent(
     UUID eventId,
@@ -22,7 +23,9 @@ public record MediaEvent(
   /** The event type names, with their wire name. */
   public enum Type {
     MEDIA_UPLOAD_CONFIRMED("MediaUploadConfirmed"),
-    MEDIA_REJECTED("MediaRejected");
+    MEDIA_UPLOADED("MediaUploaded"),
+    MEDIA_REJECTED("MediaRejected"),
+    MEDIA_EXPIRED("MediaExpired");
 
     private final String wireName;
 

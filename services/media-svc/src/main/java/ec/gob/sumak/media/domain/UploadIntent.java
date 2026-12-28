@@ -83,6 +83,30 @@ public record UploadIntent(
     return close(IntentStatus.ABORTED, now);
   }
 
+  /**
+   * RF-MEDIA-03: the same intention gets a new expiry (and the caller a new target); an issued
+   * intent can be renewed even after its expiry passed, a closed one cannot.
+   */
+  public UploadIntent refreshed(Instant now, Instant newExpiresAt) {
+    if (status != IntentStatus.ISSUED) {
+      throw new InvalidTransitionException(status.name(), "REFRESH");
+    }
+    if (!newExpiresAt.isAfter(now)) {
+      throw new IllegalArgumentException("the new expiry must be after now");
+    }
+    return new UploadIntent(
+        id,
+        mediaId,
+        requestedByRef,
+        expectedSize,
+        expectedType,
+        expectedSha256,
+        newExpiresAt,
+        status,
+        completedAt,
+        version + 1);
+  }
+
   private UploadIntent close(IntentStatus next, Instant now) {
     if (status != IntentStatus.ISSUED) {
       throw new InvalidTransitionException(status.name(), next.name());
