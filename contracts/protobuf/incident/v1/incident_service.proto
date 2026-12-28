@@ -46,6 +46,9 @@ message ReportIncidentRequest {
   string client_operation_id = 8;
   // Client idempotency key (UUID).
   string command_id = 9;
+  // Optional references (UUID) to media-svc uploads, at most 5, distinct. Ownership is not verified
+  // by incident-svc.
+  repeated string media_ids = 10;
 }
 
 message ReportIncidentResponse {
@@ -96,6 +99,8 @@ message Incident {
   int64 version = 9;
   google.protobuf.Timestamp created_at = 10;
   google.protobuf.Timestamp updated_at = 11;
+  // Media references in upload order; empty when none.
+  repeated string media_ids = 12;
 }
 
 enum IncidentStatus {

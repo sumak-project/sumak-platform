@@ -18,6 +18,18 @@ own incidents. Contracts: [`contracts/incident`](../../contracts/incident/README
 - The `IncidentReported` outbox row (the only one with GPS) is deleted as soon as the broker
   acknowledges it.
 
+## Media references (SCRUM-376)
+
+- `ReportIncidentRequest.media_ids` / `Incident.media_ids`: up to 5 distinct UUIDs of media-svc
+  uploads, kept in order in `incident_media` (migration `V2`, no cross-service foreign key).
+- The domain rejects more than 5, duplicates and null entries (`INVALID_ARGUMENT`). The media ids are
+  part of the idempotency digest: replaying a command with other media is `ALREADY_EXISTS`
+  (`IDEMPOTENCY_CONFLICT`). Reports without media keep their earlier digest.
+- `IncidentReported` is unchanged (consumer geo-svc does not need media). Logs carry only
+  `media_count`.
+- Open gap: incident-svc does not verify that the media exist, are confirmed or belong to the
+  reporter. That check needs a media-svc call or event and is not implemented.
+
 ## Operation
 
 - Settings are the `INCIDENT_*` variables in `src/main/resources/application.yml`. The relay is off

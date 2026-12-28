@@ -107,6 +107,62 @@ class CitizenOperationsTest extends ComponentTest {
   }
 
   @Test
+  void mediaIdsAreForwardedOnReportAndReturnedOnReads() {
+    var media = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+    INCIDENT.respond(
+        ReportIncidentResponse.newBuilder()
+            .setIncidentRef(REF)
+            .setStatus(IncidentStatus.INCIDENT_STATUS_VALIDATING)
+            .setVersion(1)
+            .setAcceptedAt(Timestamp.newBuilder().setSeconds(1_767_225_600L))
+            .build());
+    var input = new java.util.HashMap<String, Object>((Map<String, Object>) report().get("input"));
+    input.put("mediaIds", List.of(media));
+
+    var response = client.post(citizen(), REPORT, Map.of("input", input));
+
+    assertThat(response.errors()).isEmpty();
+    var request = (ReportIncidentRequest) INCIDENT.calls().get(0).request();
+    assertThat(request.getMediaIdsList()).containsExactly(media);
+
+    INCIDENT.reset();
+    INCIDENT.respond(
+        GetIncidentResponse.newBuilder()
+            .setIncident(incident().toBuilder().addMediaIds(media))
+            .build());
+    var one =
+        client.post(
+            citizen(),
+            "query($id: ID!) { incident(incidentId: $id) { incidentId mediaIds } }",
+            Map.of("id", REF));
+    assertThat(one.errors()).isEmpty();
+    assertThat(one.data().get("incident").toString()).contains(media);
+  }
+
+  @Test
+  void incidentWithoutMediaReturnsAnEmptyListAndOmittedInputSendsNone() {
+    INCIDENT.respond(GetIncidentResponse.newBuilder().setIncident(incident()).build());
+    var one =
+        client.post(
+            citizen(),
+            "query($id: ID!) { incident(incidentId: $id) { mediaIds } }",
+            Map.of("id", REF));
+    assertThat(one.errors()).isEmpty();
+    assertThat(one.data().get("incident").toString()).contains("mediaIds=[]");
+  }
+
+  @Test
+  void aMalformedMediaIdFailsValidationWithoutCallingTheBackend() {
+    var input = new java.util.HashMap<String, Object>((Map<String, Object>) report().get("input"));
+    input.put("mediaIds", List.of("not-a-uuid"));
+
+    var response = client.post(citizen(), REPORT, Map.of("input", input));
+
+    assertThat(response.errors()).isNotEmpty();
+    assertThat(INCIDENT.calls()).isEmpty();
+  }
+
+  @Test
   void readsAreScopedToTheTokenSubject() {
     INCIDENT.respond(GetIncidentResponse.newBuilder().setIncident(incident()).build());
     var one = client.post(citizen(), GET, Map.of("id", REF));

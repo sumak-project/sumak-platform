@@ -24,7 +24,8 @@ final class CitizenRequests {
       GeoInput geo,
       String workRef,
       String clientOperationId,
-      String commandId) {
+      String commandId,
+      java.util.List<String> mediaIds) {
     /** The text is personal data: {@code toString} never prints it. */
     @Override
     public String toString() {
@@ -58,6 +59,9 @@ final class CitizenRequests {
             .setCommandId(Wire.uuid(input.commandId()));
     if (input.workRef() != null) {
       request.setWorkRef(Wire.uuid(input.workRef()));
+    }
+    if (input.mediaIds() != null) {
+      input.mediaIds().forEach(id -> request.addMediaIds(Wire.uuid(id)));
     }
     return request;
   }

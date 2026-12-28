@@ -50,25 +50,72 @@ final class PostgresIncidentStore implements IncidentStore, CommandLog {
   public boolean insert(Incident incident, GeoPoint location, String requestDigest) {
     return guarded(
         "incident_insert",
-        () ->
-            jdbc.update(
-                    INSERT,
-                    incident.id(),
-                    incident.reporterRef(),
-                    incident.workRef(),
-                    incident.category(),
-                    incident.summary(),
-                    incident.description(),
-                    location.longitude(),
-                    location.latitude(),
-                    location.accuracyMeters(),
-                    incident.status().name(),
-                    incident.clientOperationId(),
-                    requestDigest,
-                    timestamp(incident.createdAt()),
-                    timestamp(incident.updatedAt()),
-                    incident.version())
-                == 1);
+        () -> {
+          boolean inserted =
+              jdbc.update(
+                      INSERT,
+                      incident.id(),
+                      incident.reporterRef(),
+                      incident.workRef(),
+                      incident.category(),
+                      incident.summary(),
+                      incident.description(),
+                      location.longitude(),
+                      location.latitude(),
+                      location.accuracyMeters(),
+                      incident.status().name(),
+                      incident.clientOperationId(),
+                      requestDigest,
+                      timestamp(incident.createdAt()),
+                      timestamp(incident.updatedAt()),
+                      incident.version())
+                  == 1;
+          if (inserted) {
+            insertMedia(incident);
+          }
+          return inserted;
+        });
+  }
+
+  private void insertMedia(Incident incident) {
+    short position = 0;
+    for (UUID mediaId : incident.mediaIds()) {
+      jdbc.update(
+          "INSERT INTO incident_media (incident_id, media_id, position) VALUES (?, ?, ?)",
+          incident.id(),
+          mediaId,
+          position++);
+    }
+    if (!incident.mediaIds().isEmpty()) {
+      LOG.atDebug()
+          .addKeyValue("operation", "incident_media_insert")
+          .addKeyValue("media_count", incident.mediaIds().size())
+          .log("incident media stored");
+    }
+  }
+
+  /** Attaches the media references, in position order, to already mapped incidents. */
+  private List<Incident> withMedia(List<Incident> incidents) {
+    if (incidents.isEmpty()) {
+      return incidents;
+    }
+    var ids = incidents.stream().map(Incident::id).toList();
+    var placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+    var byIncident = new java.util.HashMap<UUID, List<UUID>>();
+    jdbc.query(
+        "SELECT incident_id, media_id FROM incident_media WHERE incident_id IN ("
+            + placeholders
+            + ") ORDER BY incident_id, position",
+        rs -> {
+          byIncident
+              .computeIfAbsent(
+                  rs.getObject("incident_id", UUID.class), k -> new java.util.ArrayList<>())
+              .add(rs.getObject("media_id", UUID.class));
+        },
+        ids.toArray());
+    return incidents.stream()
+        .map(i -> byIncident.containsKey(i.id()) ? i.withMediaIds(byIncident.get(i.id())) : i)
+        .toList();
   }
 
   @Override
@@ -83,7 +130,9 @@ final class PostgresIncidentStore implements IncidentStore, CommandLog {
                     reporterRef,
                     clientOperationId)
                 .stream()
-                .findFirst());
+                .findFirst()
+                .map(
+                    r -> new Reported(withMedia(List.of(r.incident())).get(0), r.requestDigest())));
   }
 
   @Override
@@ -98,21 +147,22 @@ final class PostgresIncidentStore implements IncidentStore, CommandLog {
     return guarded(
         "incident_list",
         () ->
-            after == null
-                ? jdbc.query(
-                    SELECT + "WHERE reporter_ref = ? ORDER BY created_at DESC, id DESC LIMIT ?",
-                    (rs, row) -> map(rs),
-                    reporterRef,
-                    limit)
-                : jdbc.query(
-                    SELECT
-                        + "WHERE reporter_ref = ? AND (created_at, id) < (?, ?)"
-                        + " ORDER BY created_at DESC, id DESC LIMIT ?",
-                    (rs, row) -> map(rs),
-                    reporterRef,
-                    timestamp(after.createdAt()),
-                    after.id(),
-                    limit));
+            withMedia(
+                after == null
+                    ? jdbc.query(
+                        SELECT + "WHERE reporter_ref = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+                        (rs, row) -> map(rs),
+                        reporterRef,
+                        limit)
+                    : jdbc.query(
+                        SELECT
+                            + "WHERE reporter_ref = ? AND (created_at, id) < (?, ?)"
+                            + " ORDER BY created_at DESC, id DESC LIMIT ?",
+                        (rs, row) -> map(rs),
+                        reporterRef,
+                        timestamp(after.createdAt()),
+                        after.id(),
+                        limit)));
   }
 
   @Override
@@ -208,7 +258,7 @@ final class PostgresIncidentStore implements IncidentStore, CommandLog {
   }
 
   private Optional<Incident> one(String sql, Object... arguments) {
-    return jdbc.query(sql, (rs, row) -> map(rs), arguments).stream().findFirst();
+    return withMedia(jdbc.query(sql, (rs, row) -> map(rs), arguments)).stream().findFirst();
   }
 
   private static Incident map(ResultSet rs) throws SQLException {

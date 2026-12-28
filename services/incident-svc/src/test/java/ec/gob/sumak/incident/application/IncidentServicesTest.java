@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +36,21 @@ class IncidentServicesTest {
         new GeoPoint(-0.25, -79.17, 8),
         null,
         clientOperation,
-        commandId);
+        commandId,
+        List.of());
+  }
+
+  private ReportIncidentCommand withMedia(UUID operation, UUID commandId, List<UUID> media) {
+    return new ReportIncidentCommand(
+        account,
+        "ROAD",
+        "pothole",
+        "synthetic description",
+        new GeoPoint(-0.25, -79.17, 8),
+        null,
+        operation,
+        commandId,
+        media);
   }
 
   private Incident report() {
@@ -201,5 +216,42 @@ class IncidentServicesTest {
 
     assertThat(new StaleValidationService(store, Duration.ofHours(24), CLOCK).check()).isZero();
     assertThat(new StaleValidationService(store, Duration.ofHours(24), later).check()).isEqualTo(1);
+  }
+
+  @Test
+  void mediaReferencesAreStoredAndReplaysReturnThemUnchanged() {
+    var media = List.of(UUID.randomUUID(), UUID.randomUUID());
+    var operation = UUID.randomUUID();
+    var commandId = UUID.randomUUID();
+    var first = reports.report(withMedia(operation, commandId, media));
+
+    assertThat(first.mediaIds()).containsExactlyElementsOf(media);
+    assertThat(reports.report(withMedia(operation, commandId, media))).isEqualTo(first);
+    assertThat(queries.get(account, first.id()).mediaIds()).containsExactlyElementsOf(media);
+    assertThat(store.reported).hasSize(1);
+  }
+
+  @Test
+  void replayWithDifferentMediaIsAnIdempotencyConflict() {
+    var operation = UUID.randomUUID();
+    var commandId = UUID.randomUUID();
+    reports.report(withMedia(operation, commandId, List.of(UUID.randomUUID())));
+
+    assertThatThrownBy(
+            () -> reports.report(withMedia(operation, commandId, List.of(UUID.randomUUID()))))
+        .isInstanceOf(IdempotencyConflictException.class);
+    assertThatThrownBy(() -> reports.report(withMedia(operation, UUID.randomUUID(), List.of())))
+        .isInstanceOf(IdempotencyConflictException.class);
+  }
+
+  @Test
+  void sixMediaReferencesAreRejectedBeforeAnythingIsStored() {
+    var six = new ArrayList<UUID>();
+    for (int i = 0; i < 6; i++) {
+      six.add(UUID.randomUUID());
+    }
+    assertThatThrownBy(() -> reports.report(withMedia(UUID.randomUUID(), UUID.randomUUID(), six)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(store.incidents).isEmpty();
   }
 }

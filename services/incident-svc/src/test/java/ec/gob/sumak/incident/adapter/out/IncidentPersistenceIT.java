@@ -129,7 +129,8 @@ class IncidentPersistenceIT {
         new GeoPoint(-0.25, -79.17, 8.5),
         null,
         operation,
-        commandId);
+        commandId,
+        java.util.List.of());
   }
 
   private static Incident report(UUID account) {
@@ -159,6 +160,36 @@ class IncidentPersistenceIT {
     assertThatThrownBy(() -> jdbc.execute("CREATE TABLE forbidden (id int)"))
         .rootCause()
         .isInstanceOf(SQLException.class);
+  }
+
+  @Test
+  void mediaReferencesArePersistedInOrderWithoutCrossServiceKeys() {
+    var account = UUID.randomUUID();
+    var media = java.util.List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    var base = command(account, UUID.randomUUID(), UUID.randomUUID());
+    var incident =
+        reports.report(
+            new ReportIncidentCommand(
+                account,
+                base.category(),
+                base.summary(),
+                base.description(),
+                base.location(),
+                null,
+                base.clientOperationId(),
+                base.commandId(),
+                media));
+
+    assertThat(queries.get(account, incident.id()).mediaIds()).containsExactlyElementsOf(media);
+    assertThat(queries.myIncidents(account, 10, "").items().get(0).mediaIds())
+        .containsExactlyElementsOf(media);
+    assertThat(count("SELECT count(*) FROM incident_media WHERE incident_id = ?", incident.id()))
+        .isEqualTo(3);
+    assertThat(
+            count(
+                "SELECT count(*) FROM information_schema.table_constraints WHERE table_name ="
+                    + " 'incident_media' AND constraint_type = 'FOREIGN KEY'"))
+        .isEqualTo(1);
   }
 
   @Test

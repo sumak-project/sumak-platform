@@ -30,6 +30,8 @@ input ReportIncidentInput {
   workRef: ID
   clientOperationId: ID!
   commandId: ID!
+  "Optional references to media-svc uploads: at most 5, distinct."
+  mediaIds: [ID!]
 }
 
 "WGS 84 point. Never logged or traced."
@@ -63,6 +65,7 @@ type Incident {
   version: Int!
   createdAt: DateTime!
   updatedAt: DateTime!
+  mediaIds: [ID!]!
 }
 
 enum IncidentStatus {
