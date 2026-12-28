@@ -42,7 +42,8 @@ class S3StorageGatewayLocalStackIT {
   static void start() {
     s3local =
         new LocalStackContainer(DockerImageName.parse("localstack/localstack:3.8.1"))
-            .withServices(LocalStackContainer.Service.S3);
+            .withServices(LocalStackContainer.Service.S3)
+            .withEnv("S3_SKIP_SIGNATURE_VALIDATION", "0");
     s3local.start();
     var credentials =
         StaticCredentialsProvider.create(
