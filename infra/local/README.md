@@ -108,7 +108,7 @@ Consumer flags, OFF by default in every environment (compose defaults `false`; Q
 | `WORKS_FUNDS_KAFKA_ENABLED` | works-svc | consumes `sumak.budget.funds-reserved.v1` / `funds-rejected.v1` and updates the payment voucher |
 | `BUDGET_READ_ENABLED` and `BUDGET_READ_KAFKA_ENABLED` | budget-svc | DynamoDB read model and the BudgetPublished projection |
 
-Local roles: `SUPER_ADMINISTRATOR` seeds do not cover works or budget; grant `WORKS_AND_FINANCE_ADMINISTRATOR` (GLOBAL) in identity to a local admin to call them.
+Local roles: the admin seed (`seed/local-admins-identity.sql`) grants both local admins `SUPER_ADMINISTRATOR` and `WORKS_AND_FINANCE_ADMINISTRATOR` (GLOBAL, idempotent), so works and budget calls through bff-admin work without manual SQL.
 
 ## Where the patterns are wired
 
