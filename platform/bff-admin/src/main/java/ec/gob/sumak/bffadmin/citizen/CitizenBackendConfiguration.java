@@ -44,4 +44,15 @@ class CitizenBackendConfiguration {
         telemetry,
         ResilienceTelemetry.of(observability));
   }
+
+  @Bean
+  MediaBackend mediaBackend(
+      @Value("${sumak.bff-admin.media.grpc.target}") String target,
+      @Value("${sumak.bff-admin.media.grpc.query-deadline}") Duration queryDeadline,
+      @Value("${sumak.bff-admin.media.grpc.command-deadline}") Duration commandDeadline,
+      OpenTelemetry telemetry,
+      SumakObservability observability) {
+    return new MediaBackend(
+        target, queryDeadline, commandDeadline, telemetry, ResilienceTelemetry.of(observability));
+  }
 }
