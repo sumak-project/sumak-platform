@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package sumak.media.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.media.v1";
+
+// Write model of media-svc (slice S1). Internal gRPC only; clients reach it through the BFF GraphQL
+// operations `createUploadIntent` and `confirmMediaUpload`. Binaries never pass through this service.
+service MediaService {
+  // Authorizes one upload: validates the resource kind, content type and size against the configured
+  // limits, creates the media object (PENDING) and the upload intent (ISSUED) and returns an opaque
+  // upload target issued by the storage port. Idempotent by command_id per caller: a replay returns
+  // the same media_id and intent_id with a freshly issued target for the same intent; the same
+  // command_id with other content is refused with FAILED_PRECONDITION (IDEMPOTENCY_CONFLICT).
+  // Over-limit or disallowed content is INVALID_ARGUMENT (UPLOAD_NOT_ALLOWED).
+  rpc CreateUploadIntent(CreateUploadIntentRequest) returns (CreateUploadIntentResponse);
+  // Confirms that the client finished the upload. The storage port verifies the object (existence,
+  // size, digest). A match moves the media to QUARANTINED; a mismatch moves it to REJECTED. Only the
+  // account that requested the intent may confirm. Idempotent by command_id per caller.
+  rpc ConfirmMediaUpload(ConfirmMediaUploadRequest) returns (ConfirmMediaUploadResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message CreateUploadIntentRequest {
+  RequestContext context = 1;
+  // INCIDENT, WORK, REPORT or REGISTRY.
+  string resource_kind = 2;
+  string content_type = 3;
+  int64 size_bytes = 4;
+  // Lowercase hex SHA-256 of the content (64 characters).
+  string sha256 = 5;
+  // Client idempotency key (UUID).
+  string command_id = 6;
+}
+
+message CreateUploadIntentResponse {
+  string media_id = 1;
+  string intent_id = 2;
+  // Opaque and short-lived; never persisted or logged by the service. Empty must not be used.
+  string upload_target = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message ConfirmMediaUploadRequest {
+  RequestContext context = 1;
+  string intent_id = 2;
+  // Lowercase hex SHA-256 the client computed over the uploaded content.
+  string sha256 = 3;
+  // Client idempotency key (UUID).
+  string command_id = 4;
+}
+
+message ConfirmMediaUploadResponse {
+  string media_id = 1;
+  // QUARANTINED, or REJECTED when the stored object does not match the intent.
+  string status = 2;
+  // Empty unless the status is REJECTED (for example CHECKSUM_MISMATCH, SIZE_MISMATCH).
+  string reason_code = 3;
+  // Media row version after the command.
+  int64 version = 4;
+}
