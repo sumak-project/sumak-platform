@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 /**
  * A stored file of a business resource. Immutable: every transition returns the next version of the
  * object. The life cycle is PENDING, UPLOADED, QUARANTINED, then READY or REJECTED, then DELETED.
- * It holds no URL or signature.
+ * It holds no URL or signature. {@code capture} is internal EXIF data, redacted in logs and never
+ * part of {@link #publicCopy()}.
  */
 public record MediaObject(
     UUID id,
@@ -24,9 +25,44 @@ public record MediaObject(
     Classification classification,
     Instant approvedAt,
     Instant createdAt,
-    long version) {
+    long version,
+    CaptureMetadata capture) {
   private static final Pattern SHA_256 = Pattern.compile("[0-9a-f]{64}");
   public static final String PRIVATE_BUCKET = "PRIVATE";
+
+  /** Same object without capture metadata. */
+  public MediaObject(
+      UUID id,
+      UUID ownerRef,
+      ResourceKind resourceKind,
+      String objectKey,
+      String bucketClass,
+      String objectVersion,
+      String contentType,
+      long sizeBytes,
+      String sha256,
+      MediaStatus status,
+      Classification classification,
+      Instant approvedAt,
+      Instant createdAt,
+      long version) {
+    this(
+        id,
+        ownerRef,
+        resourceKind,
+        objectKey,
+        bucketClass,
+        objectVersion,
+        contentType,
+        sizeBytes,
+        sha256,
+        status,
+        classification,
+        approvedAt,
+        createdAt,
+        version,
+        null);
+  }
 
   public MediaObject {
     Objects.requireNonNull(id, "id");
@@ -73,7 +109,8 @@ public record MediaObject(
         Classification.PRIVATE,
         null,
         now,
-        1);
+        1,
+        null);
   }
 
   public MediaObject uploaded() {
@@ -95,6 +132,44 @@ public record MediaObject(
         approvedAt,
         MediaStatus.UPLOADED,
         MediaStatus.QUARANTINED);
+  }
+
+  /** Keeps the EXIF capture data in the internal record; it does not change the status. */
+  public MediaObject withCapture(CaptureMetadata metadata) {
+    return new MediaObject(
+        id,
+        ownerRef,
+        resourceKind,
+        objectKey,
+        bucketClass,
+        objectVersion,
+        contentType,
+        sizeBytes,
+        sha256,
+        status,
+        classification,
+        approvedAt,
+        createdAt,
+        version,
+        metadata);
+  }
+
+  /** An upload that never happened: only a pending object can expire, and it is deleted. */
+  public MediaObject expired() {
+    return move(MediaStatus.DELETED, objectVersion, approvedAt, MediaStatus.PENDING);
+  }
+
+  /**
+   * The only view that may leave the service. It never carries the capture date or coordinates.
+   *
+   * @throws InvalidTransitionException unless the object is READY
+   */
+  public PublicMediaCopy publicCopy() {
+    if (status != MediaStatus.READY) {
+      throw new InvalidTransitionException(status.name(), "PUBLIC_COPY");
+    }
+    return new PublicMediaCopy(
+        id, resourceKind, contentType, sizeBytes, sha256, classification, version);
   }
 
   public MediaObject deleted() {
@@ -123,7 +198,8 @@ public record MediaObject(
             classification,
             nextApprovedAt,
             createdAt,
-            version + 1);
+            version + 1,
+            capture);
       }
     }
     throw new InvalidTransitionException(status.name(), next.name());
