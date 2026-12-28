@@ -1,6 +1,7 @@
 package ec.gob.sumak.media.application.port;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -18,8 +19,19 @@ public interface StorageGateway {
       String sha256,
       Instant expiresAt) {}
 
-  /** Opaque, short-lived target the client uploads to. It never appears in a log or a store. */
-  record UploadTarget(String value) {
+  /**
+   * Opaque, short-lived target the client uploads to, with the signed headers it must send. It
+   * never appears in a log or a store.
+   */
+  record UploadTarget(String value, Map<String, String> headers) {
+    public UploadTarget {
+      headers = headers == null ? Map.of() : Map.copyOf(headers);
+    }
+
+    public UploadTarget(String value) {
+      this(value, Map.of());
+    }
+
     @Override
     public String toString() {
       return "UploadTarget[redacted]";

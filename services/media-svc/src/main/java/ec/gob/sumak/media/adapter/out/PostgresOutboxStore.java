@@ -4,10 +4,12 @@ import ec.gob.sumak.media.application.port.EventOutbox;
 import ec.gob.sumak.media.application.port.MediaEvent;
 import ec.gob.sumak.media.application.port.MediaStoreException;
 import ec.gob.sumak.media.application.port.OutboxMessage;
+import ec.gob.sumak.media.application.port.OutboxStore;
 import ec.gob.sumak.messaging.JdbcOutbox;
 import ec.gob.sumak.messaging.PendingEvent;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,11 +17,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Outbox of this service over the shared {@link JdbcOutbox}. This slice only appends: the relay
- * that publishes the rows is a later slice, so events stay PENDING.
+ * Outbox of this service over the shared {@link JdbcOutbox}. It appends the events in the
+ * transaction of the state change and, as the relay store, leases them for {@code
+ * OutboxRelayService}; without a broker they stay PENDING.
  */
 public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Row, OutboxMessage>
-    implements EventOutbox {
+    implements EventOutbox, OutboxStore {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresOutboxStore.class);
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
   static final String LEASE =
@@ -59,18 +62,7 @@ public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Ro
 
   @Override
   public void add(MediaEvent event) {
-    var payload = new LinkedHashMap<String, Object>();
-    payload.put("eventId", event.eventId().toString());
-    payload.put("occurredAt", event.occurredAt().toString());
-    payload.put("aggregateId", event.mediaRef().toString());
-    payload.put("aggregateVersion", event.aggregateVersion());
-    payload.put("mediaRef", event.mediaRef().toString());
-    payload.put("resourceKind", event.resourceKind().name());
-    payload.put("state", event.status().name());
-    payload.put("version", event.aggregateVersion());
-    if (event.reasonCode() != null) {
-      payload.put("reasonCode", event.reasonCode());
-    }
+    var payload = payload(event);
     var row =
         new Row(
             event.eventId(),
@@ -83,6 +75,27 @@ public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Ro
       // The intent row lock makes this unreachable; never change state without its event.
       throw new IllegalStateException("outbox already holds this media version");
     }
+  }
+
+  /**
+   * The stored envelope. MediaUploaded carries {@code status} (READY), the others carry {@code
+   * state}; no URL, key, coordinates or personal data.
+   */
+  static Map<String, Object> payload(MediaEvent event) {
+    var payload = new LinkedHashMap<String, Object>();
+    payload.put("eventId", event.eventId().toString());
+    payload.put("occurredAt", event.occurredAt().toString());
+    payload.put("aggregateId", event.mediaRef().toString());
+    payload.put("aggregateVersion", event.aggregateVersion());
+    payload.put("mediaRef", event.mediaRef().toString());
+    payload.put("resourceKind", event.resourceKind().name());
+    payload.put(
+        event.type() == MediaEvent.Type.MEDIA_UPLOADED ? "status" : "state", event.status().name());
+    payload.put("version", event.aggregateVersion());
+    if (event.reasonCode() != null) {
+      payload.put("reasonCode", event.reasonCode());
+    }
+    return payload;
   }
 
   /** One row of the outbox table. */

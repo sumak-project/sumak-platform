@@ -5,7 +5,7 @@ plugins {
     id("com.google.protobuf") version "0.10.1"
 }
 
-description = "Media write model: upload intents and confirmation, gRPC, transactional outbox"
+description = "Media write model: upload intents, confirmation, validation, gRPC, transactional outbox and relay"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter")
@@ -19,6 +19,8 @@ dependencies {
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
     // gRPC and Protobuf versions come from the Spring Boot dependency management.
+    // Event relay (SCRUM-373): Kafka producer used only by adapter.out through the shared messaging library.
+    implementation("org.apache.kafka:kafka-clients")
     implementation("io.grpc:grpc-netty-shaded")
     implementation("io.grpc:grpc-protobuf")
     implementation("io.grpc:grpc-stub")

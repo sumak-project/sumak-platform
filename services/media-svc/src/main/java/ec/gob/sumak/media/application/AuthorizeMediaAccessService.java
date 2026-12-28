@@ -12,9 +12,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Authorizes media actions with the roles held by Identity. Every institutional role may confirm
- * its own uploads; creating an upload needs the role that owns the resource kind (or the super
- * administrator). Scope is not evaluated yet: the resource is not known at upload time.
+ * Authorizes media actions with the roles held by Identity. Every role may confirm its own uploads
+ * (a citizen only for incident evidence); creating an upload needs the role that owns the resource
+ * kind (or the super administrator). Scope is not evaluated yet: the resource is not known at
+ * upload time.
  */
 public final class AuthorizeMediaAccessService {
   private static final Logger LOG = LoggerFactory.getLogger(AuthorizeMediaAccessService.class);
@@ -34,6 +35,20 @@ public final class AuthorizeMediaAccessService {
     return caller;
   }
 
+  /**
+   * The validation worker. Until a machine role exists in Identity, only the super administrator
+   * grant is accepted; every other caller, citizens included, is refused.
+   */
+  public Caller requireProcessor(String accessToken) {
+    var caller = caller(accessToken);
+    boolean allowed =
+        caller.roles().stream().anyMatch(g -> g.role() == InstitutionalRole.SUPER_ADMINISTRATOR);
+    if (!allowed) {
+      throw denied("authorize_validation");
+    }
+    return caller;
+  }
+
   static void requireUploadRole(Caller caller, ResourceKind kind) {
     var owners = owners(kind);
     boolean allowed = caller.roles().stream().anyMatch(grant -> owners.contains(grant.role()));
@@ -47,7 +62,8 @@ public final class AuthorizeMediaAccessService {
       case INCIDENT ->
           Set.of(
               InstitutionalRole.SUPER_ADMINISTRATOR,
-              InstitutionalRole.INCIDENTS_AND_COMPLAINTS_OPERATOR);
+              InstitutionalRole.INCIDENTS_AND_COMPLAINTS_OPERATOR,
+              InstitutionalRole.CITIZEN);
       case WORK ->
           Set.of(
               InstitutionalRole.SUPER_ADMINISTRATOR,
