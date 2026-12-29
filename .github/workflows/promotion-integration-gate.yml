@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   integration:
-    name: All ten services integration evidence
+    name: All eleven services integration evidence
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -63,6 +63,7 @@ jobs:
             services/works-svc/build/test-results/integrationTest
             services/media-svc/build/test-results/integrationTest
             services/registry-svc/build/test-results/integrationTest
+            services/vote-eligibility-svc/build/test-results/integrationTest
             services/identity-svc/build/reports/tests/integrationTest
             services/config-svc/build/reports/tests/integrationTest
             services/citizen-profile-svc/build/reports/tests/integrationTest
@@ -73,6 +74,7 @@ jobs:
             services/works-svc/build/reports/tests/integrationTest
             services/media-svc/build/reports/tests/integrationTest
             services/registry-svc/build/reports/tests/integrationTest
+            services/vote-eligibility-svc/build/reports/tests/integrationTest
           if-no-files-found: error
           retention-days: 14
       - name: Enforce integration result

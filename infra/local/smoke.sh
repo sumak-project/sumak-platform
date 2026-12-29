@@ -432,6 +432,34 @@ if running registry-svc; then
   fi
 fi
 
+# SCRUM-400: vote-eligibility-svc. Synthetic process only; the service credential is a local-only value.
+if running vote-eligibility-svc; then
+  check "vote-eligibility-svc /health/ready 200" curl -fsS "http://127.0.0.1:${VOTE_ELIGIBILITY_HTTP_PORT:-18113}/health/ready"
+  check "vote-eligibility-svc /health/live 200" curl -fsS "http://127.0.0.1:${VOTE_ELIGIBILITY_HTTP_PORT:-18113}/health/live"
+  check "vote-eligibility-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${VOTE_ELIGIBILITY_GRPC_HOST_PORT:-19113}"
+  vote_eligibility_db() { "${DC[@]}" exec -T -e PGPASSWORD="$VOTE_ELIGIBILITY_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U vote_eligibility_runtime -d "$1" -tAc "$2"; }
+  check "vote-eligibility migrations applied (flyway_schema_history)" vote_eligibility_db sumak_vote_eligibility 'select 1 from flyway_schema_history where success limit 1'
+  for other in sumak_identity sumak_config sumak_registry; do
+    if vote_eligibility_db "$other" 'select 1' >/dev/null 2>&1; then bad "postgres vote_eligibility_runtime must NOT connect to $other"; else ok "postgres vote_eligibility_runtime denied on $other"; fi
+  done
+  if command -v docker >/dev/null 2>&1; then
+    grpcurl_image="${GRPCURL_IMAGE:-fullstorydev/grpcurl:latest}"; proto_root="$(cd ../.. && pwd)/contracts/protobuf"
+    vote_eligibility_create() { # $1 = authorization header value or empty
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto voteeligibility/v1/vote_eligibility_service.proto "${hdr[@]}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"title\":\"Smoke vote process\",\"opensAt\":\"2030-01-01T00:00:00Z\",\"closesAt\":\"2030-01-02T00:00:00Z\",\"ruleRef\":\"$(cat /proc/sys/kernel/random/uuid)\",\"protocolVersion\":\"v1\",\"options\":[{\"programRef\":\"$(cat /proc/sys/kernel/random/uuid)\",\"displayLabel\":\"Smoke option\"}]}" \
+        "127.0.0.1:${VOTE_ELIGIBILITY_GRPC_HOST_PORT:-19113}" sumak.voteeligibility.v1.VoteProcessAdmin/CreateVoteProcess 2>&1
+    }
+    vote_eligibility_ok() { local out; out=$(vote_eligibility_create "Bearer ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN}"); grep -q '"status": "DRAFT"' <<<"$out"; }
+    vote_eligibility_anon() { local out; out=$(vote_eligibility_create ""); grep -q 'Unauthenticated' <<<"$out"; }
+    check "vote-eligibility-svc gRPC VoteProcessAdmin/CreateVoteProcess creates a DRAFT process" retry 5 vote_eligibility_ok
+    check "vote-eligibility-svc gRPC VoteProcessAdmin/CreateVoteProcess without credential is Unauthenticated" retry 3 vote_eligibility_anon
+  else
+    log_warn "docker CLI missing: vote-eligibility gRPC functional check NOT_RUN"
+  fi
+fi
+
 if running notification-svc; then
   # Persistent = still present in the last minute (the poller runs every few seconds); old lines from before a fix do not count.
   poller_unavailable() { "${DC[@]}" logs --since 60s notification-svc 2>&1 | grep -q 'KEYCLOAK_UNAVAILABLE'; }
