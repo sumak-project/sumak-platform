@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package sumak.registry.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.registry.v1";
+
+// Eligibility check over the voter roll (SCRUM-380, ADR-0025). Internal gRPC only: the callers are
+// identity-svc, vote-eligibility-svc and incident-svc (the dependency is always caller -> registry).
+// Every call carries the service credential of the caller. v1 is additive: existing field numbers
+// are never reused or renumbered; a removed field reserves its name and number.
+service RegistryEligibility {
+  // Answers whether the holder of a document may act for a purpose. The answer is minimal (decision,
+  // validation reference, expiry) and fails closed: a document without an active record, a missing
+  // proof of ownership (titularidad) or any inactive record is DENY; an unavailable roll or key
+  // custody is PENDING with an empty validation_ref (nothing was stored); ALLOW is never a default.
+  // Idempotent by request_key: the same key with the same content returns the stored answer; the
+  // same key with other content is FAILED_PRECONDITION (IDEMPOTENCY_CONFLICT). Malformed input is
+  // INVALID_ARGUMENT (INVALID_REQUEST). A stored decision is never recomputed: callers use a new
+  // request_key to re-check.
+  rpc CheckEligibility(CheckEligibilityRequest) returns (CheckEligibilityResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message CheckEligibilityRequest {
+  RequestContext context = 1;
+  // Document number as the caller knows it. Sensitive: never logged, traced or stored in clear;
+  // the service normalizes it and keeps only a keyed hash.
+  string document = 2;
+  // REGISTRATION, VOTE or INCIDENT.
+  string purpose = 3;
+  // Version of the configuration rule applied by the caller (UUID owned by config-svc).
+  string rule_ref = 4;
+  // Reference to the approved evidence of ownership (titularidad). Empty means no proof: DENY.
+  string proof_ref = 5;
+  // Idempotency key (UUID), unique per check.
+  string request_key = 6;
+}
+
+message CheckEligibilityResponse {
+  // ALLOW, DENY or PENDING.
+  string decision = 1;
+  // Stored validation (UUID); empty when the answer was PENDING and nothing could be stored.
+  string validation_ref = 2;
+  // Only for ALLOW: the instant after which the answer must not be relied on.
+  google.protobuf.Timestamp expires_at = 3;
+}
