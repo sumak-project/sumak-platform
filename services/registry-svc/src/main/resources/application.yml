@@ -15,6 +15,18 @@ spring:
   flyway:
     enabled: false
 
+sumak:
+  registry:
+    grpc:
+      enabled: ${REGISTRY_GRPC_ENABLED:true}
+      port: ${REGISTRY_GRPC_PORT:9090}
+      shutdown-grace: ${REGISTRY_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of the callers (identity, vote-eligibility, incident). Empty: every call is refused.
+      service-token: ${REGISTRY_GRPC_SERVICE_TOKEN:}
+    eligibility:
+      # How long an ALLOW may be relied on by the caller.
+      validity: ${REGISTRY_ELIGIBILITY_VALIDITY:PT5M}
+
 management:
   endpoints:
     web:

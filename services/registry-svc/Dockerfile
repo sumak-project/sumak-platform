@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-# Builder image (no protobuf in this slice).
+# glibc builder: the protoc gRPC plugin does not run on musl.
 ARG BUILDER_IMAGE=eclipse-temurin:21-jdk-noble@sha256:dc333cdac241f073941f043792f2a2f9b790bfe7cd98ef2843c08880986708de
 ARG RUNTIME_IMAGE=eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 
@@ -13,6 +13,7 @@ COPY build-logic ./build-logic
 COPY libs ./libs
 COPY services ./services
 COPY platform ./platform
+COPY contracts ./contracts
 
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew :services:registry-svc:bootJar --no-daemon \

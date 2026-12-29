@@ -18,12 +18,17 @@ class ObservabilityConfiguration {
 
   @Bean(destroyMethod = "close")
   SumakObservability sumakObservability() {
-    var config = ObservabilityConfig.fromSystemEnv("registry-svc");
+    var config = ObservabilityConfig.fromSystemEnv(RegistryTelemetry.SERVICE_NAME);
     LOG.atInfo()
         .addKeyValue("operation", "observability_init")
         .log(
             "OpenTelemetry configured: exporter endpoint present={}",
             config.otlpEndpoint() != null);
     return SumakObservability.create(config);
+  }
+
+  @Bean
+  RegistryTelemetry registryTelemetry(SumakObservability observability) {
+    return RegistryTelemetry.of(observability);
   }
 }

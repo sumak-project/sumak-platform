@@ -110,6 +110,9 @@
       ":platform:bff-admin",
       ":services:media-svc"
     ],
+    "contracts/protobuf/registry/v1/registry_service.proto": [
+      ":services:registry-svc"
+    ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
       ":platform:bff-admin",
       ":services:incident-svc"

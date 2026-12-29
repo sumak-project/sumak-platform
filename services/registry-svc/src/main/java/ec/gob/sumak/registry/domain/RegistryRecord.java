@@ -90,6 +90,43 @@ public final class RegistryRecord {
         1);
   }
 
+  /** Rebuilds a stored record; the same invariants apply. */
+  @SuppressWarnings("java:S107") // one parameter per stored column
+  public static RegistryRecord restore(
+      UUID id,
+      UUID batchId,
+      String documentHmac,
+      byte[] documentCipher,
+      byte[] nameCipher,
+      LocalDate birthDate,
+      UUID parishRef,
+      RecordStatus status,
+      LocalDate validFrom,
+      LocalDate validUntil,
+      Instant createdAt,
+      Instant updatedAt,
+      long rowVersion) {
+    return new RegistryRecord(
+        id,
+        batchId,
+        documentHmac,
+        documentCipher,
+        nameCipher,
+        birthDate,
+        parishRef,
+        status,
+        validFrom,
+        validUntil,
+        createdAt,
+        updatedAt,
+        rowVersion);
+  }
+
+  /** True when the record is ACTIVE and the date lies in its validity window. */
+  public boolean isEligibleOn(LocalDate date) {
+    return status == RecordStatus.ACTIVE && isValidOn(date);
+  }
+
   /** True when the date lies in the inclusive validity window. */
   public boolean isValidOn(LocalDate date) {
     Objects.requireNonNull(date, "date");
