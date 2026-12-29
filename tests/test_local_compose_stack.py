@@ -138,6 +138,20 @@ class LocalComposeStackTest(unittest.TestCase):
         self.assertIn("aws dynamodb describe-table", init)  # still idempotent
         self.assertIn("aws dynamodb list-tables", init)  # connectivity probe, retried
 
+    def test_localstack_inits_retry_and_tolerate_slow_localstack(self):
+        # SCRUM-401: a slow LocalStack must not fail the init (read timeout) and a re-run must not fail on "already exists".
+        for name, probe, create in (
+            ("media-bucket-init", "s3api head-bucket", "s3api create-bucket"),
+            ("registry-pepper-init", "secretsmanager describe-secret", "secretsmanager create-secret"),
+        ):
+            init = self._service(name)
+            self.assertIn("seq 1 30", init, name)
+            self.assertIn("sleep 2", init, name)
+            self.assertIn("--cli-read-timeout", init, name)
+            self.assertIn("exit 1", init, name)  # fails non-zero once the retry budget is spent
+            self.assertIn("log ERROR", init, name)
+            self.assertIn(probe, init, name)  # idempotent: probe first, retried so a created-by-timeout resource is seen
+            self.assertIn(create, init, name)
     def test_one_shot_migrations_do_not_inherit_the_image_healthcheck(self):
         # SCRUM-402: the Dockerfile HEALTHCHECK probes a web port a migration never opens, so it would sit Up (unhealthy).
         anchor = re.search(r"^x-app-migration: &app-migration\n(.*?)(?=^\S)", COMPOSE, re.M | re.S).group(1)
