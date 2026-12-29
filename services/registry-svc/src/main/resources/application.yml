@@ -1,0 +1,37 @@
+spring:
+  # ADR-0014: command and query modules; both active by default (one Deployment). Not applied with the migration profile.
+  profiles:
+    default: command,query
+  application:
+    name: registry-svc
+  datasource:
+    url: ${REGISTRY_DB_URL}
+    username: ${REGISTRY_DB_USERNAME}
+    password: ${REGISTRY_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState
