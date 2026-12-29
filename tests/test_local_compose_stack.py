@@ -138,6 +138,15 @@ class LocalComposeStackTest(unittest.TestCase):
         self.assertIn("aws dynamodb describe-table", init)  # still idempotent
         self.assertIn("aws dynamodb list-tables", init)  # connectivity probe, retried
 
+    def test_one_shot_migrations_do_not_inherit_the_image_healthcheck(self):
+        # SCRUM-402: the Dockerfile HEALTHCHECK probes a web port a migration never opens, so it would sit Up (unhealthy).
+        anchor = re.search(r"^x-app-migration: &app-migration\n(.*?)(?=^\S)", COMPOSE, re.M | re.S).group(1)
+        self.assertIn("healthcheck: {disable: true}", anchor)
+        for name in re.findall(r"^  (\S+-migration):\n", COMPOSE, re.M):
+            body = self._service(name)
+            self.assertIn("<<: *app-migration", body, name)
+            self.assertNotIn("healthcheck:", body, name)  # an override would re-enable it
+
     def test_parish_seed_is_opt_in(self):
         self.assertIn("GEO_FLYWAY_LOCATIONS: ${GEO_FLYWAY_LOCATIONS:-classpath:db/migration}", self._service("geo-migration"))
 
