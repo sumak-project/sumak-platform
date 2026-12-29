@@ -26,7 +26,9 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
 - Response is minimal: `decision` (ALLOW/DENY/PENDING), `validation_ref`, `expires_at` (ALLOW only). No name, birth date or
   document; unknown and ineligible documents are indistinguishable (both DENY).
 - Fail closed (`CheckEligibilityService`): ALLOW needs an ACTIVE record in the latest ACTIVE batch, valid today (UTC), and a
-  non-blank `proof_ref` (titularidad). No record, inactive/expired record or no proof is DENY. Unavailable roll, key custody
+  non-blank `proof_ref` (titularidad) and a valid `rule_ref`. No record, inactive/expired record or no proof is DENY (stored).
+  The proof is checked first; a nil (all-zero) `rule_ref` is DENY with a WARN log (`RULE_REF_INVALID`) and nothing is stored
+  (`registry_validation.rule_ref` is NOT NULL). A non-UUID `rule_ref` stays `INVALID_ARGUMENT` at the gRPC adapter. Unavailable roll, key custody
   or store is PENDING with an empty `validation_ref` (nothing stored; the caller re-checks with a new `request_key`). A
   failure to persist never returns ALLOW.
 - Idempotent by `request_key`: stored in `idempotency_record` (digest of purpose, rule, proof and the document HMAC) and
@@ -52,8 +54,8 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
 - Excluded: GraphQL surface, `RequestRegistryImport`, RabbitMQ import worker, events and outbox relay, KMS custody adapter,
   batch/media adapters. The domain and ports carry no logs (domain is framework-free by rule); logs live in the use case
   and the adapters.
-- Gaps: `proof_ref` presence is required but its content is not verified (needs the evidence contract); age/minor and
-  `rule_ref` parameter checks (config-svc `GetEffectiveRule`) are not applied; `CheckEligibility` takes the document
+- Gaps: `proof_ref` presence is required but its content is not verified (needs the evidence contract); age/minor checks are not applied;
+  `rule_ref` is only checked for being non-nil: whether config-svc knows the rule (`GetEffectiveRule`) and the rule parameters are not verified (follow-up ticket); `CheckEligibility` takes the document
   directly because the `registryRef/challenge` flow of the contract is undefined; the gRPC listener is plaintext and the
   service credential is a shared token (mTLS or identity authority is a follow-up, as in geo-svc).
 - `RegistryRecord.status` values `ACTIVE`/`INACTIVE` are an assumption (the data dictionary gives only the default).
