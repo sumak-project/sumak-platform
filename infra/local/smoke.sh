@@ -6,6 +6,8 @@ LOG_SERVICE=smoke-sh
 LOG_OPERATION=smoke
 # shellcheck source=lib/log.sh
 source lib/log.sh
+# shellcheck source=lib/jwt.sh
+source lib/jwt.sh
 set -a; source "${ENV_FILE:-.env}"; set +a
 
 DC=(docker compose -f compose.yaml --env-file "${ENV_FILE:-.env}" --profile core --profile messaging --profile telemetry --profile identity --profile automation --profile apps)
@@ -305,7 +307,7 @@ if running identity-svc; then
         tok=$(curl -fsS -X POST "http://127.0.0.1:${KEYCLOAK_PORT:-18080}/realms/sumak-dev/protocol/openid-connect/token" \
           -d grant_type=password -d client_id=sumak-local-cli -d username=demo-ciudadano-2 \
           --data-urlencode "password=${DEMO_USER_PASSWORD:-local-demo-password}") || return 1
-        sub=$(grep -o '"access_token":"[^"]*"' <<<"$tok" | cut -d'"' -f4 | cut -d. -f2 | tr '_-' '/+' | { read -r p; printf '%s%s' "$p" "=="; } | base64 -d 2>/dev/null | grep -o '"sub":"[^"]*"' | cut -d'"' -f4)
+        sub=$(jwt_claim "$(grep -o '"access_token":"[^"]*"' <<<"$tok" | cut -d'"' -f4)" sub)
         [ -n "$sub" ] || return 1
         grpc_notification LinkTelegramDestination "{\"recipientRef\":\"$sub\",\"phoneE164\":\"+593999000002\",\"chatId\":\"$chat\",\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\"}" | grep -Eq 'LINKED|UNCHANGED' || return 1
         # The token above predates the link; log in again so the event is newer than the destination.
@@ -386,7 +388,7 @@ if running incident-svc && running geo-svc; then
       validated() { gql "{\"query\":\"{ incident(incidentId: \\\"$incident_id\\\") { status } }\"}" | grep -q '"status":"PENDING"'; }
       check "incident VALIDATING -> PENDING (Kafka round trip with geo-svc)" retry 30 validated
       if declare -F grpc_notification >/dev/null && command -v docker >/dev/null 2>&1; then
-        citizen_sub=$(cut -d. -f2 <<<"$citizen_token" | tr '_-' '/+' | { read -r p; printf '%s==' "$p"; } | base64 -d 2>/dev/null | grep -o '"sub":"[^"]*"' | cut -d'"' -f4)
+        citizen_sub=$(jwt_claim "$citizen_token" sub)
         notified() { local out; out=$(grpc_notification MyNotifications "{\"recipientRef\":\"$citizen_sub\",\"first\":5}"); grep -q 'INCIDENT_STATUS_CHANGED' <<<"$out"; }
         check "notification-svc inbox has the incident status notice" retry 15 notified
       else
