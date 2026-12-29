@@ -1,6 +1,7 @@
 package ec.gob.sumak.registry.adapter.out;
 
 import ec.gob.sumak.registry.application.CheckEligibilityService;
+import ec.gob.sumak.registry.application.RequestRegistryImportService;
 import ec.gob.sumak.registry.application.port.HmacKeyProvider;
 import java.time.Clock;
 import java.time.Duration;
@@ -39,5 +40,15 @@ class PersistenceConfiguration {
         new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
         Clock.systemUTC(),
         validity);
+  }
+
+  @Bean
+  RequestRegistryImportService requestRegistryImportService(
+      JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+    return new RequestRegistryImportService(
+        new PostgresBatchRepository(jdbc),
+        new PostgresIdempotencyStore(jdbc),
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC());
   }
 }
