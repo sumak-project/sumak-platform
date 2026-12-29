@@ -13,6 +13,10 @@ Home opens **Reportar incidencia** and **Mis incidencias**; each incident has a 
 - The categories are the seven of RF-INC-02, sent as `ROADS`, `WATER`, `DRAINS`, `STREET_LIGHTING`, `COMMUNITY_SPACES`, `SEWERAGE`, `WORK_COMPLAINT`. Photos and linking a work are not implemented.
 - Backend needed: `bff-admin` with `BFF_ADMIN_INCIDENT_GRPC_*` and `BFF_ADMIN_GEO_GRPC_*`, plus `incident-svc`, `geo-svc` and Kafka. The local Compose stack runs them ([infra/local](../../infra/local/README.md), "Citizen incident flow"); the AWS deploy scripts do not yet, so there the screens show "El servicio no está disponible". End-to-end run: `NOT_RUN`.
 
+### Incident photos (SCRUM-377)
+
+The report screen can attach up to 5 photos (JPEG, PNG or WebP, 5 MiB each), picked from the photo library only (`expo-image-picker`; no camera, microphone or location extras, EXIF not requested). Each photo runs `createUploadIntent` -> HTTP PUT with the exact returned headers -> `confirmMediaUpload`, with one `refreshUploadIntent` when the target expired; only photos in `ready` state send their `mediaIds` in `reportIncident`. A text-only report still works when photos are absent or failed; sending is blocked only while an upload is in flight. Upload targets, headers and hashes are never logged or shown. Logic: `src/features/incidents/photos.ts`, `src/api/media.ts`. Dependency `expo-image-picker@~15.1.0` was added; the lockfile was regenerated with `npm install`. On-device picking and real uploads against the backend are `NOT_RUN`.
+
 ## Android packages
 
 From the repository root (the first build downloads the image and dependencies):

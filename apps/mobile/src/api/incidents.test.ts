@@ -67,3 +67,11 @@ describe('citizen incident operations', () => {
     await expect(fetchParishes(connection)).rejects.toMatchObject({ code: 'error_network' });
   });
 });
+
+describe('reportIncident with media', () => {
+  it('sends mediaIds in the input', async () => {
+    const fetchMock = reply({ data: { reportIncident: { incidentId: 'i', status: 'VALIDATING' } } });
+    await reportIncident(connection, { ...input, mediaIds: ['m1'] });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).variables.input.mediaIds).toEqual(['m1']);
+  });
+});
