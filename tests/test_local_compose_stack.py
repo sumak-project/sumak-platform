@@ -129,6 +129,15 @@ class LocalComposeStackTest(unittest.TestCase):
         self.assertIn("bootstrap sumak_works_write works", init)
         self.assertNotIn("postgis", init)
 
+    def test_dynamodb_init_retries_until_dynamodb_local_answers(self):
+        init = self._service("dynamodb-init")
+        self.assertIn("seq 1 30", init)
+        self.assertIn("sleep 2", init)
+        self.assertIn("exit 1", init)  # fails non-zero once the retry budget is spent
+        self.assertIn('log ERROR', init)
+        self.assertIn("aws dynamodb describe-table", init)  # still idempotent
+        self.assertIn("aws dynamodb list-tables", init)  # connectivity probe, retried
+
     def test_parish_seed_is_opt_in(self):
         self.assertIn("GEO_FLYWAY_LOCATIONS: ${GEO_FLYWAY_LOCATIONS:-classpath:db/migration}", self._service("geo-migration"))
 
