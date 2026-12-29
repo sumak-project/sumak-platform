@@ -43,7 +43,8 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
         )
         for service in ("identity-svc", "config-svc"):
             with self.subTest(service=service):
-                self.assertIn(f":services:{service}:integrationTest", source)
+                self.assertIn(f'"{service}"', source)
+        self.assertIn(":services:{service}:integrationTest", source)
         self.assertIn("source_sha", source)
         self.assertIn("BLOCKED_CONTRACT", source)
         self.assertIn("NOT_RUN", source)
@@ -62,7 +63,8 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
             if path.is_file() and path.suffix != ".pyc"  # bytecode of imported scripts
         )
         self.assertRegex(source, r"(?i)(source_sha|commit).{0,120}40")
-        self.assertIn(":services:identity-svc:integrationTest --no-daemon", source)
+        self.assertIn(":services:{service}:integrationTest", source)
+        self.assertIn("--no-daemon", source)
         for required in ("exit_status", "observed_result", "evidence"):
             self.assertIn(required, source)
         self.assertIn("completed.returncode == 0 and reports_pass(reports)", source)
@@ -102,7 +104,7 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
 
     def test_integration_gate_requires_nonempty_success_reports_for_each_service(self):
         sha = "a" * 40
-        services = ("identity-svc", "config-svc", "citizen-profile-svc")
+        services = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "budget-svc", "works-svc", "media-svc", "registry-svc")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             gradlew = root / "gradlew"

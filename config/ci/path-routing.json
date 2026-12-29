@@ -26,7 +26,9 @@
       ":services:identity-svc",
       ":services:config-svc",
       ":platform:bff-admin",
-      ":services:works-svc"
+      ":services:works-svc",
+      ":services:budget-svc",
+      ":services:media-svc"
     ],
     "contracts/graphql/config-v1.graphqls": [
       ":services:config-svc",
@@ -70,6 +72,20 @@
       ":services:notification-svc",
       ":services:works-svc"
     ],
+    "contracts/events/budget-v1.asyncapi.yaml": [
+      ":services:budget-svc"
+    ],
+    "contracts/events/media-v1.asyncapi.yaml": [
+      ":services:media-svc"
+    ],
+    "contracts/protobuf/budget/v1/budget_service.proto": [
+      ":platform:bff-admin",
+      ":services:budget-svc"
+    ],
+    "contracts/graphql/budget-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
     "contracts/graphql/incident-v1.graphqls": [
       ":platform:api-gateway",
       ":platform:bff-admin"
@@ -85,6 +101,17 @@
     "contracts/protobuf/works/v1/works_service.proto": [
       ":platform:bff-admin",
       ":services:works-svc"
+    ],
+    "contracts/graphql/media-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/media/v1/media_service.proto": [
+      ":platform:bff-admin",
+      ":services:media-svc"
+    ],
+    "contracts/protobuf/registry/v1/registry_service.proto": [
+      ":services:registry-svc"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
       ":platform:bff-admin",

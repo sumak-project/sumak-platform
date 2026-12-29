@@ -1,52 +1,46 @@
 package ec.gob.sumak.works.adapter.out;
 
 import ec.gob.sumak.messaging.KafkaTracing;
-import ec.gob.sumak.messaging.OutboxKafkaSender;
+import ec.gob.sumak.messaging.TopicRoutedPublisher;
 import ec.gob.sumak.works.adapter.WorksTelemetry;
 import ec.gob.sumak.works.application.port.EventPublicationException;
 import ec.gob.sumak.works.application.port.EventPublisher;
 import ec.gob.sumak.works.application.port.OutboxMessage;
-import java.util.Set;
-import org.apache.kafka.clients.producer.Producer;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Sends the stored payload to the topic of {@code contracts/events/works-v1.asyncapi.yaml}. */
+/**
+ * Sends the stored payload to the topic of its event type: {@code WorkPublished} as in {@code
+ * contracts/events/works-v1.asyncapi.yaml}, and {@code PaymentVoucherRegistered} of the funds saga.
+ */
 public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
   static final String TOPIC = "sumak.works.work-published.v1";
+  static final String VOUCHER_TOPIC = "sumak.works.payment-voucher-registered.v1";
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
 
-  private final Producer<String, String> producer;
-  private final OutboxKafkaSender<OutboxMessage> sender;
+  private final TopicRoutedPublisher<OutboxMessage> routed;
 
   public KafkaEventPublisher(String bootstrapServers, WorksTelemetry telemetry) {
-    if (bootstrapServers == null || bootstrapServers.isBlank()) {
-      LOG.atError()
-          .addKeyValue("operation", "kafka_start")
-          .addKeyValue("error_code", "OUTBOX_BOOTSTRAP_MISSING")
-          .log("outbox relay is enabled without Kafka bootstrap servers");
-      throw new IllegalArgumentException("Kafka bootstrap servers are required by the relay");
-    }
-    LOG.atInfo()
-        .addKeyValue("operation", "kafka_start")
-        .log("Kafka producer configured for topic {}", TOPIC);
-    this.producer = OutboxKafkaSender.producer(bootstrapServers);
-    this.sender =
-        new OutboxKafkaSender<>(
+    var tracing = new KafkaTracing(telemetry::start, telemetry::mdc, telemetry::inject);
+    this.routed =
+        new TopicRoutedPublisher<>(
             LOG,
-            new KafkaTracing(telemetry::start, telemetry::mdc, telemetry::inject),
-            TOPIC,
-            Set.of(PostgresOutboxStore.EVENT_TYPE),
-            cause -> new EventPublicationException("event was not acknowledged", cause));
+            bootstrapServers,
+            tracing,
+            Map.of(
+                PostgresOutboxStore.EVENT_TYPE, TOPIC,
+                PostgresVoucherOutbox.EVENT_TYPE, VOUCHER_TOPIC),
+            EventPublicationException::new);
   }
 
   @Override
   public void publish(OutboxMessage message) {
-    sender.publish(producer, message);
+    routed.publish(message);
   }
 
   @Override
   public void close() {
-    sender.close(producer);
+    routed.close();
   }
 }

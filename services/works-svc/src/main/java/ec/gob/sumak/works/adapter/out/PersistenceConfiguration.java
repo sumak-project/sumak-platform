@@ -1,8 +1,11 @@
 package ec.gob.sumak.works.adapter.out;
 
+import ec.gob.sumak.works.application.ApplyFundsOutcomeService;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
+import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
 import java.time.Clock;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,5 +41,41 @@ class PersistenceConfiguration {
   @Bean
   PublishedWorksQueryService publishedWorksQueryService(PostgresWorkStore works) {
     return new PublishedWorksQueryService(works);
+  }
+
+  @Bean
+  PostgresPaymentVouchers postgresPaymentVouchers(JdbcTemplate jdbc) {
+    return new PostgresPaymentVouchers(jdbc);
+  }
+
+  @Bean
+  PostgresVoucherOutbox postgresVoucherOutbox(JdbcTemplate jdbc) {
+    return new PostgresVoucherOutbox(jdbc);
+  }
+
+  @Bean
+  RegisterPaymentVoucherService registerPaymentVoucherService(
+      PostgresWorkStore works,
+      PostgresPaymentVouchers vouchers,
+      PostgresVoucherOutbox outbox,
+      PlatformTransactionManager transactionManager) {
+    return new RegisterPaymentVoucherService(
+        works,
+        vouchers,
+        outbox,
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC(),
+        UUID::randomUUID);
+  }
+
+  @Bean
+  ApplyFundsOutcomeService applyFundsOutcomeService(
+      PostgresPaymentVouchers vouchers,
+      JdbcTemplate jdbc,
+      PlatformTransactionManager transactionManager) {
+    return new ApplyFundsOutcomeService(
+        vouchers,
+        new PostgresVoucherInbox(jdbc),
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)));
   }
 }

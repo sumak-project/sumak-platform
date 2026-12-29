@@ -9,9 +9,11 @@ export interface ReportForm {
   summary: string;
   description: string;
   geo: GeoInput | null;
+  /** Ids of the photos that finished uploading. */
+  mediaIds: string[];
 }
 
-export const EMPTY_FORM: ReportForm = { category: null, summary: '', description: '', geo: null };
+export const EMPTY_FORM: ReportForm = { category: null, summary: '', description: '', geo: null, mediaIds: [] };
 
 export type ReportFormError = 'error_category' | 'error_summary' | 'error_description' | 'error_location_missing';
 
@@ -26,7 +28,9 @@ export function validateReport(form: ReportForm): { content: Content } | { error
   if (!fits(summary, MAX_SUMMARY)) return { error: 'error_summary' };
   if (!fits(description, MAX_DESCRIPTION)) return { error: 'error_description' };
   if (!form.geo) return { error: 'error_location_missing' };
-  return { content: { category: form.category, summary, description, geo: form.geo } };
+  const content: Content = { category: form.category, summary, description, geo: form.geo };
+  if (form.mediaIds.length > 0) content.mediaIds = [...form.mediaIds];
+  return { content };
 }
 
 export interface Submission {

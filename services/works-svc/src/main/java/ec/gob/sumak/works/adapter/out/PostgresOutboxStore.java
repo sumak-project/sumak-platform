@@ -21,7 +21,7 @@ public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Ro
   static final String EVENT_TYPE = "WorkPublished";
   private static final Logger LOG = LoggerFactory.getLogger(PostgresOutboxStore.class);
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
-  private static final String LEASE =
+  static final String LEASE =
       """
       WITH due AS (
         SELECT o.event_id

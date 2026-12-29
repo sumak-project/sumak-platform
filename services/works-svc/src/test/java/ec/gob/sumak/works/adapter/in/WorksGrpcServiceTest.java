@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
+import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import ec.gob.sumak.works.adapter.TestTelemetry;
 import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
+import ec.gob.sumak.works.application.InMemoryVouchers;
 import ec.gob.sumak.works.application.InMemoryWorks;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
+import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
 import ec.gob.sumak.works.application.port.Caller;
 import ec.gob.sumak.works.application.port.CallerAuthority;
 import ec.gob.sumak.works.application.port.CallerAuthorityUnavailableException;
@@ -31,6 +35,7 @@ import io.grpc.protobuf.StatusProto;
 import io.grpc.stub.MetadataUtils;
 import io.opentelemetry.api.trace.SpanKind;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +45,7 @@ import org.junit.jupiter.api.Test;
 /** The gRPC contract of the works slice, including its security refusals. */
 class WorksGrpcServiceTest {
   private final InMemoryWorks store = new InMemoryWorks();
+  private final InMemoryVouchers vouchers = new InMemoryVouchers();
   private final UUID parish = UUID.randomUUID();
   private final UUID account = UUID.randomUUID();
   private RuntimeException authorityFailure;
@@ -66,6 +72,8 @@ class WorksGrpcServiceTest {
             new AuthorizeWorksAccessService(authority),
             new PublishWorkService(store, store, store, store, Clock.systemUTC()),
             new PublishedWorksQueryService(store),
+            new RegisterPaymentVoucherService(
+                store, vouchers, vouchers, store, Clock.systemUTC(), UUID::randomUUID),
             otel.telemetry);
     var name = "works-" + UUID.randomUUID();
     server =
@@ -221,5 +229,62 @@ class WorksGrpcServiceTest {
     refused(() -> stub("t").works(call), Code.UNAVAILABLE, "STORE_UNAVAILABLE");
     authorityFailure = new IllegalStateException("secret value");
     refused(() -> stub("t").works(call), Code.INTERNAL, "INTERNAL");
+  }
+
+  private RegisterPaymentVoucherRequest voucher(UUID work, String amount) {
+    return RegisterPaymentVoucherRequest.newBuilder()
+        .setCertificateRef(UUID.randomUUID().toString())
+        .setWorkRef(work.toString())
+        .setLineRef(UUID.randomUUID().toString())
+        .setRequestRef(UUID.randomUUID().toString())
+        .setClaimedAmount(amount)
+        .build();
+  }
+
+  @Test
+  void registersAVoucherOnAPublishedWorkAndReplaysIt() {
+    var work = store.publishedAt(parish, Instant.parse("2026-12-27T10:00:00Z"));
+    var request = voucher(work.id(), "125.50");
+
+    var first = stub("publisher").registerPaymentVoucher(request);
+    var replay = stub("publisher").registerPaymentVoucher(request);
+
+    assertThat(first.getState()).isEqualTo("PENDING_FUNDS");
+    assertThat(first.getVersion()).isEqualTo(1);
+    assertThat(first.getRequestRef()).isEqualTo(request.getRequestRef());
+    assertThat(replay).isEqualTo(first);
+    assertThat(vouchers.events).hasSize(1);
+  }
+
+  @Test
+  void mapsVoucherFailuresToSanitizedStatuses() {
+    var draft = store.draft(parish);
+    var published = store.publishedAt(parish, Instant.parse("2026-12-27T10:00:00Z"));
+    var stub = stub("publisher");
+    var accepted = voucher(published.id(), "10.00");
+    stub.registerPaymentVoucher(accepted);
+
+    refused(
+        () -> stub.registerPaymentVoucher(voucher(draft.id(), "1.00")),
+        Code.FAILED_PRECONDITION,
+        "WORK_NOT_PUBLISHED");
+    refused(
+        () -> stub.registerPaymentVoucher(accepted.toBuilder().setClaimedAmount("11.00").build()),
+        Code.FAILED_PRECONDITION,
+        "IDEMPOTENCY_CONFLICT");
+    refused(
+        () -> stub.registerPaymentVoucher(voucher(UUID.randomUUID(), "1.00")),
+        Code.NOT_FOUND,
+        "WORK_NOT_FOUND");
+    refused(
+        () -> stub("reader").registerPaymentVoucher(accepted),
+        Code.PERMISSION_DENIED,
+        "AUTHORIZATION_DENIED");
+    for (var amount : List.of("0", "-1", "1.001", "abc", "")) {
+      refused(
+          () -> stub.registerPaymentVoucher(voucher(published.id(), amount)),
+          Code.INVALID_ARGUMENT,
+          "INVALID_REQUEST");
+    }
   }
 }

@@ -81,7 +81,7 @@ export async function fetchUsers(accessToken: string, status: string | null): Pr
   return (data?.institutionalUsers?.edges ?? []).map((edge: { node: UserSummary }) => edge.node);
 }
 
-async function graphql(accessToken: string, query: string, variables?: object) {
+export async function graphql(accessToken: string, query: string, variables?: object) {
   const response = await post(
     '/graphql',
     { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },

@@ -90,6 +90,6 @@ resource "aws_secretsmanager_secret" "owner_credentials" {
 
   name                    = "${var.name}/${each.value}"
   description             = "Credential placeholder populated through the authorized database bootstrap procedure."
-  recovery_window_in_days = 7
+  recovery_window_in_days = var.secret_recovery_window_in_days
   tags                    = merge(local.common_tags, { Owner = split("-", each.value)[0] })
 }

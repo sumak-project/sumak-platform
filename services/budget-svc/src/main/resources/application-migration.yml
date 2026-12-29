@@ -1,0 +1,12 @@
+# One-off schema migration: migrates sumak_budget_write and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    # Synthetic data is opt-in (local and demo only): add classpath:db/seed.
+    locations: ${BUDGET_FLYWAY_LOCATIONS:classpath:db/migration}
+    user: ${BUDGET_DB_MIGRATION_USERNAME}
+    password: ${BUDGET_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE budget_owner

@@ -6,6 +6,7 @@ import { categoryKey, formatDate, parishName, reasonKey, statusKey } from './pre
 import { MAX_SUMMARY, prepareSubmission, validateReport, type ReportForm } from './reportDraft';
 
 const form: ReportForm = {
+  mediaIds: [],
   category: 'WATER', summary: ' Leak ', description: 'Synthetic leak',
   geo: { latitude: 0, longitude: -78, accuracyMeters: 5 },
 };
@@ -54,5 +55,18 @@ describe('presentation', () => {
     expect(backFrom({ name: 'detail', incidentId: 'i', from: 'list' })).toEqual({ name: 'list' });
     expect(backFrom({ name: 'detail', incidentId: 'i', from: 'home' })).toEqual({ name: 'home' });
     expect(backFrom({ name: 'report' })).toEqual({ name: 'home' });
+  });
+});
+
+describe('report draft with photos', () => {
+  it('omits mediaIds when there are no photos and includes them otherwise', () => {
+    const none = validateReport(form) as { content: Record<string, unknown> };
+    expect('mediaIds' in none.content).toBe(false);
+    const withPhotos = validateReport({ ...form, mediaIds: ['m1', 'm2'] }) as { content: Record<string, unknown> };
+    expect(withPhotos.content.mediaIds).toEqual(['m1', 'm2']);
+    const a = prepareSubmission(null, none.content as never, () => 'x');
+    const b = prepareSubmission(a, withPhotos.content as never, () => 'y');
+    expect(b).not.toBe(a);
+    expect(b.input.mediaIds).toEqual(['m1', 'm2']);
   });
 });

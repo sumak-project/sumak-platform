@@ -1,0 +1,110 @@
+name: QA up/down
+
+# Manual operator workflow (SCRUM-354). The operator phone has no Docker daemon, so
+# ./sumak runs on a GitHub-hosted runner. QA only; never prod. Uses only SUMAK_QA_* secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "up, down or dry-run"
+        type: choice
+        options: [dry-run, up, down]
+        default: dry-run
+      account_id:
+        description: "QA AWS account id (must match the secrets; confirmation for down)"
+        required: true
+      application_egress:
+        description: "Enable NAT egress for application subnets (needed for FCM/Telegram push)"
+        type: boolean
+        default: true
+      web_origin:
+        description: "Public HTTPS origin of QA, e.g. https://qa.example.com (no trailing slash); required for up"
+        required: false
+        default: ""
+      from_phase:
+        description: "Optional: redo this phase and later ones (up only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-up
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Write credentials.env (runner only, never printed)
+        env:
+          ACCOUNT_ID: ${{ inputs.account_id }}
+          AK: ${{ secrets.SUMAK_QA_AWS_ACCESS_KEY_ID }}
+          SK: ${{ secrets.SUMAK_QA_AWS_SECRET_ACCESS_KEY }}
+          ST: ${{ secrets.SUMAK_QA_AWS_SESSION_TOKEN }}
+          TB: ${{ secrets.SUMAK_QA_TELEGRAM_BOT_TOKEN }}
+          TC: ${{ secrets.SUMAK_QA_TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo "account_id must be 12 digits"; exit 1; }
+          umask 077
+          {
+            echo "SUMAK_QA_AWS_ACCOUNT_ID=$ACCOUNT_ID"
+            echo "SUMAK_QA_AWS_ACCESS_KEY_ID=$AK"
+            echo "SUMAK_QA_AWS_SECRET_ACCESS_KEY=$SK"
+            echo "SUMAK_QA_AWS_SESSION_TOKEN=$ST"
+            echo "SUMAK_QA_TELEGRAM_BOT_TOKEN=$TB"
+            echo "SUMAK_QA_TELEGRAM_CHAT_ID=$TC"
+          } > credentials.env
+      - name: Write untracked operator tfvars (runner only)
+        env:
+          EGRESS: ${{ inputs.application_egress }}
+        run: |
+          printf 'application_egress_enabled = %s\n' "$EGRESS" \
+            > infra/accounts/sumak-qa/us-east-1/qa/network/operator.auto.tfvars
+      - name: Write FCM credential (runner only, never printed)
+        env:
+          FCM_JSON: ${{ secrets.SUMAK_QA_FCM_CREDENTIAL }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -n "$FCM_JSON" ]]; then
+            printf '%s' "$FCM_JSON" > "$RUNNER_TEMP/fcm-credential.json"
+            echo "NOTIFICATION_FCM_CREDENTIAL_HOST_FILE=$RUNNER_TEMP/fcm-credential.json" >> "$GITHUB_ENV"
+          fi
+      - name: sumak
+        env:
+          ACTION: ${{ inputs.action }}
+          ACCOUNT_ID: ${{ inputs.account_id }}
+          FROM_PHASE: ${{ inputs.from_phase }}
+          SUMAK_QA_WEB_ORIGIN: ${{ inputs.web_origin }}
+          SUMAK_FIREBASE_API_KEY: ${{ secrets.SUMAK_QA_FIREBASE_API_KEY }}
+          SUMAK_FIREBASE_AUTH_DOMAIN: ${{ secrets.SUMAK_QA_FIREBASE_AUTH_DOMAIN }}
+          SUMAK_FIREBASE_PROJECT_ID: ${{ secrets.SUMAK_QA_FIREBASE_PROJECT_ID }}
+          SUMAK_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.SUMAK_QA_FIREBASE_MESSAGING_SENDER_ID }}
+          SUMAK_FIREBASE_APP_ID: ${{ secrets.SUMAK_QA_FIREBASE_APP_ID }}
+          SUMAK_FIREBASE_VAPID_KEY: ${{ secrets.SUMAK_QA_FIREBASE_VAPID_KEY }}
+          NOTIFICATION_TELEGRAM_BOT_USERNAME: ${{ secrets.SUMAK_QA_TELEGRAM_BOT_USERNAME }}
+        run: |
+          set -euo pipefail
+          case "$ACTION" in
+            dry-run) ./sumak up qa --dry-run ;;
+            up)
+              args=(--yes)
+              [[ -z "$FROM_PHASE" ]] || args+=(--from "$FROM_PHASE")
+              ./sumak up qa "${args[@]}" ;;
+            down) ./sumak down qa --confirm "$ACCOUNT_ID" ;;
+          esac
+      - name: Upload sumak logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sumak-qa-${{ inputs.action }}-${{ github.run_id }}
+          path: .sumak/
+          if-no-files-found: ignore
+          retention-days: 7

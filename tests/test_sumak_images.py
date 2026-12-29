@@ -81,7 +81,7 @@ class ImagesTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def test_image_list_and_paths_exist_on_disk(self):
-        self.assertEqual(len(images.IMAGES), 11)
+        self.assertEqual(len(images.IMAGES), 14)  # works-svc (SCRUM-361), budget-svc (SCRUM-367), media-svc (SCRUM-374)
         for s in images.IMAGES:
             if s.mirror_of:
                 self.assertIn("@sha256:", s.mirror_of)
@@ -101,6 +101,11 @@ class ImagesTest(unittest.TestCase):
         prod = tf_text("prod", "sumak-prod-core")
         for name in inventory:
             self.assertIn('"' + images.repository_name("prod", name) + '"', prod, name)
+
+    def test_works_svc_image_is_built_from_its_dockerfile(self):
+        spec = [i for i in images.IMAGES if i.name == "works-svc"]
+        self.assertEqual(len(spec), 1)
+        self.assertEqual(spec[0].dockerfile, "services/works-svc/Dockerfile")
 
     def test_registry_name_per_env(self):
         self.assertEqual(images.registry_host(ACCOUNT), ACCOUNT + ".dkr.ecr.us-east-1.amazonaws.com")
@@ -166,13 +171,15 @@ class ImagesTest(unittest.TestCase):
         prod_build = next(c for c in prod.names(["docker", "buildx", "build"]))
         self.assertFalse(any(arg == "KC_DB=postgres" for arg in prod_build))
 
-    def test_mirror_pulls_pinned_reference(self):
+    def test_qa_rabbitmq_is_built_from_the_patched_dockerfile(self):
         r = FakeRunner()
         run(self.root, r, only="rabbitmq", skip_scan=True)
-        self.assertIn(["docker", "pull", "--platform", images.PLATFORM, images.RABBITMQ_UPSTREAM], r.calls)
+        self.assertTrue(any(c[:3] == ["docker", "buildx", "build"] and "infra/images/rabbitmq/Dockerfile" in " ".join(c)
+                            for c in r.calls))
+        self.assertFalse(any(c[:2] == ["docker", "pull"] for c in r.calls))
 
     def test_rabbitmq_upstream_is_qa_only_and_dev_pin_is_preserved(self):
-        self.assertEqual(images.select_images("rabbitmq", "qa")[0].mirror_of, images.RABBITMQ_UPSTREAM)
+        self.assertEqual(images.select_images("rabbitmq", "qa")[0].mirror_of, "")
         self.assertEqual(images.select_images("rabbitmq", "dev")[0].mirror_of, images.DEV_RABBITMQ_UPSTREAM)
 
     def test_dirty_tree_refused_unless_allowed(self):

@@ -9,6 +9,7 @@ import ec.gob.sumak.works.application.port.CallerAuthorityUnavailableException;
 import ec.gob.sumak.works.application.port.CallerRejectedException;
 import ec.gob.sumak.works.application.port.WorkStoreException;
 import ec.gob.sumak.works.domain.WorkNotPublishableException;
+import ec.gob.sumak.works.domain.WorkNotPublishedException;
 import io.grpc.Status.Code;
 import io.grpc.StatusRuntimeException;
 import io.grpc.protobuf.StatusProto;
@@ -36,6 +37,8 @@ final class GrpcErrorMapper {
           status(Code.FAILED_PRECONDITION, "IDEMPOTENCY_CONFLICT");
       case WorkNotPublishableException published ->
           status(Code.FAILED_PRECONDITION, "WORK_NOT_PUBLISHABLE");
+      case WorkNotPublishedException draft ->
+          status(Code.FAILED_PRECONDITION, "WORK_NOT_PUBLISHED");
       case WorkStoreException store -> status(Code.UNAVAILABLE, "STORE_UNAVAILABLE");
       case IllegalArgumentException invalid -> status(Code.INVALID_ARGUMENT, "INVALID_REQUEST");
       default -> status(Code.INTERNAL, "INTERNAL");

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Identity, Config and Citizen Profile integration tests and verify JUnit evidence."""
+"""Run the integration tests of all ten services and verify JUnit evidence (fail-closed)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,26 @@ from pathlib import Path
 
 
 SOURCE_SHA = re.compile(r"^[0-9a-f]{40}$")
+# Single source of truth for the promotion integration gate scope. The workflow artifact
+# paths in promotion-integration-gate.yml must list the same services (unit-tested).
+SERVICES = (
+    "identity-svc",
+    "config-svc",
+    "citizen-profile-svc",
+    "notification-svc",
+    "incident-svc",
+    "geo-svc",
+    "budget-svc",
+    "works-svc",
+    "media-svc",
+    "registry-svc",
+)
 COMMANDS = {
-    "identity-svc": "./gradlew :services:identity-svc:cleanIntegrationTest :services:identity-svc:integrationTest --no-daemon --no-build-cache",
-    "config-svc": "./gradlew :services:config-svc:cleanIntegrationTest :services:config-svc:integrationTest --no-daemon --no-build-cache",
-    "citizen-profile-svc": "./gradlew :services:citizen-profile-svc:cleanIntegrationTest :services:citizen-profile-svc:integrationTest --no-daemon --no-build-cache",
+    service: (
+        f"./gradlew :services:{service}:cleanIntegrationTest "
+        f":services:{service}:integrationTest --no-daemon --no-build-cache"
+    )
+    for service in SERVICES
 }
 BLOCKING_OUTCOMES = ("missing", "failed", "skipped", "cancelled", "NOT_RUN")
 # An absent broker remains BLOCKED_CONTRACT/NOT_RUN and must never yield PASS.
@@ -77,15 +93,13 @@ def main() -> int:
             component_status = "FAIL"
             exit_status = max(exit_status, completed.returncode, 1)
             print(f"{service}: command failed or JUnit evidence missing, invalid or incomplete")
-        postgres = "postgres:16.16-alpine" if service == "citizen-profile-svc" else "postgres:16-alpine"
         components[service] = {
             "status": component_status,
             "command": command,
             "exit_status": completed.returncode,
-            "images": [postgres, "apache/kafka:4.1.1"],
+            "infrastructure": "Testcontainers (images pinned in each service integration tests)",
             "observed_result": (
-                f"{service} PostgreSQL/Flyway and single-node Kafka Testcontainers "
-                "integration command succeeded."
+                f"{service} Testcontainers integration command succeeded."
                 if component_status == "PASS"
                 else f"{service} integration command or JUnit evidence failed."
             ),
@@ -94,8 +108,7 @@ def main() -> int:
 
     status = "PASS" if exit_status == 0 else "FAIL"
     observed_result = (
-        "Identity, Config and Citizen Profile PostgreSQL/Flyway and single-node Kafka Testcontainers "
-        "integration commands succeeded."
+        f"All {len(SERVICES)} services' Testcontainers integration commands succeeded."
         if exit_status == 0
         else "At least one integration command or JUnit report failed validation."
     )

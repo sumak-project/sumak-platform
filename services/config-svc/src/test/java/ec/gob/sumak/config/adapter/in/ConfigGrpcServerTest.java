@@ -34,6 +34,7 @@ import ec.gob.sumak.contracts.config.v1.ConfigurationState;
 import ec.gob.sumak.contracts.config.v1.FeatureAvailabilityRequest;
 import ec.gob.sumak.contracts.config.v1.GetEffectiveRuleRequest;
 import ec.gob.sumak.contracts.config.v1.UpdateAgeThresholdsRequest;
+import ec.gob.sumak.support.BearerTokenInterceptor;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.Status;

@@ -62,7 +62,8 @@ public final class ReportIncidentService {
             command.clientOperationId(),
             1,
             now,
-            now);
+            now,
+            command.mediaIds());
     var digest = digest(command);
     return unitOfWork.inTransaction(() -> store(command, incident, digest));
   }
@@ -96,6 +97,7 @@ public final class ReportIncidentService {
     outbox.incidentReported(incident, command.location());
     LOG.atInfo()
         .addKeyValue("operation", OPERATION)
+        .addKeyValue("media_count", incident.mediaIds().size())
         .log("Incident {} stored, waiting for location validation", incident.id());
     return incident;
   }
@@ -126,6 +128,11 @@ public final class ReportIncidentService {
           command.clientOperationId()
         }) {
       var text = String.valueOf(part);
+      content.append(text.length()).append(':').append(text);
+    }
+    // Appended only when present so digests recorded before SCRUM-376 still match on replay.
+    if (!command.mediaIds().isEmpty()) {
+      var text = command.mediaIds().toString();
       content.append(text.length()).append(':').append(text);
     }
     try {

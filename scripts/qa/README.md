@@ -12,7 +12,7 @@ be verified against the live broker versions before acceptance.
 Mount Kafka storage at `/var/lib/kafka/data` and configure Kafka `log.dirs` to
 that exact path. Mount RabbitMQ storage at `/var/lib/rabbitmq`; retain the fixed
 hostname `rabbitmq`. Keep queues durable and apply normal retention policies.
-QA RabbitMQ uses `4.4.1-alpine` without the management plugin. Verify the
+QA RabbitMQ is built from `infra/images/rabbitmq/Dockerfile` (`4.4.2-alpine` plus `apk upgrade`) without the management plugin. Verify the
 selected image's supported clean digest and scan findings before rollout.
 Existing `emptyDir` data is not migrated automatically: drain and export any
 needed data before switching storage.
@@ -127,8 +127,8 @@ Preview the phase selection without AWS credentials or calls:
 ./sumak up qa --dry-run
 ```
 
-On a fresh local phase state the output lists all eight phases in order,
-`check`, `infra`, `images`, `database`, `deploy`, `admin`, `smoke`, `notify`,
+On a fresh local phase state the output lists all nine phases in order,
+`check`, `infra`, `images`, `database`, `deploy`, `admin`, `smoke`, `verify`, `notify`,
 as `RUN`. This command only plans; it is not proof that any phase or AWS
 operation passed. Previously completed phases are shown as skipped. Stop if
 the output differs from the reviewed plan.
@@ -207,7 +207,13 @@ Smoke success means the CLI received HTTP 200 from
 `https://<qa-alb-dns>/health/ready`; certificate verification is disabled for
 that smoke call only because the current certificate is self-signed. A
 successful smoke phase is not evidence of broader acceptance or production
-readiness. The notify phase is successful only when its response matches the
+readiness. The verify phase (SCRUM-354) runs after smoke: through the EKS
+tunnel it checks that every deployed workload has all replicas ready and that
+each Spring service answers `/health/ready` with 200 (via the API-server
+service proxy); Keycloak, Kafka and RabbitMQ get only the readiness check. It
+prints one `PASS|FAIL|NOT_RUN` line per component and fails the run on any
+`FAIL`. The authenticated end-to-end call is reported `NOT_RUN` (token source
+for QA not decided); `NOT_RUN` is not a pass. The notify phase is successful only when its response matches the
 delivery ID and `SENT`; reconcile an unknown result before retrying.
 
 ## Checkpoints and recovery

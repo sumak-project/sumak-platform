@@ -28,7 +28,8 @@ final class CitizenViews {
       String reasonCode,
       int version,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt,
+      List<String> mediaIds) {}
 
   record IncidentPage(List<Incident> items, String nextCursor) {}
 
@@ -56,7 +57,8 @@ final class CitizenViews {
         optional(source.getReasonCode()),
         Wire.version(source.getVersion()),
         instant(source.hasCreatedAt(), source.getCreatedAt()),
-        instant(source.hasUpdatedAt(), source.getUpdatedAt()));
+        instant(source.hasUpdatedAt(), source.getUpdatedAt()),
+        List.copyOf(source.getMediaIdsList()));
   }
 
   static IncidentPage page(MyIncidentsResponse source) {

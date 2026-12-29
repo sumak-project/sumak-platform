@@ -22,7 +22,8 @@ class LocalComposeStackTest(unittest.TestCase):
 
     def test_no_aws_references(self):
         for path in [LOCAL / "compose.yaml", LOCAL / ".env.example", LOCAL / "otel" / "collector.yaml"]:
-            text = path.read_text().lower()
+            # DynamoDB Local (SCRUM-367) accepts any credential: the literal dummy "local" is the only allowed exception.
+            text = re.sub(r"AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY): local\n", "", path.read_text()).lower()
             for word in ("amazonaws", "aws_access", "aws_secret", "awsxray", "awsemf", "cloudwatch"):
                 self.assertNotIn(word, text, f"{path.name} mentions {word}")
 
@@ -87,6 +88,46 @@ class LocalComposeStackTest(unittest.TestCase):
         self.assertIn("dev.sumak.geo.incident-reported.dlq.v1; do", restricted)
         self.assertIn("retention.ms=86400000", restricted)
         self.assertIn(",dev.sumak.incident.incident-status-changed.v1", self._service("notification-svc"))
+
+    def test_local_admin_seed_grants_finance_role_idempotently(self):
+        sql = (LOCAL / "seed" / "local-admins-identity.sql").read_text()
+        for admin in ("c1", "c2"):
+            account = f"00000000-0000-4000-8000-0000000000{admin}"
+            self.assertRegex(sql, rf"'{account}', 'SUPER_ADMINISTRATOR', 'GLOBAL'")
+            self.assertRegex(sql, rf"'{account}', 'WORKS_AND_FINANCE_ADMINISTRATOR', 'GLOBAL'")
+        self.assertEqual(sql.count("ON CONFLICT DO NOTHING"), 2)  # accounts + grants
+
+    def test_budget_and_works_are_wired_with_consumer_flags_off_by_default(self):
+        bff = self._service("bff-admin")
+        for prefix, svc in (("BUDGET", "budget-svc"), ("WORKS", "works-svc")):
+            self.assertIn(f"BFF_ADMIN_{prefix}_GRPC_TARGET: {svc}:9090", bff)
+            self.assertIn(f"{svc}: {{condition: service_healthy}}", bff)
+            block = self._service(svc)
+            self.assertIn(f"OTEL_SERVICE_NAME: {svc}", block)
+            self.assertIn(f"{prefix}_IDENTITY_GRPC_TARGET: identity-svc:9090", block)
+            self.assertIn(f"{prefix}_OUTBOX_RELAY_ENABLED: \"true\"", block)
+            self.assertIn(f"{prefix}_FUNDS_KAFKA_ENABLED: ${{{prefix}_FUNDS_KAFKA_ENABLED:-false}}", block)
+            self.assertIn("business-db-init: {condition: service_completed_successfully}",
+                          self._service(f"{prefix.lower()}-migration"))
+        budget = self._service("budget-svc")
+        self.assertIn("BUDGET_READ_ENABLED: ${BUDGET_READ_ENABLED:-false}", budget)
+        self.assertIn("BUDGET_READ_KAFKA_ENABLED: ${BUDGET_READ_KAFKA_ENABLED:-false}", budget)
+        self.assertIn("BUDGET_READ_DYNAMODB_ENDPOINT: http://dynamodb-local:8000", budget)
+        self.assertIn("dynamodb-init: {condition: service_completed_successfully}", budget)
+        for flag in ("BUDGET_FUNDS_KAFKA_ENABLED", "WORKS_FUNDS_KAFKA_ENABLED", "BUDGET_READ_ENABLED", "BUDGET_READ_KAFKA_ENABLED"):
+            self.assertRegex(ENV_EXAMPLE, rf"(?m)^# {flag}=true$")  # documented, never on by default
+            self.assertNotRegex(ENV_EXAMPLE, rf"(?m)^{flag}=")
+
+    def test_budget_and_works_topics_and_databases(self):
+        topics = self._service("kafka-topics-init")
+        for topic in ("sumak.budget.funds-reserved.v1", "sumak.budget.funds-rejected.v1", "sumak.budget.budget-published.v1",
+                      "sumak.budget.funds-request.dlq.v1", "sumak.works.payment-voucher-registered.v1",
+                      "sumak.works.funds-outcome.dlq.v1", "sumak.budget.budget-published.dlq.v1"):
+            self.assertIn(topic, topics)
+        init = (LOCAL / "postgres" / "init-business-owners.sh").read_text()
+        self.assertIn("bootstrap sumak_budget_write budget", init)
+        self.assertIn("bootstrap sumak_works_write works", init)
+        self.assertNotIn("postgis", init)
 
     def test_parish_seed_is_opt_in(self):
         self.assertIn("GEO_FLYWAY_LOCATIONS: ${GEO_FLYWAY_LOCATIONS:-classpath:db/migration}", self._service("geo-migration"))

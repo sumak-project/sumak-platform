@@ -658,6 +658,94 @@ class DeployTest(unittest.TestCase):
         keys = {k for _a, s, _e in fake.calls if s and '"stringData"' in s for k in json.loads(s)["stringData"]}
         self.assertLessEqual({"INCIDENT_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"}, keys)
 
+    # -- works-svc (SCRUM-361)
+    def test_works_svc_is_a_registered_qa_component(self):
+        self.assertIn("works-svc", deploy.SERVICES)
+        self.assertIn("works-svc", deploy.ALL_COMPONENTS)
+        self.assertEqual(deploy.SERVICE_KEY["works-svc"], "works")
+        self.assertEqual(deploy.DATABASE["works"], "sumak_works_write")
+
+    def test_works_svc_config_migration_and_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="works-svc")
+        data = self._manifests(fake, "ConfigMap", "works-svc-env")[0]["data"]
+        self.assertEqual(data["WORKS_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_works_write?sslmode=require")
+        self.assertEqual(data["WORKS_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(data["WORKS_IDENTITY_GRPC_ALLOW_PLAINTEXT"], "true")
+        self.assertEqual(data["WORKS_OUTBOX_RELAY_ENABLED"], "true")
+        self.assertEqual(data["WORKS_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
+        self.assertFalse([k for k in data if k.startswith("NOTIFICATION_")])
+        flags = self._migration_env(fake, "works-svc")
+        self.assertEqual(flags["WORKS_OUTBOX_RELAY_ENABLED"], "false")
+        self.assertEqual(flags["WORKS_GRPC_ENABLED"], "false")
+        self.assertEqual(flags["SPRING_PROFILES_ACTIVE"], "migration")
+        self.assertFalse([k for k in flags if k.startswith("NOTIFICATION_")])
+        self.assertNotIn("WORKS_GRPC_SERVICE_TOKEN", flags)
+        secret = self._manifests(fake, "Secret", "works-svc-db")[0]
+        self.assertEqual(secret["stringData"]["WORKS_DB_USERNAME"], "works_runtime")
+        self.assertNotIn("WORKS_GRPC_SERVICE_TOKEN", json.dumps(secret))
+
+    def test_works_svc_without_kafka_keeps_the_relay_off(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="works-svc")
+        data = self._manifests(fake, "ConfigMap", "works-svc-env")[0]["data"]
+        self.assertNotEqual(data.get("WORKS_OUTBOX_RELAY_ENABLED"), "true")
+
+    # -- budget-svc (SCRUM-367)
+    def test_budget_svc_is_a_registered_qa_component(self):
+        self.assertIn("budget-svc", deploy.SERVICES)
+        self.assertEqual(deploy.SERVICE_KEY["budget-svc"], "budget")
+        self.assertEqual(deploy.DATABASE["budget"], "sumak_budget_write")
+
+    def test_budget_svc_config_flags_off_and_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="budget-svc")
+        data = self._manifests(fake, "ConfigMap", "budget-svc-env")[0]["data"]
+        self.assertEqual(data["BUDGET_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_budget_write?sslmode=require")
+        self.assertEqual(data["BUDGET_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(data["BUDGET_OUTBOX_RELAY_ENABLED"], "true")
+        for flag in ("BUDGET_FUNDS_KAFKA_ENABLED", "BUDGET_READ_ENABLED", "BUDGET_READ_KAFKA_ENABLED"):
+            self.assertNotIn(flag, data)  # consumers stay off (application.yml default false)
+        flags = self._migration_env(fake, "budget-svc")
+        self.assertEqual(flags["BUDGET_OUTBOX_RELAY_ENABLED"], "false")
+        self.assertEqual(flags["BUDGET_GRPC_ENABLED"], "false")
+        secret = self._manifests(fake, "Secret", "budget-svc-db")[0]
+        self.assertEqual(secret["stringData"]["BUDGET_DB_USERNAME"], "budget_runtime")
+
+    def test_bff_admin_gets_budget_and_works_targets_without_tokens(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="bff-admin")
+        env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
+        self.assertEqual(env["BFF_ADMIN_BUDGET_GRPC_TARGET"], "dns:///budget-svc-headless.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(env["BFF_ADMIN_WORKS_GRPC_TARGET"], "dns:///works-svc-headless.sumak-qa.svc.cluster.local:9090")
+
+    # -- media-svc (SCRUM-374)
+    def test_media_svc_is_a_registered_qa_component(self):
+        self.assertIn("media-svc", deploy.SERVICES)
+        self.assertEqual(deploy.SERVICE_KEY["media-svc"], "media")
+        self.assertEqual(deploy.DATABASE["media"], "sumak_media")
+
+    def test_media_svc_config_relay_on_expiry_off_no_bucket_and_runtime_secret(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="media-svc")
+        data = self._manifests(fake, "ConfigMap", "media-svc-env")[0]["data"]
+        self.assertEqual(data["MEDIA_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_media?sslmode=require")
+        self.assertEqual(data["MEDIA_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(data["MEDIA_OUTBOX_RELAY_ENABLED"], "true")
+        self.assertEqual(data["MEDIA_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
+        for flag in ("MEDIA_EXPIRY_ENABLED", "MEDIA_S3_BUCKETS", "MEDIA_S3_ENDPOINT"):
+            self.assertNotIn(flag, data)  # off or refuse-all until the user provisions a bucket
+        flags = self._migration_env(fake, "media-svc")
+        self.assertEqual(flags["MEDIA_OUTBOX_RELAY_ENABLED"], "false")
+        self.assertEqual(flags["MEDIA_GRPC_ENABLED"], "false")
+        secret = self._manifests(fake, "Secret", "media-svc-db")[0]
+        self.assertEqual(secret["stringData"]["MEDIA_DB_USERNAME"], "media_runtime")
+
 
 if __name__ == "__main__":
     unittest.main()

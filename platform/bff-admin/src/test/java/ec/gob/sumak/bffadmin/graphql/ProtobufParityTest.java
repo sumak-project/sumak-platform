@@ -125,6 +125,46 @@ class ProtobufParityTest extends ComponentTest {
     assertArguments("featureAvailability", FeatureAvailabilityRequest.getDescriptor());
   }
 
+  @Test
+  void mediaContractMatchesItsMessages() {
+    assertInput(
+        "CreateUploadIntentInput",
+        ec.gob.sumak.contracts.media.v1.CreateUploadIntentRequest.getDescriptor(),
+        REQUEST_ONLY);
+    assertInput(
+        "ConfirmMediaUploadInput",
+        ec.gob.sumak.contracts.media.v1.ConfirmMediaUploadRequest.getDescriptor(),
+        REQUEST_ONLY);
+    // headers is a map on the wire and a list of name/value pairs in GraphQL.
+    assertThat(outputFields("UploadIntent").keySet())
+        .extracting(ProtobufParityTest::snakeCase)
+        .containsExactlyInAnyOrderElementsOf(
+            ec.gob.sumak.contracts.media.v1.CreateUploadIntentResponse.getDescriptor()
+                .getFields()
+                .stream()
+                .map(FieldDescriptor::getName)
+                .toList());
+    assertThat(outputFields("UploadHeader")).containsOnlyKeys("name", "value");
+    // The media version stays internal: the client confirms by intent, not by version.
+    var confirmed =
+        ec.gob.sumak.contracts.media.v1.ConfirmMediaUploadResponse.getDescriptor()
+            .getFields()
+            .stream()
+            .map(FieldDescriptor::getName)
+            .filter(name -> !name.equals("version"))
+            .toList();
+    assertThat(outputFields("MediaUploadConfirmation").keySet())
+        .extracting(ProtobufParityTest::snakeCase)
+        .containsExactlyInAnyOrderElementsOf(confirmed);
+    assertEnumValues("MediaResourceKind", Set.of("INCIDENT"));
+  }
+
+  private void assertEnumValues(String type, Set<String> expected) {
+    assertThat(((GraphQLEnumType) graphQl.schema().getType(type)).getValues())
+        .extracting(GraphQLEnumValueDefinition::getName)
+        .containsExactlyInAnyOrderElementsOf(expected);
+  }
+
   private void assertArguments(String query, Descriptor request) {
     var arguments = new LinkedHashMap<String, GraphQLType>();
     graphQl
@@ -202,6 +242,7 @@ class ProtobufParityTest extends ComponentTest {
           case "Int" -> Set.of("INT32", "INT64");
           case "Boolean" -> Set.of("BOOL");
           case "DateTime" -> Set.of("google.protobuf.Timestamp");
+          case "MediaResourceKind" -> Set.of("STRING");
           case "RoleAssignment", "RoleScopeInput" -> Set.of("sumak.auth.v1.RoleAssignment");
           case "AccountSummary" -> Set.of("sumak.auth.v1.AccountSummary");
           default -> Set.of(name);

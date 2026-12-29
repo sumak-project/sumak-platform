@@ -1,0 +1,60 @@
+spring:
+  # ADR-0014: command and query modules; both active by default (one Deployment). Not applied with the migration profile.
+  profiles:
+    default: command,query
+  application:
+    name: registry-svc
+  datasource:
+    url: ${REGISTRY_DB_URL}
+    username: ${REGISTRY_DB_USERNAME}
+    password: ${REGISTRY_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  registry:
+    grpc:
+      enabled: ${REGISTRY_GRPC_ENABLED:true}
+      port: ${REGISTRY_GRPC_PORT:9090}
+      shutdown-grace: ${REGISTRY_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of the callers (identity, vote-eligibility, incident). Empty: every call is refused.
+      service-token: ${REGISTRY_GRPC_SERVICE_TOKEN:}
+      # Credential of bff-admin, the only caller of RegistryImport. Empty: every import call is refused.
+      import-token: ${REGISTRY_IMPORT_SERVICE_TOKEN:}
+    key-custody:
+      # Empty: refuse-all custody (every check answers PENDING). Set: pepper read from Secrets Manager.
+      secret-id: ${REGISTRY_PEPPER_SECRET_ID:}
+      region: ${REGISTRY_PEPPER_REGION:${AWS_REGION:}}
+      endpoint: ${REGISTRY_PEPPER_ENDPOINT:}
+      timeout: ${REGISTRY_PEPPER_TIMEOUT:PT2S}
+      cache-ttl: ${REGISTRY_PEPPER_CACHE_TTL:PT5M}
+      failure-threshold: ${REGISTRY_PEPPER_FAILURE_THRESHOLD:5}
+      open-duration: ${REGISTRY_PEPPER_OPEN_DURATION:PT30S}
+    eligibility:
+      # How long an ALLOW may be relied on by the caller.
+      validity: ${REGISTRY_ELIGIBILITY_VALIDITY:PT5M}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState

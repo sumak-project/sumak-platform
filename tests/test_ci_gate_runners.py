@@ -148,6 +148,53 @@ class LoadStressGateTests(GateCase):
             self.assertEqual("", load_gate.observe(["db"]))
 
 
+TEN_SERVICES = (
+    "identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc",
+    "geo-svc", "budget-svc", "works-svc", "media-svc", "registry-svc",
+)
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/promotion-integration-gate.yml"
+
+
+class IntegrationGateScopeTests(GateCase):
+    def test_gate_covers_exactly_the_ten_services_with_one_command_each(self):
+        self.assertEqual(set(TEN_SERVICES), set(integration_gate.SERVICES))
+        self.assertEqual(len(TEN_SERVICES), len(integration_gate.SERVICES))
+        self.assertEqual(set(TEN_SERVICES), set(integration_gate.COMMANDS))
+        for service, command in integration_gate.COMMANDS.items():
+            self.assertIn(f":services:{service}:integrationTest", command)
+            self.assertIn(f":services:{service}:cleanIntegrationTest", command)
+
+    def test_workflow_uploads_result_and_report_dirs_for_every_service(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for service in integration_gate.SERVICES:
+            for kind in ("test-results", "reports/tests"):
+                self.assertIn(f"services/{service}/build/{kind}/integrationTest", workflow)
+
+    def test_workflow_lists_no_service_outside_the_gate(self):
+        import re
+        listed = set(re.findall(r"services/([a-z-]+-svc)/build/", WORKFLOW.read_text(encoding="utf-8")))
+        self.assertEqual(set(integration_gate.SERVICES), listed)
+
+    def test_one_failing_service_among_ten_fails_the_gate(self):
+        def gradle(command, cwd, **_options):
+            service = command[1].split(":")[2]
+            directory = Path(cwd) / "services" / service / "build/test-results/integrationTest"
+            directory.mkdir(parents=True, exist_ok=True)
+            failures = "1" if service == "registry-svc" else "0"
+            (directory / "TEST-suite.xml").write_text(
+                f'<testsuite tests="1" errors="0" failures="{failures}" skipped="0"/>', encoding="utf-8")
+            return subprocess.CompletedProcess(command, 0, "out")
+
+        with patch("subprocess.run", side_effect=gradle):
+            code, _ = run_gate(integration_gate, [
+                "--root", str(self.directory), "--source-sha", SHA, "--evidence", str(self.evidence)])
+        document = self.document()
+        self.assertEqual(1, code)
+        self.assertEqual("FAIL", document["status"])
+        self.assertEqual("FAIL", document["components"]["registry-svc"]["status"])
+        self.assertEqual(9, sum(c["status"] == "PASS" for c in document["components"].values()))
+
+
 class IntegrationGateTests(GateCase):
     def run_integration(self, report=None, exit_status=0):
         def gradle(command, cwd, **_options):
@@ -173,8 +220,7 @@ class IntegrationGateTests(GateCase):
         document = self.document()
         self.assertEqual((0, "PASS"), (code, document["status"]))
         self.assertEqual(set(integration_gate.COMMANDS), set(document["components"]))
-        self.assertIn(
-            "postgres:16.16-alpine", document["components"]["citizen-profile-svc"]["images"])
+        self.assertEqual(set(TEN_SERVICES), set(document["components"]))
         for name in document["evidence"]:
             self.assertEqual("gradle output", (self.directory / name).read_text(encoding="utf-8"))
 

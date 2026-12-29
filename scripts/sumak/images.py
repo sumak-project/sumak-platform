@@ -22,8 +22,6 @@ LOG = logging.getLogger("sumak.images")
 REGION = "us-east-1"
 PLATFORM = "linux/amd64"  # EKS nodes are x86_64; explicit so the digest does not depend on the host arch
 # QA exposes only AMQP. Keep the development management image separate.
-RABBITMQ_UPSTREAM = ("rabbitmq:4.4.1-alpine@"
-                     "sha256:b88d9adc356e6b754d0e22610752aec36b9f79f472ed3bdc6b99fc7e898dca1b")
 DEV_RABBITMQ_UPSTREAM = ("rabbitmq:4.1.4-management-alpine@"
                          "sha256:5cbd7145b0306399ad68422c3350b6cbd1bb95704b39f5896480e5b6d4238a04")
 DIGEST_RE = re.compile(r"digest:\s*(sha256:[0-9a-f]{64})")
@@ -52,7 +50,7 @@ class ImageSpec(NamedTuple):
     mirror_of: str = ""    # pinned upstream reference for mirrors
 
 
-# Decided list of 10 + the rabbitmq mirror (incident-svc and geo-svc are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
+# Decided list of 10 + the rabbitmq mirror (incident-svc, geo-svc, budget-svc, media-svc and works-svc are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
 # api-gateway bundles apps/admin-web (its Dockerfile copies it), so its context is the repo root.
 IMAGES = (
     ImageSpec("identity-svc", "services/identity-svc/Dockerfile"),
@@ -61,11 +59,14 @@ IMAGES = (
     ImageSpec("notification-svc", "services/notification-svc/Dockerfile"),
     ImageSpec("incident-svc", "services/incident-svc/Dockerfile"),
     ImageSpec("geo-svc", "services/geo-svc/Dockerfile"),
+    ImageSpec("budget-svc", "services/budget-svc/Dockerfile"),
+    ImageSpec("works-svc", "services/works-svc/Dockerfile"),
+    ImageSpec("media-svc", "services/media-svc/Dockerfile"),
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
     ImageSpec("kafka", "infra/images/kafka/Dockerfile", "infra/images/kafka"),
     ImageSpec("keycloak", "infra/images/keycloak/Dockerfile"),
-    ImageSpec("rabbitmq", mirror_of=RABBITMQ_UPSTREAM),
+    ImageSpec("rabbitmq", "infra/images/rabbitmq/Dockerfile", "infra/images/rabbitmq"),
 )
 IMAGE_NAMES = tuple(i.name for i in IMAGES)
 # n8n host images (SCRUM-300): only built when named; `up` builds them right before the n8n Terraform root.

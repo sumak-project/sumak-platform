@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { CATEGORIES, IncidentFailure, reportIncident, type IncidentErrorCode } from '../../api/incidents';
 import { Button } from '../../components/atoms/Button';
 import { Typography } from '../../components/atoms/Typography';
@@ -8,14 +8,17 @@ import { InputField } from '../../components/molecules/InputField';
 import { Notice } from '../../components/molecules/Notice';
 import { OptionList } from '../../components/molecules/OptionList';
 import { useI18n } from '../../i18n/I18nContext';
-import { space } from '../../theme/tokens';
+import { controlHeight, radius, space } from '../../theme/tokens';
+import { useTheme } from '../../preferences/PreferencesContext';
 import { currentLocation, LocationFailure, type LocationError } from './location';
 import { categoryKey } from './presentation';
 import {
   EMPTY_FORM, MAX_DESCRIPTION, MAX_SUMMARY, prepareSubmission, validateReport,
   type ReportForm, type ReportFormError, type Submission,
 } from './reportDraft';
+import { MAX_PHOTOS, type Photo } from './photos';
 import { newId, useConnection } from './useIncidentApi';
+import { usePhotoUploads } from './usePhotoUploads';
 
 interface ReportIncidentScreenProps {
   accessToken: string;
@@ -28,6 +31,7 @@ export function ReportIncidentScreen({ accessToken, onOpenIncident }: ReportInci
   const [form, setForm] = useState<ReportForm>(EMPTY_FORM);
   const [locating, setLocating] = useState(false);
   const [sending, setSending] = useState(false);
+  const photoUploads = usePhotoUploads(connection, newId);
   const [error, setError] = useState<ReportFormError | LocationError | IncidentErrorCode | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
   // Survives a failed attempt so that the retry repeats the same ids.
@@ -47,7 +51,7 @@ export function ReportIncidentScreen({ accessToken, onOpenIncident }: ReportInci
   };
 
   const submit = async () => {
-    const checked = validateReport(form);
+    const checked = validateReport({ ...form, mediaIds: photoUploads.mediaIds });
     if ('error' in checked) {
       setError(checked.error);
       return;
@@ -117,8 +121,55 @@ export function ReportIncidentScreen({ accessToken, onOpenIncident }: ReportInci
           onPress={locate}
         />
       </View>
+      <PhotoSection uploads={photoUploads} disabled={sending} />
       {error && <Notice tone="danger">{t(error)}</Notice>}
-      <Button title={t('report_send')} icon="send" loading={sending} disabled={locating} onPress={submit} />
+      <Button title={t('report_send')} icon="send" loading={sending} disabled={locating || photoUploads.inFlight} onPress={submit} />
     </Card>
+  );
+}
+
+const STATUS_TEXT = {
+  selected: 'photo_status_waiting', hashing: 'photo_status_preparing', intent: 'photo_status_preparing',
+  uploading: 'photo_status_uploading', confirming: 'photo_status_checking', ready: 'photo_status_ready',
+  failed: 'photo_status_failed',
+} as const;
+
+function PhotoSection({ uploads, disabled }: { uploads: ReturnType<typeof usePhotoUploads>; disabled: boolean }) {
+  const { t } = useI18n();
+  const { colors } = useTheme();
+  const { photos } = uploads;
+  return (
+    <View style={{ gap: space[2] }}>
+      <Typography variant="label" tone="muted">{t('photos_title')}</Typography>
+      <Typography variant="caption" tone="muted">{t('photos_hint', { max: MAX_PHOTOS })}</Typography>
+      {photos.map((photo: Photo) => (
+        <View key={photo.localId} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
+          <Image
+            source={{ uri: photo.uri }}
+            accessibilityLabel={t('photo_thumbnail')}
+            style={{ width: controlHeight, height: controlHeight, borderRadius: radius.md, backgroundColor: colors.surfaceSunken }}
+          />
+          <View style={{ flex: 1 }}>
+            <Typography variant="caption">{t(STATUS_TEXT[photo.status])}</Typography>
+            {photo.status === 'failed' && photo.reason && (
+              <Typography variant="caption" tone="muted">{t(photo.reason)}</Typography>
+            )}
+          </View>
+          {photo.status === 'failed' && photo.retryable && (
+            <Button title={t('photo_retry')} variant="ghost" onPress={() => uploads.retry(photo.localId)} />
+          )}
+          <Button title={t('photo_remove')} variant="ghost" icon="close" onPress={() => uploads.remove(photo.localId)} />
+        </View>
+      ))}
+      {uploads.problem && <Notice tone="warning">{t(uploads.problem)}</Notice>}
+      {uploads.failedCount > 0 && <Notice tone="warning">{t('photos_failed_note')}</Notice>}
+      <Button
+        title={t('photos_add')}
+        icon="add"
+        variant="secondary"
+        disabled={disabled || photos.length >= MAX_PHOTOS}
+        onPress={uploads.pick}
+      />
+    </View>
   );
 }

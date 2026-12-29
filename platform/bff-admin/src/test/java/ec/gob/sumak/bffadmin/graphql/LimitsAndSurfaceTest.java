@@ -40,7 +40,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "myTelegramLink",
             "incident",
             "myIncidents",
-            "parishes");
+            "parishes",
+            "publishedBudgets",
+            "works");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
@@ -51,7 +53,19 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "createTelegramLink",
             "registerMyDevice",
             "revokeMyDevice",
-            "reportIncident");
+            "reportIncident",
+            "createFiscalYear",
+            "createBudgetVersion",
+            "addFundingSource",
+            "addBudgetProgram",
+            "addBudgetLine",
+            "publishBudgetVersion",
+            "closeFiscalYear",
+            "publishWork",
+            "registerPaymentVoucher",
+            "createUploadIntent",
+            "confirmMediaUpload",
+            "refreshUploadIntent");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
         new String[] {
@@ -60,7 +74,10 @@ class LimitsAndSurfaceTest extends ComponentTest {
           "config-v1.graphqls",
           "notification-v1.graphqls",
           "incident-v1.graphqls",
-          "geo-v1.graphqls"
+          "geo-v1.graphqls",
+          "budget-v1.graphqls",
+          "works-v1.graphqls",
+          "media-v1.graphqls"
         }) {
       try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
         assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
@@ -73,7 +90,14 @@ class LimitsAndSurfaceTest extends ComponentTest {
         // Self-service Telegram operations are not scoped to institutional administration.
         if (field.getName().endsWith("TelegramLink")
             || field.getName().endsWith("MyDevice")
-            || Set.of("incident", "myIncidents", "reportIncident", "parishes")
+            || Set.of(
+                    "incident",
+                    "myIncidents",
+                    "reportIncident",
+                    "parishes",
+                    "createUploadIntent",
+                    "confirmMediaUpload",
+                    "refreshUploadIntent")
                 .contains(field.getName())) {
           assertThat(field.getAppliedDirectives())
               .extracting(GraphQLAppliedDirective::getName)

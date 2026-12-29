@@ -57,3 +57,33 @@ output "geo_repository_url" {
   description = "QA geo-svc ECR repository URL."
   value       = module.geo_ecr.repository_url
 }
+
+output "works_repository_arn" {
+  description = "QA works-svc ECR repository ARN."
+  value       = module.works_ecr.repository_arn
+}
+
+output "works_repository_url" {
+  description = "QA works-svc ECR repository URL."
+  value       = module.works_ecr.repository_url
+}
+
+output "budget_repository_arn" {
+  description = "QA budget-svc ECR repository ARN."
+  value       = module.budget_ecr.repository_arn
+}
+
+output "budget_repository_url" {
+  description = "QA budget-svc ECR repository URL."
+  value       = module.budget_ecr.repository_url
+}
+
+output "media_repository_arn" {
+  description = "QA media-svc ECR repository ARN."
+  value       = module.media_ecr.repository_arn
+}
+
+output "media_repository_url" {
+  description = "QA media-svc ECR repository URL."
+  value       = module.media_ecr.repository_url
+}

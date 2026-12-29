@@ -2,9 +2,13 @@ package ec.gob.sumak.config.adapter.out;
 
 import ec.gob.sumak.config.adapter.ConfigTelemetry;
 import ec.gob.sumak.config.application.NotificationWebhookService;
+import ec.gob.sumak.config.application.port.NotificationGateway;
 import ec.gob.sumak.logging.CorrelationId;
+import ec.gob.sumak.observability.SumakObservability;
+import ec.gob.sumak.resilience.ResilienceTelemetry;
 import io.opentelemetry.api.trace.SpanKind;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
@@ -24,18 +28,26 @@ import org.springframework.context.annotation.Profile;
 @ConditionalOnProperty(name = "sumak.config.notify.webhook.enabled", havingValue = "true")
 class NotificationWebhookConfiguration {
   @Bean
-  SignedWebhookGateway signedWebhookGateway(
+  NotificationGateway notificationGateway(
       @Value("${sumak.config.notify.webhook.url:}") String url,
       @Value("${sumak.config.notify.webhook.credential:}") String credential,
       @Value("${sumak.config.notify.webhook.hmac-key:}") String hmacKey,
       @Value("${sumak.config.notify.webhook.trusted-certificate-file:}") String trustedCertificate,
-      ConfigTelemetry telemetry) {
-    return SignedWebhookGateway.secure(url, credential, hmacKey, trustedCertificate, telemetry);
+      @Value("${sumak.config.notify.webhook.resilience.timeout:PT12S}") Duration timeout,
+      @Value("${sumak.config.notify.webhook.resilience.failure-threshold:5}") int failureThreshold,
+      @Value("${sumak.config.notify.webhook.resilience.open-duration:PT30S}") Duration openDuration,
+      ConfigTelemetry telemetry,
+      SumakObservability observability) {
+    // Decorator: timeout and circuit breaker, never a retry of the POST (SCRUM-355, ADR-0003).
+    return new ResilientNotificationGateway(
+        SignedWebhookGateway.secure(url, credential, hmacKey, trustedCertificate, telemetry),
+        new ResilienceSettings(timeout, 1, Duration.ofMillis(100), failureThreshold, openDuration),
+        ResilienceTelemetry.of(observability));
   }
 
   @Bean
   NotificationWebhookService notificationWebhookService(
-      DataSource dataSource, SignedWebhookGateway gateway) {
+      DataSource dataSource, NotificationGateway gateway) {
     return new NotificationWebhookService(
         new PostgresNotificationDeliveryStore(dataSource),
         gateway,

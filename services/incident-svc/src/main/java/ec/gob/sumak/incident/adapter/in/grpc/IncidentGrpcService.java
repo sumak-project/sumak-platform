@@ -68,7 +68,8 @@ final class IncidentGrpcService extends IncidentServiceGrpc.IncidentServiceImplB
                           point.getLatitude(), point.getLongitude(), point.getAccuracyMeters()),
                       request.getWorkRef().isEmpty() ? null : uuid(request.getWorkRef()),
                       uuid(request.getClientOperationId()),
-                      uuid(request.getCommandId())));
+                      uuid(request.getCommandId()),
+                      request.getMediaIdsList().stream().map(IncidentGrpcService::uuid).toList()));
           return ReportIncidentResponse.newBuilder()
               .setIncidentRef(incident.id().toString())
               .setStatus(status(incident))
@@ -192,6 +193,7 @@ final class IncidentGrpcService extends IncidentServiceGrpc.IncidentServiceImplB
             .setVersion(incident.version())
             .setCreatedAt(timestamp(incident.createdAt()))
             .setUpdatedAt(timestamp(incident.updatedAt()));
+    incident.mediaIds().forEach(id -> builder.addMediaIds(id.toString()));
     if (incident.parishRef() != null) {
       builder.setParishRef(incident.parishRef().toString());
     }

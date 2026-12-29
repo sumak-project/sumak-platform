@@ -1,0 +1,52 @@
+asyncapi: 3.0.0
+info:
+  title: SUMAK Budget Facts
+  version: 1.0.0
+  description: >-
+    Publication facts owned by budget-svc (slice 1). Totals and line detail are not part of the fact;
+    consumers read the approved snapshot through the service API.
+defaultContentType: application/json
+channels:
+  budgetPublished:
+    address: sumak.budget.budget-published.v1
+    x-sumak-consumers: [search-svc, audit-svc, ledger-svc, realtime-gateway]
+    messages:
+      BudgetPublished:
+        $ref: '#/components/messages/BudgetPublished'
+operations:
+  publishBudgetPublished:
+    action: send
+    channel:
+      $ref: '#/channels/budgetPublished'
+components:
+  messages:
+    BudgetPublished:
+      name: BudgetPublished
+      description: Ordering key is budgetVersionRef. Consumers keep the highest publicationVersion.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/BudgetPublished'
+  schemas:
+    EventEnvelope:
+      type: object
+      required: [eventId, occurredAt, aggregateId, aggregateVersion]
+      properties:
+        eventId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        aggregateId: { type: string, format: uuid }
+        aggregateVersion: { type: integer, format: int64, minimum: 1 }
+    BudgetPublished:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [budgetVersionRef, year, publicationVersion, asOf]
+          properties:
+            budgetVersionRef: { type: string, format: uuid }
+            year: { type: integer, minimum: 2000, maximum: 2100 }
+            publicationVersion: { type: integer, format: int64, minimum: 1 }
+            asOf:
+              type: string
+              format: date-time
+              description: Instant the version was published.

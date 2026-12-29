@@ -1,0 +1,87 @@
+spring:
+  # ADR-0014: command and query modules; both active by default (one Deployment). Not applied with the migration profile.
+  profiles:
+    default: command,query
+  application:
+    name: media-svc
+  datasource:
+    url: ${MEDIA_DB_URL}
+    username: ${MEDIA_DB_USERNAME}
+    password: ${MEDIA_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  media:
+    grpc:
+      enabled: ${MEDIA_GRPC_ENABLED:true}
+      port: ${MEDIA_GRPC_PORT:9090}
+      shutdown-grace: ${MEDIA_GRPC_SHUTDOWN_GRACE:PT10S}
+    # Identity validates caller tokens and returns roles; without a target every call is refused.
+    identity:
+      grpc-target: ${MEDIA_IDENTITY_GRPC_TARGET:}
+      allow-plaintext: ${MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT:false}
+      timeout: ${MEDIA_IDENTITY_GRPC_TIMEOUT:PT2S}
+    # Without a broker the relay stays off and events remain pending in the outbox.
+    outbox:
+      relay:
+        enabled: ${MEDIA_OUTBOX_RELAY_ENABLED:false}
+      kafka:
+        bootstrap-servers: ${MEDIA_KAFKA_BOOTSTRAP_SERVERS:}
+    # Intents nobody finished: renewable for the grace period after expiry (RF-MEDIA-03), then
+    # EXPIRED with a MediaExpired event. Off by default.
+    expiry:
+      enabled: ${MEDIA_EXPIRY_ENABLED:false}
+      grace: ${MEDIA_EXPIRY_GRACE:PT1H}
+      delay: ${MEDIA_EXPIRY_DELAY:PT5M}
+      batch-size: ${MEDIA_EXPIRY_BATCH_SIZE:50}
+    upload:
+      # Lifetime of an upload intent and of the opaque target the storage port returns (decided later).
+      ttl: ${MEDIA_UPLOAD_TTL:PT300S}
+      # Maximum size per resource kind and content type (RF-MEDIA-04). Format:
+      # KIND:content/type=bytes, comma separated. Overridable per environment.
+      limits: ${MEDIA_UPLOAD_LIMITS:INCIDENT:image/jpeg=5242880,INCIDENT:image/png=5242880,INCIDENT:image/webp=5242880,WORK:image/jpeg=10485760,WORK:image/png=10485760,WORK:image/webp=10485760,WORK:application/pdf=26214400,REPORT:application/pdf=26214400,REPORT:audio/mpeg=52428800,REGISTRY:application/pdf=26214400}
+    # Object store. Without buckets the gateway refuses every call. Credentials: SDK default chain.
+    storage:
+      s3:
+        # CLASS=bucket pairs, comma separated (class PRIVATE today). Empty keeps refuse-all.
+        buckets: ${MEDIA_S3_BUCKETS:}
+        region: ${MEDIA_S3_REGION:us-east-1}
+        # Only for an S3-compatible local store (LocalStack); empty in AWS.
+        endpoint: ${MEDIA_S3_ENDPOINT:}
+        path-style: ${MEDIA_S3_PATH_STYLE:false}
+        # Empty = bucket default encryption; AES256 or aws:kms (the client must then send the header).
+        sse: ${MEDIA_S3_SSE:}
+        kms-key-id: ${MEDIA_S3_KMS_KEY_ID:}
+        download-ttl: ${MEDIA_S3_DOWNLOAD_TTL:PT300S}
+        timeout: ${MEDIA_S3_TIMEOUT:PT3S}
+        failure-threshold: ${MEDIA_S3_FAILURE_THRESHOLD:5}
+        open-duration: ${MEDIA_S3_OPEN_DURATION:PT30S}
+    # Metadata policy of derived copies (RF-MEDIA-06 vs RF-WORKS-11); enforced by the processing slice.
+    exif:
+      policy: ${MEDIA_EXIF_POLICY:STRIP_PUBLICATION_COPIES}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState
