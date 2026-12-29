@@ -1,0 +1,12 @@
+# One-off schema migration: migrates sumak_vote_eligibility and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    # Synthetic data is opt-in (local and demo only): add classpath:db/seed.
+    locations: ${VOTE_ELIGIBILITY_FLYWAY_LOCATIONS:classpath:db/migration}
+    user: ${VOTE_ELIGIBILITY_DB_MIGRATION_USERNAME}
+    password: ${VOTE_ELIGIBILITY_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE vote_eligibility_owner

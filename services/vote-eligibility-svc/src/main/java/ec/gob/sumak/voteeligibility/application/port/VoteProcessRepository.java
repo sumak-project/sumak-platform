@@ -1,0 +1,13 @@
+package ec.gob.sumak.voteeligibility.application.port;
+
+import ec.gob.sumak.voteeligibility.domain.VoteProcess;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Persistence of the vote process aggregate and its options (owner: vote-eligibility only). */
+public interface VoteProcessRepository {
+  Optional<VoteProcess> findById(UUID id);
+
+  /** Stores a new process with its options; a duplicate id is a store failure. */
+  void add(VoteProcess process);
+}
