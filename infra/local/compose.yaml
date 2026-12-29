@@ -118,6 +118,8 @@ services:
       WORKS_RUNTIME_PASSWORD: ${WORKS_RUNTIME_PASSWORD:?}
       MEDIA_MIGRATION_PASSWORD: ${MEDIA_MIGRATION_PASSWORD:?}
       MEDIA_RUNTIME_PASSWORD: ${MEDIA_RUNTIME_PASSWORD:?}
+      REGISTRY_MIGRATION_PASSWORD: ${REGISTRY_MIGRATION_PASSWORD:?}
+      REGISTRY_RUNTIME_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
     volumes:
       - ./postgres/init-business-owners.sh:/opt/sumak/init-business-owners.sh:ro
     depends_on:
@@ -167,13 +169,13 @@ services:
     profiles: [core]
     networks: [sumak-local]
     environment:
-      SERVICES: s3
+      SERVICES: s3,secretsmanager
       # LocalStack accepts any credential; these dummies never leave this network.
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
     ports: ["127.0.0.1:${LOCALSTACK_PORT:-14566}:4566"]
     healthcheck:
-      test: ['CMD-SHELL', 'curl -fsS http://localhost:4566/_localstack/health | grep -Eq "s3.{1,4}(available|running)"']
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:4566/_localstack/health | grep -Eq "s3.{1,4}(available|running)" && curl -fsS http://localhost:4566/_localstack/health | grep -Eq "secretsmanager.{1,4}(available|running)"']
       interval: 10s
       timeout: 5s
       retries: 12
@@ -195,6 +197,26 @@ services:
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
       MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-sumak-local-media}
+    depends_on:
+      localstack: {condition: service_healthy}
+
+  # Creates a throwaway, synthetic HMAC pepper for registry-svc in LocalStack Secrets Manager (idempotent). Never a real secret.
+  registry-pepper-init:
+    <<: *restart
+    image: amazon/aws-cli:2.22.35
+    profiles: [core]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        aws secretsmanager describe-secret --secret-id "$${REGISTRY_PEPPER_SECRET_ID}" >/dev/null 2>&1 || aws secretsmanager create-secret --name "$${REGISTRY_PEPPER_SECRET_ID}" --description "synthetic local pepper, not a real secret" --secret-string '{"key_id":"local-1","pepper":"synthetic-local-pepper-not-a-real-secret"}' >/dev/null
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      REGISTRY_PEPPER_SECRET_ID: ${REGISTRY_PEPPER_SECRET_ID:-sumak/local/registry/pepper}
     depends_on:
       localstack: {condition: service_healthy}
 
@@ -1042,6 +1064,51 @@ services:
       media-bucket-init: {condition: service_completed_successfully}
       identity-svc: {condition: service_healthy}
       kafka-topics-init: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  registry-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/registry-svc/Dockerfile}
+    image: sumak-registry-svc:local
+    environment:
+      SPRING_PROFILES_ACTIVE: migration
+      REGISTRY_GRPC_ENABLED: "false"
+      REGISTRY_DB_URL: jdbc:postgresql://postgres:5432/sumak_registry
+      REGISTRY_DB_USERNAME: registry_runtime
+      REGISTRY_DB_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
+      REGISTRY_DB_MIGRATION_USERNAME: registry_migration
+      REGISTRY_DB_MIGRATION_PASSWORD: ${REGISTRY_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # Voter-roll registry (SCRUM-396). No Kafka: the service has no relay or consumer yet. The pepper is a synthetic LocalStack secret.
+  registry-svc:
+    <<: *app-common
+    image: sumak-registry-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${REGISTRY_HTTP_PORT:-18112}:8080"
+      - "127.0.0.1:${REGISTRY_GRPC_HOST_PORT:-19112}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: registry-svc
+      REGISTRY_DB_URL: jdbc:postgresql://postgres:5432/sumak_registry
+      REGISTRY_DB_USERNAME: registry_runtime
+      REGISTRY_DB_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
+      REGISTRY_GRPC_PORT: "9090"
+      REGISTRY_GRPC_SERVICE_TOKEN: ${REGISTRY_GRPC_SERVICE_TOKEN:?}
+      REGISTRY_IMPORT_SERVICE_TOKEN: ${REGISTRY_IMPORT_SERVICE_TOKEN:?}
+      REGISTRY_PEPPER_SECRET_ID: ${REGISTRY_PEPPER_SECRET_ID:-sumak/local/registry/pepper}
+      REGISTRY_PEPPER_REGION: us-east-1
+      REGISTRY_PEPPER_ENDPOINT: http://localstack:4566
+      # LocalStack accepts any credential; these dummies never leave this network.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    depends_on:
+      registry-migration: {condition: service_completed_successfully}
+      registry-pepper-init: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
     healthcheck: *app-health
 
