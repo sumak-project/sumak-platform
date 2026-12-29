@@ -2,6 +2,7 @@ package ec.gob.sumak.registry.adapter.in;
 
 import ec.gob.sumak.support.ManagedGrpcServer;
 import io.grpc.ServerBuilder;
+import io.grpc.ServerInterceptors;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,8 +19,12 @@ final class RegistryGrpcServer extends ManagedGrpcServer {
       ServerBuilder<?> builder,
       RegistryEligibilityGrpcService service,
       RegistryCredentialInterceptor credential,
+      RegistryImportGrpcService importService,
+      RegistryImportCredentialInterceptor importCredential,
       Duration shutdownGrace) {
     super(
         builder, service, credential, new Settings(LOG, MAX_INBOUND_MESSAGE_BYTES, shutdownGrace));
+    // The import ingress has its own credential: eligibility callers cannot reach it.
+    builder.addService(ServerInterceptors.intercept(importService, importCredential));
   }
 }

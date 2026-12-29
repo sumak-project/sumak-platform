@@ -27,8 +27,7 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
   `claimed_by`, `lease_until`, `attempts` (default 0), `reject_reason`, with pair/status/non-negative CHECKs and
   an index `(status, lease_until)`; `registry_record` gets NULLABLE `key_id` and `cipher_version` (set together).
   They stay nullable until the envelope cipher fills them; tightening is a later migration.
-- Not in this slice: the `BatchRepository` JDBC adapter (so lease columns are not mapped yet), gRPC `RequestRegistryImport`,
-  the RabbitMQ worker, the cipher/KMS and Terraform. The domain carries no logs by rule; the worker use case will log.
+- Not in this slice: the RabbitMQ worker, the cipher/KMS and Terraform. The domain carries no logs by rule; the worker use case will log.
 - Validation: unit tests `RegistryImportBatchLeaseTest`, `RegistryBatchLeaseSchemaTest`; PostgreSQL checks in
   `RegistrySchemaIT` (needs Docker, `NOT_RUN` where Docker is unavailable).
 
@@ -87,7 +86,7 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
 
 ## Scoped exceptions and defaults to confirm
 
-- Excluded: GraphQL surface, `RequestRegistryImport`, RabbitMQ import worker, events and outbox relay, envelope cipher (SCRUM-383),
+- Excluded: GraphQL surface, RabbitMQ import worker, events and outbox relay, envelope cipher (SCRUM-383),
   batch/media adapters. The domain and ports carry no logs (domain is framework-free by rule); logs live in the use case
   and the adapters.
 - Gaps: `proof_ref` presence is required but its content is not verified (needs the evidence contract); age/minor checks are not applied;
@@ -107,3 +106,25 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew --no-daemon :services:reg
 ```
 
 `RegistrySchemaIT` needs Docker (Testcontainers); without it that gate is `NOT_RUN`.
+
+## Import ingress `RegistryImport.RequestRegistryImport` (SCRUM-387)
+
+- Contract: additive service `sumak.registry.v1.RegistryImport` in `registry_service.proto` (request: `command_id`, `media_ref`
+  (UUID of the file in media-svc), `digest` (lowercase hex SHA-256); response: `batch_id`, `status` = `BatchStatus` name,
+  `RECEIVED` for a new batch). Existing messages and tags are untouched.
+- Behaviour (`RequestRegistryImportService`): creates a `RECEIVED` batch through `BatchRepository` inside one `UnitOfWork`,
+  idempotent by `command_id` (scope `registry-import`, digest of media_ref + digest). Same key and content returns the same
+  `batch_id` (current status); other content is `FAILED_PRECONDITION` (`IDEMPOTENCY_CONFLICT`); malformed input is
+  `INVALID_ARGUMENT`; store failure is `UNAVAILABLE`. Nothing is enqueued and the file is not read (worker: SCRUM-388/389).
+- Caller restriction: its own credential, `REGISTRY_IMPORT_SERVICE_TOKEN` (`sumak.registry.grpc.import-token`), checked in
+  constant time by `RegistryImportCredentialInterceptor` on this service only. Unset or blank: every import call is refused
+  (fail closed). The eligibility token (`REGISTRY_GRPC_SERVICE_TOKEN`) cannot call import and vice versa. bff-admin is the only
+  holder by deployment convention; the service cannot tell callers apart beyond the token (mTLS or a caller claim is deferred).
+- Persistence: `PostgresBatchRepository` implements the full `BatchRepository` (all columns including lease, `reject_reason`,
+  `row_version`; `update` is conditional on `row_version - 1`).
+- Gaps: `source_system`, `external_key` and `effective_date` of docs/11 are not in the request. The ingress stores
+  `source_system = registry-import-ingress`, `external_key = command_id` and `effective_date` = reception day (UTC); adding them is
+  additive later. `media_ref` is not verified against media-svc and `digest` is not checked against the file (the worker does).
+  Replay returns the batch's current status, not the first one. `docs/` and Confluence were not changed (no documented decision changed).
+- Validation: unit `RequestRegistryImportServiceTest`, `RegistryImportCredentialInterceptorTest`, `RegistryImportGrpcServiceTest`;
+  `PostgresBatchRepositoryIT` needs Docker (`NOT_RUN` locally).

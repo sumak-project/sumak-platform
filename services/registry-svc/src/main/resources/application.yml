@@ -23,6 +23,8 @@ sumak:
       shutdown-grace: ${REGISTRY_GRPC_SHUTDOWN_GRACE:PT10S}
       # Service credential of the callers (identity, vote-eligibility, incident). Empty: every call is refused.
       service-token: ${REGISTRY_GRPC_SERVICE_TOKEN:}
+      # Credential of bff-admin, the only caller of RegistryImport. Empty: every import call is refused.
+      import-token: ${REGISTRY_IMPORT_SERVICE_TOKEN:}
     key-custody:
       # Empty: refuse-all custody (every check answers PENDING). Set: pepper read from Secrets Manager.
       secret-id: ${REGISTRY_PEPPER_SECRET_ID:}

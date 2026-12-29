@@ -50,3 +50,31 @@ message CheckEligibilityResponse {
   // Only for ALLOW: the instant after which the answer must not be relied on.
   google.protobuf.Timestamp expires_at = 3;
 }
+
+// Single ingress of the voter-roll import (SCRUM-387, ADR-0025 decision 2). Internal gRPC only and
+// restricted to bff-admin through its own service credential (REGISTRY_IMPORT_SERVICE_TOKEN), which
+// is not the credential of the eligibility callers. Additive: nothing above changes.
+service RegistryImport {
+  // Registers a batch in RECEIVED for a roll file already stored in media-svc; it does not read or
+  // validate the file (the worker does that later). Idempotent by command_id: the same id with the
+  // same content returns the same batch; the same id with other content is FAILED_PRECONDITION
+  // (IDEMPOTENCY_CONFLICT). Malformed input is INVALID_ARGUMENT (INVALID_REQUEST).
+  rpc RequestRegistryImport(RequestRegistryImportRequest) returns (RequestRegistryImportResponse);
+}
+
+message RequestRegistryImportRequest {
+  RequestContext context = 1;
+  // Idempotency key (UUID), unique per import request.
+  string command_id = 2;
+  // Reference (UUID) of the roll file in media-svc.
+  string media_ref = 3;
+  // Lowercase hexadecimal SHA-256 of the file (64 characters).
+  string digest = 4;
+}
+
+message RequestRegistryImportResponse {
+  // Stored batch (UUID).
+  string batch_id = 1;
+  // Name of the batch status; RECEIVED for a new batch.
+  string status = 2;
+}
