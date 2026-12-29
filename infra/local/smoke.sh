@@ -403,6 +403,35 @@ if running incident-svc && running geo-svc; then
   fi
 fi
 
+# SCRUM-396: registry-svc (voter roll). Synthetic document only; the answer for an unknown subject must be DENY (fail closed),
+# which also proves the pepper was read from LocalStack Secrets Manager (PENDING would mean key custody failed).
+if running registry-svc; then
+  check "registry-svc /health/ready 200" curl -fsS "http://127.0.0.1:${REGISTRY_HTTP_PORT:-18112}/health/ready"
+  check "registry-svc /health/live 200" curl -fsS "http://127.0.0.1:${REGISTRY_HTTP_PORT:-18112}/health/live"
+  check "registry-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${REGISTRY_GRPC_HOST_PORT:-19112}"
+  registry_db() { "${DC[@]}" exec -T -e PGPASSWORD="$REGISTRY_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U registry_runtime -d "$1" -tAc "$2"; }
+  check "registry migrations applied (flyway_schema_history)" registry_db sumak_registry 'select 1 from flyway_schema_history where success limit 1'
+  for other in sumak_identity sumak_config sumak_media; do
+    if registry_db "$other" 'select 1' >/dev/null 2>&1; then bad "postgres registry_runtime must NOT connect to $other"; else ok "postgres registry_runtime denied on $other"; fi
+  done
+  if command -v docker >/dev/null 2>&1; then
+    grpcurl_image="${GRPCURL_IMAGE:-fullstorydev/grpcurl:latest}"; proto_root="$(cd ../.. && pwd)/contracts/protobuf"
+    registry_check() { # $1 = authorization header value or empty
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto registry/v1/registry_service.proto "${hdr[@]}" \
+        -d "{\"context\":{\"requestId\":\"smoke-$(date +%s)\"},\"document\":\"SMOKE0000001\",\"purpose\":\"REGISTRATION\",\"ruleRef\":\"$(cat /proc/sys/kernel/random/uuid)\",\"proofRef\":\"smoke-proof\",\"requestKey\":\"$(cat /proc/sys/kernel/random/uuid)\"}" \
+        "127.0.0.1:${REGISTRY_GRPC_HOST_PORT:-19112}" sumak.registry.v1.RegistryEligibility/CheckEligibility 2>&1
+    }
+    registry_deny() { local out; out=$(registry_check "Bearer ${REGISTRY_GRPC_SERVICE_TOKEN}"); grep -q '"decision": "DENY"' <<<"$out"; }
+    registry_anon() { local out; out=$(registry_check ""); grep -q 'Unauthenticated' <<<"$out"; }
+    check "registry-svc gRPC CheckEligibility answers DENY for an unknown document" retry 5 registry_deny
+    check "registry-svc gRPC CheckEligibility without credential is Unauthenticated" retry 3 registry_anon
+  else
+    log_warn "docker CLI missing: registry gRPC functional check NOT_RUN"
+  fi
+fi
+
 if running notification-svc; then
   # Persistent = still present in the last minute (the poller runs every few seconds); old lines from before a fix do not count.
   poller_unavailable() { "${DC[@]}" logs --since 60s notification-svc 2>&1 | grep -q 'KEYCLOAK_UNAVAILABLE'; }
