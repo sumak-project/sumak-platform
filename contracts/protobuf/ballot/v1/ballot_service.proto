@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package sumak.ballot.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.ballot.v1";
+
+// Internal gRPC of the urna (vote-ballot-svc, ADR-0008, ADR-0013). Service credential only; no
+// citizen identity, JWT, subject or IP ever reaches this service. v1 is additive: existing field
+// numbers are never reused or renumbered; a removed field reserves its name and number.
+service VoteBallot {
+  // Installs the immutable snapshot of a voting process in state READY (slice 1). Idempotent by
+  // command_id (same id and same content returns the stored answer; same id with other content is
+  // FAILED_PRECONDITION IDEMPOTENCY_CONFLICT) and by process: the same process with the same
+  // snapshot_hash is accepted again without change; the same process with another snapshot_hash is
+  // FAILED_PRECONDITION SNAPSHOT_CONFLICT. Malformed input is INVALID_ARGUMENT (INVALID_REQUEST).
+  // signed_snapshot and snapshot_hash are stored as received; neither is verified in this slice
+  // (signature protocol pending review).
+  rpc InstallBallotSnapshot(InstallBallotSnapshotRequest) returns (InstallBallotSnapshotResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message BallotOption {
+  // Candidate or option reference (UUID), unique per process.
+  string option_ref = 1;
+  // Optional territory reference (UUID); empty when the option is not territorial.
+  string territory_ref = 2;
+}
+
+message InstallBallotSnapshotRequest {
+  RequestContext context = 1;
+  // Idempotency key (UUID). Not in the documented contract: added for ADR-0010.
+  string command_id = 2;
+  // Voting process (UUID).
+  string process_ref = 3;
+  // Signature over the snapshot, stored as received (not verified yet).
+  bytes signed_snapshot = 4;
+  // Lowercase hexadecimal SHA-256 of the canonical snapshot (64 characters), stored as received.
+  string snapshot_hash = 5;
+  repeated BallotOption options = 6;
+  // Public key of the process, stored as received.
+  bytes public_key = 7;
+  google.protobuf.Timestamp opens_at = 8;
+  google.protobuf.Timestamp closes_at = 9;
+  string protocol_version = 10;
+  // Configuration rule version frozen for the process.
+  string rule_version = 11;
+}
+
+message InstallBallotSnapshotResponse {
+  bool accepted = 1;
+  string snapshot_hash = 2;
+  // Snapshot state; READY in this slice.
+  string state = 3;
+}
