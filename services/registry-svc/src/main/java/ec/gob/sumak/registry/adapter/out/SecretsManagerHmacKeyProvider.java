@@ -49,7 +49,7 @@ public final class SecretsManagerHmacKeyProvider implements HmacKeyProvider {
     Loaded current = current();
     try {
       Mac mac = Mac.getInstance(ALGORITHM);
-      mac.init(new SecretKeySpec(current.pepper(), ALGORITHM));
+      mac.init(current.key());
       return HexFormat.of()
           .formatHex(mac.doFinal(normalizedDocument.getBytes(StandardCharsets.UTF_8)));
     } catch (java.security.GeneralSecurityException e) {
@@ -117,7 +117,10 @@ public final class SecretsManagerHmacKeyProvider implements HmacKeyProvider {
     if (pepper == null || pepper.isBlank() || keyId == null || keyId.isBlank()) {
       throw invalid("KEY_CUSTODY_SECRET_INCOMPLETE", "HMAC pepper secret lacks pepper or key_id");
     }
-    return new Loaded(pepper.getBytes(StandardCharsets.UTF_8), keyId.strip(), expiresAt);
+    return new Loaded(
+        new SecretKeySpec(pepper.getBytes(StandardCharsets.UTF_8), ALGORITHM),
+        keyId.strip(),
+        expiresAt);
   }
 
   private static String text(JsonNode root, String field) {
@@ -136,5 +139,8 @@ public final class SecretsManagerHmacKeyProvider implements HmacKeyProvider {
     return new HmacKeyUnavailableException();
   }
 
-  private record Loaded(byte[] pepper, String keyId, Instant expiresAt) {}
+  /**
+   * Holds the key as a {@link SecretKeySpec} (not a raw array); its toString never shows the key.
+   */
+  private record Loaded(SecretKeySpec key, String keyId, Instant expiresAt) {}
 }
