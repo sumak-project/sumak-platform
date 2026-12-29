@@ -1,25 +1,19 @@
 package ec.gob.sumak.ballot.adapter.out;
 
 import ec.gob.sumak.ballot.application.port.BallotStoreException;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.springframework.dao.DataAccessException;
 
-/** Shared helpers of the JDBC adapters. */
-final class Statements {
-  private Statements() {}
+/** Turns a database failure into the port exception, logging only the failure type. */
+final class StoreGuard {
+  private final Logger log;
 
-  static OffsetDateTime utc(Instant instant) {
-    return instant.atOffset(ZoneOffset.UTC);
+  StoreGuard(Logger log) {
+    this.log = log;
   }
 
-  /**
-   * Runs a statement and turns a database failure into the port exception, without the cause text.
-   */
-  static <T> T run(Logger log, String operation, Supplier<T> statement) {
+  <T> T call(String operation, Supplier<T> statement) {
     try {
       return statement.get();
     } catch (DataAccessException failure) {

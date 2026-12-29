@@ -4,17 +4,17 @@ import ec.gob.sumak.ballot.application.port.SnapshotRepository;
 import ec.gob.sumak.ballot.domain.BallotOptionSnapshot;
 import ec.gob.sumak.ballot.domain.BallotProcessSnapshot;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
-import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** {@code ballot_process_snapshot} and {@code ballot_option_snapshot} over sumak_vote_ballot. */
 public final class PostgresSnapshotRepository implements SnapshotRepository {
-  private static final Logger LOG = LoggerFactory.getLogger(PostgresSnapshotRepository.class);
 
   private final JdbcTemplate jdbc;
+  private final StoreGuard guard = new StoreGuard(LoggerFactory.getLogger(getClass()));
 
   public PostgresSnapshotRepository(JdbcTemplate jdbc) {
     this.jdbc = jdbc;
@@ -22,8 +22,7 @@ public final class PostgresSnapshotRepository implements SnapshotRepository {
 
   @Override
   public Optional<BallotProcessSnapshot> find(UUID processId) {
-    return Statements.run(
-        LOG,
+    return guard.call(
         "store_find_snapshot",
         () -> {
           var options =
@@ -66,8 +65,7 @@ public final class PostgresSnapshotRepository implements SnapshotRepository {
    */
   @Override
   public boolean addIfAbsent(BallotProcessSnapshot snapshot) {
-    return Statements.run(
-        LOG,
+    return guard.call(
         "store_add_snapshot",
         () -> {
           int inserted =
@@ -84,8 +82,8 @@ public final class PostgresSnapshotRepository implements SnapshotRepository {
                   snapshot.publicKey(),
                   snapshot.snapshotHash(),
                   snapshot.signature(),
-                  Statements.utc(snapshot.opensAt()),
-                  Statements.utc(snapshot.closesAt()));
+                  snapshot.opensAt().atOffset(ZoneOffset.UTC),
+                  snapshot.closesAt().atOffset(ZoneOffset.UTC));
           if (inserted == 0) {
             return false;
           }
