@@ -99,6 +99,29 @@ class CheckEligibilityServiceTest {
   }
 
   @Test
+  void nilRuleRefIsDeniedWithoutStoringAValidation() {
+    enroll(DOC, LocalDate.parse("2026-01-01"), null);
+    var nil = new UUID(0L, 0L);
+    var result =
+        service.check(
+            new CheckEligibilityCommand(DOC, Purpose.VOTE, nil, "proof-1", UUID.randomUUID()));
+    assertThat(result.decision()).isEqualTo(EligibilityDecision.DENY);
+    assertThat(result.validationRef()).isEmpty();
+    assertThat(result.expiresAt()).isEmpty();
+    assertThat(validations.byId).isEmpty();
+  }
+
+  @Test
+  void missingProofIsCheckedBeforeRuleRefAndStillStored() {
+    enroll(DOC, LocalDate.parse("2026-01-01"), null);
+    var nil = new UUID(0L, 0L);
+    var result =
+        service.check(new CheckEligibilityCommand(DOC, Purpose.VOTE, nil, " ", UUID.randomUUID()));
+    assertThat(result.decision()).isEqualTo(EligibilityDecision.DENY);
+    assertThat(validations.byId).hasSize(1);
+  }
+
+  @Test
   void padronUnavailableIsPendingAndNeverAllow() {
     enroll(DOC, LocalDate.parse("2026-01-01"), null);
     records.down = true;

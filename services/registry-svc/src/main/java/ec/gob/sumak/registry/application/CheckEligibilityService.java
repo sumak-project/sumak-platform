@@ -72,6 +72,9 @@ public final class CheckEligibilityService {
       if (prior.isPresent()) {
         return replay(prior.get(), digest, command);
       }
+      if (hasProof(command) && isNil(command.ruleRef())) {
+        return rejectRule(command);
+      }
       var record = records.findLatestByDocumentHmac(hmac);
       var validation = decide(command, record);
       return unitOfWork.execute(() -> persist(command, digest, validation));
@@ -82,6 +85,23 @@ public final class CheckEligibilityService {
           .log("registry store failed; answering PENDING for request {}", command.requestKey());
       return pending();
     }
+  }
+
+  private static boolean hasProof(CheckEligibilityCommand command) {
+    return command.proofRef() != null && !command.proofRef().isBlank();
+  }
+
+  private static boolean isNil(UUID ruleRef) {
+    return ruleRef.getMostSignificantBits() == 0L && ruleRef.getLeastSignificantBits() == 0L;
+  }
+
+  /** An invalid rule reference is DENY and stores nothing: rule_ref is NOT NULL in the table. */
+  private EligibilityResult rejectRule(CheckEligibilityCommand command) {
+    LOG.atWarn()
+        .addKeyValue("operation", "check_eligibility")
+        .addKeyValue("error_code", "RULE_REF_INVALID")
+        .log("rule_ref rejected, answering DENY for request {}", command.requestKey());
+    return new EligibilityResult(EligibilityDecision.DENY, Optional.empty(), Optional.empty());
   }
 
   private RegistryValidation decide(
