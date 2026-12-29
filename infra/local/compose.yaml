@@ -14,6 +14,8 @@ x-app-common: &app-common
   networks: [sumak-local]
   profiles: [apps]
   mem_limit: 640m
+  # One-shot: the image HEALTHCHECK probes a web port a migration never opens (SCRUM-402).
+  healthcheck: {disable: true}
   environment: &app-env
     SUMAK_ENV: dev
     SUMAK_LOCAL_REGISTRATION: "true"
@@ -34,6 +36,8 @@ x-app-migration: &app-migration
   networks: [sumak-local]
   profiles: [apps]
   mem_limit: 640m
+  # One-shot: the image HEALTHCHECK probes a web port a migration never opens (SCRUM-402).
+  healthcheck: {disable: true}
 
 networks:
   sumak-local:
