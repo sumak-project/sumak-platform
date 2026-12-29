@@ -52,7 +52,7 @@ class RegistryLocalWiringTest(unittest.TestCase):
     def test_localstack_serves_secrets_manager_and_a_throwaway_pepper_is_created(self):
         self.assertRegex(service("localstack"), r"SERVICES: s3,secretsmanager")
         init = service("registry-pepper-init")
-        self.assertIn("aws secretsmanager create-secret", init)
+        self.assertIn("secretsmanager create-secret", init)
         self.assertIn("describe-secret", init)  # idempotent
         self.assertIn("localstack: {condition: service_healthy}", init)
         self.assertIn("synthetic", init)  # never a real secret

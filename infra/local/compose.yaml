@@ -196,7 +196,17 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - |
-        aws s3api head-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1 || aws s3api create-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null
+        log() { printf '{"level":"%s","service":"media-bucket-init","environment":"local","operation":"create-media-bucket","message":"%s"}\n' "$$1" "$$2" >&2; }
+        # LocalStack can be slow under load: long CLI timeouts, and a bounded retry whose probe sees what a timed-out create already made.
+        T="--cli-connect-timeout 30 --cli-read-timeout 120"
+        ready=0
+        for i in $$(seq 1 30); do
+          if aws $$T s3api head-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1 || aws $$T s3api create-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1; then ready=1; break; fi
+          log WARN "media bucket not ready yet, attempt $$i of 30"
+          sleep 2
+        done
+        if [ "$$ready" != 1 ]; then log ERROR "media bucket not created after 30 attempts"; exit 1; fi
+        log INFO "media bucket ready"
     environment:
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_DEFAULT_REGION: us-east-1
@@ -216,7 +226,17 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - |
-        aws secretsmanager describe-secret --secret-id "$${REGISTRY_PEPPER_SECRET_ID}" >/dev/null 2>&1 || aws secretsmanager create-secret --name "$${REGISTRY_PEPPER_SECRET_ID}" --description "synthetic local pepper, not a real secret" --secret-string '{"key_id":"local-1","pepper":"synthetic-local-pepper-not-a-real-secret"}' >/dev/null
+        log() { printf '{"level":"%s","service":"registry-pepper-init","environment":"local","operation":"create-registry-pepper","message":"%s"}\n' "$$1" "$$2" >&2; }
+        # LocalStack can be slow under load: long CLI timeouts, and a bounded retry whose probe sees what a timed-out create already made.
+        T="--cli-connect-timeout 30 --cli-read-timeout 120"
+        ready=0
+        for i in $$(seq 1 30); do
+          if aws $$T secretsmanager describe-secret --secret-id "$${REGISTRY_PEPPER_SECRET_ID}" >/dev/null 2>&1 || aws $$T secretsmanager create-secret --name "$${REGISTRY_PEPPER_SECRET_ID}" --description "synthetic local pepper, not a real secret" --secret-string '{"key_id":"local-1","pepper":"synthetic-local-pepper-not-a-real-secret"}' >/dev/null 2>&1; then ready=1; break; fi
+          log WARN "registry pepper secret not ready yet, attempt $$i of 30"
+          sleep 2
+        done
+        if [ "$$ready" != 1 ]; then log ERROR "registry pepper secret not created after 30 attempts"; exit 1; fi
+        log INFO "registry pepper secret ready"
     environment:
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_DEFAULT_REGION: us-east-1
