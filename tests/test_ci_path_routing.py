@@ -74,6 +74,14 @@ class PathRoutingTest(unittest.TestCase):
             self.assertIn(":services:vote-eligibility-svc:check", result["gradle_tasks"].split())
             self.assertEqual(result["blocked"], "false")
 
+    def test_repository_vote_tally_contract_routes_the_vote_tally_service(self):
+        with patch.object(detect_changes, "ROUTING_CONFIG",
+                          Path(__file__).resolve().parents[1] / "config/ci/path-routing.json"), \
+                patch.object(detect_changes, "REPOSITORY", Path(__file__).resolve().parents[1]):
+            result = detect_changes.route(["contracts/protobuf/votetally/v1/vote_tally_service.proto"])
+            self.assertIn(":services:vote-tally-svc:check", result["gradle_tasks"].split())
+            self.assertEqual(result["blocked"], "false")
+
     def test_repository_budget_contracts_route_the_budget_service(self):
         with patch.object(detect_changes, "ROUTING_CONFIG",
                           Path(__file__).resolve().parents[1] / "config/ci/path-routing.json"), \
