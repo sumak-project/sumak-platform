@@ -1,0 +1,11 @@
+# One-off schema migration: migrates sumak_vote_ballot and exits.
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+    locations: ${BALLOT_FLYWAY_LOCATIONS:classpath:db/migration}
+    user: ${BALLOT_DB_MIGRATION_USERNAME}
+    password: ${BALLOT_DB_MIGRATION_PASSWORD}
+    init-sqls:
+      - SET ROLE ballot_owner
