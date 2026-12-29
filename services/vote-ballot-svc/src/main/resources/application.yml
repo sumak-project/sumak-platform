@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: vote-ballot-svc
+  datasource:
+    url: ${BALLOT_DB_URL}
+    username: ${BALLOT_DB_USERNAME}
+    password: ${BALLOT_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  ballot:
+    grpc:
+      enabled: ${BALLOT_GRPC_ENABLED:true}
+      port: ${BALLOT_GRPC_PORT:9090}
+      shutdown-grace: ${BALLOT_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of vote-eligibility-svc. Empty: every call is refused.
+      service-token: ${BALLOT_GRPC_SERVICE_TOKEN:}
+
+management:
+  # ADR-0008: nothing is exported from the urna.
+  tracing:
+    enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState

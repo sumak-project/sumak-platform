@@ -119,6 +119,9 @@
     "contracts/protobuf/votetally/v1/vote_tally_service.proto": [
       ":services:vote-tally-svc"
     ],
+    "contracts/protobuf/ballot/v1/ballot_service.proto": [
+      ":services:vote-ballot-svc"
+    ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
       ":platform:bff-admin",
       ":services:incident-svc"
