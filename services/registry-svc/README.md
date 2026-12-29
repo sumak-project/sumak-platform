@@ -35,8 +35,8 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
   `registry_validation.request_key UNIQUE`. Same key and content replays the stored answer without re-evaluating; other
   content is `FAILED_PRECONDITION` (`IDEMPOTENCY_CONFLICT`). Concurrent same-key calls produce one row.
 - The document is normalized (no spaces/hyphens, upper case, 5-20 letters or digits), then only its HMAC through the
-  `HmacKeyProvider` port is used. It is never logged, traced or stored. The production custody adapter (pepper in Secrets
-  Manager/KMS) is NOT built: `UnavailableHmacKeyProvider` refuses, so a deployed service answers PENDING until that ticket.
+  `HmacKeyProvider` port is used. It is never logged, traced or stored. Custody adapter: see "Key custody (SCRUM-381)"; without
+  `REGISTRY_PEPPER_SECRET_ID` the refuse-all `UnavailableHmacKeyProvider` stays and every check answers PENDING.
 - Flyway `V2__create_registry_validation.sql`: append-only `registry_validation` (trigger blocks UPDATE/DELETE), UNIQUE
   `request_key`, CHECKs on purpose, decision, ALLOW needs record and expiry, expiry after check.
 - Adapters: `adapter.in` gRPC (`RegistryEligibilityGrpcService`, credential interceptor, error mapper with fixed
@@ -49,9 +49,30 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
 `REGISTRY_DB_URL`, `REGISTRY_DB_USERNAME`, `REGISTRY_DB_PASSWORD` (runtime role, no DDL). Migrations run with the
 `migration` profile and `REGISTRY_DB_MIGRATION_USERNAME` / `REGISTRY_DB_MIGRATION_PASSWORD` (`SET ROLE registry_owner`).
 
+## Key custody (SCRUM-381, ADR-0025)
+
+- Scope: HMAC pepper only. The cipher (envelope encryption of `document_cipher`/`name_cipher`) moved to SCRUM-383 (import
+  worker), where it is first used.
+- `SecretsManagerHmacKeyProvider` (`adapter.out`) reads one Secrets Manager secret, a JSON document
+  `{"key_id": "...", "pepper": "..."}`, and computes `HMAC-SHA256(pepper, normalized document)` as lowercase hex. The AWS SDK
+  lives only in `adapter.out` (ArchUnit `AWS_SDK_ONLY_IN_OUTBOUND_ADAPTERS`).
+- Fail closed: read failure, timeout, open circuit, blank/malformed secret or missing `pepper`/`key_id` throws
+  `HmacKeyUnavailableException` (answer PENDING). An expired pepper is never served stale. The pepper is cached for a bounded TTL
+  (rotation takes effect within `REGISTRY_PEPPER_CACHE_TTL`).
+- Read goes through `libs/sumak-resilience` (`registry-pepper-read`: idempotent, 2 attempts, circuit breaker, timeout; 4xx is
+  not retried). Logs carry only the non-secret `key_id`, never the pepper, secret body, document or name.
+- Environment (injected only): `REGISTRY_PEPPER_SECRET_ID` (empty = refuse-all default), `REGISTRY_PEPPER_REGION`
+  (or `AWS_REGION`; required when the secret id is set), `REGISTRY_PEPPER_ENDPOINT` (local compatible store only),
+  `REGISTRY_PEPPER_TIMEOUT` (`PT2S`), `REGISTRY_PEPPER_CACHE_TTL` (`PT5M`), `REGISTRY_PEPPER_FAILURE_THRESHOLD` (5),
+  `REGISTRY_PEPPER_OPEN_DURATION` (`PT30S`). Credentials come from the SDK default chain (pod role), never from code.
+- Gaps: the secret, its KMS key and the runtime role permission (`secretsmanager:GetSecretValue` on that secret only) are NOT
+  provisioned (Terraform needs explicit user approval); no integration test against Secrets Manager/LocalStack (`NOT_RUN`);
+  the `HmacKeyProvider` port returns only the HMAC, so the `key_id` is not yet stored with the row (needed with rotation and
+  the import worker, SCRUM-383).
+
 ## Scoped exceptions and defaults to confirm
 
-- Excluded: GraphQL surface, `RequestRegistryImport`, RabbitMQ import worker, events and outbox relay, KMS custody adapter,
+- Excluded: GraphQL surface, `RequestRegistryImport`, RabbitMQ import worker, events and outbox relay, envelope cipher (SCRUM-383),
   batch/media adapters. The domain and ports carry no logs (domain is framework-free by rule); logs live in the use case
   and the adapters.
 - Gaps: `proof_ref` presence is required but its content is not verified (needs the evidence contract); age/minor checks are not applied;

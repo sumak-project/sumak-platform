@@ -5,7 +5,7 @@ import ec.gob.sumak.registry.application.port.HmacKeyProvider;
 import java.time.Clock;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -18,9 +18,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Profile("!migration")
 class PersistenceConfiguration {
 
-  /** Refuse-all default until the KMS-backed custody adapter exists. */
+  /** Refuse-all default while no pepper secret id is injected (see KeyCustodyConfiguration). */
   @Bean
-  @ConditionalOnMissingBean(HmacKeyProvider.class)
+  @ConditionalOnExpression("'${sumak.registry.key-custody.secret-id:}'.trim() == ''")
   HmacKeyProvider hmacKeyProvider() {
     return new UnavailableHmacKeyProvider();
   }

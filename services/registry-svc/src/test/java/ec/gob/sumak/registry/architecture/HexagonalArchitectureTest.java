@@ -40,10 +40,21 @@ class HexagonalArchitectureTest {
               "org.springframework..",
               "io.grpc..",
               "com.google.protobuf..",
+              "software.amazon.awssdk..",
               "org.apache.kafka..",
               "java.sql..",
               "tools.jackson..",
               "ec.gob.sumak.contracts..");
+
+  /** The cloud SDK is isolated in the outbound adapters (key custody, ADR-0025). */
+  @ArchTest
+  static final ArchRule AWS_SDK_ONLY_IN_OUTBOUND_ADAPTERS =
+      noClasses()
+          .that()
+          .resideOutsideOfPackage(ROOT + ".adapter.out..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("software.amazon.awssdk..");
 
   @ArchTest
   static final ArchRule INBOUND_DOES_NOT_USE_OUTBOUND =
