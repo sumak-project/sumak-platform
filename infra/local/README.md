@@ -103,6 +103,8 @@ Host ports: budget HTTP/gRPC 18109/19109, works 18110/19110, DynamoDB Local 1800
 
 `registry-svc` (SCRUM-396): database `sumak_registry` (`business-db-init`, roles `registry_owner/_migration/_runtime`), no Kafka. The HMAC pepper is a throwaway synthetic secret `sumak/local/registry/pepper` created in LocalStack Secrets Manager by `registry-pepper-init`; `REGISTRY_GRPC_SERVICE_TOKEN` and `REGISTRY_IMPORT_SERVICE_TOKEN` are local-only values from `.env.example`. HTTP/gRPC 18112/19112. Smoke: health, migration, role isolation, `CheckEligibility` DENY for an unknown document, and Unauthenticated without credential.
 
+`vote-eligibility-svc` (SCRUM-400): database `sumak_vote_eligibility` (`business-db-init`, roles `vote_eligibility_owner/_migration/_runtime`), no Kafka (the service emits no event yet); `VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN` is a local-only value from `.env.example`. HTTP/gRPC 18113/19113. Smoke: health, migration, role isolation, `CreateVoteProcess` refused with Unauthenticated without credential and accepted with it. `vote-ballot-svc` and `vote-tally-svc` are wired in a follow-up once merged (the urna gets no OTel wiring, ADR-0008).
+
 Consumer flags, OFF by default in every environment (compose defaults `false`; QA never sets them):
 
 | Flag | Service | Effect when `true` |
