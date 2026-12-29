@@ -1,16 +1,25 @@
 package ec.gob.sumak.registry.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Versioned batch of an authorized voter roll. Immutable: every transition returns a new batch with
  * {@code rowVersion} incremented, so the persistence adapter can update conditionally. Counts are
  * set when the batch is validated and obey {@code accepted + rejected <= rowCount}.
+ *
+ * <p>A worker takes a batch with {@link #claim}: a lease (worker id and expiry) that only exists
+ * while the batch is RECEIVED, so a crashed worker loses it when the lease expires. {@code
+ * attempts} counts claims. A rejected batch carries a short upper-case reason code, never row data.
  */
 public final class RegistryImportBatch {
+  private static final Pattern REASON_CODE = Pattern.compile("[A-Z][A-Z0-9_]{0,39}");
+
   private final UUID id;
   private final String sourceSystem;
   private final String externalKey;
@@ -24,7 +33,12 @@ public final class RegistryImportBatch {
   private final Instant createdAt;
   private final Instant updatedAt;
   private final long rowVersion;
+  private final String claimedBy;
+  private final Instant leaseUntil;
+  private final int attempts;
+  private final String rejectReason;
 
+  @SuppressWarnings("java:S107") // one parameter per stored column
   private RegistryImportBatch(
       UUID id,
       String sourceSystem,
@@ -38,7 +52,11 @@ public final class RegistryImportBatch {
       BatchStatus status,
       Instant createdAt,
       Instant updatedAt,
-      long rowVersion) {
+      long rowVersion,
+      String claimedBy,
+      Instant leaseUntil,
+      int attempts,
+      String rejectReason) {
     this.id = Objects.requireNonNull(id, "id");
     this.sourceSystem = Checks.text(sourceSystem, "sourceSystem", 80);
     this.externalKey = Checks.text(externalKey, "externalKey", 120);
@@ -56,6 +74,28 @@ public final class RegistryImportBatch {
       throw new InvalidRegistryDataException("rowVersion must be positive");
     }
     this.rowVersion = rowVersion;
+    if ((claimedBy == null) != (leaseUntil == null)) {
+      throw new InvalidRegistryDataException("claimedBy and leaseUntil are set together");
+    }
+    if (claimedBy != null) {
+      Checks.text(claimedBy, "claimedBy", 80);
+      if (status != BatchStatus.RECEIVED) {
+        throw new InvalidRegistryDataException("only a RECEIVED batch can hold a lease");
+      }
+    }
+    if (attempts < 0) {
+      throw new InvalidRegistryDataException("attempts must not be negative");
+    }
+    if ((rejectReason != null) != (status == BatchStatus.REJECTED)) {
+      throw new InvalidRegistryDataException("a reason code goes with REJECTED and only with it");
+    }
+    if (rejectReason != null) {
+      checkReason(rejectReason);
+    }
+    this.claimedBy = claimedBy;
+    this.leaseUntil = leaseUntil;
+    this.attempts = attempts;
+    this.rejectReason = rejectReason;
   }
 
   /** A new batch in RECEIVED with zero counts. */
@@ -80,7 +120,11 @@ public final class RegistryImportBatch {
         BatchStatus.RECEIVED,
         now,
         now,
-        1);
+        1,
+        null,
+        null,
+        0,
+        null);
   }
 
   /** Rebuilds a stored batch; invariants are checked again. */
@@ -98,7 +142,11 @@ public final class RegistryImportBatch {
       BatchStatus status,
       Instant createdAt,
       Instant updatedAt,
-      long rowVersion) {
+      long rowVersion,
+      String claimedBy,
+      Instant leaseUntil,
+      int attempts,
+      String rejectReason) {
     return new RegistryImportBatch(
         id,
         sourceSystem,
@@ -112,36 +160,112 @@ public final class RegistryImportBatch {
         status,
         createdAt,
         updatedAt,
-        rowVersion);
+        rowVersion,
+        claimedBy,
+        leaseUntil,
+        attempts,
+        rejectReason);
   }
 
-  /** RECEIVED -> VALIDATED, recording the row counts. */
+  /**
+   * Takes the batch for a worker: only from RECEIVED and only when no lease is active at {@code
+   * now} (none, or expired). Counts an attempt.
+   */
+  public RegistryImportBatch claim(String workerId, Instant now, Duration leaseDuration) {
+    Objects.requireNonNull(now, "now");
+    Objects.requireNonNull(leaseDuration, "leaseDuration");
+    Checks.text(workerId, "workerId", 80);
+    if (leaseDuration.isZero() || leaseDuration.isNegative()) {
+      throw new InvalidRegistryDataException("leaseDuration must be positive");
+    }
+    requireStatus(BatchStatus.RECEIVED, "CLAIM");
+    if (leaseUntil != null && leaseUntil.isAfter(now)) {
+      throw new LeaseHeldException("the batch lease is still active");
+    }
+    return copy(
+        status,
+        rowCount,
+        acceptedCount,
+        rejectedCount,
+        now,
+        workerId,
+        now.plus(leaseDuration),
+        attempts + 1,
+        null);
+  }
+
+  /** Gives the lease back (RECEIVED only, by its holder); the attempt stays counted. */
+  public RegistryImportBatch release(String workerId, Instant now) {
+    Objects.requireNonNull(now, "now");
+    Checks.text(workerId, "workerId", 80);
+    requireStatus(BatchStatus.RECEIVED, "RELEASE");
+    if (!workerId.equals(claimedBy)) {
+      throw new LeaseHeldException("the batch lease is not held by this worker");
+    }
+    return copy(status, rowCount, acceptedCount, rejectedCount, now, null, null, attempts, null);
+  }
+
+  /** RECEIVED -> VALIDATED, recording the row counts and ending the lease. */
   public RegistryImportBatch validated(int rows, int accepted, int rejected, Instant now) {
-    requireStatus(BatchStatus.RECEIVED, BatchStatus.VALIDATED);
+    requireStatus(BatchStatus.RECEIVED, BatchStatus.VALIDATED.name());
     checkCounts(rows, accepted, rejected);
-    return next(BatchStatus.VALIDATED, rows, accepted, rejected, now);
+    return copy(BatchStatus.VALIDATED, rows, accepted, rejected, now, null, null, attempts, null);
   }
 
   /** VALIDATED -> ACTIVE. */
   public RegistryImportBatch activated(Instant now) {
-    requireStatus(BatchStatus.VALIDATED, BatchStatus.ACTIVE);
-    return next(BatchStatus.ACTIVE, rowCount, acceptedCount, rejectedCount, now);
+    requireStatus(BatchStatus.VALIDATED, BatchStatus.ACTIVE.name());
+    return copy(
+        BatchStatus.ACTIVE,
+        rowCount,
+        acceptedCount,
+        rejectedCount,
+        now,
+        null,
+        null,
+        attempts,
+        null);
   }
 
-  /** VALIDATED -> REJECTED. */
-  public RegistryImportBatch rejected(Instant now) {
-    requireStatus(BatchStatus.VALIDATED, BatchStatus.REJECTED);
-    return next(BatchStatus.REJECTED, rowCount, acceptedCount, rejectedCount, now);
+  /** VALIDATED -> REJECTED with a short upper-case reason code (for example COUNT_MISMATCH). */
+  public RegistryImportBatch rejected(String reasonCode, Instant now) {
+    requireStatus(BatchStatus.VALIDATED, BatchStatus.REJECTED.name());
+    checkReason(Objects.requireNonNull(reasonCode, "reasonCode"));
+    return copy(
+        BatchStatus.REJECTED,
+        rowCount,
+        acceptedCount,
+        rejectedCount,
+        now,
+        null,
+        null,
+        attempts,
+        reasonCode);
   }
 
-  private void requireStatus(BatchStatus expected, BatchStatus target) {
+  private void requireStatus(BatchStatus expected, String target) {
     if (status != expected) {
-      throw new InvalidTransitionException(status.name(), target.name());
+      throw new InvalidTransitionException(status.name(), target);
     }
   }
 
-  private RegistryImportBatch next(
-      BatchStatus target, int rows, int accepted, int rejected, Instant now) {
+  private static void checkReason(String reasonCode) {
+    if (!REASON_CODE.matcher(reasonCode).matches()) {
+      throw new InvalidRegistryDataException("reasonCode must be an upper-case code of 1-40");
+    }
+  }
+
+  @SuppressWarnings("java:S107") // one argument per changing column
+  private RegistryImportBatch copy(
+      BatchStatus target,
+      int rows,
+      int accepted,
+      int rejected,
+      Instant now,
+      String newClaimedBy,
+      Instant newLeaseUntil,
+      int newAttempts,
+      String newRejectReason) {
     return new RegistryImportBatch(
         id,
         sourceSystem,
@@ -155,7 +279,11 @@ public final class RegistryImportBatch {
         target,
         createdAt,
         Objects.requireNonNull(now, "now"),
-        rowVersion + 1);
+        rowVersion + 1,
+        newClaimedBy,
+        newLeaseUntil,
+        newAttempts,
+        newRejectReason);
   }
 
   private static void checkCounts(int rows, int accepted, int rejected) {
@@ -217,6 +345,23 @@ public final class RegistryImportBatch {
 
   public long rowVersion() {
     return rowVersion;
+  }
+
+  /** Worker holding the lease; the id is a technical name, never logged with row data. */
+  public Optional<String> claimedBy() {
+    return Optional.ofNullable(claimedBy);
+  }
+
+  public Optional<Instant> leaseUntil() {
+    return Optional.ofNullable(leaseUntil);
+  }
+
+  public int attempts() {
+    return attempts;
+  }
+
+  public Optional<String> rejectReason() {
+    return Optional.ofNullable(rejectReason);
   }
 
   @Override

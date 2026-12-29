@@ -49,7 +49,8 @@ class RegistryImportBatchTest {
 
   @Test
   void validatedBatchCanBeRejected() {
-    var rejected = received().validated(5, 0, 5, NOW).rejected(NOW.plusSeconds(1));
+    var rejected =
+        received().validated(5, 0, 5, NOW).rejected("COUNT_MISMATCH", NOW.plusSeconds(1));
     assertThat(rejected.status()).isEqualTo(BatchStatus.REJECTED);
   }
 
@@ -64,17 +65,19 @@ class RegistryImportBatchTest {
   void rejectsInvalidTransitions() {
     var batch = received();
     assertThatThrownBy(() -> batch.activated(NOW)).isInstanceOf(InvalidTransitionException.class);
-    assertThatThrownBy(() -> batch.rejected(NOW)).isInstanceOf(InvalidTransitionException.class);
+    assertThatThrownBy(() -> batch.rejected("COUNT_MISMATCH", NOW))
+        .isInstanceOf(InvalidTransitionException.class);
 
     var validated = batch.validated(1, 1, 0, NOW);
     assertThatThrownBy(() -> validated.validated(1, 1, 0, NOW))
         .isInstanceOf(InvalidTransitionException.class);
 
     var active = validated.activated(NOW);
-    assertThatThrownBy(() -> active.rejected(NOW)).isInstanceOf(InvalidTransitionException.class);
+    assertThatThrownBy(() -> active.rejected("COUNT_MISMATCH", NOW))
+        .isInstanceOf(InvalidTransitionException.class);
     assertThatThrownBy(() -> active.activated(NOW)).isInstanceOf(InvalidTransitionException.class);
 
-    var rejected = validated.rejected(NOW);
+    var rejected = validated.rejected("COUNT_MISMATCH", NOW);
     assertThatThrownBy(() -> rejected.activated(NOW))
         .isInstanceOf(InvalidTransitionException.class);
   }
@@ -133,7 +136,11 @@ class RegistryImportBatchTest {
                     BatchStatus.VALIDATED,
                     NOW,
                     NOW,
-                    2))
+                    2,
+                    null,
+                    null,
+                    0,
+                    null))
         .isInstanceOf(InvalidRegistryDataException.class);
   }
 }

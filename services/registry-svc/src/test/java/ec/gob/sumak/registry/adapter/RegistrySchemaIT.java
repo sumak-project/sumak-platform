@@ -13,7 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
-/** V1 constraints over real PostgreSQL (needs Docker; synthetic values only). */
+/** V1 and V3 constraints over real PostgreSQL (needs Docker; synthetic values only). */
 class RegistrySchemaIT {
   private static PostgreSQLContainer<?> postgres;
   private static JdbcTemplate jdbc;
@@ -104,6 +104,78 @@ class RegistrySchemaIT {
   @Test
   void recordRequiresAnExistingBatch() {
     assertThatThrownBy(() -> record(UUID.randomUUID(), "e".repeat(64), "2026-12-01", null))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void v3LeaseColumnsDefaultToNoLeaseAndZeroAttempts() {
+    batch("lease-defaults", 0, 0, 0);
+    var row =
+        jdbc.queryForMap(
+            "SELECT claimed_by, lease_until, attempts, reject_reason FROM registry_import_batch"
+                + " WHERE external_key = 'lease-defaults'");
+    assertThat(row.get("claimed_by")).isNull();
+    assertThat(row.get("lease_until")).isNull();
+    assertThat(row.get("reject_reason")).isNull();
+    assertThat(row.get("attempts")).isEqualTo(0);
+  }
+
+  @Test
+  void v3LeaseChecksHoldOverPostgres() {
+    batch("lease-ok", 0, 0, 0);
+    jdbc.update(
+        "UPDATE registry_import_batch SET claimed_by = 'worker-1', lease_until = now(),"
+            + " attempts = 1 WHERE external_key = 'lease-ok'");
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE registry_import_batch SET claimed_by = 'w', lease_until = NULL"
+                        + " WHERE external_key = 'lease-ok'"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE registry_import_batch SET attempts = -1 WHERE external_key = 'lease-ok'"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE registry_import_batch SET status = 'VALIDATED'"
+                        + " WHERE external_key = 'lease-ok'"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE registry_import_batch SET reject_reason = 'COUNT_MISMATCH'"
+                        + " WHERE external_key = 'lease-ok'"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void v3KeyIdAndCipherVersionAreNullableAndPaired() {
+    var id = batch("key-id", 1, 1, 0);
+    record(id, "f".repeat(64), "2026-12-01", null);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT key_id FROM registry_record WHERE document_hmac = ?",
+                String.class,
+                "f".repeat(64)))
+        .isNull();
+    jdbc.update(
+        "UPDATE registry_record SET key_id = 'key-1', cipher_version = 1"
+            + " WHERE document_hmac = ?",
+        "f".repeat(64));
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE registry_record SET cipher_version = NULL WHERE document_hmac = ?",
+                    "f".repeat(64)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE registry_record SET cipher_version = 0 WHERE document_hmac = ?",
+                    "f".repeat(64)))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 }
