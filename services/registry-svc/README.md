@@ -17,6 +17,21 @@ Data model: `docs/10_Datos/registry-svc.md` (database `sumak_registry`). Synthet
 - OpenTelemetry bootstrap through `libs/sumak-observability` (OTLP to the Collector only) and JSON logging
   (`logback.xml`, `libs/sumak-logging`).
 
+## Import batch lease and V3 schema (SCRUM-383, first slice)
+
+- Domain: `RegistryImportBatch.claim(workerId, now, leaseDuration)` works only from `RECEIVED` and only when no lease is
+  active (none, or expired at `now`); it counts an attempt. `release(workerId, now)` gives the lease back (holder only).
+  `validated(...)` ends the lease; `rejected(reasonCode, now)` (VALIDATED -> REJECTED) needs a short upper-case code.
+  Lease conflicts throw `LeaseHeldException`; wrong states throw `InvalidTransitionException`. No new states.
+- Flyway `V3__add_batch_lease_and_record_key_id.sql` (forward-only, V1/V2 untouched): `registry_import_batch` gets
+  `claimed_by`, `lease_until`, `attempts` (default 0), `reject_reason`, with pair/status/non-negative CHECKs and
+  an index `(status, lease_until)`; `registry_record` gets NULLABLE `key_id` and `cipher_version` (set together).
+  They stay nullable until the envelope cipher fills them; tightening is a later migration.
+- Not in this slice: the `BatchRepository` JDBC adapter (so lease columns are not mapped yet), gRPC `RequestRegistryImport`,
+  the RabbitMQ worker, the cipher/KMS and Terraform. The domain carries no logs by rule; the worker use case will log.
+- Validation: unit tests `RegistryImportBatchLeaseTest`, `RegistryBatchLeaseSchemaTest`; PostgreSQL checks in
+  `RegistrySchemaIT` (needs Docker, `NOT_RUN` where Docker is unavailable).
+
 ## CheckEligibility (SCRUM-380)
 
 - Contract: `contracts/protobuf/registry/v1/registry_service.proto`, `sumak.registry.v1.RegistryEligibility/CheckEligibility`
