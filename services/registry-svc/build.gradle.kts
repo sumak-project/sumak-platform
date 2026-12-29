@@ -28,6 +28,11 @@ dependencies {
         // Patched transitive gRPC Guava (CVE-2026-102554)
         implementation("com.google.guava:guava:33.7.2-jre")
     }
+    // Key custody (SCRUM-381): Secrets Manager through the AWS SDK v2; the SDK is used only by adapter.out.
+    implementation(platform("software.amazon.awssdk:bom:2.61.7"))
+    implementation("software.amazon.awssdk:secretsmanager") {
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
     implementation(project(":libs:sumak-logging"))
     implementation(project(":libs:sumak-service-support"))
     implementation(project(":libs:sumak-messaging"))

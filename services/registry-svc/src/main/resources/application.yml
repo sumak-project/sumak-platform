@@ -23,6 +23,15 @@ sumak:
       shutdown-grace: ${REGISTRY_GRPC_SHUTDOWN_GRACE:PT10S}
       # Service credential of the callers (identity, vote-eligibility, incident). Empty: every call is refused.
       service-token: ${REGISTRY_GRPC_SERVICE_TOKEN:}
+    key-custody:
+      # Empty: refuse-all custody (every check answers PENDING). Set: pepper read from Secrets Manager.
+      secret-id: ${REGISTRY_PEPPER_SECRET_ID:}
+      region: ${REGISTRY_PEPPER_REGION:${AWS_REGION:}}
+      endpoint: ${REGISTRY_PEPPER_ENDPOINT:}
+      timeout: ${REGISTRY_PEPPER_TIMEOUT:PT2S}
+      cache-ttl: ${REGISTRY_PEPPER_CACHE_TTL:PT5M}
+      failure-threshold: ${REGISTRY_PEPPER_FAILURE_THRESHOLD:5}
+      open-duration: ${REGISTRY_PEPPER_OPEN_DURATION:PT30S}
     eligibility:
       # How long an ALLOW may be relied on by the caller.
       validity: ${REGISTRY_ELIGIBILITY_VALIDITY:PT5M}
