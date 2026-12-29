@@ -164,6 +164,21 @@ class LocalComposeStackTest(unittest.TestCase):
     def test_parish_seed_is_opt_in(self):
         self.assertIn("GEO_FLYWAY_LOCATIONS: ${GEO_FLYWAY_LOCATIONS:-classpath:db/migration}", self._service("geo-migration"))
 
+    def test_keycloak_one_shots_retry_the_admin_login(self):
+        # SCRUM-403: under CPU starvation the first admin token request is aborted (HTTP 401); the login must be retried.
+        root = LOCAL.parents[1]
+        sources = {
+            "keycloak-events-init": self._service("keycloak-events-init"),
+            "apply-flow.sh": (root / "infra/keycloak/session-spi/scripts/apply-flow.sh").read_text(),
+            "local-admins-keycloak.sh": (LOCAL / "seed/local-admins-keycloak.sh").read_text(),
+            "ad-staff-keycloak.sh": (LOCAL / "seed/ad-staff-keycloak.sh").read_text(),
+        }
+        for name, text in sources.items():
+            self.assertIn("seq 1 30", text, name)
+            self.assertIn("sleep 3", text, name)
+            self.assertRegex(text, r"(?i)ERROR", name)  # leveled log when the budget is spent
+            self.assertEqual(text.count("config credentials"), 1, name)  # one login, inside the retry loop
+
     def test_collector_is_otlp_only_and_has_no_vendor_sdk_backend(self):
         config = (LOCAL / "otel" / "collector.yaml").read_text()
         self.assertIn("otlp:", config)
