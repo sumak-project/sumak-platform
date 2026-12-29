@@ -8,26 +8,29 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.springframework.dao.DataAccessException;
 
-/** Shared helpers of the JDBC adapters. */
+/** Helpers shared by the JDBC adapters of vote-tally-svc. */
 final class Statements {
   private Statements() {}
 
   static OffsetDateTime utc(Instant instant) {
-    return instant.atOffset(ZoneOffset.UTC);
+    return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
   }
 
-  /**
-   * Runs a statement and turns a database failure into the port exception, without the cause text.
-   */
+  /** Runs one statement; a database failure becomes the port exception and drops the cause text. */
   static <T> T run(Logger log, String operation, Supplier<T> statement) {
     try {
       return statement.get();
     } catch (DataAccessException failure) {
-      log.atError()
-          .addKeyValue("operation", operation)
-          .addKeyValue("error_code", "STORE_UNAVAILABLE")
-          .log("vote-tally store failed: {}", failure.getClass().getSimpleName());
-      throw new TallyStoreException(failure);
+      throw unavailable(log, operation, failure);
     }
+  }
+
+  private static TallyStoreException unavailable(
+      Logger log, String operation, DataAccessException failure) {
+    log.atError()
+        .addKeyValue("operation", operation)
+        .addKeyValue("error_code", "STORE_UNAVAILABLE")
+        .log("vote-tally store failed: {}", failure.getClass().getSimpleName());
+    return new TallyStoreException(failure);
   }
 }
