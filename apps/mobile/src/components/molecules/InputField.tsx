@@ -10,9 +10,13 @@ interface InputFieldProps extends TextInputProps {
   label: string;
   icon?: IconName;
   isPassword?: boolean;
+  /** Always-visible hint under the input (recognition over recall). */
+  helper?: string;
+  /** Field-level error shown under the input; also marks the border. */
+  error?: string;
 }
 
-export function InputField({ label, icon, isPassword, ...props }: InputFieldProps) {
+export function InputField({ label, icon, isPassword, helper, error, ...props }: InputFieldProps) {
   const { colors, fs } = useTheme();
   const { t } = useI18n();
   const [hidden, setHidden] = useState(Boolean(isPassword));
@@ -25,7 +29,7 @@ export function InputField({ label, icon, isPassword, ...props }: InputFieldProp
           alignItems: 'center',
           minHeight: controlHeight,
           backgroundColor: colors.surfaceSunken,
-          borderColor: colors.border,
+          borderColor: error ? colors.dangerText : colors.border,
           borderWidth: 1,
           borderRadius: radius.md,
           paddingHorizontal: space[3],
@@ -35,6 +39,7 @@ export function InputField({ label, icon, isPassword, ...props }: InputFieldProp
         {icon && <Icon name={icon} color={colors.textMuted} />}
         <TextInput
           accessibilityLabel={label}
+          accessibilityHint={error ?? helper}
           secureTextEntry={hidden}
           placeholderTextColor={colors.textMuted}
           style={{ flex: 1, color: colors.text, fontSize: fs('md'), paddingVertical: space[2] }}
@@ -51,6 +56,11 @@ export function InputField({ label, icon, isPassword, ...props }: InputFieldProp
           </Pressable>
         )}
       </View>
+      {error ? (
+        <Typography variant="caption" tone="danger" accessibilityLiveRegion="polite">{error}</Typography>
+      ) : helper ? (
+        <Typography variant="caption" tone="muted">{helper}</Typography>
+      ) : null}
     </View>
   );
 }
