@@ -29,6 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch the public QA certificate
+        if: ${{ !inputs.preview }}
         env:
           ORIGIN: ${{ inputs.web_origin }}
         run: |
@@ -54,7 +55,9 @@ jobs:
           SUMAK_QA_API_URL: ${{ inputs.web_origin }}
           EXPO_PUBLIC_PREVIEW: ${{ inputs.preview && '1' || '0' }}
         run: |
-          SUMAK_QA_CA="$RUNNER_TEMP/tls/qa.crt" scripts/dev/build-apk.sh qa
+          # The design preview needs no network, so it carries no QA certificate and works with QA down.
+          if [[ "$EXPO_PUBLIC_PREVIEW" == 1 ]]; then scripts/dev/build-apk.sh qa
+          else SUMAK_QA_CA="$RUNNER_TEMP/tls/qa.crt" scripts/dev/build-apk.sh qa; fi
       - name: Publish the APK as a pre-release asset
         env:
           GH_TOKEN: ${{ github.token }}
