@@ -92,7 +92,7 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (result: SignInResult)
             {error && <Notice tone="danger">{t(error)}</Notice>}
             <Button title={t('login_button')} loading={loading} onPress={submit} />
             {(!APP_ENV || APP_ENV === 'qa') && (
-              <Button title={t('register')} variant="secondary" disabled={loading} onPress={() => {
+              <Button title={t('login_no_account')} variant="link" disabled={loading} onPress={() => {
                 setPassword('');
                 setError(null);
                 setRegistered(false);

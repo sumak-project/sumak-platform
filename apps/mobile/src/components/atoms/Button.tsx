@@ -8,7 +8,7 @@ import { Typography } from './Typography';
 interface ButtonProps {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'link';
   icon?: IconName;
   loading?: boolean;
   disabled?: boolean;
@@ -17,7 +17,7 @@ interface ButtonProps {
 export function Button({ title, onPress, variant = 'primary', icon, loading, disabled }: ButtonProps) {
   const { colors } = useTheme();
   const filled = variant === 'primary';
-  const foreground = filled ? colors.onPrimary : colors.primary;
+  const foreground = filled ? colors.onPrimary : variant === 'link' ? colors.link : colors.primary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -38,7 +38,10 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
       ) : (
         <View style={styles.row}>
           {icon && <Icon name={icon} color={foreground} />}
-          <Typography variant="body" tone={filled ? 'onPrimary' : 'primary'} style={{ fontWeight: '600' }}>
+          <Typography variant="body" tone={filled ? 'onPrimary' : 'primary'}
+            style={variant === 'link'
+              ? { color: foreground, fontWeight: '500', textDecorationLine: 'underline' }
+              : { fontWeight: '600' }}>
             {title}
           </Typography>
         </View>

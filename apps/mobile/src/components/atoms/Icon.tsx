@@ -23,6 +23,7 @@ const GLYPHS = {
   location: 'location-outline',
   chevronDown: 'chevron-down',
   circleOutline: 'ellipse-outline',
+  chevronRight: 'chevron-forward',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;
