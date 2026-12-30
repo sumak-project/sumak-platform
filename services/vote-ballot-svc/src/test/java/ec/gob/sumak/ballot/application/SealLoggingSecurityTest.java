@@ -45,7 +45,7 @@ class SealLoggingSecurityTest {
   @Test
   void sealLogsNeverCarryBallotDigestsKeysOrTheSnapshotHash() {
     var snapshots = new FakeSnapshots();
-    var process = UUID.randomUUID();
+    var process = UUID.fromString("11111111-1111-4111-8111-111111111111");
     var closes = Instant.parse("2027-02-01T20:00:00Z");
     snapshots.addIfAbsent(
         BallotProcessSnapshot.install(

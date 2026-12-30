@@ -195,7 +195,10 @@ public class SealBallotSetServiceTest {
   @Test
   void sealEmitsOneAggregateOnlyEventWithoutBallotData() {
     install();
-    ballots.digests.add(new byte[] {7});
+    ballots.digests.add(
+        new byte[] {
+          (byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, 0x5A, 0x17, (byte) 0xD0, 0x0D
+        });
     var receipt = service.seal(command(UUID.randomUUID(), HASH));
     var event = outbox.events.get(0);
     assertThat(event.eventType()).isEqualTo("BallotSetSealed");
@@ -207,7 +210,7 @@ public class SealBallotSetServiceTest {
         .contains("\"manifestHash\":\"" + receipt.manifestHash() + "\"")
         .contains("\"ballotCount\":1")
         .doesNotContain("digest")
-        .doesNotContain("07");
+        .doesNotContain("cafebabe5a17d00d");
   }
 
   @Test
