@@ -476,6 +476,20 @@ class DeployTest(unittest.TestCase):
             if c[0][:2] == ["kubectl", "patch"]:
                 self.assertEqual(c[0][-2:], ["--patch-file", "/dev/stdin"])
 
+    def test_qa_identity_gets_a_generated_gad_reference_key_and_prod_does_not(self):
+        make_repo(self.root)
+        fake = Fake(present={"secret/keycloak-secrets", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="identity-svc")
+        patched = [json.loads(c[1]) for c in fake.calls
+                   if c[0][:2] == ["kubectl", "patch"] and "identity-svc-db" in c[0] and c[1]]
+        keys = [k for p in patched for k in (p.get("stringData") or {})]
+        self.assertIn(deploy.GAD_REFERENCE_KEY, keys)
+
+        make_repo(self.root, env="prod")
+        prod = Fake(account="444455556666")
+        run(self.root, prod, env=PROD, account="444455556666", only="identity-svc")
+        self.assertNotIn(deploy.GAD_REFERENCE_KEY, json.dumps([c[1] for c in prod.calls if c[1]]))
+
     def test_generated_secrets_only_add_missing_keys(self):
         make_repo(self.root)
         fake = Fake(present={"secret/rabbitmq-secrets", "secret/keycloak-secrets", "secret/grpc-service-tokens"})

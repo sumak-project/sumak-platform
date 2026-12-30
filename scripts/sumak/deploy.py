@@ -31,6 +31,7 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
+GAD_REFERENCE_KEY = "SUMAK_IDENTITY_GAD_REFERENCE_KEY"
 SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc",
             "registry-svc", "vote-ballot-svc", "vote-eligibility-svc", "vote-tally-svc")
 EDGE = ("bff-admin", "api-gateway")
@@ -752,6 +753,9 @@ class Deployer:
                           '"Connect with Telegram" will answer UNAVAILABLE')
             if self.notify:
                 self.telegram_link(component)
+        if key == "identity" and self.name == "qa":
+            # Without this key identity-svc does not register the citizen registration gRPC service (INTERNAL).
+            self.ensure_secret(component, component + "-db", [GAD_REFERENCE_KEY])
         self.copy_keys(component, component + "-db", cfg["copy"])
         helm_extra = self.fcm_secret(component) if component == "notification-svc" else []
 
