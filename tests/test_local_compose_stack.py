@@ -210,6 +210,32 @@ class LocalComposeStackTest(unittest.TestCase):
             self.assertIn(level, helper)
 
     @unittest.skipUnless(shutil.which("docker"), "docker not installed")
+    def test_postgres_connection_budget_fits_every_service(self):
+        """SCRUM-406: all JVM pools plus one-shot migrations must fit max_connections minus a reserve."""
+        pg = re.search(r"^  postgres:\n(.*?)(?=^  \S)", COMPOSE, re.M | re.S).group(1)
+        match = re.search(r"max_connections=(\d+)", pg)
+        self.assertIsNotNone(match, "postgres must set max_connections explicitly")
+        max_connections = int(match.group(1))
+        pool_key = "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE"
+        total = 0
+        for name in re.findall(r"^  ([a-z-]+-(?:svc|migration)):\n", COMPOSE, re.M):
+            block = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", COMPOSE, re.M | re.S).group(1)
+            if "jdbc:postgresql" not in block and "<<: *app-env" not in block:
+                continue
+            via_anchor = "<<: *app-env" in block
+            if not via_anchor:
+                self.assertIn(pool_key, block, f"{name} needs its Hikari pool cap")
+            if name.endswith("-migration"):
+                total += 2
+            else:
+                total += 5
+        self.assertIn(pool_key, COMPOSE[: COMPOSE.index("x-app-migration")])  # shared app-env anchor
+        self.assertGreaterEqual(total, 13 * 5)
+        self.assertLessEqual(total, max_connections - 100, "keep a reserve for superuser, init and tooling")
+        ballot = re.search(r"^  vote-ballot-svc:\n(.*?)(?=^  \S|\Z)", COMPOSE, re.M | re.S).group(1)
+        self.assertNotIn("OTEL_", ballot)
+        self.assertNotIn("<<: *app-env", ballot)
+
     def test_compose_config_validates_with_env_example(self):
         result = subprocess.run(
             ["docker", "compose", "-f", str(LOCAL / "compose.yaml"), "--env-file", str(LOCAL / ".env.example"),

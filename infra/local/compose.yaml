@@ -30,6 +30,8 @@ x-app-common: &app-common
     OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: http/protobuf
     MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://otel-collector:4318/v1/metrics
     MANAGEMENT_OTLP_METRICS_EXPORT_STEP: 15s
+    # SCRUM-406: cap the Hikari pool (default 10) so ~13 JVM services fit the Postgres connection budget; injected, code defaults unchanged.
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_POOL_SIZE:-5}
 
 x-app-migration: &app-migration
   <<: *restart
@@ -66,6 +68,10 @@ services:
     image: postgis/postgis:16-3.5-alpine@sha256:47e961a569fd52ff31f0fe205ed91eeab17d9f5fff6722e6d7ea6b588748b293
     profiles: [core]
     networks: [sumak-local]
+    # SCRUM-406: connection budget. 13 JVM services x pool 5 = 65, plus 13 one-shot migrations x pool 2 = 26 (worst case
+    # 91), plus init containers and tooling. The default 100 left no headroom and failed with "remaining connection
+    # slots are reserved"; 300 keeps a wide reserve (~4 MB per idle backend, shared_buffers unchanged).
+    command: [postgres, -c, max_connections=300]
     ports: ["127.0.0.1:${POSTGRES_PORT:-15432}:5432"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
@@ -588,6 +594,7 @@ services:
     image: sumak-identity-svc:local
     # No migration profile in identity-svc: Flyway is switched on through Spring environment binding (scripts/dev/deploy_dev_service.sh).
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_FLYWAY_USER: identity_migration
       SPRING_FLYWAY_PASSWORD: ${IDENTITY_MIGRATION_PASSWORD:?}
@@ -654,6 +661,7 @@ services:
     build: {context: ../.., dockerfile: services/config-svc/Dockerfile}
     image: sumak-config-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       CONFIG_OUTBOX_RELAY_ENABLED: "false"
       CONFIG_GRPC_ENABLED: "false"
@@ -707,6 +715,7 @@ services:
     build: {context: ../.., dockerfile: services/citizen-profile-svc/Dockerfile}
     image: sumak-citizen-profile-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       CITIZEN_OUTBOX_RELAY_ENABLED: "false"
       CITIZEN_KAFKA_ENABLED: "false"
@@ -802,6 +811,7 @@ services:
     build: {context: ../.., dockerfile: services/notification-svc/Dockerfile}
     image: sumak-notification-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       NOTIFICATION_GRPC_ENABLED: "false"
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/sumak_notification
@@ -879,6 +889,7 @@ services:
     build: {context: ../.., dockerfile: services/incident-svc/Dockerfile}
     image: sumak-incident-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       INCIDENT_GRPC_ENABLED: "false"
       INCIDENT_DB_URL: jdbc:postgresql://postgres:5432/sumak_incident_write
@@ -918,6 +929,7 @@ services:
     build: {context: ../.., dockerfile: services/geo-svc/Dockerfile}
     image: sumak-geo-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       GEO_GRPC_ENABLED: "false"
       GEO_DB_URL: jdbc:postgresql://postgres:5432/sumak_geo
@@ -960,6 +972,7 @@ services:
     build: {context: ../.., dockerfile: services/budget-svc/Dockerfile}
     image: sumak-budget-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       BUDGET_GRPC_ENABLED: "false"
       BUDGET_DB_URL: jdbc:postgresql://postgres:5432/sumak_budget_write
@@ -1015,6 +1028,7 @@ services:
     build: {context: ../.., dockerfile: services/works-svc/Dockerfile}
     image: sumak-works-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       WORKS_GRPC_ENABLED: "false"
       WORKS_DB_URL: jdbc:postgresql://postgres:5432/sumak_works_write
@@ -1059,6 +1073,7 @@ services:
     build: {context: ../.., dockerfile: services/media-svc/Dockerfile}
     image: sumak-media-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       MEDIA_GRPC_ENABLED: "false"
       MEDIA_DB_URL: jdbc:postgresql://postgres:5432/sumak_media
@@ -1114,6 +1129,7 @@ services:
     build: {context: ../.., dockerfile: services/registry-svc/Dockerfile}
     image: sumak-registry-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       REGISTRY_GRPC_ENABLED: "false"
       REGISTRY_DB_URL: jdbc:postgresql://postgres:5432/sumak_registry
@@ -1159,6 +1175,7 @@ services:
     build: {context: ../.., dockerfile: services/vote-eligibility-svc/Dockerfile}
     image: sumak-vote-eligibility-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       VOTE_ELIGIBILITY_GRPC_ENABLED: "false"
       VOTE_ELIGIBILITY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_eligibility
@@ -1196,6 +1213,7 @@ services:
     build: {context: ../.., dockerfile: services/vote-ballot-svc/Dockerfile}
     image: sumak-vote-ballot-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       BALLOT_GRPC_ENABLED: "false"
       BALLOT_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_ballot
@@ -1221,6 +1239,7 @@ services:
       SUMAK_ENV: dev
       APP_VERSION: local
       SUMAK_LOG_LEVEL: ${SUMAK_LOG_LEVEL:-INFO}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_POOL_SIZE:-5}
       BALLOT_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_ballot
       BALLOT_DB_USERNAME: ballot_runtime
       BALLOT_DB_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
@@ -1235,6 +1254,7 @@ services:
     build: {context: ../.., dockerfile: services/vote-tally-svc/Dockerfile}
     image: sumak-vote-tally-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       VOTE_TALLY_GRPC_ENABLED: "false"
       VOTE_TALLY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_tally
