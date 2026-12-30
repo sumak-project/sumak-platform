@@ -14,6 +14,9 @@ const ENVIRONMENTS = {
     // DNS name first; the optional fallback (SUMAK_QA_FALLBACK_URL) is used only while the name is unreachable.
     apiBaseUrls: [process.env.SUMAK_QA_API_URL?.trim() || 'https://qa.100-29-99-200.sslip.io', process.env.SUMAK_QA_FALLBACK_URL],
     realm: 'sumak-qa',
+    // QA may serve a self-signed certificate: trusted for the primary host only, and only when SUMAK_QA_CA is set.
+    selfSignedCaVariable: 'SUMAK_QA_CA',
+    selfSignedCaOptional: true,
   },
   prod: {
     name: 'SUMAK',
