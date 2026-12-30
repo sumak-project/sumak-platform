@@ -8,9 +8,14 @@ import com.google.protobuf.Timestamp;
 import ec.gob.sumak.ballot.application.InstallBallotSnapshotService;
 import ec.gob.sumak.ballot.application.InstallBallotSnapshotServiceTest.FakeIdempotency;
 import ec.gob.sumak.ballot.application.InstallBallotSnapshotServiceTest.FakeSnapshots;
+import ec.gob.sumak.ballot.application.SealBallotSetService;
+import ec.gob.sumak.ballot.application.SealBallotSetServiceTest.FakeBallots;
+import ec.gob.sumak.ballot.application.SealBallotSetServiceTest.FakeOutbox;
+import ec.gob.sumak.ballot.application.SealBallotSetServiceTest.FakeSeals;
 import ec.gob.sumak.ballot.application.port.UnitOfWork;
 import ec.gob.sumak.contracts.ballot.v1.BallotOption;
 import ec.gob.sumak.contracts.ballot.v1.InstallBallotSnapshotRequest;
+import ec.gob.sumak.contracts.ballot.v1.SealBallotSetRequest;
 import ec.gob.sumak.contracts.ballot.v1.VoteBallotGrpc;
 import io.grpc.CallCredentials;
 import io.grpc.ManagedChannel;
@@ -22,6 +27,9 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.protobuf.StatusProto;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -36,21 +44,47 @@ class BallotGrpcServiceTest {
   private ManagedChannel channel;
   private VoteBallotGrpc.VoteBallotBlockingStub stub;
   private FakeSnapshots snapshots;
+  private FakeSeals seals;
+  private FakeOutbox outbox;
+  private FakeIdempotency idempotency;
+  // Deadline of request(): 1_800_030_000 s; the clock is after it by default.
+  private Instant now = Instant.ofEpochSecond(1_800_030_001L);
 
   @BeforeEach
   void start() throws Exception {
     snapshots = new FakeSnapshots();
+    seals = new FakeSeals();
+    outbox = new FakeOutbox();
+    idempotency = new FakeIdempotency();
+    var unit =
+        new UnitOfWork() {
+          @Override
+          public <T> T execute(Supplier<T> work) {
+            return work.get();
+          }
+        };
+    var clock =
+        new Clock() {
+          @Override
+          public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+          }
+
+          @Override
+          public Clock withZone(java.time.ZoneId zone) {
+            return this;
+          }
+
+          @Override
+          public Instant instant() {
+            return now;
+          }
+        };
     var service =
         new BallotGrpcService(
-            new InstallBallotSnapshotService(
-                snapshots,
-                new FakeIdempotency(),
-                new UnitOfWork() {
-                  @Override
-                  public <T> T execute(Supplier<T> work) {
-                    return work.get();
-                  }
-                }));
+            new InstallBallotSnapshotService(snapshots, idempotency, unit),
+            new SealBallotSetService(
+                snapshots, seals, new FakeBallots(), outbox, idempotency, unit, clock));
     var name = InProcessServerBuilder.generateName();
     server =
         InProcessServerBuilder.forName(name)
@@ -197,5 +231,117 @@ class BallotGrpcServiceTest {
             StatusRuntimeException.class,
             failure ->
                 assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED));
+  }
+
+  private static SealBallotSetRequest.Builder sealRequest(String hash) {
+    return SealBallotSetRequest.newBuilder()
+        .setCommandId(UUID.randomUUID().toString())
+        .setProcessRef("11111111-1111-4111-8111-111111111111")
+        .setSnapshotHash(hash);
+  }
+
+  private static void assertRejected(
+      StatusRuntimeException failure, Status.Code code, String expectedReason) {
+    assertThat(failure.getStatus().getCode()).isEqualTo(code);
+    assertThat(reason(failure)).isEqualTo(expectedReason);
+  }
+
+  @Test
+  void sealsAClosedSetAndAnswersVersionManifestCountAndState() {
+    stub.installBallotSnapshot(request("a".repeat(64)).build());
+    var response = stub.sealBallotSet(sealRequest("a".repeat(64)).build());
+    assertThat(response.getSealVersion()).isEqualTo(1);
+    assertThat(response.getManifestHash()).matches("[0-9a-f]{64}");
+    assertThat(response.getCount()).isZero();
+    assertThat(response.getState()).isEqualTo("SEALED");
+    assertThat(outbox.events).hasSize(1);
+  }
+
+  @Test
+  void sealRetryWithTheSameCommandReturnsTheSameAnswer() {
+    stub.installBallotSnapshot(request("a".repeat(64)).build());
+    var seal = sealRequest("a".repeat(64)).build();
+    var first = stub.sealBallotSet(seal);
+    assertThat(stub.sealBallotSet(seal)).isEqualTo(first);
+    assertThat(outbox.events).hasSize(1);
+  }
+
+  @Test
+  void sealBeforeTheDeadlineIsFailedPreconditionBallotSetNotClosed() {
+    stub.installBallotSnapshot(request("a".repeat(64)).build());
+    now = Instant.ofEpochSecond(1_800_029_999L);
+    assertThatThrownBy(() -> stub.sealBallotSet(sealRequest("a".repeat(64)).build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            failure ->
+                assertRejected(failure, Status.Code.FAILED_PRECONDITION, "BALLOT_SET_NOT_CLOSED"));
+    assertThat(seals.stored).isEmpty();
+  }
+
+  @Test
+  void sealOfAnUnknownProcessIsNotFound() {
+    assertThatThrownBy(() -> stub.sealBallotSet(sealRequest("a".repeat(64)).build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            failure -> assertRejected(failure, Status.Code.NOT_FOUND, "PROCESS_NOT_FOUND"));
+  }
+
+  @Test
+  void sealWithAnotherSnapshotHashIsSnapshotConflict() {
+    stub.installBallotSnapshot(request("a".repeat(64)).build());
+    assertThatThrownBy(() -> stub.sealBallotSet(sealRequest("b".repeat(64)).build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            failure ->
+                assertRejected(failure, Status.Code.FAILED_PRECONDITION, "SNAPSHOT_CONFLICT"));
+  }
+
+  @Test
+  void sealCommandReusedWithOtherContentIsIdempotencyConflict() {
+    stub.installBallotSnapshot(request("a".repeat(64)).build());
+    var seal = sealRequest("a".repeat(64)).build();
+    stub.sealBallotSet(seal);
+    var other = seal.toBuilder().setSnapshotHash("b".repeat(64)).build();
+    assertThatThrownBy(() -> stub.sealBallotSet(other))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            failure ->
+                assertRejected(failure, Status.Code.FAILED_PRECONDITION, "IDEMPOTENCY_CONFLICT"));
+  }
+
+  @Test
+  void malformedSealRequestIsInvalidArgument() {
+    for (var bad :
+        new SealBallotSetRequest[] {
+          sealRequest("a".repeat(64)).setCommandId("not-a-uuid").build(),
+          sealRequest("a".repeat(64)).setProcessRef("").build(),
+          sealRequest("short").build(),
+        }) {
+      assertThatThrownBy(() -> stub.sealBallotSet(bad))
+          .isInstanceOfSatisfying(
+              StatusRuntimeException.class,
+              failure -> assertRejected(failure, Status.Code.INVALID_ARGUMENT, "INVALID_REQUEST"));
+    }
+  }
+
+  @Test
+  void aSealedProcessKeepsItsStateWhenTheSnapshotIsInstalledAgain() {
+    var install = request("a".repeat(64)).build();
+    stub.installBallotSnapshot(install);
+    stub.sealBallotSet(sealRequest("a".repeat(64)).build());
+    var again = stub.installBallotSnapshot(request("a".repeat(64)).build());
+    assertThat(again.getState()).isEqualTo("SEALED");
+    assertThat(snapshots.stored.values()).allMatch(s -> s.sealedVersion() != null);
+  }
+
+  @Test
+  void sealWithoutTheServiceCredentialIsUnauthenticated() {
+    var anonymous = VoteBallotGrpc.newBlockingStub(channel);
+    assertThatThrownBy(() -> anonymous.sealBallotSet(sealRequest("a".repeat(64)).build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            failure ->
+                assertThat(failure.getStatus().getCode()).isEqualTo(Status.Code.UNAUTHENTICATED));
+    assertThat(seals.stored).isEmpty();
   }
 }

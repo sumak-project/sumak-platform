@@ -10,12 +10,12 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Runs a use case in one database transaction. */
-final class TransactionalUnitOfWork implements UnitOfWork {
+public final class TransactionalUnitOfWork implements UnitOfWork {
   private static final Logger LOG = LoggerFactory.getLogger(TransactionalUnitOfWork.class);
 
   private final TransactionTemplate transactions;
 
-  TransactionalUnitOfWork(TransactionTemplate transactions) {
+  public TransactionalUnitOfWork(TransactionTemplate transactions) {
     this.transactions = transactions;
   }
 

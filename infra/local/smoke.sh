@@ -483,6 +483,27 @@ if running vote-ballot-svc; then
     vote_ballot_anon() { local out; out=$(vote_ballot_install ""); grep -q 'Unauthenticated' <<<"$out"; }
     check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/InstallBallotSnapshot installs a READY snapshot" retry 5 vote_ballot_ok
     check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/InstallBallotSnapshot without credential is Unauthenticated" retry 3 vote_ballot_anon
+    # SCRUM-409: SealBallotSet. The installed process closes in 2030, so a seal now must be refused (deadline); no real set is ever sealed here.
+    vote_ballot_seal() { # $1 = authorization header value or empty, $2 = process ref
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto ballot/v1/ballot_service.proto "${hdr[@]}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"processRef\":\"$2\",\"snapshotHash\":\"$(printf '%064d' 0 | tr 0 a)\"}" \
+        "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}" sumak.ballot.v1.VoteBallot/SealBallotSet 2>&1
+    }
+    vote_ballot_seal_early() {
+      local process out; process=$(cat /proc/sys/kernel/random/uuid)
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto ballot/v1/ballot_service.proto -H "authorization: Bearer ${BALLOT_GRPC_SERVICE_TOKEN}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"processRef\":\"$process\",\"signedSnapshot\":\"c21va2Utc2lnbmVk\",\"snapshotHash\":\"$(printf '%064d' 0 | tr 0 a)\",\"options\":[{\"optionRef\":\"$(cat /proc/sys/kernel/random/uuid)\"}],\"publicKey\":\"c21va2Uta2V5\",\"opensAt\":\"2030-01-01T00:00:00Z\",\"closesAt\":\"2030-01-02T00:00:00Z\",\"protocolVersion\":\"v1\",\"ruleVersion\":\"1\"}" \
+        "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}" sumak.ballot.v1.VoteBallot/InstallBallotSnapshot >/dev/null 2>&1 || return 1
+      out=$(vote_ballot_seal "Bearer ${BALLOT_GRPC_SERVICE_TOKEN}" "$process"); grep -q 'BALLOT_SET_NOT_CLOSED' <<<"$out"
+    }
+    vote_ballot_seal_unknown() { local out; out=$(vote_ballot_seal "Bearer ${BALLOT_GRPC_SERVICE_TOKEN}" "$(cat /proc/sys/kernel/random/uuid)"); grep -q 'PROCESS_NOT_FOUND' <<<"$out"; }
+    vote_ballot_seal_anon() { local out; out=$(vote_ballot_seal "" "$(cat /proc/sys/kernel/random/uuid)"); grep -q 'Unauthenticated' <<<"$out"; }
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/SealBallotSet before the deadline is refused (BALLOT_SET_NOT_CLOSED)" retry 3 vote_ballot_seal_early
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/SealBallotSet unknown process is NOT_FOUND" retry 3 vote_ballot_seal_unknown
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/SealBallotSet without credential is Unauthenticated" retry 3 vote_ballot_seal_anon
   else
     log_warn "docker CLI missing: vote-ballot gRPC functional check NOT_RUN"
   fi

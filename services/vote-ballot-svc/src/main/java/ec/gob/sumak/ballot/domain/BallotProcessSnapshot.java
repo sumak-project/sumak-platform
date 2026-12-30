@@ -16,6 +16,10 @@ import java.util.stream.Collectors;
 public final class BallotProcessSnapshot {
   static final int MAX_VERSION_LENGTH = 40;
   static final int MAX_OPTIONS = 1000;
+
+  /** One final seal per process (docs: UQ process_id). */
+  public static final int FINAL_SEAL_VERSION = 1;
+
   private static final Pattern SHA256_HEX = Pattern.compile("[0-9a-f]{64}");
 
   private final UUID processId;
@@ -27,6 +31,7 @@ public final class BallotProcessSnapshot {
   private final Instant opensAt;
   private final Instant closesAt;
   private final SnapshotState state;
+  private final Integer sealedVersion;
   private final List<BallotOptionSnapshot> options;
 
   private BallotProcessSnapshot(
@@ -38,7 +43,9 @@ public final class BallotProcessSnapshot {
       byte[] signature,
       Instant opensAt,
       Instant closesAt,
-      List<BallotOptionSnapshot> options) {
+      List<BallotOptionSnapshot> options,
+      SnapshotState state,
+      Integer sealedVersion) {
     this.processId = processId;
     this.ruleVersion = ruleVersion;
     this.protocolVersion = protocolVersion;
@@ -47,7 +54,8 @@ public final class BallotProcessSnapshot {
     this.signature = signature.clone();
     this.opensAt = opensAt;
     this.closesAt = closesAt;
-    this.state = SnapshotState.READY;
+    this.state = state;
+    this.sealedVersion = sealedVersion;
     this.options = List.copyOf(options);
   }
 
@@ -86,7 +94,49 @@ public final class BallotProcessSnapshot {
         signature,
         opensAt,
         closesAt,
-        options);
+        options,
+        SnapshotState.READY,
+        null);
+  }
+
+  /**
+   * Rebuilds the stored state of an installed snapshot (persistence adapter). SEALED needs a sealed
+   * version and no other state may have one.
+   */
+  public static BallotProcessSnapshot restore(
+      BallotProcessSnapshot installed, SnapshotState state, Integer sealedVersion) {
+    require(installed != null && state != null, "snapshot and state are required");
+    require(
+        (state == SnapshotState.SEALED) == (sealedVersion != null),
+        "only a sealed snapshot has a sealed version");
+    require(sealedVersion == null || sealedVersion > 0, "sealed version must be positive");
+    return new BallotProcessSnapshot(
+        installed.processId,
+        installed.ruleVersion,
+        installed.protocolVersion,
+        installed.publicKey,
+        installed.snapshotHash,
+        installed.signature,
+        installed.opensAt,
+        installed.closesAt,
+        installed.options,
+        state,
+        sealedVersion);
+  }
+
+  /**
+   * Seals the set: allowed at or after the deadline, once. The caller supplies the server instant;
+   * a sealed snapshot never changes state again (no reopen).
+   */
+  public BallotProcessSnapshot seal(Instant now) {
+    Objects.requireNonNull(now, "now");
+    if (state == SnapshotState.SEALED) {
+      throw new BallotSetSealedException();
+    }
+    if (now.isBefore(closesAt)) {
+      throw new BallotSetNotClosedException();
+    }
+    return restore(this, SnapshotState.SEALED, FINAL_SEAL_VERSION);
   }
 
   private static void requireVersion(String value, String name) {
@@ -140,6 +190,11 @@ public final class BallotProcessSnapshot {
 
   public SnapshotState state() {
     return state;
+  }
+
+  /** The seal version when SEALED, otherwise null. */
+  public Integer sealedVersion() {
+    return sealedVersion;
   }
 
   public List<BallotOptionSnapshot> options() {

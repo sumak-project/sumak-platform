@@ -19,6 +19,14 @@ service VoteBallot {
   // signed_snapshot and snapshot_hash are stored as received; neither is verified in this slice
   // (signature protocol pending review).
   rpc InstallBallotSnapshot(InstallBallotSnapshotRequest) returns (InstallBallotSnapshotResponse);
+
+  // Closes the ballot set of a process after its deadline and locks it for good (slice 2). The
+  // server clock decides: before closes_at the call is FAILED_PRECONDITION BALLOT_SET_NOT_CLOSED.
+  // Idempotent by command_id (same id and content returns the stored answer; same id with other
+  // content is FAILED_PRECONDITION IDEMPOTENCY_CONFLICT) and by process (an already sealed process
+  // returns its stored seal). Unknown process is NOT_FOUND PROCESS_NOT_FOUND; a snapshot_hash that
+  // is not the installed one is FAILED_PRECONDITION SNAPSHOT_CONFLICT. There is no reopen.
+  rpc SealBallotSet(SealBallotSetRequest) returns (SealBallotSetResponse);
 }
 
 message RequestContext {
@@ -57,4 +65,25 @@ message InstallBallotSnapshotResponse {
   string snapshot_hash = 2;
   // Snapshot state; READY in this slice.
   string state = 3;
+}
+
+message SealBallotSetRequest {
+  RequestContext context = 1;
+  // Idempotency key (UUID). Not in the documented contract: added for ADR-0010.
+  string command_id = 2;
+  // Voting process (UUID).
+  string process_ref = 3;
+  // Lowercase hexadecimal SHA-256 of the installed snapshot (64 characters); must match it.
+  string snapshot_hash = 4;
+}
+
+message SealBallotSetResponse {
+  // Seal version; 1 for the single final seal of a process.
+  int32 seal_version = 1;
+  // Lowercase hexadecimal SHA-256 manifest of the sealed set (process level, no per-ballot data).
+  string manifest_hash = 2;
+  // Number of anonymous ballots in the sealed set.
+  int64 count = 3;
+  // Snapshot state; SEALED after a successful call.
+  string state = 4;
 }
