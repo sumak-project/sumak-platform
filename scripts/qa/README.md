@@ -100,7 +100,16 @@ changes before applying them. Never use real personal data.
    resolves its `sslip.io` name to the private address, because the application
    subnets have no internet egress.
 5. The lab ALB defaults to a self-signed certificate. Its ARN override is
-   optional; do not add a certificate key to `credentials.env`.
+   optional; do not add a certificate key to `credentials.env`. When
+   `SUMAK_QA_WEB_ORIGIN` is set (valid `https://qa.<host>` origin), the CLI passes
+   its host as `TF_VAR_additional_dns_names` to the `alb` root (SCRUM-420), so the
+   self-signed certificate also lists that host in its SAN, after the
+   `sumak-qa.sumak.test` name. The Android QA APK trusts the fetched certificate
+   only for that host and rejects it when the SAN lacks it. If the origin changes
+   (new public IP), re-run `./sumak up qa` (or `./sumak apply qa`, `alb` root) with
+   the new `SUMAK_QA_WEB_ORIGIN`: Terraform re-issues the certificate and ACM
+   replaces it before destroy, then rebuild the APK so it fetches the new
+   certificate. Unset origin: the SAN is unchanged.
 
 ## Telegram linking and browser push inputs
 
@@ -188,7 +197,7 @@ QA root sets one of these:
 - `postgresql`: `vpc_id`, `private_data_subnet_ids`, `identity_service_security_group_id`,
   `config_service_security_group_id`, `admin_security_group_id`;
 - `n8n`: `vpc_id`, `subnet_id`, `n8n_image_digests`;
-- `alb`: `certificate_arn`, only when `SUMAK_QA_CERTIFICATE_ARN` is set.
+- `alb`: `certificate_arn`, only when `SUMAK_QA_CERTIFICATE_ARN` is set; `additional_dns_names`, only when `SUMAK_QA_WEB_ORIGIN` is set.
 
 Other operator values (for example `operator_ingress_cidrs` in
 `alb/operator.auto.tfvars`) are allowed. The CLI never moves or deletes a file:
@@ -363,5 +372,10 @@ and `<svc>_migration`/`<svc>_runtime` roles; no store is shared. Prepared, not y
    service credentials (`REGISTRY_*`, `VOTE_ELIGIBILITY_*`, `BALLOT_*`, `VOTE_TALLY_*`) to `grpc-service-tokens` without rotating existing keys.
 5. `./sumak verify qa`.
 
-Known gaps: no Kafka or RabbitMQ settings are written (the services have no relay or consumer yet); registry-svc has no
-`REGISTRY_PEPPER_SECRET_ID` (Secrets Manager secret or KMS not provisioned), so it answers PENDING to every eligibility check (fail closed).
+Pepper (SCRUM-418): the `postgresql` Terraform root creates the Secrets Manager secret `sumak/qa/registry/pepper`
+(`{"key_id","pepper"}`, random value generated once, not rotated by a re-apply, no recovery window) and `deploy` injects only
+`REGISTRY_PEPPER_SECRET_ID`/`REGISTRY_PEPPER_REGION`. registry-svc reads it through its `HmacKeyProvider` port with the node
+role (no IAM resource is created: Learner Lab roles are pre-provisioned; if the node role cannot read the secret the service
+answers PENDING, fail closed), so KMS HMAC can replace it later. The value is never printed or logged.
+
+Known gap: no Kafka or RabbitMQ settings are written (the services have no relay or consumer yet).
