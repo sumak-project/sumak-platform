@@ -658,11 +658,14 @@ class Deployer:
             flags += [("MEDIA_OUTBOX_RELAY_ENABLED", "false"), ("MEDIA_GRPC_ENABLED", "false")]
         elif key in NO_KAFKA:
             # Voting domain (SCRUM-417): the one-off migration starts no gRPC server. The runtime authenticates callers with
-            # the service credential copied from grpc-service-tokens. registry-svc gets NO pepper secret id: without it the
-            # key custody adapter refuses every check (PENDING), the safe default until the user provisions the secret.
+            # the service credential copied from grpc-service-tokens. registry-svc gets the pepper secret id
+            # below; without that secret the key custody adapter refuses every check (PENDING, fail closed).
             flags += [(prefix + "_GRPC_ENABLED", "false")]
             copy.append((GRPC_TOKEN_SECRET, prefix + "_GRPC_SERVICE_TOKEN", prefix + "_GRPC_SERVICE_TOKEN"))
             if key == "registry":
+                # Pepper secret (SCRUM-418, Terraform root postgresql). Only the id is injected, never the value; the pod reads it
+                # through the HmacKeyProvider port with the node role, so KMS HMAC can replace it with no service change.
+                data.update({"REGISTRY_PEPPER_SECRET_ID": "sumak/" + n + "/registry/pepper", "REGISTRY_PEPPER_REGION": access.REGION})
                 copy.append((GRPC_TOKEN_SECRET, "REGISTRY_IMPORT_SERVICE_TOKEN", "REGISTRY_IMPORT_SERVICE_TOKEN"))
             if key == "vote_eligibility":
                 # OpenVoteProcess calls vote-ballot-svc InstallBallotSnapshot with the ballot service credential.

@@ -781,12 +781,21 @@ class DeployTest(unittest.TestCase):
             data = self._manifests(fake, "ConfigMap", comp + "-env")[0]["data"]
             self.assertEqual(data[prefix + "_DB_URL"], "jdbc:postgresql://db.rds:5432/%s?sslmode=require" % db)
             self.assertFalse([k for k in data if "KAFKA" in k or "OUTBOX" in k or "OTEL" in k], comp)
-            self.assertNotIn("REGISTRY_PEPPER_SECRET_ID", data)  # fail closed until the user provisions the secret
+            self.assertEqual("REGISTRY_PEPPER_SECRET_ID" in data, prefix == "REGISTRY")
             self.assertEqual(self._migration_env(fake, comp)[prefix + "_GRPC_ENABLED"], "false")
             secret = self._manifests(fake, "Secret", comp + "-db")[0]
             self.assertEqual(secret["stringData"][prefix + "_DB_USERNAME"], prefix.lower() + "_runtime")
         elig = self._manifests(fake, "ConfigMap", "vote-eligibility-svc-env")[0]["data"]
         self.assertEqual(elig["VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET"], "vote-ballot-svc.sumak-qa.svc.cluster.local:9090")
+
+    def test_registry_pepper_id_is_injected_without_the_value(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="registry-svc")
+        data = self._manifests(fake, "ConfigMap", "registry-svc-env")[0]["data"]
+        self.assertEqual(data["REGISTRY_PEPPER_SECRET_ID"], "sumak/qa/registry/pepper")
+        self.assertEqual(data["REGISTRY_PEPPER_REGION"], "us-east-1")
+        self.assertFalse([v for v in data.values() if "pepper\"" in v])
 
     def test_voting_service_tokens_are_generated_in_the_cluster(self):
         make_repo(self.root)

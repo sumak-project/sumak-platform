@@ -18,3 +18,8 @@ output "master_user_secret_arn" {
   value       = module.private_postgresql.master_user_secret_arn
   sensitive   = true
 }
+
+output "registry_pepper_secret_name" {
+  description = "Name of the registry-svc pepper secret (REGISTRY_PEPPER_SECRET_ID); the value is not exported."
+  value       = aws_secretsmanager_secret.registry_pepper.name
+}

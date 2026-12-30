@@ -27,6 +27,16 @@ class VotingQaWiringTest(unittest.TestCase):
         for owner in ("registry", "vote-eligibility", "ballot", "vote-tally"):
             self.assertIn(f'"{owner}"', source)
 
+    def test_registry_pepper_secret_is_generated_unrotated_and_not_exported(self):
+        main = (QA / "postgresql/main.tf").read_text()
+        self.assertIn('name                    = "sumak/qa/registry/pepper"', main)
+        self.assertIn("recovery_window_in_days = 0", main)
+        self.assertIn("aws_secretsmanager_random_password", main)
+        self.assertIn("ignore_changes = [secret_string]", main)
+        outputs = (QA / "postgresql/outputs.tf").read_text()
+        self.assertIn("registry_pepper_secret_name", outputs)
+        self.assertNotIn("random_password", outputs)
+
     def test_no_otel_setting_for_the_urna(self):
         values = (ROOT / "config/qa/vote-ballot-svc-values.yaml").read_text()
         self.assertNotIn("OTEL", values)
