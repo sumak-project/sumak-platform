@@ -87,3 +87,43 @@ output "media_repository_url" {
   description = "QA media-svc ECR repository URL."
   value       = module.media_ecr.repository_url
 }
+
+output "registry_repository_arn" {
+  description = "QA registry-svc ECR repository ARN."
+  value       = module.registry_ecr.repository_arn
+}
+
+output "registry_repository_url" {
+  description = "QA registry-svc ECR repository URL."
+  value       = module.registry_ecr.repository_url
+}
+
+output "vote_ballot_repository_arn" {
+  description = "QA vote-ballot-svc ECR repository ARN."
+  value       = module.vote_ballot_ecr.repository_arn
+}
+
+output "vote_ballot_repository_url" {
+  description = "QA vote-ballot-svc ECR repository URL."
+  value       = module.vote_ballot_ecr.repository_url
+}
+
+output "vote_eligibility_repository_arn" {
+  description = "QA vote-eligibility-svc ECR repository ARN."
+  value       = module.vote_eligibility_ecr.repository_arn
+}
+
+output "vote_eligibility_repository_url" {
+  description = "QA vote-eligibility-svc ECR repository URL."
+  value       = module.vote_eligibility_ecr.repository_url
+}
+
+output "vote_tally_repository_arn" {
+  description = "QA vote-tally-svc ECR repository ARN."
+  value       = module.vote_tally_ecr.repository_arn
+}
+
+output "vote_tally_repository_url" {
+  description = "QA vote-tally-svc ECR repository URL."
+  value       = module.vote_tally_ecr.repository_url
+}

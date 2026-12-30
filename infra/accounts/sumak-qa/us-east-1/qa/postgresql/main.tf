@@ -29,11 +29,11 @@ module "private_postgresql" {
   # incident and geo pods use that same group, so they need no extra ingress rule.
   # QA is torn down and rebuilt by name; a recovery window would block the next rebuild (SCRUM-354).
   secret_recovery_window_in_days = 0
-  secret_owners                  = ["identity", "config", "citizen", "notification", "incident", "geo", "works", "budget", "media"]
+  secret_owners                  = ["identity", "config", "citizen", "notification", "incident", "geo", "works", "budget", "media", "registry", "vote-eligibility", "ballot", "vote-tally"]
 
   tags = {
     Environment = "qa"
     Project     = "SUMAK"
-    Scope       = "identity-config-citizen-notification-incident-geo-works-budget-media"
+    Scope       = "identity-config-citizen-notification-incident-geo-works-budget-media-registry-vote-eligibility-ballot-vote-tally"
   }
 }

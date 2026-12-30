@@ -64,3 +64,35 @@ spec:
   clusterIP: None
   selector: {app.kubernetes.io/instance: media-svc}
   ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: registry-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: registry-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vote-eligibility-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: vote-eligibility-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vote-ballot-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: vote-ballot-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vote-tally-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: vote-tally-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]

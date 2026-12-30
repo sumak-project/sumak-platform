@@ -5,7 +5,7 @@ Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.
 environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
 config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
 secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc,
-incident-svc, geo-svc, works-svc, budget-svc, media-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+incident-svc, geo-svc, works-svc, budget-svc, media-svc, registry-svc, vote-ballot-svc, vote-eligibility-svc, vote-tally-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
 
 Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
 missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
@@ -31,15 +31,23 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
-SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc")
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc",
+            "registry-svc", "vote-ballot-svc", "vote-eligibility-svc", "vote-tally-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
                "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo", "works-svc": "works",
-               "budget-svc": "budget", "media-svc": "media"}
+               "budget-svc": "budget", "media-svc": "media", "registry-svc": "registry",
+               "vote-eligibility-svc": "vote_eligibility", "vote-ballot-svc": "ballot", "vote-tally-svc": "vote_tally"}
 DATABASE = {"incident": "sumak_incident_write", "works": "sumak_works_write",
-            "budget": "sumak_budget_write", "media": "sumak_media"}  # every other service: sumak_<key>
+            "budget": "sumak_budget_write", "media": "sumak_media",
+            "ballot": "sumak_vote_ballot"}  # every other service: sumak_<key>
+# Voting-domain services (SCRUM-417): no Kafka relay or consumer exists yet, so no broker settings are written for them.
+NO_KAFKA = ("registry", "vote_eligibility", "ballot", "vote_tally")
+# Service credentials generated in the cluster for the voting-domain gRPC servers (QA only, none is deployed to PROD).
+VOTE_TOKEN_KEYS = ("REGISTRY_GRPC_SERVICE_TOKEN", "REGISTRY_IMPORT_SERVICE_TOKEN", "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN",
+                   "BALLOT_GRPC_SERVICE_TOKEN", "VOTE_TALLY_GRPC_SERVICE_TOKEN")
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
 CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
 BUDGET_WORKS = (("BUDGET", "budget-svc"), ("WORKS", "works-svc"), ("MEDIA", "media-svc"))
@@ -540,6 +548,7 @@ class Deployer:
         if self.name != "prod":
             keycloak_keys += ["NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_USER_PASSWORD"]
             grpc_keys += ["NOTIFICATION_GRPC_SERVICE_TOKEN", "INCIDENT_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"]
+            grpc_keys += list(VOTE_TOKEN_KEYS)
             self.ensure_secret("rabbitmq", "rabbitmq-secrets", ["RABBITMQ_DEFAULT_USER=sumak", "RABBITMQ_DEFAULT_PASS"])
         self.ensure_secret("keycloak", KEYCLOAK_SECRET, keycloak_keys)
         self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, grpc_keys)
@@ -646,6 +655,19 @@ class Deployer:
             # Same as works-svc. The expiry sweep (MEDIA_EXPIRY_ENABLED) and the S3 bucket (MEDIA_S3_*) are not set here:
             # without a bucket the storage gateway refuses every call until the user provisions one.
             flags += [("MEDIA_OUTBOX_RELAY_ENABLED", "false"), ("MEDIA_GRPC_ENABLED", "false")]
+        elif key in NO_KAFKA:
+            # Voting domain (SCRUM-417): the one-off migration starts no gRPC server. The runtime authenticates callers with
+            # the service credential copied from grpc-service-tokens. registry-svc gets NO pepper secret id: without it the
+            # key custody adapter refuses every check (PENDING), the safe default until the user provisions the secret.
+            flags += [(prefix + "_GRPC_ENABLED", "false")]
+            copy.append((GRPC_TOKEN_SECRET, prefix + "_GRPC_SERVICE_TOKEN", prefix + "_GRPC_SERVICE_TOKEN"))
+            if key == "registry":
+                copy.append((GRPC_TOKEN_SECRET, "REGISTRY_IMPORT_SERVICE_TOKEN", "REGISTRY_IMPORT_SERVICE_TOKEN"))
+            if key == "vote_eligibility":
+                # OpenVoteProcess calls vote-ballot-svc InstallBallotSnapshot with the ballot service credential.
+                data.update({"VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET": "vote-ballot-svc." + self.domain + ":9090",
+                             "VOTE_ELIGIBILITY_BALLOT_ALLOW_PLAINTEXT": "true"})
+                copy.append((GRPC_TOKEN_SECRET, "BALLOT_GRPC_SERVICE_TOKEN", "VOTE_ELIGIBILITY_BALLOT_SERVICE_TOKEN"))
         else:
             flags += [("NOTIFICATION_GRPC_ENABLED", "false"), ("NOTIFICATION_KAFKA_ENABLED", "false"),
                       ("NOTIFICATION_OUTBOX_RELAY_ENABLED", "false"), ("NOTIFICATION_RABBIT_CONSUMER_ENABLED", "false"),
@@ -670,7 +692,7 @@ class Deployer:
             data["NOTIFICATION_KAFKA_DLQ_TOPIC"] = n + ".sumak.notification.dlq.v1"
             data["NOTIFICATION_OUTBOX_TOPIC"] = n + ".sumak.notification.restricted.v1"
             data["NOTIFICATION_TELEGRAM_BOT_USERNAME"] = self.settings.get("NOTIFICATION_TELEGRAM_BOT_USERNAME", "")
-        if kafka_up:  # without the platform broker the relay and consumers stay off
+        if kafka_up and key not in NO_KAFKA:  # without the platform broker the relay and consumers stay off
             data[prefix + "_OUTBOX_RELAY_ENABLED"] = "true"
             data[prefix + "_KAFKA_BOOTSTRAP_SERVERS"] = "kafka." + self.domain + ":9092"
         elif key == "notification":

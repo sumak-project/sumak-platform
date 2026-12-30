@@ -138,7 +138,8 @@ class QaRuntimeBoundaryTests(unittest.TestCase):
             "config-svc-values.yaml", "identity-svc-values.yaml",
             "citizen-profile-svc-values.yaml", "notification-svc-values.yaml",
             "incident-svc-values.yaml", "geo-svc-values.yaml", "works-svc-values.yaml",
-            "budget-svc-values.yaml", "media-svc-values.yaml"
+            "budget-svc-values.yaml", "media-svc-values.yaml", "registry-svc-values.yaml",
+            "vote-eligibility-svc-values.yaml", "vote-ballot-svc-values.yaml", "vote-tally-svc-values.yaml"
         })
         for path in files:
             with self.subTest(file=path.name):
