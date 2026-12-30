@@ -200,5 +200,7 @@ class PostgresVoteProcessRepositoryIT {
         new ec.gob.sumak.voteeligibility.application.port.VoteEvent(
             UUID.randomUUID(), "VoteProcess", id, 2L, "VoteProcessPrepared", 1, "{}", NOW);
     assertThatThrownBy(() -> outbox.add(duplicate)).isInstanceOf(IllegalStateException.class);
+    // The container is shared: leave the outbox empty for outboxAndInboxExistAndStartEmpty.
+    jdbc.update("DELETE FROM outbox_event WHERE aggregate_ref = ?", id);
   }
 }
