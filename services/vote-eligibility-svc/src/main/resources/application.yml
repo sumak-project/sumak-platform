@@ -23,6 +23,18 @@ sumak:
       shutdown-grace: ${VOTE_ELIGIBILITY_GRPC_SHUTDOWN_GRACE:PT10S}
       # Service credential of bff-admin, the caller of VoteProcessAdmin. Empty: every call is refused.
       service-token: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:}
+    # Client of vote-ballot-svc InstallBallotSnapshot (SCRUM-408). Empty target or token: opening is refused.
+    ballot:
+      grpc-target: ${VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET:}
+      allow-plaintext: ${VOTE_ELIGIBILITY_BALLOT_ALLOW_PLAINTEXT:false}
+      service-token: ${VOTE_ELIGIBILITY_BALLOT_SERVICE_TOKEN:}
+      timeout: ${VOTE_ELIGIBILITY_BALLOT_TIMEOUT:PT2S}
+      resilience:
+        timeout: ${VOTE_ELIGIBILITY_BALLOT_ATTEMPT_TIMEOUT:PT3S}
+        attempts: ${VOTE_ELIGIBILITY_BALLOT_ATTEMPTS:3}
+        retry-delay: ${VOTE_ELIGIBILITY_BALLOT_RETRY_DELAY:PT0.2S}
+        failure-threshold: ${VOTE_ELIGIBILITY_BALLOT_FAILURE_THRESHOLD:5}
+        open-duration: ${VOTE_ELIGIBILITY_BALLOT_OPEN_DURATION:PT30S}
 
 management:
   endpoints:

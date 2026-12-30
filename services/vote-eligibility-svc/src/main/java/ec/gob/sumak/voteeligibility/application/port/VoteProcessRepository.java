@@ -10,4 +10,10 @@ public interface VoteProcessRepository {
 
   /** Stores a new process with its options; a duplicate id is a store failure. */
   void add(VoteProcess process);
+
+  /**
+   * Stores the changed status, hash and version of a process, only if its stored row version is
+   * still {@code expectedRowVersion}. Returns false when it changed meanwhile.
+   */
+  boolean update(VoteProcess process, long expectedRowVersion);
 }

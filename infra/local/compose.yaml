@@ -1187,7 +1187,9 @@ services:
     depends_on:
       business-db-init: {condition: service_completed_successfully}
 
-  # Vote process administration (SCRUM-400, service SCRUM-397). No Kafka: the service emits no event yet.
+  # Vote process administration (SCRUM-400, service SCRUM-397, opening SCRUM-408). No Kafka: VoteProcessPrepared is written
+  # to the outbox and stays PENDING (no relay yet). OpenVoteProcess calls vote-ballot-svc InstallBallotSnapshot over the
+  # compose network (plaintext, local only) with the ballot service credential.
   vote-eligibility-svc:
     <<: *app-common
     image: sumak-vote-eligibility-svc:local
@@ -1203,9 +1205,13 @@ services:
       VOTE_ELIGIBILITY_DB_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
       VOTE_ELIGIBILITY_GRPC_PORT: "9090"
       VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:?}
+      VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET: vote-ballot-svc:9090
+      VOTE_ELIGIBILITY_BALLOT_ALLOW_PLAINTEXT: "true"
+      VOTE_ELIGIBILITY_BALLOT_SERVICE_TOKEN: ${BALLOT_GRPC_SERVICE_TOKEN:?}
     depends_on:
       vote-eligibility-migration: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
+      vote-ballot-svc: {condition: service_started}
     healthcheck: *app-health
 
   vote-ballot-migration:

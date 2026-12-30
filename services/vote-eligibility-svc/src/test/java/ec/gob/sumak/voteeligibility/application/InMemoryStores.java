@@ -1,12 +1,16 @@
 package ec.gob.sumak.voteeligibility.application;
 
+import ec.gob.sumak.voteeligibility.application.port.EventOutbox;
 import ec.gob.sumak.voteeligibility.application.port.IdempotencyEntry;
 import ec.gob.sumak.voteeligibility.application.port.IdempotencyStore;
 import ec.gob.sumak.voteeligibility.application.port.UnitOfWork;
+import ec.gob.sumak.voteeligibility.application.port.VoteEvent;
 import ec.gob.sumak.voteeligibility.application.port.VoteProcessRepository;
 import ec.gob.sumak.voteeligibility.application.port.VoteStoreException;
 import ec.gob.sumak.voteeligibility.domain.VoteProcess;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +20,9 @@ import java.util.function.Supplier;
 public final class InMemoryStores {
   public final Map<UUID, VoteProcess> processes = new HashMap<>();
   public final Map<String, IdempotencyEntry> entries = new HashMap<>();
+  public final List<VoteEvent> events = new ArrayList<>();
   public boolean storeDown;
+  public boolean outboxDown;
   public int transactions;
 
   public final VoteProcessRepository repository =
@@ -33,6 +39,27 @@ public final class InMemoryStores {
           }
           processes.put(process.id(), process);
         }
+
+        @Override
+        public boolean update(VoteProcess process, long expectedRowVersion) {
+          if (storeDown) {
+            throw new VoteStoreException(new RuntimeException("down"));
+          }
+          var current = processes.get(process.id());
+          if (current == null || current.rowVersion() != expectedRowVersion) {
+            return false;
+          }
+          processes.put(process.id(), process);
+          return true;
+        }
+      };
+
+  public final EventOutbox outbox =
+      event -> {
+        if (outboxDown) {
+          throw new VoteStoreException(new RuntimeException("down"));
+        }
+        events.add(event);
       };
 
   public final IdempotencyStore idempotency =

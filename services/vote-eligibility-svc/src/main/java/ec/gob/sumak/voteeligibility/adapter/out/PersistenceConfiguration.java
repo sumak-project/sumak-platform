@@ -1,6 +1,9 @@
 package ec.gob.sumak.voteeligibility.adapter.out;
 
 import ec.gob.sumak.voteeligibility.application.CreateVoteProcessService;
+import ec.gob.sumak.voteeligibility.application.OpenVoteProcessService;
+import ec.gob.sumak.voteeligibility.application.port.BallotSnapshotInstaller;
+import ec.gob.sumak.voteeligibility.application.port.EligibilitySnapshotBuilder;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +24,28 @@ class PersistenceConfiguration {
         new PostgresVoteProcessRepository(jdbc),
         new PostgresIdempotencyStore(jdbc),
         new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC());
+  }
+
+  /** SCOPED EXCEPTION: the stub is replaced when the registry-svc integration lands (ADR-0025). */
+  @Bean
+  EligibilitySnapshotBuilder eligibilitySnapshotBuilder() {
+    return new StubEligibilitySnapshotBuilder();
+  }
+
+  @Bean
+  OpenVoteProcessService openVoteProcessService(
+      JdbcTemplate jdbc,
+      PlatformTransactionManager transactionManager,
+      EligibilitySnapshotBuilder snapshots,
+      BallotSnapshotInstaller installer) {
+    return new OpenVoteProcessService(
+        new PostgresVoteProcessRepository(jdbc),
+        new PostgresIdempotencyStore(jdbc),
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        new PostgresOutboxStore(jdbc),
+        snapshots,
+        installer,
         Clock.systemUTC());
   }
 }

@@ -19,20 +19,45 @@ only. Not deployed to AWS and not in `infra/local` compose or Helm yet (slice 2 
   Idempotent by `command_id`: same id and content returns the same process; other content is `FAILED_PRECONDITION`
   (`IDEMPOTENCY_CONFLICT`); structurally invalid input is `INVALID_ARGUMENT`; store failure is `UNAVAILABLE`. Caller:
   bff-admin with the service credential; an empty `VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN` refuses every call.
-- Outbox: the table and the `EventOutbox` port exist, but NO event is emitted in this slice (the first fact,
-  `VoteProcessPrepared`, needs the ballot snapshot of slice 3). The inbox table exists for later consumers.
-- Anonymity: no voter identity, GPS, JWT subject or ballot data is modelled, stored or logged; there is no link or
-  trace correlation toward vote-ballot-svc. Guarded by `AnonymityGuardTest`, `LoggingArchitectureTest` and
+- Outbox: the table and the `EventOutbox` port exist; `VoteProcessPrepared` is emitted by OpenVoteProcess (SCRUM-408).
+  The inbox table exists for later consumers.
+- Anonymity: no voter identity, GPS, JWT subject or ballot data is modelled, stored or logged; the only link toward
+  vote-ballot-svc is the process-level InstallBallotSnapshot client (no trace correlation, correlation id only). Guarded by `AnonymityGuardTest`, `LoggingArchitectureTest` and
   `VoteEligibilitySchemaTest`. Logs carry identifiers only (process id, command id), never titles or labels.
 - ArchUnit: hexagonal, SOLID, CQRS separation (ADR-0014), logging, observability. OpenTelemetry over OTLP only
   (`libs/sumak-observability`); JSON logs (`libs/sumak-logging`).
+
+## OpenVoteProcess (SCRUM-408)
+
+- gRPC `VoteProcessAdmin/OpenVoteProcess` (additive proto change; name taken from `docs/11_Contratos/02`, GraphQL
+  `openVoteProcess` -> gRPC `OpenVoteProcess`). Input `command_id`, `process_id`, `expected_version`; output
+  `process_id`, `status` (OPEN), `row_version`, `snapshot_hash`.
+- Flow (`OpenVoteProcessService`): check DRAFT and version, build the snapshot, call the urna
+  `InstallBallotSnapshot` (outside any DB transaction; idempotent by command id and process hash), then ONE local
+  transaction registers the idempotency record, moves the process to OPEN with the hash (optimistic update on
+  `row_version`) and writes the `VoteProcessPrepared` outbox row. A rejection or outage leaves the process in DRAFT with
+  no record, so the same command can be retried; a retry after success is answered locally without calling the urna.
+- Errors: `INVALID_ARGUMENT INVALID_REQUEST`, `NOT_FOUND PROCESS_NOT_FOUND`, `FAILED_PRECONDITION PROCESS_NOT_DRAFT |
+  IDEMPOTENCY_CONFLICT | BALLOT_REJECTED` (`ballot_reason` in the `ErrorInfo` metadata), `ABORTED VERSION_CONFLICT`,
+  `UNAVAILABLE BALLOT_UNAVAILABLE | STORE_UNAVAILABLE`.
+- Outbound client (`adapter.out`): `GrpcBallotSnapshotInstaller` wrapped by `ResilientBallotSnapshotInstaller`
+  (`libs/sumak-resilience`: IDEMPOTENT, timeout, bounded retry, circuit breaker; a rejection is not retried nor counted).
+  Sends process-level data and the correlation id only (no trace context, no voter identifier).
+- Flyway `V2__add_vote_process_snapshot_hash.sql`: `snapshot_hash CHAR(64)`; non-DRAFT rows must carry it.
+- Scoped decisions: (1) the documented READY state is not modelled, DRAFT goes straight to OPEN once the urna accepts;
+  (2) the eligibility snapshot is a STUB (`StubEligibilitySnapshotBuilder`: hash of the frozen process definition,
+  UNSIGNED placeholder bytes) until the registry-svc CheckEligibility integration and signing protocol (ADR-0025);
+  (3) `VoteProcessPrepared` stays PENDING in the outbox: no relay or Kafka topic is wired in this slice.
+- Configuration: `VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET`, `VOTE_ELIGIBILITY_BALLOT_SERVICE_TOKEN` (the ballot service
+  credential), `VOTE_ELIGIBILITY_BALLOT_ALLOW_PLAINTEXT` (local only), and the optional `..._TIMEOUT`,
+  `..._ATTEMPT_TIMEOUT`, `..._ATTEMPTS`, `..._RETRY_DELAY`, `..._FAILURE_THRESHOLD`, `..._OPEN_DURATION`. Without a
+  target or token every opening is refused with `BALLOT_UNAVAILABLE` (fail closed).
 
 ## Known gaps (stated, not hidden)
 
 - `rule_ref`, `program_ref`, `parish_ref` and `territory_version_ref` are stored UNVALIDATED in DRAFT. Validation against
   config-svc, budget-svc and geo-svc (fail closed before OPEN) is slice 2.
-- Not in this slice: allocation fields, snapshot hash and public key reference of the data dictionary, OpenVoteProcess,
-  CloseVoteProcess, queries, eligibility/participation/credential tables, events, Kafka topics, Helm/compose/Terraform and
+- Not in this slice: allocation fields and the public key reference of the data dictionary, CloseVoteProcess, queries, eligibility/participation/credential tables, events, Kafka topics, Helm/compose/Terraform and
   database bootstrap roles. The listener is plaintext with a shared token (as in registry-svc).
 - `docs/` gaps found: no idempotency table in the dictionary (added here, as in registry-svc), process states not
   enumerated, closing event name conflict (`ParticipationWindowClosed` vs `VotingProcessClosed`). `docs/` was not changed.

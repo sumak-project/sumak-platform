@@ -2,6 +2,7 @@ package ec.gob.sumak.voteeligibility.adapter.in;
 
 import ec.gob.sumak.voteeligibility.adapter.VoteEligibilityTelemetry;
 import ec.gob.sumak.voteeligibility.application.CreateVoteProcessService;
+import ec.gob.sumak.voteeligibility.application.OpenVoteProcessService;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
 import org.slf4j.Logger;
@@ -20,8 +21,10 @@ class GrpcServerConfiguration {
 
   @Bean
   VoteProcessAdminGrpcService voteProcessAdminGrpcService(
-      CreateVoteProcessService creation, VoteEligibilityTelemetry telemetry) {
-    return new VoteProcessAdminGrpcService(creation, telemetry);
+      CreateVoteProcessService creation,
+      OpenVoteProcessService opening,
+      VoteEligibilityTelemetry telemetry) {
+    return new VoteProcessAdminGrpcService(creation, opening, telemetry);
   }
 
   @Bean

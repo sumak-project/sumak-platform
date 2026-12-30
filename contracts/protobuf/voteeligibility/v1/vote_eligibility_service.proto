@@ -18,6 +18,22 @@ service VoteProcessAdmin {
   // The references (rule_ref, program_ref, parish_ref, territory_version_ref) are stored as given and
   // are NOT validated against config, budget or geo in this version. No event is emitted.
   rpc CreateVoteProcess(CreateVoteProcessRequest) returns (CreateVoteProcessResponse);
+
+  // Opens a DRAFT process (SCRUM-408): builds the eligibility snapshot, installs it in vote-ballot-svc
+  // through InstallBallotSnapshot and only then moves the process to OPEN, recording the snapshot hash
+  // and writing the VoteProcessPrepared outbox event in the same transaction. Idempotent by command_id
+  // (the same id with the same process returns the same answer without installing again; the same id
+  // with another process or version is FAILED_PRECONDITION IDEMPOTENCY_CONFLICT). Errors:
+  //   INVALID_ARGUMENT INVALID_REQUEST       malformed UUID or expected_version below 1.
+  //   NOT_FOUND PROCESS_NOT_FOUND            unknown process.
+  //   FAILED_PRECONDITION PROCESS_NOT_DRAFT  the process is not DRAFT.
+  //   ABORTED VERSION_CONFLICT               expected_version is not the current row version.
+  //   FAILED_PRECONDITION BALLOT_REJECTED    the urna refused the snapshot (ErrorInfo metadata
+  //                                          ballot_reason carries its reason); the process stays DRAFT.
+  //   UNAVAILABLE BALLOT_UNAVAILABLE         the urna cannot be reached (retries and breaker exhausted);
+  //                                          the process stays DRAFT and the same command can be retried.
+  // The eligibility snapshot is a documented stub until the registry-svc integration (ADR-0025).
+  rpc OpenVoteProcess(OpenVoteProcessRequest) returns (OpenVoteProcessResponse);
 }
 
 message VoteOptionInput {
@@ -52,4 +68,22 @@ message CreateVoteProcessResponse {
   // DRAFT for a new process.
   string status = 2;
   int64 row_version = 3;
+}
+
+message OpenVoteProcessRequest {
+  // Idempotency key (UUID), unique per opening attempt.
+  string command_id = 1;
+  // Process to open (UUID).
+  string process_id = 2;
+  // Row version the caller last read (optimistic concurrency), at least 1.
+  int64 expected_version = 3;
+}
+
+message OpenVoteProcessResponse {
+  string process_id = 1;
+  // OPEN after a successful opening.
+  string status = 2;
+  int64 row_version = 3;
+  // Lowercase hexadecimal SHA-256 of the snapshot installed in the urna (64 characters).
+  string snapshot_hash = 4;
 }
