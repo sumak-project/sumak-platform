@@ -95,6 +95,9 @@ class Fake:
             if kind_name in self.present:
                 body = {"data": {"EXISTING": "eA==", "NOTIFICATION_GRPC_SERVICE_TOKEN": "dG9r", "CITIZEN_GRPC_SERVICE_TOKEN": "dG9r",
                                  "INCIDENT_GRPC_SERVICE_TOKEN": "aW5j", "GEO_GRPC_SERVICE_TOKEN": "Z2Vv",
+                                 "REGISTRY_GRPC_SERVICE_TOKEN": "cmVn", "REGISTRY_IMPORT_SERVICE_TOKEN": "aW1w",
+                                 "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN": "ZWxp", "BALLOT_GRPC_SERVICE_TOKEN": "YmFs",
+                                 "VOTE_TALLY_GRPC_SERVICE_TOKEN": "dGFs",
                                  "RABBITMQ_DEFAULT_USER": "dQ==", "RABBITMQ_DEFAULT_PASS": "cA==",
                                  "NOTIFICATION_KEYCLOAK_CLIENT_SECRET": "Yw==", "NOTIFICATION_KEYCLOAK_USER_PASSWORD": "dQ==",
                                  "IDENTITY_ADMIN_CLIENT_SECRET": "YQ=="}}
@@ -606,8 +609,8 @@ class DeployTest(unittest.TestCase):
         run(self.root, fake, only=",".join(deploy.SERVICES))
         ids = [c[0][c[0].index("--secret-id") + 1] for c in fake.calls if "secretsmanager" in c[0]]
         for p, _d, s in db_bootstrap.SERVICES:
-            self.assertIn("rds-core-qa/%s-runtime" % p, ids)
-            self.assertIn("rds-core-qa/%s-migration" % p, ids)
+            self.assertIn("rds-core-qa/%s-runtime" % p.replace("_", "-"), ids)
+            self.assertIn("rds-core-qa/%s-migration" % p.replace("_", "-"), ids)
         cm = [json.loads(c[1]) for c in fake.calls if c[1] and '"kind": "ConfigMap"' in c[1] and "identity-svc-env" in c[1]][0]
         self.assertEqual(cm["data"]["IDENTITY_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_identity?sslmode=require")
 
@@ -745,6 +748,39 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(flags["MEDIA_GRPC_ENABLED"], "false")
         secret = self._manifests(fake, "Secret", "media-svc-db")[0]
         self.assertEqual(secret["stringData"]["MEDIA_DB_USERNAME"], "media_runtime")
+
+
+    # -- registry and voting-domain services (SCRUM-417)
+    def test_voting_services_are_registered_qa_components(self):
+        for comp, key, db in (("registry-svc", "registry", "sumak_registry"), ("vote-eligibility-svc", "vote_eligibility", "sumak_vote_eligibility"),
+                              ("vote-ballot-svc", "ballot", "sumak_vote_ballot"), ("vote-tally-svc", "vote_tally", "sumak_vote_tally")):
+            self.assertIn(comp, deploy.SERVICES)
+            self.assertEqual(deploy.SERVICE_KEY[comp], key)
+            self.assertEqual(deploy.DATABASE.get(key, "sumak_" + key), db)
+
+    def test_voting_services_config_tokens_no_kafka_no_pepper(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="registry-svc,vote-eligibility-svc,vote-ballot-svc,vote-tally-svc")
+        for comp, prefix, db in (("registry-svc", "REGISTRY", "sumak_registry"), ("vote-eligibility-svc", "VOTE_ELIGIBILITY", "sumak_vote_eligibility"),
+                                 ("vote-ballot-svc", "BALLOT", "sumak_vote_ballot"), ("vote-tally-svc", "VOTE_TALLY", "sumak_vote_tally")):
+            data = self._manifests(fake, "ConfigMap", comp + "-env")[0]["data"]
+            self.assertEqual(data[prefix + "_DB_URL"], "jdbc:postgresql://db.rds:5432/%s?sslmode=require" % db)
+            self.assertFalse([k for k in data if "KAFKA" in k or "OUTBOX" in k or "OTEL" in k], comp)
+            self.assertNotIn("REGISTRY_PEPPER_SECRET_ID", data)  # fail closed until the user provisions the secret
+            self.assertEqual(self._migration_env(fake, comp)[prefix + "_GRPC_ENABLED"], "false")
+            secret = self._manifests(fake, "Secret", comp + "-db")[0]
+            self.assertEqual(secret["stringData"][prefix + "_DB_USERNAME"], prefix.lower() + "_runtime")
+        elig = self._manifests(fake, "ConfigMap", "vote-eligibility-svc-env")[0]["data"]
+        self.assertEqual(elig["VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET"], "vote-ballot-svc.sumak-qa.svc.cluster.local:9090")
+
+    def test_voting_service_tokens_are_generated_in_the_cluster(self):
+        make_repo(self.root)
+        fake = Fake()
+        run(self.root, fake, only="grpc-headless")
+        text = " ".join(s or "" for _a, s, _e in fake.calls)
+        for key in deploy.VOTE_TOKEN_KEYS:
+            self.assertIn(key, text)
 
 
 if __name__ == "__main__":

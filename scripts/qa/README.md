@@ -349,3 +349,19 @@ QA only: neither service is in the PROD inventory. Each step changes AWS or the 
 Kafka: the broker keeps every topic 24 hours (ADR-0022 limit for the GPS topics). A consumer stopped for longer
 loses those events. Topics are auto-created and have **no ACLs**: the listener is PLAINTEXT, so the "restricted"
 GPS topic and dead-letter topic are readable by any pod until broker authentication exists.
+
+## Registry and voting-domain services (SCRUM-417)
+
+QA only (not in the PROD inventory): `registry-svc`, `vote-eligibility-svc`, `vote-ballot-svc` (urna, no OpenTelemetry) and
+`vote-tally-svc`, each with its own database (`sumak_registry`, `sumak_vote_eligibility`, `sumak_vote_ballot`, `sumak_vote_tally`)
+and `<svc>_migration`/`<svc>_runtime` roles; no store is shared. Prepared, not yet run. Every step needs approval.
+
+1. `./sumak apply qa`: four ECR repositories and eight Secrets Manager placeholders (`rds-core-qa/{registry,vote-eligibility,ballot,vote-tally}-*`).
+2. `./sumak images qa --only registry-svc,vote-eligibility-svc,vote-ballot-svc,vote-tally-svc`.
+3. `./sumak db-bootstrap qa`.
+4. `./sumak deploy qa --only grpc-headless,registry-svc,vote-ballot-svc,vote-eligibility-svc,vote-tally-svc`: `grpc-headless` adds the new
+   service credentials (`REGISTRY_*`, `VOTE_ELIGIBILITY_*`, `BALLOT_*`, `VOTE_TALLY_*`) to `grpc-service-tokens` without rotating existing keys.
+5. `./sumak verify qa`.
+
+Known gaps: no Kafka or RabbitMQ settings are written (the services have no relay or consumer yet); registry-svc has no
+`REGISTRY_PEPPER_SECRET_ID` (Secrets Manager secret or KMS not provisioned), so it answers PENDING to every eligibility check (fail closed).
