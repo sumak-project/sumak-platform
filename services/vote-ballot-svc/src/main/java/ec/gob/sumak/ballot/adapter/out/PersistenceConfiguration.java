@@ -1,6 +1,8 @@
 package ec.gob.sumak.ballot.adapter.out;
 
 import ec.gob.sumak.ballot.application.InstallBallotSnapshotService;
+import ec.gob.sumak.ballot.application.SealBallotSetService;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -14,11 +16,41 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PersistenceConfiguration {
 
   @Bean
+  PostgresSnapshotRepository snapshotRepository(JdbcTemplate jdbc) {
+    return new PostgresSnapshotRepository(jdbc);
+  }
+
+  @Bean
+  PostgresIdempotencyStore idempotencyStore(JdbcTemplate jdbc) {
+    return new PostgresIdempotencyStore(jdbc);
+  }
+
+  @Bean
+  TransactionalUnitOfWork unitOfWork(PlatformTransactionManager transactionManager) {
+    return new TransactionalUnitOfWork(new TransactionTemplate(transactionManager));
+  }
+
+  @Bean
   InstallBallotSnapshotService installBallotSnapshotService(
-      JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
-    return new InstallBallotSnapshotService(
-        new PostgresSnapshotRepository(jdbc),
-        new PostgresIdempotencyStore(jdbc),
-        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)));
+      PostgresSnapshotRepository snapshots,
+      PostgresIdempotencyStore idempotency,
+      TransactionalUnitOfWork unitOfWork) {
+    return new InstallBallotSnapshotService(snapshots, idempotency, unitOfWork);
+  }
+
+  @Bean
+  SealBallotSetService sealBallotSetService(
+      JdbcTemplate jdbc,
+      PostgresSnapshotRepository snapshots,
+      PostgresIdempotencyStore idempotency,
+      TransactionalUnitOfWork unitOfWork) {
+    return new SealBallotSetService(
+        snapshots,
+        new PostgresSealRepository(jdbc),
+        new PostgresBallotSetReader(jdbc),
+        new PostgresOutboxStore(jdbc),
+        idempotency,
+        unitOfWork,
+        Clock.systemUTC());
   }
 }

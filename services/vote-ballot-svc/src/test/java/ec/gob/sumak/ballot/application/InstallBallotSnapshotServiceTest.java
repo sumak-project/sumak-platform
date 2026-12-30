@@ -136,6 +136,16 @@ public class InstallBallotSnapshotServiceTest {
       writes++;
       return stored.putIfAbsent(snapshot.processId(), snapshot) == null;
     }
+
+    @Override
+    public Optional<BallotProcessSnapshot> findForUpdate(UUID processId) {
+      return find(processId);
+    }
+
+    @Override
+    public void markSealed(BallotProcessSnapshot sealed) {
+      stored.put(sealed.processId(), sealed);
+    }
   }
 
   public static final class FakeIdempotency implements IdempotencyStore {
