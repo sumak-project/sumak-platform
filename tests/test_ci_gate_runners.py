@@ -148,18 +148,19 @@ class LoadStressGateTests(GateCase):
             self.assertEqual("", load_gate.observe(["db"]))
 
 
-ELEVEN_SERVICES = (
+THIRTEEN_SERVICES = (
     "identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc",
     "geo-svc", "budget-svc", "works-svc", "media-svc", "registry-svc", "vote-eligibility-svc",
+    "vote-ballot-svc", "vote-tally-svc",
 )
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/promotion-integration-gate.yml"
 
 
 class IntegrationGateScopeTests(GateCase):
-    def test_gate_covers_exactly_the_eleven_services_with_one_command_each(self):
-        self.assertEqual(set(ELEVEN_SERVICES), set(integration_gate.SERVICES))
-        self.assertEqual(len(ELEVEN_SERVICES), len(integration_gate.SERVICES))
-        self.assertEqual(set(ELEVEN_SERVICES), set(integration_gate.COMMANDS))
+    def test_gate_covers_exactly_the_thirteen_services_with_one_command_each(self):
+        self.assertEqual(set(THIRTEEN_SERVICES), set(integration_gate.SERVICES))
+        self.assertEqual(len(THIRTEEN_SERVICES), len(integration_gate.SERVICES))
+        self.assertEqual(set(THIRTEEN_SERVICES), set(integration_gate.COMMANDS))
         for service, command in integration_gate.COMMANDS.items():
             self.assertIn(f":services:{service}:integrationTest", command)
             self.assertIn(f":services:{service}:cleanIntegrationTest", command)
@@ -175,7 +176,7 @@ class IntegrationGateScopeTests(GateCase):
         listed = set(re.findall(r"services/([a-z-]+-svc)/build/", WORKFLOW.read_text(encoding="utf-8")))
         self.assertEqual(set(integration_gate.SERVICES), listed)
 
-    def test_one_failing_service_among_eleven_fails_the_gate(self):
+    def test_one_failing_service_among_thirteen_fails_the_gate(self):
         def gradle(command, cwd, **_options):
             service = command[1].split(":")[2]
             directory = Path(cwd) / "services" / service / "build/test-results/integrationTest"
@@ -192,7 +193,7 @@ class IntegrationGateScopeTests(GateCase):
         self.assertEqual(1, code)
         self.assertEqual("FAIL", document["status"])
         self.assertEqual("FAIL", document["components"]["registry-svc"]["status"])
-        self.assertEqual(10, sum(c["status"] == "PASS" for c in document["components"].values()))
+        self.assertEqual(12, sum(c["status"] == "PASS" for c in document["components"].values()))
 
 
 class IntegrationGateTests(GateCase):
@@ -220,7 +221,7 @@ class IntegrationGateTests(GateCase):
         document = self.document()
         self.assertEqual((0, "PASS"), (code, document["status"]))
         self.assertEqual(set(integration_gate.COMMANDS), set(document["components"]))
-        self.assertEqual(set(ELEVEN_SERVICES), set(document["components"]))
+        self.assertEqual(set(THIRTEEN_SERVICES), set(document["components"]))
         for name in document["evidence"]:
             self.assertEqual("gradle output", (self.directory / name).read_text(encoding="utf-8"))
 

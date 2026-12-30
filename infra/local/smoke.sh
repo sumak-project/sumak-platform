@@ -460,6 +460,62 @@ if running vote-eligibility-svc; then
   fi
 fi
 
+# SCRUM-404: vote-ballot-svc (the urna). Synthetic snapshot only; the service credential is a local-only value.
+if running vote-ballot-svc; then
+  check "vote-ballot-svc /health/ready 200" curl -fsS "http://127.0.0.1:${VOTE_BALLOT_HTTP_PORT:-18114}/health/ready"
+  check "vote-ballot-svc /health/live 200" curl -fsS "http://127.0.0.1:${VOTE_BALLOT_HTTP_PORT:-18114}/health/live"
+  check "vote-ballot-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${VOTE_BALLOT_GRPC_HOST_PORT:-19114}"
+  vote_ballot_db() { "${DC[@]}" exec -T -e PGPASSWORD="$BALLOT_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U ballot_runtime -d "$1" -tAc "$2"; }
+  check "vote-ballot migrations applied (flyway_schema_history)" vote_ballot_db sumak_vote_ballot 'select 1 from flyway_schema_history where success limit 1'
+  for other in sumak_identity sumak_config sumak_registry; do
+    if vote_ballot_db "$other" 'select 1' >/dev/null 2>&1; then bad "postgres ballot_runtime must NOT connect to $other"; else ok "postgres ballot_runtime denied on $other"; fi
+  done
+  if command -v docker >/dev/null 2>&1; then
+    grpcurl_image="${GRPCURL_IMAGE:-fullstorydev/grpcurl:latest}"; proto_root="$(cd ../.. && pwd)/contracts/protobuf"
+    vote_ballot_install() { # $1 = authorization header value or empty
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto ballot/v1/ballot_service.proto "${hdr[@]}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"processRef\":\"$(cat /proc/sys/kernel/random/uuid)\",\"signedSnapshot\":\"c21va2Utc2lnbmVk\",\"snapshotHash\":\"$(printf '%064d' 0 | tr 0 a)\",\"options\":[{\"optionRef\":\"$(cat /proc/sys/kernel/random/uuid)\"}],\"publicKey\":\"c21va2Uta2V5\",\"opensAt\":\"2030-01-01T00:00:00Z\",\"closesAt\":\"2030-01-02T00:00:00Z\",\"protocolVersion\":\"v1\",\"ruleVersion\":\"1\"}" \
+        "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}" sumak.ballot.v1.VoteBallot/InstallBallotSnapshot 2>&1
+    }
+    vote_ballot_ok() { local out; out=$(vote_ballot_install "Bearer ${BALLOT_GRPC_SERVICE_TOKEN}"); grep -q '"accepted": true' <<<"$out"; }
+    vote_ballot_anon() { local out; out=$(vote_ballot_install ""); grep -q 'Unauthenticated' <<<"$out"; }
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/InstallBallotSnapshot installs a READY snapshot" retry 5 vote_ballot_ok
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/InstallBallotSnapshot without credential is Unauthenticated" retry 3 vote_ballot_anon
+  else
+    log_warn "docker CLI missing: vote-ballot gRPC functional check NOT_RUN"
+  fi
+fi
+
+# SCRUM-404: vote-tally-svc. Synthetic run only; the service credential is a local-only value.
+if running vote-tally-svc; then
+  check "vote-tally-svc /health/ready 200" curl -fsS "http://127.0.0.1:${VOTE_TALLY_HTTP_PORT:-18115}/health/ready"
+  check "vote-tally-svc /health/live 200" curl -fsS "http://127.0.0.1:${VOTE_TALLY_HTTP_PORT:-18115}/health/live"
+  check "vote-tally-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${VOTE_TALLY_GRPC_HOST_PORT:-19115}"
+  vote_tally_db() { "${DC[@]}" exec -T -e PGPASSWORD="$VOTE_TALLY_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U vote_tally_runtime -d "$1" -tAc "$2"; }
+  check "vote-tally migrations applied (flyway_schema_history)" vote_tally_db sumak_vote_tally 'select 1 from flyway_schema_history where success limit 1'
+  for other in sumak_identity sumak_config sumak_registry; do
+    if vote_tally_db "$other" 'select 1' >/dev/null 2>&1; then bad "postgres vote_tally_runtime must NOT connect to $other"; else ok "postgres vote_tally_runtime denied on $other"; fi
+  done
+  if command -v docker >/dev/null 2>&1; then
+    grpcurl_image="${GRPCURL_IMAGE:-fullstorydev/grpcurl:latest}"; proto_root="$(cd ../.. && pwd)/contracts/protobuf"
+    vote_tally_register() { # $1 = authorization header value or empty
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto votetally/v1/vote_tally_service.proto "${hdr[@]}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"processRef\":\"$(cat /proc/sys/kernel/random/uuid)\",\"sealVersion\":1,\"inputSetHash\":\"$(printf '%064d' 0 | tr 0 b)\",\"algorithmVersion\":\"v1\"}" \
+        "127.0.0.1:${VOTE_TALLY_GRPC_HOST_PORT:-19115}" sumak.votetally.v1.VoteTally/RegisterTallyRun 2>&1
+    }
+    vote_tally_ok() { local out; out=$(vote_tally_register "Bearer ${VOTE_TALLY_GRPC_SERVICE_TOKEN}"); grep -q '"status": "PENDING"' <<<"$out"; }
+    vote_tally_anon() { local out; out=$(vote_tally_register ""); grep -q 'Unauthenticated' <<<"$out"; }
+    check "vote-tally-svc gRPC sumak.votetally.v1.VoteTally/RegisterTallyRun creates a PENDING run" retry 5 vote_tally_ok
+    check "vote-tally-svc gRPC sumak.votetally.v1.VoteTally/RegisterTallyRun without credential is Unauthenticated" retry 3 vote_tally_anon
+  else
+    log_warn "docker CLI missing: vote-tally gRPC functional check NOT_RUN"
+  fi
+fi
+
 if running notification-svc; then
   # Persistent = still present in the last minute (the poller runs every few seconds); old lines from before a fix do not count.
   poller_unavailable() { "${DC[@]}" logs --since 60s notification-svc 2>&1 | grep -q 'KEYCLOAK_UNAVAILABLE'; }

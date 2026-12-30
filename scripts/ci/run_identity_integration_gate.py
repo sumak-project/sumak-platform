@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the integration tests of all eleven services and verify JUnit evidence (fail-closed)."""
+"""Run the integration tests of all thirteen services and verify JUnit evidence (fail-closed)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,8 @@ SERVICES = (
     "media-svc",
     "registry-svc",
     "vote-eligibility-svc",
+    "vote-ballot-svc",
+    "vote-tally-svc",
 )
 COMMANDS = {
     service: (

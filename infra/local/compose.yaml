@@ -126,6 +126,10 @@ services:
       REGISTRY_RUNTIME_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
       VOTE_ELIGIBILITY_MIGRATION_PASSWORD: ${VOTE_ELIGIBILITY_MIGRATION_PASSWORD:?}
       VOTE_ELIGIBILITY_RUNTIME_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
+      BALLOT_MIGRATION_PASSWORD: ${BALLOT_MIGRATION_PASSWORD:?}
+      BALLOT_RUNTIME_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
+      VOTE_TALLY_MIGRATION_PASSWORD: ${VOTE_TALLY_MIGRATION_PASSWORD:?}
+      VOTE_TALLY_RUNTIME_PASSWORD: ${VOTE_TALLY_RUNTIME_PASSWORD:?}
     volumes:
       - ./postgres/init-business-owners.sh:/opt/sumak/init-business-owners.sh:ro
     depends_on:
@@ -1182,6 +1186,82 @@ services:
       VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:?}
     depends_on:
       vote-eligibility-migration: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  vote-ballot-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/vote-ballot-svc/Dockerfile}
+    image: sumak-vote-ballot-svc:local
+    environment:
+      SPRING_PROFILES_ACTIVE: migration
+      BALLOT_GRPC_ENABLED: "false"
+      BALLOT_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_ballot
+      BALLOT_DB_USERNAME: ballot_runtime
+      BALLOT_DB_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
+      BALLOT_DB_MIGRATION_USERNAME: ballot_migration
+      BALLOT_DB_MIGRATION_PASSWORD: ${BALLOT_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # The urna (SCRUM-404, service SCRUM-399). ADR-0008: NO OpenTelemetry here. It does not use the shared `app-env`
+  # anchor (it carries OTEL_*), has no otel-collector dependency, and the service refuses to start if any OTEL_* is
+  # injected (UrnaObservabilityGuard). Correlation is by correlation_id only. No Kafka.
+  vote-ballot-svc:
+    <<: *app-common
+    image: sumak-vote-ballot-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${VOTE_BALLOT_HTTP_PORT:-18114}:8080"
+      - "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}:9090"
+    environment:
+      SUMAK_ENV: dev
+      APP_VERSION: local
+      SUMAK_LOG_LEVEL: ${SUMAK_LOG_LEVEL:-INFO}
+      BALLOT_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_ballot
+      BALLOT_DB_USERNAME: ballot_runtime
+      BALLOT_DB_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
+      BALLOT_GRPC_PORT: "9090"
+      BALLOT_GRPC_SERVICE_TOKEN: ${BALLOT_GRPC_SERVICE_TOKEN:?}
+    depends_on:
+      vote-ballot-migration: {condition: service_completed_successfully}
+    healthcheck: *app-health
+
+  vote-tally-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/vote-tally-svc/Dockerfile}
+    image: sumak-vote-tally-svc:local
+    environment:
+      SPRING_PROFILES_ACTIVE: migration
+      VOTE_TALLY_GRPC_ENABLED: "false"
+      VOTE_TALLY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_tally
+      VOTE_TALLY_DB_USERNAME: vote_tally_runtime
+      VOTE_TALLY_DB_PASSWORD: ${VOTE_TALLY_RUNTIME_PASSWORD:?}
+      VOTE_TALLY_DB_MIGRATION_USERNAME: vote_tally_migration
+      VOTE_TALLY_DB_MIGRATION_PASSWORD: ${VOTE_TALLY_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # Tally runs (SCRUM-404, service SCRUM-398). Not the urna: shared telemetry environment. No Kafka.
+  vote-tally-svc:
+    <<: *app-common
+    image: sumak-vote-tally-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${VOTE_TALLY_HTTP_PORT:-18115}:8080"
+      - "127.0.0.1:${VOTE_TALLY_GRPC_HOST_PORT:-19115}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: vote-tally-svc
+      VOTE_TALLY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_tally
+      VOTE_TALLY_DB_USERNAME: vote_tally_runtime
+      VOTE_TALLY_DB_PASSWORD: ${VOTE_TALLY_RUNTIME_PASSWORD:?}
+      VOTE_TALLY_GRPC_PORT: "9090"
+      VOTE_TALLY_GRPC_SERVICE_TOKEN: ${VOTE_TALLY_GRPC_SERVICE_TOKEN:?}
+    depends_on:
+      vote-tally-migration: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
     healthcheck: *app-health
 

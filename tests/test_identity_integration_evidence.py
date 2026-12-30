@@ -104,7 +104,7 @@ class IdentityIntegrationEvidenceTests(unittest.TestCase):
 
     def test_integration_gate_requires_nonempty_success_reports_for_each_service(self):
         sha = "a" * 40
-        services = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "budget-svc", "works-svc", "media-svc", "registry-svc", "vote-eligibility-svc")
+        services = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "budget-svc", "works-svc", "media-svc", "registry-svc", "vote-eligibility-svc", "vote-ballot-svc", "vote-tally-svc")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             gradlew = root / "gradlew"

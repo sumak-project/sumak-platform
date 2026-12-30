@@ -1,5 +1,5 @@
 #!/bin/sh
-# Owner databases of budget-svc, works-svc, media-svc, registry-svc and vote-eligibility-svc (SCRUM-367): same role model as init-owners.sh.
+# Owner databases of budget-svc, works-svc, media-svc, registry-svc, vote-eligibility-svc, vote-ballot-svc and vote-tally-svc (SCRUM-367): same role model as init-owners.sh.
 # Idempotent and run on every `up`, so it also covers an existing data volume.
 set -eu
 
@@ -35,4 +35,6 @@ bootstrap sumak_works_write works "${WORKS_MIGRATION_PASSWORD:?}" "${WORKS_RUNTI
 bootstrap sumak_media media "${MEDIA_MIGRATION_PASSWORD:?}" "${MEDIA_RUNTIME_PASSWORD:?}"
 bootstrap sumak_registry registry "${REGISTRY_MIGRATION_PASSWORD:?}" "${REGISTRY_RUNTIME_PASSWORD:?}"
 bootstrap sumak_vote_eligibility vote_eligibility "${VOTE_ELIGIBILITY_MIGRATION_PASSWORD:?}" "${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}"
+bootstrap sumak_vote_ballot ballot "${BALLOT_MIGRATION_PASSWORD:?}" "${BALLOT_RUNTIME_PASSWORD:?}"
+bootstrap sumak_vote_tally vote_tally "${VOTE_TALLY_MIGRATION_PASSWORD:?}" "${VOTE_TALLY_RUNTIME_PASSWORD:?}"
 log INFO "business owner databases ready"
