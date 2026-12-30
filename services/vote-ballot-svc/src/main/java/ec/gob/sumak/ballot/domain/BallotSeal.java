@@ -2,7 +2,6 @@ package ec.gob.sumak.ballot.domain;
 
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -55,24 +54,6 @@ public record BallotSeal(
   @Override
   public int hashCode() {
     return Objects.hash(processId, sealVersion, manifestHash, ballotCount, sealedAt) * 31
-        + Arrays.hashCode(signature);
-  }
-
-  /** Array components compare by content. */
-  @Override
-  public boolean equals(Object other) {
-    return other instanceof BallotSeal that
-        && sealVersion == that.sealVersion
-        && ballotCount == that.ballotCount
-        && processId.equals(that.processId)
-        && manifestHash.equals(that.manifestHash)
-        && Arrays.equals(signature, that.signature)
-        && sealedAt.equals(that.sealedAt);
-  }
-
-  @Override
-  public int hashCode() {
-    return 31 * Objects.hash(processId, sealVersion, manifestHash, ballotCount, sealedAt)
         + Arrays.hashCode(signature);
   }
 
