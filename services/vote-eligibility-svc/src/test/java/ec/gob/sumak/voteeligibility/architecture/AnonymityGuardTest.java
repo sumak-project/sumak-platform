@@ -31,13 +31,27 @@ class AnonymityGuardTest {
           .should()
           .haveNameNotMatching(SENSITIVE);
 
-  /** No client, stub or correlation link toward the ballot box exists in this service. */
+  /**
+   * The only link toward the ballot box is the process-level InstallBallotSnapshot client
+   * (SCRUM-408): it lives in the outbound adapters and nowhere else, and the domain and use cases
+   * never see the ballot contract.
+   */
   @ArchTest
-  static final ArchRule NO_LINK_TOWARD_THE_BALLOT =
+  static final ArchRule BALLOT_CONTRACT_ONLY_IN_THE_OUTBOUND_ADAPTER =
+      noClasses()
+          .that()
+          .resideOutsideOfPackage("ec.gob.sumak.voteeligibility.adapter.out..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("ec.gob.sumak.contracts.ballot..", "ec.gob.sumak.ballot..");
+
+  /** The ballot service code itself is never a dependency (contract only). */
+  @ArchTest
+  static final ArchRule NO_BALLOT_SERVICE_CODE =
       noClasses()
           .should()
           .dependOnClassesThat()
-          .resideInAnyPackage("ec.gob.sumak.contracts.voteballot..", "ec.gob.sumak.voteballot..");
+          .resideInAnyPackage("ec.gob.sumak.voteballot..", "ec.gob.sumak.ballot..");
 
   /** The domain and use cases never see the bearer token or the caller identity. */
   @ArchTest

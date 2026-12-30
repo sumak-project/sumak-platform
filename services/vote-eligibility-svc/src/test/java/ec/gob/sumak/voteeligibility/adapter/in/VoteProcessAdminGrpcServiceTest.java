@@ -45,7 +45,7 @@ class VoteProcessAdminGrpcServiceTest {
     server =
         new VoteEligibilityGrpcServer(
             InProcessServerBuilder.forName(name).directExecutor(),
-            new VoteProcessAdminGrpcService(useCase, otel.telemetry),
+            new VoteProcessAdminGrpcService(useCase, null, otel.telemetry),
             new VoteEligibilityCredentialInterceptor(TOKEN),
             Duration.ofSeconds(1));
     server.start();
@@ -194,6 +194,7 @@ class VoteProcessAdminGrpcServiceTest {
             new VoteProcessAdminGrpcService(
                 new CreateVoteProcessService(
                     stores.repository, stores.idempotency, stores.unitOfWork, Clock.systemUTC()),
+                null,
                 otel.telemetry),
             new VoteEligibilityCredentialInterceptor(""),
             Duration.ofSeconds(1));

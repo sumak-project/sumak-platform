@@ -5,7 +5,7 @@ plugins {
     id("com.google.protobuf") version "0.10.1"
 }
 
-description = "Vote-eligibility write model: vote process creation (DRAFT) over internal gRPC"
+description = "Vote-eligibility write model: vote process creation (DRAFT) and opening over internal gRPC"
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter")
@@ -54,7 +54,13 @@ dependencies {
 sourceSets {
     main {
         proto {
-            setSrcDirs(listOf(rootProject.file("contracts/protobuf/voteeligibility")))
+            // The ballot contract is compiled only as the client of InstallBallotSnapshot (SCRUM-408).
+            setSrcDirs(
+                listOf(
+                    rootProject.file("contracts/protobuf/voteeligibility"),
+                    rootProject.file("contracts/protobuf/ballot"),
+                ),
+            )
         }
     }
 }
