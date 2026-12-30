@@ -35,6 +35,16 @@ jobs:
           openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
             | openssl x509 > "$RUNNER_TEMP/tls/qa.crt"
           openssl x509 -in "$RUNNER_TEMP/tls/qa.crt" -noout -subject -enddate
+      - name: Write the Firebase config (runner only, never printed)
+        env:
+          GOOGLE_SERVICES: ${{ secrets.SUMAK_QA_GOOGLE_SERVICES }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -n "$GOOGLE_SERVICES" ]]; then
+            printf '%s' "$GOOGLE_SERVICES" > "$RUNNER_TEMP/google-services.json"
+            echo "SUMAK_GOOGLE_SERVICES=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+          fi
       - name: Build the QA APK
         env:
           SUMAK_QA_API_URL: ${{ inputs.web_origin }}
