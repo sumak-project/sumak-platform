@@ -21,6 +21,8 @@ const GLYPHS = {
   add: 'add-circle-outline',
   list: 'list-outline',
   location: 'location-outline',
+  chevronDown: 'chevron-down',
+  circleOutline: 'ellipse-outline',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;
