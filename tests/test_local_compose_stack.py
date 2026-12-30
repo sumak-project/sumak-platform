@@ -179,6 +179,16 @@ class LocalComposeStackTest(unittest.TestCase):
             self.assertRegex(text, r"(?i)ERROR", name)  # leveled log when the budget is spent
             self.assertEqual(text.count("config credentials"), 1, name)  # one login, inside the retry loop
 
+    def test_broker_healthchecks_do_not_spawn_a_jvm_or_beam_per_probe(self):
+        # SCRUM-405: a JVM (kafka-broker-api-versions) or Erlang VM (rabbitmq-diagnostics) every 5 s starved a 6-CPU host.
+        for name, port in (("kafka", "9092"), ("rabbitmq", "5672")):
+            body = self._service(name)
+            health = body[body.index("healthcheck:"):]
+            self.assertIn(f"/dev/tcp/127.0.0.1/{port}", health, name)
+            self.assertNotIn("kafka-broker-api-versions", health, name)
+            self.assertNotIn("rabbitmq-diagnostics", health, name)
+            self.assertGreaterEqual(int(re.search(r"interval: (\d+)s", health).group(1)), 10, name)
+
     def test_collector_is_otlp_only_and_has_no_vendor_sdk_backend(self):
         config = (LOCAL / "otel" / "collector.yaml").read_text()
         self.assertIn("otlp:", config)
