@@ -53,6 +53,7 @@ for env in "${environments[@]}"; do
     -e HOME=/cache/home -e GRADLE_USER_HOME=/cache/gradle -e npm_config_cache=/cache/npm \
     -e APP_ENV="$env" -e SUMAK_QA_API_URL="${SUMAK_QA_API_URL:-}" -e SUMAK_PROD_API_URL="${SUMAK_PROD_API_URL:-}" \
     -e SUMAK_QA_FALLBACK_URL="${SUMAK_QA_FALLBACK_URL:-}" -e SUMAK_PROD_FALLBACK_URL="${SUMAK_PROD_FALLBACK_URL:-}" \
+    -e EXPO_PUBLIC_PREVIEW="${EXPO_PUBLIC_PREVIEW:-0}" \
     -e NODE_ENV=production -e CI=1 -e EXPO_NO_TELEMETRY=1 \
     -w /cache/work "$image" bash -euo pipefail -c '
       rsync -a --delete \
