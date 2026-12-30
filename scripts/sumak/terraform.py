@@ -31,6 +31,7 @@ def _load_environments():
     return environments
 envs = _load_environments()
 import n8n  # noqa: E402 - same directory, on sys.path after _load_environments
+import access  # noqa: E402 - same directory; valid_qa_origin validates the QA origin
 REGION = envs.REGION
 PROG = "sumak"
 LOG = logging.getLogger("sumak.terraform")
@@ -108,6 +109,15 @@ DERIVED_VARS = {"bastion": ("existing_running_ec2_count", "existing_running_vcpu
                 "eks": ("cluster_role_arn", "node_role_arn", "private_subnet_ids", "availability_zones"),
                 "postgresql": ("vpc_id", "private_data_subnet_ids", "identity_service_security_group_id",
                                "config_service_security_group_id", "admin_security_group_id")}
+def qa_origin_host(env_def: "envs.Environment", env_base: Dict[str, str]) -> str:
+    """Host of SUMAK_QA_WEB_ORIGIN (QA only) for the self-signed certificate SAN; empty when unset or invalid."""
+    origin = (env_base.get("SUMAK_QA_WEB_ORIGIN") or "").strip() if env_def.name == "qa" else ""
+    if not origin:
+        return ""
+    if not access.valid_qa_origin(origin):
+        _log(logging.WARNING, "qa_origin_host", "SUMAK_QA_WEB_ORIGIN is not a valid QA origin; certificate SAN not extended", error_code="invalid_qa_origin")
+        return ""
+    return origin[len("https://"):]
 def derived_vars(env_def: "envs.Environment", root: str, env_base: Dict[str, str]) -> set:
     """Variables this run sets through TF_VAR_* for one root; a tfvars file would silently win over them."""
     names = {"account_id", *DERIVED_VARS.get(root, ())}
@@ -115,6 +125,8 @@ def derived_vars(env_def: "envs.Environment", root: str, env_base: Dict[str, str
         names.add("integration_account_id")
     if root == "alb" and (env_base.get(env_def.certificate_arn_key) or "").strip():
         names.add("certificate_arn")
+    if root == "alb" and qa_origin_host(env_def, env_base):
+        names.add("additional_dns_names")
     return names
 _TFVARS_NOISE = re.compile(r'<<-?(\w+)\n.*?\n[ \t]*\1\b|"(?:\\.|[^"\\\n])*"|/\*.*?\*/|(?:#|//)[^\n]*', re.S)
 _TFVARS_KEY = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_-]*)\s*=(?!=)")
@@ -247,6 +259,10 @@ def wire_vars(ctx: Ctx, root: str) -> Dict[str, str]:
         else:  # SCRUM-286: the alb module generates and imports a self-signed certificate
             _log(logging.INFO, "wire_vars", "no certificate ARN; alb will use a self-signed certificate (browsers warn)",
                  root=root, certificate_source="self_signed", env_var=ctx.environment.certificate_arn_key)
+        host = qa_origin_host(ctx.environment, ctx.env_base)
+        if host:  # SCRUM-420: the Android APK checks the SAN against the host it actually calls
+            _log(logging.INFO, "wire_vars", "adding the public QA host to the self-signed certificate SAN", root=root)
+            extra["TF_VAR_additional_dns_names"] = json.dumps([host])
     if root == "n8n":  # SCRUM-300: public subnet of the environment VPC; {} digests = pinned references of the module
         net = upstream_outputs(ctx, "network")
         public = _out(net, "subnet_ids_by_tier", "network").get("public") or {}

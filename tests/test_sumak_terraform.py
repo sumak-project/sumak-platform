@@ -225,6 +225,24 @@ class QaProdRoots(unittest.TestCase):
                 self.assertTrue(any("self_signed" in line for line in logs.output), logs.output)
                 self.assertNotIn("variable 'certificate_arn'", "\n".join(out))
 
+    def test_qa_origin_host_is_added_to_certificate_sans_only_for_qa(self):
+        origin = "https://qa.44-193-254-190.sslip.io"
+        for env, expected in (("qa", ["qa.44-193-254-190.sslip.io"]), ("prod", None)):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                r = Fake(applied=list(ORDER) + ["network-boundaries"])
+                rc, out, _ = run_env("plan", env, r, tmp, extra_env={"SUMAK_QA_WEB_ORIGIN": origin})
+                self.assertEqual(rc, 0, out)
+                value = self.tf_envs(env, r)["alb"].get("TF_VAR_additional_dns_names")
+                self.assertEqual(json.loads(value) if value else None, expected)
+
+    def test_unset_or_invalid_qa_origin_passes_nothing(self):
+        for origin in (None, "http://qa.x.sslip.io", "https://evil.example.com", "https://qa.x.sslip.io/path"):
+            with self.subTest(origin=origin), tempfile.TemporaryDirectory() as tmp:
+                r = Fake(applied=list(ORDER) + ["network-boundaries"])
+                rc, out, _ = run_env("plan", "qa", r, tmp, extra_env={"SUMAK_QA_WEB_ORIGIN": origin} if origin else None)
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("TF_VAR_additional_dns_names", self.tf_envs("qa", r)["alb"])
+
     def test_missing_remote_state_blocks_named_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             rc, out, _ = run_env("plan", "qa", Fake(applied=[r for r in ORDER if r != "network-boundaries"]), tmp)  # state absent
