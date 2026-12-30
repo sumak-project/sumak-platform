@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package sumak.voteeligibility.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.voteeligibility.v1";
+
+// Administration of vote processes (SCRUM-397). Internal gRPC only: the caller is bff-admin with the
+// service credential (VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN; empty refuses every call). v1 is additive:
+// existing field numbers are never reused or renumbered; a removed field reserves its name and number.
+service VoteProcessAdmin {
+  // Creates a vote process in DRAFT with its options. Idempotent by command_id: the same id with the
+  // same content returns the same process; the same id with other content is FAILED_PRECONDITION
+  // (IDEMPOTENCY_CONFLICT). Structurally invalid input (blank title, closes_at not after opens_at,
+  // no option, repeated program_ref, malformed UUID) is INVALID_ARGUMENT (INVALID_REQUEST).
+  // The references (rule_ref, program_ref, parish_ref, territory_version_ref) are stored as given and
+  // are NOT validated against config, budget or geo in this version. No event is emitted.
+  rpc CreateVoteProcess(CreateVoteProcessRequest) returns (CreateVoteProcessResponse);
+}
+
+message VoteOptionInput {
+  // Budget program reference (UUID owned by budget-svc); unique within the process.
+  string program_ref = 1;
+  // Parish reference (UUID owned by geo-svc); empty when the option is not territorial.
+  string parish_ref = 2;
+  // Label shown to citizens, 1 to 200 characters.
+  string display_label = 3;
+}
+
+message CreateVoteProcessRequest {
+  // Idempotency key (UUID), unique per creation.
+  string command_id = 1;
+  // 1 to 220 characters.
+  string title = 2;
+  google.protobuf.Timestamp opens_at = 3;
+  // Must be after opens_at.
+  google.protobuf.Timestamp closes_at = 4;
+  // Version of the configuration rule frozen for the process (UUID owned by config-svc).
+  string rule_ref = 5;
+  // Credential protocol version label, 1 to 40 characters.
+  string protocol_version = 6;
+  // Territory version (UUID owned by geo-svc); empty when not pinned yet.
+  string territory_version_ref = 7;
+  // At least one; every option is created enabled.
+  repeated VoteOptionInput options = 8;
+}
+
+message CreateVoteProcessResponse {
+  string process_id = 1;
+  // DRAFT for a new process.
+  string status = 2;
+  int64 row_version = 3;
+}

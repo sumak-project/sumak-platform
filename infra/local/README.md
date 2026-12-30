@@ -101,6 +101,14 @@ bff-admin (GraphQL) -> `budget-svc` / `works-svc` gRPC (the caller token is forw
 Host ports: budget HTTP/gRPC 18109/19109, works 18110/19110, DynamoDB Local 18000.
 `media-svc` (SCRUM-374): database `sumak_media` (`business-db-init`), LocalStack S3 (`localstack`, port 14566, dummy credentials) with the bucket `sumak-local-media` created by `media-bucket-init`, Kafka topics `sumak.media.<event>.v1`; HTTP/gRPC 18111/19111. `MEDIA_EXPIRY_ENABLED` is off unless set.
 
+`registry-svc` (SCRUM-396): database `sumak_registry` (`business-db-init`, roles `registry_owner/_migration/_runtime`), no Kafka. The HMAC pepper is a throwaway synthetic secret `sumak/local/registry/pepper` created in LocalStack Secrets Manager by `registry-pepper-init`; `REGISTRY_GRPC_SERVICE_TOKEN` and `REGISTRY_IMPORT_SERVICE_TOKEN` are local-only values from `.env.example`. HTTP/gRPC 18112/19112. Smoke: health, migration, role isolation, `CheckEligibility` DENY for an unknown document, and Unauthenticated without credential.
+
+`vote-eligibility-svc` (SCRUM-400): database `sumak_vote_eligibility` (`business-db-init`, roles `vote_eligibility_owner/_migration/_runtime`), no Kafka (the service emits no event yet); `VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN` is a local-only value from `.env.example`. HTTP/gRPC 18113/19113. Smoke: health, migration, role isolation, `CreateVoteProcess` refused with Unauthenticated without credential and accepted with it.
+
+`vote-ballot-svc` (the urna, SCRUM-404): database `sumak_vote_ballot` (roles `ballot_owner/_migration/_runtime`), no Kafka. Per ADR-0008 its compose service has no `OTEL_*` variable, no `otel-collector` dependency and does not use the shared telemetry environment (it refuses to start if one is injected); logs carry `correlation_id` only. `BALLOT_GRPC_SERVICE_TOKEN` is a local-only value from `.env.example`. HTTP/gRPC 18114/19114. Smoke: health, migration, role isolation, `InstallBallotSnapshot` refused with Unauthenticated without credential and accepted with it.
+
+`vote-tally-svc` (SCRUM-404): database `sumak_vote_tally` (roles `vote_tally_owner/_migration/_runtime`), no Kafka, shared OTel environment. `VOTE_TALLY_GRPC_SERVICE_TOKEN` is a local-only value from `.env.example`. HTTP/gRPC 18115/19115. Smoke: health, migration, role isolation, `RegisterTallyRun` refused with Unauthenticated without credential and creating a PENDING run with it.
+
 Consumer flags, OFF by default in every environment (compose defaults `false`; QA never sets them):
 
 | Flag | Service | Effect when `true` |

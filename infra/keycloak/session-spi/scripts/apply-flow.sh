@@ -19,7 +19,17 @@ FORMS=sumak-admin-browser-forms
 CFG=sumak-single-session-config
 log() { printf '{"timestamp":"%s","level":"%s","service":"keycloak-session-flow","operation":"apply_flow","message":"%s"}\n' "$(date -u +%FT%TZ)" "${2:-INFO}" "$1" >&2; }
 
-$K config credentials --server "$URL" --realm master --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD" >/dev/null
+# Keycloak can answer the first admin token request with HTTP 401 while starved of CPU (the token transaction is aborted): retry the login.
+kc_login() {
+  for i in $(seq 1 30); do
+    if $K config credentials --server "$URL" --realm master --user "$KC_ADMIN_USER" --password "$KC_ADMIN_PASSWORD" >/dev/null; then return 0; fi
+    printf '{"timestamp":"%s","level":"WARN","service":"keycloak-session-flow","message":"admin login not accepted yet, attempt %s of 30"}\n' "$(date -u +%FT%TZ)" "$i" >&2
+    sleep 3
+  done
+  printf '{"timestamp":"%s","level":"ERROR","service":"keycloak-session-flow","message":"admin login failed after 30 attempts"}\n' "$(date -u +%FT%TZ)" >&2
+  return 1
+}
+kc_login
 
 # Prints the id of an execution of a flow by provider id or display name (empty when absent).
 execution_id() { # flow match

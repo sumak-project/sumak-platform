@@ -129,8 +129,65 @@ class LocalComposeStackTest(unittest.TestCase):
         self.assertIn("bootstrap sumak_works_write works", init)
         self.assertNotIn("postgis", init)
 
+    def test_dynamodb_init_retries_until_dynamodb_local_answers(self):
+        init = self._service("dynamodb-init")
+        self.assertIn("seq 1 30", init)
+        self.assertIn("sleep 2", init)
+        self.assertIn("exit 1", init)  # fails non-zero once the retry budget is spent
+        self.assertIn('log ERROR', init)
+        self.assertIn("aws dynamodb describe-table", init)  # still idempotent
+        self.assertIn("aws dynamodb list-tables", init)  # connectivity probe, retried
+
+    def test_localstack_inits_retry_and_tolerate_slow_localstack(self):
+        # SCRUM-401: a slow LocalStack must not fail the init (read timeout) and a re-run must not fail on "already exists".
+        for name, probe, create in (
+            ("media-bucket-init", "s3api head-bucket", "s3api create-bucket"),
+            ("registry-pepper-init", "secretsmanager describe-secret", "secretsmanager create-secret"),
+        ):
+            init = self._service(name)
+            self.assertIn("seq 1 30", init, name)
+            self.assertIn("sleep 2", init, name)
+            self.assertIn("--cli-read-timeout", init, name)
+            self.assertIn("exit 1", init, name)  # fails non-zero once the retry budget is spent
+            self.assertIn("log ERROR", init, name)
+            self.assertIn(probe, init, name)  # idempotent: probe first, retried so a created-by-timeout resource is seen
+            self.assertIn(create, init, name)
+    def test_one_shot_migrations_do_not_inherit_the_image_healthcheck(self):
+        # SCRUM-402: the Dockerfile HEALTHCHECK probes a web port a migration never opens, so it would sit Up (unhealthy).
+        anchor = re.search(r"^x-app-migration: &app-migration\n(.*?)(?=^\S)", COMPOSE, re.M | re.S).group(1)
+        self.assertIn("healthcheck: {disable: true}", anchor)
+        for name in re.findall(r"^  (\S+-migration):\n", COMPOSE, re.M):
+            body = self._service(name)
+            self.assertIn("<<: *app-migration", body, name)
+            self.assertNotIn("healthcheck:", body, name)  # an override would re-enable it
+
     def test_parish_seed_is_opt_in(self):
         self.assertIn("GEO_FLYWAY_LOCATIONS: ${GEO_FLYWAY_LOCATIONS:-classpath:db/migration}", self._service("geo-migration"))
+
+    def test_keycloak_one_shots_retry_the_admin_login(self):
+        # SCRUM-403: under CPU starvation the first admin token request is aborted (HTTP 401); the login must be retried.
+        root = LOCAL.parents[1]
+        sources = {
+            "keycloak-events-init": self._service("keycloak-events-init"),
+            "apply-flow.sh": (root / "infra/keycloak/session-spi/scripts/apply-flow.sh").read_text(),
+            "local-admins-keycloak.sh": (LOCAL / "seed/local-admins-keycloak.sh").read_text(),
+            "ad-staff-keycloak.sh": (LOCAL / "seed/ad-staff-keycloak.sh").read_text(),
+        }
+        for name, text in sources.items():
+            self.assertIn("seq 1 30", text, name)
+            self.assertIn("sleep 3", text, name)
+            self.assertRegex(text, r"(?i)ERROR", name)  # leveled log when the budget is spent
+            self.assertEqual(text.count("config credentials"), 1, name)  # one login, inside the retry loop
+
+    def test_broker_healthchecks_do_not_spawn_a_jvm_or_beam_per_probe(self):
+        # SCRUM-405: a JVM (kafka-broker-api-versions) or Erlang VM (rabbitmq-diagnostics) every 5 s starved a 6-CPU host.
+        for name, port in (("kafka", "9092"), ("rabbitmq", "5672")):
+            body = self._service(name)
+            health = body[body.index("healthcheck:"):]
+            self.assertIn(f"/dev/tcp/127.0.0.1/{port}", health, name)
+            self.assertNotIn("kafka-broker-api-versions", health, name)
+            self.assertNotIn("rabbitmq-diagnostics", health, name)
+            self.assertGreaterEqual(int(re.search(r"interval: (\d+)s", health).group(1)), 10, name)
 
     def test_collector_is_otlp_only_and_has_no_vendor_sdk_backend(self):
         config = (LOCAL / "otel" / "collector.yaml").read_text()
@@ -153,6 +210,32 @@ class LocalComposeStackTest(unittest.TestCase):
             self.assertIn(level, helper)
 
     @unittest.skipUnless(shutil.which("docker"), "docker not installed")
+    def test_postgres_connection_budget_fits_every_service(self):
+        """SCRUM-406: all JVM pools plus one-shot migrations must fit max_connections minus a reserve."""
+        pg = re.search(r"^  postgres:\n(.*?)(?=^  \S)", COMPOSE, re.M | re.S).group(1)
+        match = re.search(r"max_connections=(\d+)", pg)
+        self.assertIsNotNone(match, "postgres must set max_connections explicitly")
+        max_connections = int(match.group(1))
+        pool_key = "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE"
+        total = 0
+        for name in re.findall(r"^  ([a-z-]+-(?:svc|migration)):\n", COMPOSE, re.M):
+            block = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", COMPOSE, re.M | re.S).group(1)
+            if "jdbc:postgresql" not in block and "<<: *app-env" not in block:
+                continue
+            via_anchor = "<<: *app-env" in block
+            if not via_anchor:
+                self.assertIn(pool_key, block, f"{name} needs its Hikari pool cap")
+            if name.endswith("-migration"):
+                total += 2
+            else:
+                total += 5
+        self.assertIn(pool_key, COMPOSE[: COMPOSE.index("x-app-migration")])  # shared app-env anchor
+        self.assertGreaterEqual(total, 13 * 5)
+        self.assertLessEqual(total, max_connections - 100, "keep a reserve for superuser, init and tooling")
+        ballot = re.search(r"^  vote-ballot-svc:\n(.*?)(?=^  \S|\Z)", COMPOSE, re.M | re.S).group(1)
+        self.assertNotIn("OTEL_", ballot)
+        self.assertNotIn("<<: *app-env", ballot)
+
     def test_compose_config_validates_with_env_example(self):
         result = subprocess.run(
             ["docker", "compose", "-f", str(LOCAL / "compose.yaml"), "--env-file", str(LOCAL / ".env.example"),

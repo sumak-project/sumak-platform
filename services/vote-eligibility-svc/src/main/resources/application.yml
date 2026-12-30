@@ -1,0 +1,46 @@
+spring:
+  # ADR-0014: command and query modules; both active by default (one Deployment). Not applied with the migration profile.
+  profiles:
+    default: command,query
+  application:
+    name: vote-eligibility-svc
+  datasource:
+    url: ${VOTE_ELIGIBILITY_DB_URL}
+    username: ${VOTE_ELIGIBILITY_DB_USERNAME}
+    password: ${VOTE_ELIGIBILITY_DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+  # The runtime role has no DDL; migrations run only with the "migration" profile.
+  flyway:
+    enabled: false
+
+sumak:
+  vote-eligibility:
+    grpc:
+      enabled: ${VOTE_ELIGIBILITY_GRPC_ENABLED:true}
+      port: ${VOTE_ELIGIBILITY_GRPC_PORT:9090}
+      shutdown-grace: ${VOTE_ELIGIBILITY_GRPC_SHUTDOWN_GRACE:PT10S}
+      # Service credential of bff-admin, the caller of VoteProcessAdmin. Empty: every call is refused.
+      service-token: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:}
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+        startup:
+          include: livenessState

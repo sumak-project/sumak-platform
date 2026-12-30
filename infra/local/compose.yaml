@@ -14,6 +14,8 @@ x-app-common: &app-common
   networks: [sumak-local]
   profiles: [apps]
   mem_limit: 640m
+  # One-shot: the image HEALTHCHECK probes a web port a migration never opens (SCRUM-402).
+  healthcheck: {disable: true}
   environment: &app-env
     SUMAK_ENV: dev
     SUMAK_LOCAL_REGISTRATION: "true"
@@ -28,12 +30,16 @@ x-app-common: &app-common
     OTEL_EXPORTER_OTLP_METRICS_PROTOCOL: http/protobuf
     MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://otel-collector:4318/v1/metrics
     MANAGEMENT_OTLP_METRICS_EXPORT_STEP: 15s
+    # SCRUM-406: cap the Hikari pool (default 10) so ~13 JVM services fit the Postgres connection budget; injected, code defaults unchanged.
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_POOL_SIZE:-5}
 
 x-app-migration: &app-migration
   <<: *restart
   networks: [sumak-local]
   profiles: [apps]
   mem_limit: 640m
+  # One-shot: the image HEALTHCHECK probes a web port a migration never opens (SCRUM-402).
+  healthcheck: {disable: true}
 
 networks:
   sumak-local:
@@ -62,6 +68,10 @@ services:
     image: postgis/postgis:16-3.5-alpine@sha256:47e961a569fd52ff31f0fe205ed91eeab17d9f5fff6722e6d7ea6b588748b293
     profiles: [core]
     networks: [sumak-local]
+    # SCRUM-406: connection budget. 13 JVM services x pool 5 = 65, plus 13 one-shot migrations x pool 2 = 26 (worst case
+    # 91), plus init containers and tooling. The default 100 left no headroom and failed with "remaining connection
+    # slots are reserved"; 300 keeps a wide reserve (~4 MB per idle backend, shared_buffers unchanged).
+    command: [postgres, -c, max_connections=300]
     ports: ["127.0.0.1:${POSTGRES_PORT:-15432}:5432"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
@@ -118,6 +128,14 @@ services:
       WORKS_RUNTIME_PASSWORD: ${WORKS_RUNTIME_PASSWORD:?}
       MEDIA_MIGRATION_PASSWORD: ${MEDIA_MIGRATION_PASSWORD:?}
       MEDIA_RUNTIME_PASSWORD: ${MEDIA_RUNTIME_PASSWORD:?}
+      REGISTRY_MIGRATION_PASSWORD: ${REGISTRY_MIGRATION_PASSWORD:?}
+      REGISTRY_RUNTIME_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
+      VOTE_ELIGIBILITY_MIGRATION_PASSWORD: ${VOTE_ELIGIBILITY_MIGRATION_PASSWORD:?}
+      VOTE_ELIGIBILITY_RUNTIME_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
+      BALLOT_MIGRATION_PASSWORD: ${BALLOT_MIGRATION_PASSWORD:?}
+      BALLOT_RUNTIME_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
+      VOTE_TALLY_MIGRATION_PASSWORD: ${VOTE_TALLY_MIGRATION_PASSWORD:?}
+      VOTE_TALLY_RUNTIME_PASSWORD: ${VOTE_TALLY_RUNTIME_PASSWORD:?}
     volumes:
       - ./postgres/init-business-owners.sh:/opt/sumak/init-business-owners.sh:ro
     depends_on:
@@ -141,7 +159,17 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - |
+        log() { printf '{"level":"%s","service":"dynamodb-init","environment":"local","operation":"create-read-model-table","message":"%s"}\n' "$$1" "$$2" >&2; }
+        ready=0
+        for i in $$(seq 1 30); do
+          if aws dynamodb list-tables >/dev/null 2>&1; then ready=1; break; fi
+          log WARN "DynamoDB Local not reachable yet, attempt $$i of 30"
+          sleep 2
+        done
+        if [ "$$ready" != 1 ]; then log ERROR "DynamoDB Local unreachable after 30 attempts"; exit 1; fi
+        log INFO "DynamoDB Local reachable"
         aws dynamodb describe-table --table-name sumak_budget_read >/dev/null 2>&1 || aws dynamodb create-table --table-name sumak_budget_read --billing-mode PAY_PER_REQUEST --attribute-definitions AttributeName=PK,AttributeType=S AttributeName=SK,AttributeType=S --key-schema AttributeName=PK,KeyType=HASH AttributeName=SK,KeyType=RANGE >/dev/null
+        log INFO "read-model table ready"
     environment:
       AWS_ENDPOINT_URL: http://dynamodb-local:8000
       AWS_DEFAULT_REGION: us-east-1
@@ -157,13 +185,13 @@ services:
     profiles: [core]
     networks: [sumak-local]
     environment:
-      SERVICES: s3
+      SERVICES: s3,secretsmanager
       # LocalStack accepts any credential; these dummies never leave this network.
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
     ports: ["127.0.0.1:${LOCALSTACK_PORT:-14566}:4566"]
     healthcheck:
-      test: ['CMD-SHELL', 'curl -fsS http://localhost:4566/_localstack/health | grep -Eq "s3.{1,4}(available|running)"']
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:4566/_localstack/health | grep -Eq "s3.{1,4}(available|running)" && curl -fsS http://localhost:4566/_localstack/health | grep -Eq "secretsmanager.{1,4}(available|running)"']
       interval: 10s
       timeout: 5s
       retries: 12
@@ -178,13 +206,53 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - |
-        aws s3api head-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1 || aws s3api create-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null
+        log() { printf '{"level":"%s","service":"media-bucket-init","environment":"local","operation":"create-media-bucket","message":"%s"}\n' "$$1" "$$2" >&2; }
+        # LocalStack can be slow under load: long CLI timeouts, and a bounded retry whose probe sees what a timed-out create already made.
+        T="--cli-connect-timeout 30 --cli-read-timeout 120"
+        ready=0
+        for i in $$(seq 1 30); do
+          if aws $$T s3api head-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1 || aws $$T s3api create-bucket --bucket "$${MEDIA_S3_BUCKET}" >/dev/null 2>&1; then ready=1; break; fi
+          log WARN "media bucket not ready yet, attempt $$i of 30"
+          sleep 2
+        done
+        if [ "$$ready" != 1 ]; then log ERROR "media bucket not created after 30 attempts"; exit 1; fi
+        log INFO "media bucket ready"
     environment:
       AWS_ENDPOINT_URL: http://localstack:4566
       AWS_DEFAULT_REGION: us-east-1
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
       MEDIA_S3_BUCKET: ${MEDIA_S3_BUCKET:-sumak-local-media}
+    depends_on:
+      localstack: {condition: service_healthy}
+
+  # Creates a throwaway, synthetic HMAC pepper for registry-svc in LocalStack Secrets Manager (idempotent). Never a real secret.
+  registry-pepper-init:
+    <<: *restart
+    image: amazon/aws-cli:2.22.35
+    profiles: [core]
+    networks: [sumak-local]
+    restart: "no"
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        log() { printf '{"level":"%s","service":"registry-pepper-init","environment":"local","operation":"create-registry-pepper","message":"%s"}\n' "$$1" "$$2" >&2; }
+        # LocalStack can be slow under load: long CLI timeouts, and a bounded retry whose probe sees what a timed-out create already made.
+        T="--cli-connect-timeout 30 --cli-read-timeout 120"
+        ready=0
+        for i in $$(seq 1 30); do
+          if aws $$T secretsmanager describe-secret --secret-id "$${REGISTRY_PEPPER_SECRET_ID}" >/dev/null 2>&1 || aws $$T secretsmanager create-secret --name "$${REGISTRY_PEPPER_SECRET_ID}" --description "synthetic local pepper, not a real secret" --secret-string '{"key_id":"local-1","pepper":"synthetic-local-pepper-not-a-real-secret"}' >/dev/null 2>&1; then ready=1; break; fi
+          log WARN "registry pepper secret not ready yet, attempt $$i of 30"
+          sleep 2
+        done
+        if [ "$$ready" != 1 ]; then log ERROR "registry pepper secret not created after 30 attempts"; exit 1; fi
+        log INFO "registry pepper secret ready"
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      REGISTRY_PEPPER_SECRET_ID: ${REGISTRY_PEPPER_SECRET_ID:-sumak/local/registry/pepper}
     depends_on:
       localstack: {condition: service_healthy}
 
@@ -213,8 +281,9 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
-      test: [CMD-SHELL, "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
-      interval: 5s
+      # TCP probe: the Kafka admin CLI starts a JVM per probe, which starved a 6-CPU host (SCRUM-405).
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/9092"]
+      interval: 10s
       timeout: 10s
       retries: 30
       start_period: 15s
@@ -234,8 +303,9 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, ping]
-      interval: 5s
+      # TCP probe: the RabbitMQ CLI starts an Erlang VM per probe (SCRUM-405).
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/5672"]
+      interval: 10s
       timeout: 10s
       retries: 30
       start_period: 10s
@@ -524,6 +594,7 @@ services:
     image: sumak-identity-svc:local
     # No migration profile in identity-svc: Flyway is switched on through Spring environment binding (scripts/dev/deploy_dev_service.sh).
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_FLYWAY_USER: identity_migration
       SPRING_FLYWAY_PASSWORD: ${IDENTITY_MIGRATION_PASSWORD:?}
@@ -590,6 +661,7 @@ services:
     build: {context: ../.., dockerfile: services/config-svc/Dockerfile}
     image: sumak-config-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       CONFIG_OUTBOX_RELAY_ENABLED: "false"
       CONFIG_GRPC_ENABLED: "false"
@@ -643,6 +715,7 @@ services:
     build: {context: ../.., dockerfile: services/citizen-profile-svc/Dockerfile}
     image: sumak-citizen-profile-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       CITIZEN_OUTBOX_RELAY_ENABLED: "false"
       CITIZEN_KAFKA_ENABLED: "false"
@@ -696,7 +769,17 @@ services:
       - |
         set -e
         K=/opt/keycloak/bin/kcadm.sh
-        $$K config credentials --server http://keycloak:8080 --realm master --user "$$KC_ADMIN_USER" --password "$$KC_ADMIN_PASSWORD"
+        # Keycloak can answer the first admin token request with HTTP 401 while starved of CPU (the token transaction is aborted): retry the login.
+        kc_login() {
+          for i in $$(seq 1 30); do
+            if $$K config credentials --server http://keycloak:8080 --realm master --user "$$KC_ADMIN_USER" --password "$$KC_ADMIN_PASSWORD" >/dev/null; then return 0; fi
+            printf '{"timestamp":"%s","level":"WARN","service":"keycloak-events-init","message":"admin login not accepted yet, attempt %s of 30"}\n' "$$(date -u +%FT%TZ)" "$$i" >&2
+            sleep 3
+          done
+          printf '{"timestamp":"%s","level":"ERROR","service":"keycloak-events-init","message":"admin login failed after 30 attempts"}\n' "$$(date -u +%FT%TZ)" >&2
+          return 1
+        }
+        kc_login
         $$K create users -r master -s username=notification-events -s enabled=true 2>/dev/null || true
         $$K set-password -r master --username notification-events --new-password "$$EVENTS_PASSWORD"
         $$K add-roles -r master --uusername notification-events --cclientid sumak-dev-realm --rolename view-events --rolename view-users
@@ -728,6 +811,7 @@ services:
     build: {context: ../.., dockerfile: services/notification-svc/Dockerfile}
     image: sumak-notification-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       NOTIFICATION_GRPC_ENABLED: "false"
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/sumak_notification
@@ -805,6 +889,7 @@ services:
     build: {context: ../.., dockerfile: services/incident-svc/Dockerfile}
     image: sumak-incident-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       INCIDENT_GRPC_ENABLED: "false"
       INCIDENT_DB_URL: jdbc:postgresql://postgres:5432/sumak_incident_write
@@ -844,6 +929,7 @@ services:
     build: {context: ../.., dockerfile: services/geo-svc/Dockerfile}
     image: sumak-geo-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       GEO_GRPC_ENABLED: "false"
       GEO_DB_URL: jdbc:postgresql://postgres:5432/sumak_geo
@@ -886,6 +972,7 @@ services:
     build: {context: ../.., dockerfile: services/budget-svc/Dockerfile}
     image: sumak-budget-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       BUDGET_GRPC_ENABLED: "false"
       BUDGET_DB_URL: jdbc:postgresql://postgres:5432/sumak_budget_write
@@ -941,6 +1028,7 @@ services:
     build: {context: ../.., dockerfile: services/works-svc/Dockerfile}
     image: sumak-works-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       WORKS_GRPC_ENABLED: "false"
       WORKS_DB_URL: jdbc:postgresql://postgres:5432/sumak_works_write
@@ -985,6 +1073,7 @@ services:
     build: {context: ../.., dockerfile: services/media-svc/Dockerfile}
     image: sumak-media-svc:local
     environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       MEDIA_GRPC_ENABLED: "false"
       MEDIA_DB_URL: jdbc:postgresql://postgres:5432/sumak_media
@@ -1032,6 +1121,169 @@ services:
       media-bucket-init: {condition: service_completed_successfully}
       identity-svc: {condition: service_healthy}
       kafka-topics-init: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  registry-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/registry-svc/Dockerfile}
+    image: sumak-registry-svc:local
+    environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
+      SPRING_PROFILES_ACTIVE: migration
+      REGISTRY_GRPC_ENABLED: "false"
+      REGISTRY_DB_URL: jdbc:postgresql://postgres:5432/sumak_registry
+      REGISTRY_DB_USERNAME: registry_runtime
+      REGISTRY_DB_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
+      REGISTRY_DB_MIGRATION_USERNAME: registry_migration
+      REGISTRY_DB_MIGRATION_PASSWORD: ${REGISTRY_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # Voter-roll registry (SCRUM-396). No Kafka: the service has no relay or consumer yet. The pepper is a synthetic LocalStack secret.
+  registry-svc:
+    <<: *app-common
+    image: sumak-registry-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${REGISTRY_HTTP_PORT:-18112}:8080"
+      - "127.0.0.1:${REGISTRY_GRPC_HOST_PORT:-19112}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: registry-svc
+      REGISTRY_DB_URL: jdbc:postgresql://postgres:5432/sumak_registry
+      REGISTRY_DB_USERNAME: registry_runtime
+      REGISTRY_DB_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
+      REGISTRY_GRPC_PORT: "9090"
+      REGISTRY_GRPC_SERVICE_TOKEN: ${REGISTRY_GRPC_SERVICE_TOKEN:?}
+      REGISTRY_IMPORT_SERVICE_TOKEN: ${REGISTRY_IMPORT_SERVICE_TOKEN:?}
+      REGISTRY_PEPPER_SECRET_ID: ${REGISTRY_PEPPER_SECRET_ID:-sumak/local/registry/pepper}
+      REGISTRY_PEPPER_REGION: us-east-1
+      REGISTRY_PEPPER_ENDPOINT: http://localstack:4566
+      # LocalStack accepts any credential; these dummies never leave this network.
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+    depends_on:
+      registry-migration: {condition: service_completed_successfully}
+      registry-pepper-init: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  vote-eligibility-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/vote-eligibility-svc/Dockerfile}
+    image: sumak-vote-eligibility-svc:local
+    environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
+      SPRING_PROFILES_ACTIVE: migration
+      VOTE_ELIGIBILITY_GRPC_ENABLED: "false"
+      VOTE_ELIGIBILITY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_eligibility
+      VOTE_ELIGIBILITY_DB_USERNAME: vote_eligibility_runtime
+      VOTE_ELIGIBILITY_DB_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
+      VOTE_ELIGIBILITY_DB_MIGRATION_USERNAME: vote_eligibility_migration
+      VOTE_ELIGIBILITY_DB_MIGRATION_PASSWORD: ${VOTE_ELIGIBILITY_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # Vote process administration (SCRUM-400, service SCRUM-397). No Kafka: the service emits no event yet.
+  vote-eligibility-svc:
+    <<: *app-common
+    image: sumak-vote-eligibility-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${VOTE_ELIGIBILITY_HTTP_PORT:-18113}:8080"
+      - "127.0.0.1:${VOTE_ELIGIBILITY_GRPC_HOST_PORT:-19113}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: vote-eligibility-svc
+      VOTE_ELIGIBILITY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_eligibility
+      VOTE_ELIGIBILITY_DB_USERNAME: vote_eligibility_runtime
+      VOTE_ELIGIBILITY_DB_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
+      VOTE_ELIGIBILITY_GRPC_PORT: "9090"
+      VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:?}
+    depends_on:
+      vote-eligibility-migration: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
+    healthcheck: *app-health
+
+  vote-ballot-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/vote-ballot-svc/Dockerfile}
+    image: sumak-vote-ballot-svc:local
+    environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
+      SPRING_PROFILES_ACTIVE: migration
+      BALLOT_GRPC_ENABLED: "false"
+      BALLOT_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_ballot
+      BALLOT_DB_USERNAME: ballot_runtime
+      BALLOT_DB_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
+      BALLOT_DB_MIGRATION_USERNAME: ballot_migration
+      BALLOT_DB_MIGRATION_PASSWORD: ${BALLOT_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # The urna (SCRUM-404, service SCRUM-399). ADR-0008: NO OpenTelemetry here. It does not use the shared `app-env`
+  # anchor (it carries OTEL_*), has no otel-collector dependency, and the service refuses to start if any OTEL_* is
+  # injected (UrnaObservabilityGuard). Correlation is by correlation_id only. No Kafka.
+  vote-ballot-svc:
+    <<: *app-common
+    image: sumak-vote-ballot-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${VOTE_BALLOT_HTTP_PORT:-18114}:8080"
+      - "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}:9090"
+    environment:
+      SUMAK_ENV: dev
+      APP_VERSION: local
+      SUMAK_LOG_LEVEL: ${SUMAK_LOG_LEVEL:-INFO}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_POOL_SIZE:-5}
+      BALLOT_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_ballot
+      BALLOT_DB_USERNAME: ballot_runtime
+      BALLOT_DB_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
+      BALLOT_GRPC_PORT: "9090"
+      BALLOT_GRPC_SERVICE_TOKEN: ${BALLOT_GRPC_SERVICE_TOKEN:?}
+    depends_on:
+      vote-ballot-migration: {condition: service_completed_successfully}
+    healthcheck: *app-health
+
+  vote-tally-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/vote-tally-svc/Dockerfile}
+    image: sumak-vote-tally-svc:local
+    environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
+      SPRING_PROFILES_ACTIVE: migration
+      VOTE_TALLY_GRPC_ENABLED: "false"
+      VOTE_TALLY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_tally
+      VOTE_TALLY_DB_USERNAME: vote_tally_runtime
+      VOTE_TALLY_DB_PASSWORD: ${VOTE_TALLY_RUNTIME_PASSWORD:?}
+      VOTE_TALLY_DB_MIGRATION_USERNAME: vote_tally_migration
+      VOTE_TALLY_DB_MIGRATION_PASSWORD: ${VOTE_TALLY_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # Tally runs (SCRUM-404, service SCRUM-398). Not the urna: shared telemetry environment. No Kafka.
+  vote-tally-svc:
+    <<: *app-common
+    image: sumak-vote-tally-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${VOTE_TALLY_HTTP_PORT:-18115}:8080"
+      - "127.0.0.1:${VOTE_TALLY_GRPC_HOST_PORT:-19115}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: vote-tally-svc
+      VOTE_TALLY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_tally
+      VOTE_TALLY_DB_USERNAME: vote_tally_runtime
+      VOTE_TALLY_DB_PASSWORD: ${VOTE_TALLY_RUNTIME_PASSWORD:?}
+      VOTE_TALLY_GRPC_PORT: "9090"
+      VOTE_TALLY_GRPC_SERVICE_TOKEN: ${VOTE_TALLY_GRPC_SERVICE_TOKEN:?}
+    depends_on:
+      vote-tally-migration: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
     healthcheck: *app-health
 

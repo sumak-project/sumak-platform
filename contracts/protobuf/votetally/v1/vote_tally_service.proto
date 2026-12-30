@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package sumak.votetally.v1;
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.votetally.v1";
+
+// Internal command of vote-tally-svc (SCRUM-398). CONTRACT ADDITION: docs/11_Contratos/02 defines
+// publishVoteResults but no operation that creates a tally run; this one is proposed and needs
+// contract review. Internal gRPC only; every call carries the service credential of the caller.
+// v1 is additive: existing field numbers are never reused or renumbered.
+service VoteTally {
+  // Registers a tally run in PENDING for a sealed set of a voting process. It does not read or
+  // verify the seal (slice 2 does, through vote-ballot-svc GetSealedManifest), so the rule "only
+  // after the process is closed" is NOT enforced by this call yet.
+  // Idempotent by command_id: the same id with the same content returns the same run; the same id
+  // with other content is FAILED_PRECONDITION (IDEMPOTENCY_CONFLICT). A second command for the same
+  // (process_ref, seal_version, algorithm_version) with the same input_set_hash returns the existing
+  // run; with another input_set_hash it is FAILED_PRECONDITION (IDEMPOTENCY_CONFLICT). Malformed
+  // input is INVALID_ARGUMENT (INVALID_REQUEST).
+  rpc RegisterTallyRun(RegisterTallyRunRequest) returns (RegisterTallyRunResponse);
+}
+
+message RequestContext {
+  string request_id = 1;
+}
+
+message RegisterTallyRunRequest {
+  RequestContext context = 1;
+  // Idempotency key (UUID), unique per command.
+  string command_id = 2;
+  // Voting process (UUID, owned by vote-eligibility-svc).
+  string process_ref = 3;
+  // Seal version of the ballot set (>= 1).
+  int32 seal_version = 4;
+  // Lowercase hexadecimal SHA-256 of the sealed input set (64 characters).
+  string input_set_hash = 5;
+  // Version of the counting algorithm, 1 to 40 characters of [A-Za-z0-9._-].
+  string algorithm_version = 6;
+}
+
+message RegisterTallyRunResponse {
+  // Stored tally run (UUID).
+  string tally_run_id = 1;
+  // Name of the run status; PENDING for a new run.
+  string status = 2;
+}
