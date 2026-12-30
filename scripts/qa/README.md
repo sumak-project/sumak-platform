@@ -372,5 +372,10 @@ and `<svc>_migration`/`<svc>_runtime` roles; no store is shared. Prepared, not y
    service credentials (`REGISTRY_*`, `VOTE_ELIGIBILITY_*`, `BALLOT_*`, `VOTE_TALLY_*`) to `grpc-service-tokens` without rotating existing keys.
 5. `./sumak verify qa`.
 
-Known gaps: no Kafka or RabbitMQ settings are written (the services have no relay or consumer yet); registry-svc has no
-`REGISTRY_PEPPER_SECRET_ID` (Secrets Manager secret or KMS not provisioned), so it answers PENDING to every eligibility check (fail closed).
+Pepper (SCRUM-418): the `postgresql` Terraform root creates the Secrets Manager secret `sumak/qa/registry/pepper`
+(`{"key_id","pepper"}`, random value generated once, not rotated by a re-apply, no recovery window) and `deploy` injects only
+`REGISTRY_PEPPER_SECRET_ID`/`REGISTRY_PEPPER_REGION`. registry-svc reads it through its `HmacKeyProvider` port with the node
+role (no IAM resource is created: Learner Lab roles are pre-provisioned; if the node role cannot read the secret the service
+answers PENDING, fail closed), so KMS HMAC can replace it later. The value is never printed or logged.
+
+Known gap: no Kafka or RabbitMQ settings are written (the services have no relay or consumer yet).
