@@ -142,4 +142,65 @@ class PostgresVoteProcessRepositoryIT {
                     + " AND column_name = 'lease_until'"))
         .hasSize(1);
   }
+
+  @Test
+  void updateOpensTheProcessOnlyAtTheExpectedVersionAndKeepsTheHash() {
+    var original = process(UUID.randomUUID());
+    repository.add(original);
+    var hash = "a".repeat(64);
+    var opened = original.open(hash, NOW.plusSeconds(5));
+
+    assertThat(repository.update(opened, 99L)).isFalse();
+    assertThat(repository.update(opened, 1L)).isTrue();
+    assertThat(repository.update(opened, 1L)).isFalse();
+
+    var stored = repository.findById(original.id()).orElseThrow();
+    assertThat(stored.status()).isEqualTo(VoteProcessStatus.OPEN);
+    assertThat(stored.rowVersion()).isEqualTo(2L);
+    assertThat(stored.snapshotHash()).contains(hash);
+  }
+
+  @Test
+  void anOpenRowWithoutHashViolatesTheV2Constraint() {
+    var original = process(UUID.randomUUID());
+    repository.add(original);
+    assertThatThrownBy(
+            () ->
+                jdbc.update("UPDATE vote_process SET status = 'OPEN' WHERE id = ?", original.id()))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(
+            () ->
+                jdbc.update(
+                    "UPDATE vote_process SET snapshot_hash = 'XYZ' WHERE id = ?", original.id()))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void theOutboxRowCommitsWithTheEventAndIgnoresADuplicateVersion() {
+    var outbox = new PostgresOutboxStore(jdbc);
+    var id = UUID.randomUUID();
+    var event =
+        new ec.gob.sumak.voteeligibility.application.port.VoteEvent(
+            UUID.randomUUID(),
+            "VoteProcess",
+            id,
+            2L,
+            "VoteProcessPrepared",
+            1,
+            "{\"processRef\":\"" + id + "\"}",
+            NOW);
+    outbox.add(event);
+    var count =
+        jdbc.queryForObject(
+            "SELECT count(*) FROM outbox_event WHERE aggregate_ref = ? AND state = 'PENDING'",
+            Integer.class,
+            id);
+    assertThat(count).isEqualTo(1);
+    var duplicate =
+        new ec.gob.sumak.voteeligibility.application.port.VoteEvent(
+            UUID.randomUUID(), "VoteProcess", id, 2L, "VoteProcessPrepared", 1, "{}", NOW);
+    assertThatThrownBy(() -> outbox.add(duplicate)).isInstanceOf(IllegalStateException.class);
+    // The container is shared: leave the outbox empty for outboxAndInboxExistAndStartEmpty.
+    jdbc.update("DELETE FROM outbox_event WHERE aggregate_ref = ?", id);
+  }
 }

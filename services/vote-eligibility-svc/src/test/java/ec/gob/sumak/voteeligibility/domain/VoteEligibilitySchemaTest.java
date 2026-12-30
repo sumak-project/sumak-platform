@@ -55,4 +55,24 @@ class VoteEligibilitySchemaTest {
     assertThat(references).isEqualTo(1); // vote_option -> vote_process only
     assertThat(sql).contains("REFERENCES vote_process (id)");
   }
+
+  private static String v2() throws IOException {
+    try (var in =
+        VoteEligibilitySchemaTest.class
+            .getClassLoader()
+            .getResourceAsStream("db/migration/V2__add_vote_process_snapshot_hash.sql")) {
+      assertThat(in).isNotNull();
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+
+  @Test
+  void v2AddsTheSnapshotHashAndRequiresItOnceOpen() throws IOException {
+    var sql = v2();
+    assertThat(sql).contains("ALTER TABLE vote_process");
+    assertThat(sql).contains("snapshot_hash CHAR(64)");
+    assertThat(sql).contains("status = 'DRAFT' OR snapshot_hash IS NOT NULL");
+    assertThat(sql).contains("snapshot_hash ~ '^[0-9a-f]{64}$'");
+    assertThat(sql.toLowerCase()).doesNotContain("references");
+  }
 }

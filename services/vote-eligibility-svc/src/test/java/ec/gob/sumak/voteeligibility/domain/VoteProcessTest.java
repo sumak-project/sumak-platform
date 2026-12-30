@@ -118,4 +118,36 @@ class VoteProcessTest {
         .doesNotContain("Park renovation")
         .doesNotContain("Participatory");
   }
+
+  private static final String HASH = "a".repeat(64);
+
+  @Test
+  void openMovesADraftToOpenWithTheSnapshotHashAndBumpsTheVersion() {
+    var process = draft(OPENS, CLOSES, List.of(option(UUID.randomUUID())));
+    var later = NOW.plusSeconds(60);
+    var opened = process.open(HASH, later);
+    assertThat(opened.status()).isEqualTo(VoteProcessStatus.OPEN);
+    assertThat(opened.snapshotHash()).contains(HASH);
+    assertThat(opened.rowVersion()).isEqualTo(2L);
+    assertThat(opened.updatedAt()).isEqualTo(later);
+    assertThat(opened.id()).isEqualTo(process.id());
+    assertThat(process.status()).isEqualTo(VoteProcessStatus.DRAFT);
+    assertThat(process.snapshotHash()).isEmpty();
+  }
+
+  @Test
+  void openIsOnlyAllowedFromDraft() {
+    var opened = draft(OPENS, CLOSES, List.of(option(UUID.randomUUID()))).open(HASH, NOW);
+    assertThatThrownBy(() -> opened.open(HASH, NOW)).isInstanceOf(VoteProcessStateException.class);
+  }
+
+  @Test
+  void openRequiresALowercaseSha256Hash() {
+    var process = draft(OPENS, CLOSES, List.of(option(UUID.randomUUID())));
+    assertThatThrownBy(() -> process.open("not-a-hash", NOW))
+        .isInstanceOf(InvalidVoteProcessException.class);
+    assertThatThrownBy(() -> process.open("A".repeat(64), NOW))
+        .isInstanceOf(InvalidVoteProcessException.class);
+    assertThatThrownBy(() -> process.open(null, NOW)).isInstanceOf(NullPointerException.class);
+  }
 }

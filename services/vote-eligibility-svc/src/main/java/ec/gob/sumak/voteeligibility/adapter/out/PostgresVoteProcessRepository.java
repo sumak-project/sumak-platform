@@ -33,7 +33,7 @@ public final class PostgresVoteProcessRepository implements VoteProcessRepositor
               .query(
                   """
                   SELECT id, title, opens_at, closes_at, status, rule_ref, protocol_version,
-                    territory_version_ref, created_at, updated_at, row_version
+                    territory_version_ref, created_at, updated_at, row_version, snapshot_hash
                   FROM vote_process WHERE id = ?
                   """,
                   (rs, row) ->
@@ -49,7 +49,8 @@ public final class PostgresVoteProcessRepository implements VoteProcessRepositor
                           options,
                           rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                           rs.getObject("updated_at", OffsetDateTime.class).toInstant(),
-                          rs.getLong("row_version")),
+                          rs.getLong("row_version"),
+                          rs.getString("snapshot_hash")),
                   id)
               .stream()
               .findFirst();
@@ -84,8 +85,8 @@ public final class PostgresVoteProcessRepository implements VoteProcessRepositor
           jdbc.update(
               """
               INSERT INTO vote_process (id, title, opens_at, closes_at, status, rule_ref,
-                protocol_version, territory_version_ref, created_at, updated_at, row_version)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                protocol_version, territory_version_ref, created_at, updated_at, row_version, snapshot_hash)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               """,
               p.id(),
               p.title(),
@@ -97,7 +98,8 @@ public final class PostgresVoteProcessRepository implements VoteProcessRepositor
               p.territoryVersionRef().orElse(null),
               Statements.utc(p.createdAt()),
               Statements.utc(p.updatedAt()),
-              p.rowVersion());
+              p.rowVersion(),
+              p.snapshotHash().orElse(null));
           for (var o : p.options()) {
             jdbc.update(
                 """
@@ -119,5 +121,31 @@ public final class PostgresVoteProcessRepository implements VoteProcessRepositor
     LOG.atDebug()
         .addKeyValue("operation", "store_add_vote_process")
         .log("vote process {} added", p.id());
+  }
+
+  /** Optimistic update: the row is changed only while it is still at the expected version. */
+  @Override
+  public boolean update(VoteProcess p, long expectedRowVersion) {
+    int rows =
+        Statements.run(
+            LOG,
+            "store_update_vote_process",
+            () ->
+                jdbc.update(
+                    """
+                    UPDATE vote_process
+                    SET status = ?, snapshot_hash = ?, updated_at = ?, row_version = ?
+                    WHERE id = ? AND row_version = ?
+                    """,
+                    p.status().name(),
+                    p.snapshotHash().orElse(null),
+                    Statements.utc(p.updatedAt()),
+                    p.rowVersion(),
+                    p.id(),
+                    expectedRowVersion));
+    LOG.atDebug()
+        .addKeyValue("operation", "store_update_vote_process")
+        .log("vote process {} updated={}", p.id(), rows == 1);
+    return rows == 1;
   }
 }

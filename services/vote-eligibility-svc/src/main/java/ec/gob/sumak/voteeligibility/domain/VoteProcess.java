@@ -9,13 +9,16 @@ import java.util.UUID;
 
 /**
  * Vote process aggregate. Invariants: {@code closesAt} after {@code opensAt}, at least one enabled
- * option, one option per budget program. It is created in DRAFT at row version 1. The rule,
- * territory and program references are opaque identifiers owned by other services and are not
- * validated here. No voter data of any kind belongs to this aggregate. Immutable.
+ * option, one option per budget program. It is created in DRAFT at row version 1 and opened once
+ * (DRAFT to OPEN) with the hash of the snapshot the urna accepted. The rule, territory and program
+ * references are opaque identifiers owned by other services and are not validated here. No voter
+ * data of any kind belongs to this aggregate. Immutable.
  */
 public final class VoteProcess {
   static final int MAX_TITLE = 220;
   static final int MAX_PROTOCOL = 40;
+  private static final java.util.regex.Pattern SHA256_HEX =
+      java.util.regex.Pattern.compile("[0-9a-f]{64}");
 
   private final UUID id;
   private final String title;
@@ -29,6 +32,7 @@ public final class VoteProcess {
   private final Instant createdAt;
   private final Instant updatedAt;
   private final long rowVersion;
+  private final String snapshotHash;
 
   @SuppressWarnings("java:S107") // one parameter per stored column
   private VoteProcess(
@@ -43,7 +47,8 @@ public final class VoteProcess {
       List<VoteOption> options,
       Instant createdAt,
       Instant updatedAt,
-      long rowVersion) {
+      long rowVersion,
+      String snapshotHash) {
     this.id = Objects.requireNonNull(id, "id");
     this.title = Checks.text(title, "title", MAX_TITLE);
     this.opensAt = Objects.requireNonNull(opensAt, "opensAt");
@@ -62,6 +67,20 @@ public final class VoteProcess {
       throw new InvalidVoteProcessException("rowVersion must be positive");
     }
     this.rowVersion = rowVersion;
+    this.snapshotHash = checkedHash(snapshotHash, status);
+  }
+
+  private static String checkedHash(String hash, VoteProcessStatus status) {
+    if (hash == null) {
+      if (status != VoteProcessStatus.DRAFT) {
+        throw new InvalidVoteProcessException("snapshotHash is required once the process is open");
+      }
+      return null;
+    }
+    if (!SHA256_HEX.matcher(hash).matches()) {
+      throw new InvalidVoteProcessException("snapshotHash must be 64 lowercase hex characters");
+    }
+    return hash;
   }
 
   private static List<VoteOption> checkedOptions(List<VoteOption> candidates) {
@@ -103,7 +122,8 @@ public final class VoteProcess {
         options,
         now,
         now,
-        1L);
+        1L,
+        null);
   }
 
   @SuppressWarnings("java:S107") // one parameter per stored column
@@ -119,7 +139,8 @@ public final class VoteProcess {
       List<VoteOption> options,
       Instant createdAt,
       Instant updatedAt,
-      long rowVersion) {
+      long rowVersion,
+      String snapshotHash) {
     return new VoteProcess(
         id,
         title,
@@ -132,7 +153,38 @@ public final class VoteProcess {
         options,
         createdAt,
         updatedAt,
-        rowVersion);
+        rowVersion,
+        snapshotHash);
+  }
+
+  /**
+   * Opens a DRAFT process once the urna accepted the snapshot: status OPEN, the snapshot hash
+   * recorded and the row version incremented. Any other status is a state error.
+   */
+  public VoteProcess open(String snapshotHash, Instant now) {
+    Objects.requireNonNull(snapshotHash, "snapshotHash");
+    Objects.requireNonNull(now, "now");
+    if (status != VoteProcessStatus.DRAFT) {
+      throw new VoteProcessStateException("only a DRAFT process can be opened");
+    }
+    return new VoteProcess(
+        id,
+        title,
+        opensAt,
+        closesAt,
+        VoteProcessStatus.OPEN,
+        ruleRef,
+        protocolVersion,
+        territoryVersionRef,
+        options,
+        createdAt,
+        now,
+        rowVersion + 1,
+        snapshotHash);
+  }
+
+  public Optional<String> snapshotHash() {
+    return Optional.ofNullable(snapshotHash);
   }
 
   public UUID id() {

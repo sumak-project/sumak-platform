@@ -120,7 +120,8 @@
       ":services:vote-tally-svc"
     ],
     "contracts/protobuf/ballot/v1/ballot_service.proto": [
-      ":services:vote-ballot-svc"
+      ":services:vote-ballot-svc",
+      ":services:vote-eligibility-svc"
     ],
     "contracts/protobuf/incident/v1/incident_service.proto": [
       ":platform:bff-admin",
