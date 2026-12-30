@@ -107,9 +107,9 @@ public final class SealBallotSetService {
           .log("seal of process {} refused before its deadline", snapshot.processId());
       throw refused;
     }
-    var manifest = new ManifestDigest(snapshot.processId());
-    ballots.forEachDigest(snapshot.processId(), manifest::add);
-    var result = manifest.finish();
+    var result =
+        ManifestDigest.of(
+            snapshot.processId(), sink -> ballots.forEachDigest(snapshot.processId(), sink));
     var seal =
         new BallotSeal(
             snapshot.processId(),

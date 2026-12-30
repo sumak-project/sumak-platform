@@ -112,14 +112,12 @@ public class SealBallotSetServiceTest {
     install();
     ballots.digests.add(new byte[] {1});
     var first = service.seal(command(UUID.randomUUID(), HASH)).manifestHash();
-    var other = new ManifestDigest(process);
-    other.add(new byte[] {1});
-    assertThat(other.finish().hash()).isEqualTo(first);
-    var different = new ManifestDigest(process);
-    different.add(new byte[] {2});
-    assertThat(different.finish().hash()).isNotEqualTo(first);
-    assertThat(new ManifestDigest(UUID.randomUUID()).finish().hash())
-        .isNotEqualTo(new ManifestDigest(process).finish().hash());
+    assertThat(ManifestDigest.of(process, sink -> sink.accept(new byte[] {1})).hash())
+        .isEqualTo(first);
+    assertThat(ManifestDigest.of(process, sink -> sink.accept(new byte[] {2})).hash())
+        .isNotEqualTo(first);
+    assertThat(ManifestDigest.of(UUID.randomUUID(), sink -> {}).hash())
+        .isNotEqualTo(ManifestDigest.of(process, sink -> {}).hash());
   }
 
   @Test
