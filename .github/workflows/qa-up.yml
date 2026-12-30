@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "up, down or dry-run"
+        description: "up, down, dry-run or apply-allow-destroy (terraform apply that accepts a reviewed replacement, e.g. the QA certificate)"
         type: choice
-        options: [dry-run, up, down]
+        options: [dry-run, up, down, apply-allow-destroy]
         default: dry-run
       account_id:
         description: "QA AWS account id (must match the secrets; confirmation for down)"
@@ -99,6 +99,7 @@ jobs:
               [[ -z "$FROM_PHASE" ]] || args+=(--from "$FROM_PHASE")
               ./sumak up qa "${args[@]}" ;;
             down) ./sumak down qa --confirm "$ACCOUNT_ID" ;;
+            apply-allow-destroy) ./sumak apply qa --confirm "$ACCOUNT_ID" --allow-destroy ;;
           esac
       - name: Upload sumak logs
         if: always()
