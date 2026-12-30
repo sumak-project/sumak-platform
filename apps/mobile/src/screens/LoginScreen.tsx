@@ -5,6 +5,7 @@ import { setBaseUrl } from '../api/baseUrl';
 import { APP_ENV, API_BASE_URLS, REALM } from '../api/config';
 import { withFailover } from '../api/failover';
 import { validCedula } from '../api/registration';
+import { isPreviewLogin, PREVIEW, PREVIEW_TOKEN } from '../api/preview';
 import { RegistrationScreen } from './RegistrationScreen';
 import { SignInFailure, signIn, type SignInResult } from '../api/session';
 import { Button } from '../components/atoms/Button';
@@ -32,6 +33,7 @@ export function LoginScreen({ onSignedIn }: { onSignedIn: (result: SignInResult)
 
   const submit = async () => {
     if (loading) return;
+    if (isPreviewLogin(cedula, password, PREVIEW)) return onSignedIn({ accessToken: PREVIEW_TOKEN });
     if (API_BASE_URLS.length === 0) return setError('error_unavailable');
     setRegistered(false);
     if (!validCedula(cedula)) return setError('error_cedula');

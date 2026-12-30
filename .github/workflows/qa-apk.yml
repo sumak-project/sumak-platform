@@ -8,6 +8,10 @@ on:
       web_origin:
         description: "Public HTTPS origin of QA, e.g. https://qa.44-193-254-190.sslip.io (no trailing slash)"
         required: true
+      preview:
+        description: "Design preview build: adds offline demo credentials (cedula 0000000000, password vista-previa)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -48,6 +52,7 @@ jobs:
       - name: Build the QA APK
         env:
           SUMAK_QA_API_URL: ${{ inputs.web_origin }}
+          EXPO_PUBLIC_PREVIEW: ${{ inputs.preview && '1' || '0' }}
         run: |
           SUMAK_QA_CA="$RUNNER_TEMP/tls/qa.crt" scripts/dev/build-apk.sh qa
       - name: Publish the APK as a pre-release asset
