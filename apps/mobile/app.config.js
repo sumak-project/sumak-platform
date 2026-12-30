@@ -14,7 +14,7 @@ module.exports = ({ config }) => {
   let selfSignedCa;
   if (selected.selfSignedCaVariable) {
     const path = process.env[selected.selfSignedCaVariable];
-    selfSignedCa = { path, variable: selected.selfSignedCaVariable, host: new URL(selected.apiBaseUrls[0]).hostname };
+    if (path || !selected.selfSignedCaOptional) selfSignedCa = { path, variable: selected.selfSignedCaVariable, host: new URL(selected.apiBaseUrls[0]).hostname };
   }
 
   // Firebase (push) is part of the build only when the file exists and contains this build's package.
