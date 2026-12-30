@@ -100,7 +100,16 @@ changes before applying them. Never use real personal data.
    resolves its `sslip.io` name to the private address, because the application
    subnets have no internet egress.
 5. The lab ALB defaults to a self-signed certificate. Its ARN override is
-   optional; do not add a certificate key to `credentials.env`.
+   optional; do not add a certificate key to `credentials.env`. When
+   `SUMAK_QA_WEB_ORIGIN` is set (valid `https://qa.<host>` origin), the CLI passes
+   its host as `TF_VAR_additional_dns_names` to the `alb` root (SCRUM-420), so the
+   self-signed certificate also lists that host in its SAN, after the
+   `sumak-qa.sumak.test` name. The Android QA APK trusts the fetched certificate
+   only for that host and rejects it when the SAN lacks it. If the origin changes
+   (new public IP), re-run `./sumak up qa` (or `./sumak apply qa`, `alb` root) with
+   the new `SUMAK_QA_WEB_ORIGIN`: Terraform re-issues the certificate and ACM
+   replaces it before destroy, then rebuild the APK so it fetches the new
+   certificate. Unset origin: the SAN is unchanged.
 
 ## Telegram linking and browser push inputs
 
@@ -188,7 +197,7 @@ QA root sets one of these:
 - `postgresql`: `vpc_id`, `private_data_subnet_ids`, `identity_service_security_group_id`,
   `config_service_security_group_id`, `admin_security_group_id`;
 - `n8n`: `vpc_id`, `subnet_id`, `n8n_image_digests`;
-- `alb`: `certificate_arn`, only when `SUMAK_QA_CERTIFICATE_ARN` is set.
+- `alb`: `certificate_arn`, only when `SUMAK_QA_CERTIFICATE_ARN` is set; `additional_dns_names`, only when `SUMAK_QA_WEB_ORIGIN` is set.
 
 Other operator values (for example `operator_ingress_cidrs` in
 `alb/operator.auto.tfvars`) are allowed. The CLI never moves or deletes a file:

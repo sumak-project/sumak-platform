@@ -23,7 +23,7 @@ resource "tls_self_signed_cert" "self_signed" {
   private_key_pem       = tls_private_key.self_signed[0].private_key_pem
   validity_period_hours = var.self_signed_validity_hours
   early_renewal_hours   = 720
-  dns_names             = ["${var.name}.sumak.test"]
+  dns_names             = distinct(concat(["${var.name}.sumak.test"], var.additional_dns_names))
 
   subject {
     common_name  = "${var.name}.sumak.test"
