@@ -1,6 +1,6 @@
 # mobile: SUMAK app (SCRUM-177, SCRUM-269, SCRUM-315, SCRUM-318, SCRUM-340)
 
-Expo SDK 51 (React Native). This citizen client accepts sign-in only when the access token's `realm_access.roles` explicitly contains `CITIZEN`. Mixed-role accounts see only the citizen UI. Credentials are never stored; access tokens remain in memory only. Home provides a greeting and Telegram entry point; Settings provide theme/language preferences. Logout is in the top bar. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Use synthetic data only.
+Expo SDK 51 (React Native). This citizen client accepts sign-in only when the access token's `realm_access.roles` explicitly contains `CITIZEN`. Mixed-role accounts see only the citizen UI. Credentials are never stored; access tokens remain in memory only. Home provides a greeting and Telegram entry point; Settings provide theme/language preferences. Logout is in the top bar. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Login and Home follow the reference design (SCRUM-423); es/ki key parity is enforced by `src/i18n/i18n.parity.test.ts`. Use synthetic data only.
 
 Android packages call their configured gateway over HTTPS. Local browser and Expo Go development use the proxy in `apps/admin-web`; set that up first ([admin web README](../admin-web/README.md)).
 
