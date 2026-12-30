@@ -13,7 +13,7 @@ The app follows the web design decisions ([ADR-0018](../../architecture/decision
 ## Synthetic registration
 
 - Synthetic QA/local-proxy use only. Do not use DEV or production endpoints or real personal data.
-- Use atomic manual fields, localized es/ki UI, and the approved `graphql/citizen-registration-v1.graphqls` operation and variables.
+- Use atomic fields (cedula, first/second name and surname, birth date as day/month/year pick lists, email, phone, password with checklist), localized es/ki UI, and the approved `graphql/citizen-registration-v1.graphqls` operation and variables.
 - Cedula must be exactly 10 numeric digits. Do not validate a check digit or perform lookups.
 - Birth date format is `YYYY-MM-DD` and future dates are invalid.
 - Phone is required and must contain 7–15 digits; an optional leading `+` is allowed.
@@ -31,6 +31,12 @@ The app follows the web design decisions ([ADR-0018](../../architecture/decision
 3. **Layers, one direction:** `components/atoms` -> `molecules` -> `organisms` -> `templates` -> `features`/`screens`. Generic components do not know GraphQL or roles.
 4. **Touch targets** are at least `controlHeight` (48 dp); icon buttons use `hitSlop`; interactive elements carry accessibility roles/states.
 5. **Where things live:** theme tokens in `src/theme/tokens.ts`; add themes through `themes`, `THEMES`, and `settings_theme_*`; Spanish source and Kichwa dictionary in `src/i18n/es.ts` and `src/i18n/ki.ts`; register languages in `src/i18n/translate.ts`; preferences in `src/preferences/`.
+
+## Reference design (SCRUM-423)
+
+Login and Home follow the instructor-team reference app (`ldalomoto/SUMAK`, branch `feature/mobile_version`): centred logo, title and subtitle, bordered card, icon-led inputs, underlined link action for the secondary path (`Button variant="link"`), and menu rows (`ActionCard`: round icon, title, description, chevron). Only the look is taken; colors, spacing and sizes come from tokens and every string from es/ki. Not adopted: bilingual button subtitles (the language is a preference, not shown twice), the header language pill (the settings sheet is the single place for theme and language), and hardcoded colors.
+
+**Kichwa keys:** every new key goes in both `es.ts` and `ki.ts`. `i18n.parity.test.ts` fails on a Spanish key without Kichwa unless it is in its `KI_PENDING` ratchet list (known debt: incidents, photos, Telegram text); remove keys from that list as they are translated, never add new ones.
 
 ## Screens
 

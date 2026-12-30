@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { getBaseUrl } from '../../api/baseUrl';
 import { fetchTelegramState, firstNameFromToken, type TelegramState } from '../../api/session';
-import { Button } from '../../components/atoms/Button';
+import { View } from 'react-native';
 import { Chip } from '../../components/atoms/Chip';
 import { Typography } from '../../components/atoms/Typography';
-import { Card } from '../../components/molecules/Card';
+import { ActionCard } from '../../components/molecules/ActionCard';
 import { useI18n } from '../../i18n/I18nContext';
+import { space } from '../../theme/tokens';
 import { TelegramSheet } from '../telegram/TelegramSheet';
 
 interface HomeScreenProps {
@@ -38,19 +39,22 @@ export function HomeScreen({ accessToken, onReport, onMyIncidents, telegramOffer
 
   return (
     <>
-      <Card>
-        <Typography variant="title">{name && !/\d/.test(name) ? t('home_welcome', { name }) : t('nav_home')}</Typography>
+      <View style={{ gap: space[1], paddingVertical: space[2] }}>
+        <Typography variant="title" tone="primary" accessibilityRole="header">
+          {name && !/\d/.test(name) ? t('home_welcome', { name }) : t('nav_home')}
+        </Typography>
+        <Typography tone="muted">{t('login_subtitle')}</Typography>
         {(telegram === 'LINKED' || telegram === 'PENDING') && (
-          <Chip tone={telegram === 'LINKED' ? 'success' : 'warning'}>
-            {t(telegram === 'LINKED' ? 'telegram_linked' : 'telegram_pending')}
-          </Chip>
+          <View style={{ alignSelf: 'flex-start', paddingTop: space[1] }}>
+            <Chip tone={telegram === 'LINKED' ? 'success' : 'warning'}>
+              {t(telegram === 'LINKED' ? 'telegram_linked' : 'telegram_pending')}
+            </Chip>
+          </View>
         )}
-      </Card>
-      <Card title={t('home_incidents_title')}>
-        <Typography>{t('home_incidents_body')}</Typography>
-        <Button title={t('nav_report')} icon="add" onPress={onReport} />
-        <Button title={t('nav_my_incidents')} icon="list" variant="secondary" onPress={onMyIncidents} />
-      </Card>
+      </View>
+      <Typography variant="heading" accessibilityRole="header">{t('home_incidents_title')}</Typography>
+      <ActionCard title={t('nav_report')} subtitle={t('home_report_desc')} icon="add" onPress={onReport} />
+      <ActionCard title={t('nav_my_incidents')} subtitle={t('home_my_incidents_desc')} icon="list" onPress={onMyIncidents} />
       {sheetOpen && (
         <TelegramSheet accessToken={accessToken} onClose={() => setSheetOpen(false)} onLinked={() => setTelegram('PENDING')} />
       )}
