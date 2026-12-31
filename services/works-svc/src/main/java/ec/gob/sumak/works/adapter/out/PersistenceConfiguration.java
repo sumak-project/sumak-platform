@@ -1,6 +1,7 @@
 package ec.gob.sumak.works.adapter.out;
 
 import ec.gob.sumak.works.application.ApplyFundsOutcomeService;
+import ec.gob.sumak.works.application.ManageWorkService;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
 import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
@@ -36,6 +37,20 @@ class PersistenceConfiguration {
         outbox,
         new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
         Clock.systemUTC());
+  }
+
+  @Bean
+  ManageWorkService manageWorkService(
+      PostgresWorkStore works,
+      PostgresOutboxStore outbox,
+      PlatformTransactionManager transactionManager) {
+    return new ManageWorkService(
+        works,
+        works,
+        outbox,
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        Clock.systemUTC(),
+        UUID::randomUUID);
   }
 
   @Bean

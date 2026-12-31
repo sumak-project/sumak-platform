@@ -42,6 +42,28 @@ public final class AuthorizeWorksAccessService {
     return caller;
   }
 
+  /** Public works are readable by any authenticated account, citizens included. */
+  public void requireAuthenticated(String accessToken) {
+    if (accessToken == null || accessToken.isBlank()) {
+      LOG.atWarn()
+          .addKeyValue("operation", "authenticate_public_reader")
+          .addKeyValue("error_code", "UNAUTHENTICATED")
+          .log("request without an access token rejected");
+      throw new CallerRejectedException(Reason.UNAUTHENTICATED);
+    }
+  }
+
+  /** Creating a work needs the manager role over its parish. */
+  static void requireParishScope(Caller caller, java.util.UUID parishRef) {
+    boolean covered =
+        caller.roles().stream()
+            .filter(g -> g.role() == InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR)
+            .anyMatch(g -> g.scope().equals("GLOBAL") || g.scope().equals("GEO:" + parishRef));
+    if (!covered) {
+      throw denied("authorize_manage_scope");
+    }
+  }
+
   static void requireScope(Caller caller, Work work) {
     boolean covered =
         caller.roles().stream()

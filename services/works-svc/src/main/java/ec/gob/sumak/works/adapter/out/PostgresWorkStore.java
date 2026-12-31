@@ -5,9 +5,11 @@ import ec.gob.sumak.works.application.port.PublishedWorks;
 import ec.gob.sumak.works.application.port.WorkRepository;
 import ec.gob.sumak.works.application.port.WorkStoreException;
 import ec.gob.sumak.works.domain.Work;
+import ec.gob.sumak.works.domain.WorkProfile;
 import ec.gob.sumak.works.domain.WorkStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -23,9 +25,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Works, status history and idempotency records over {@code sumak_works_write}. */
 public final class PostgresWorkStore implements WorkRepository, CommandLog, PublishedWorks {
   private static final Logger LOG = LoggerFactory.getLogger(PostgresWorkStore.class);
-  private static final String OPERATION = "PublishWork";
   private static final String COLUMNS =
-      "id, title, parish_ref, status, published_at, publication_version, row_version, incident_ref";
+      "id, title, parish_ref, status, published_at, publication_version, row_version, incident_ref,"
+          + " cup, description, title_ki, description_ki, program_ref, budget_line_ref, sector_ref,"
+          + " sector_name, sector_name_ki, category_name, category_name_ki, work_type, fiscal_year,"
+          + " planned_start, planned_end, planned_amount, physical_progress, financial_progress,"
+          + " supervisor_name, phase, carryover";
 
   private final JdbcTemplate jdbc;
 
@@ -83,7 +88,134 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
   }
 
   @Override
-  public Optional<Entry> find(UUID actorRef, UUID commandId) {
+  public void insert(Work draft, UUID actorRef) {
+    var p = draft.profile();
+    run(
+        "store_insert_work",
+        () -> {
+          jdbc.update(
+              """
+              INSERT INTO public_work
+                (id, cup, title, title_ki, description, description_ki, program_ref,
+                 budget_line_ref, parish_ref, sector_ref, sector_name, sector_name_ki,
+                 category_name, category_name_ki, work_type, fiscal_year, planned_start,
+                 planned_end, planned_amount, physical_progress, financial_progress, status,
+                 supervisor_name, phase, carryover, row_version)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              """,
+              draft.id(),
+              p.cup(),
+              draft.title(),
+              p.titleKi(),
+              p.description(),
+              p.descriptionKi(),
+              p.programRef(),
+              p.budgetLineRef(),
+              draft.parishRef(),
+              p.sectorRef(),
+              p.sectorName(),
+              p.sectorNameKi(),
+              p.categoryName(),
+              p.categoryNameKi(),
+              p.workType(),
+              p.fiscalYear(),
+              p.plannedStart(),
+              p.plannedEnd(),
+              p.plannedAmount(),
+              p.physicalProgress(),
+              p.financialProgress(),
+              draft.status().name(),
+              p.supervisorName(),
+              p.phase(),
+              p.carryover(),
+              draft.version());
+          return history(draft.id(), null, draft.status().name(), "CREATED", actorRef);
+        });
+  }
+
+  @Override
+  public void saveChange(Work previous, Work changed, UUID actorRef, String reason) {
+    var p = changed.profile();
+    run(
+        "store_save_change",
+        () -> {
+          jdbc.update(
+              """
+              UPDATE public_work
+              SET cup = ?, title = ?, title_ki = ?, description = ?, description_ki = ?,
+                  program_ref = ?, budget_line_ref = ?, parish_ref = ?, sector_ref = ?,
+                  sector_name = ?, sector_name_ki = ?, category_name = ?, category_name_ki = ?,
+                  work_type = ?, fiscal_year = ?, planned_start = ?, planned_end = ?,
+                  planned_amount = ?, physical_progress = ?, financial_progress = ?, status = ?,
+                  supervisor_name = ?, phase = ?, carryover = ?, row_version = ?, updated_at = now()
+              WHERE id = ?
+              """,
+              p.cup(),
+              changed.title(),
+              p.titleKi(),
+              p.description(),
+              p.descriptionKi(),
+              p.programRef(),
+              p.budgetLineRef(),
+              changed.parishRef(),
+              p.sectorRef(),
+              p.sectorName(),
+              p.sectorNameKi(),
+              p.categoryName(),
+              p.categoryNameKi(),
+              p.workType(),
+              p.fiscalYear(),
+              p.plannedStart(),
+              p.plannedEnd(),
+              p.plannedAmount(),
+              p.physicalProgress(),
+              p.financialProgress(),
+              changed.status().name(),
+              p.supervisorName(),
+              p.phase(),
+              p.carryover(),
+              changed.version(),
+              changed.id());
+          if (previous.status() != changed.status()) {
+            history(
+                changed.id(), previous.status().name(), changed.status().name(), reason, actorRef);
+          }
+          return 1;
+        });
+  }
+
+  @Override
+  public boolean cupInUse(String cup, UUID exceptWorkRef) {
+    return run(
+        "store_cup_in_use",
+        () ->
+            Boolean.TRUE.equals(
+                jdbc.queryForObject(
+                    "SELECT EXISTS (SELECT 1 FROM public_work WHERE cup = ?"
+                        + " AND (?::uuid IS NULL OR id <> ?::uuid))",
+                    Boolean.class,
+                    cup,
+                    exceptWorkRef,
+                    exceptWorkRef)));
+  }
+
+  private int history(UUID workId, String previous, String next, String reason, UUID actor) {
+    return jdbc.update(
+        """
+        INSERT INTO work_status_history
+          (id, work_id, previous_status, new_status, reason, actor_ref, occurred_at)
+        VALUES (?, ?, ?, ?, ?, ?, now())
+        """,
+        UUID.randomUUID(),
+        workId,
+        previous,
+        next,
+        reason,
+        actor);
+  }
+
+  @Override
+  public Optional<Entry> find(UUID actorRef, String operation, UUID commandId) {
     return run(
         "store_find_command",
         () ->
@@ -101,14 +233,14 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
                             rs.getLong("result_publication_version"),
                             rs.getLong("result_version")),
                     actorRef.toString(),
-                    OPERATION,
+                    operation,
                     commandId)
                 .stream()
                 .findFirst());
   }
 
   @Override
-  public boolean record(UUID actorRef, UUID commandId, Entry entry) {
+  public boolean record(UUID actorRef, String operation, UUID commandId, Entry entry) {
     return run(
         "store_record_command",
         () ->
@@ -120,7 +252,7 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
                     ON CONFLICT (scope_key, operation, command_id) DO NOTHING
                     """,
                     actorRef.toString(),
-                    OPERATION,
+                    operation,
                     commandId,
                     entry.requestDigest(),
                     entry.workRef(),
@@ -160,7 +292,29 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
         publishedAt == null ? null : publishedAt.toInstant(),
         rs.getLong("publication_version"),
         rs.getLong("row_version"),
-        rs.getObject("incident_ref", UUID.class));
+        rs.getObject("incident_ref", UUID.class),
+        new WorkProfile(
+            rs.getString("cup"),
+            rs.getString("description"),
+            rs.getString("title_ki"),
+            rs.getString("description_ki"),
+            rs.getObject("program_ref", UUID.class),
+            rs.getObject("budget_line_ref", UUID.class),
+            rs.getObject("sector_ref", UUID.class),
+            rs.getString("sector_name"),
+            rs.getString("sector_name_ki"),
+            rs.getString("category_name"),
+            rs.getString("category_name_ki"),
+            rs.getString("work_type"),
+            rs.getInt("fiscal_year"),
+            rs.getObject("planned_start", LocalDate.class),
+            rs.getObject("planned_end", LocalDate.class),
+            rs.getBigDecimal("planned_amount"),
+            rs.getBigDecimal("physical_progress"),
+            rs.getBigDecimal("financial_progress"),
+            rs.getString("supervisor_name"),
+            rs.getInt("phase"),
+            rs.getBoolean("carryover")));
   }
 
   private static <T> T run(String operation, Supplier<T> statement) {

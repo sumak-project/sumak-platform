@@ -7,24 +7,25 @@ import { Notice } from '../../components/molecules/Notice';
 import { useI18n } from '../../i18n/I18nContext';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { controlHeight, radius, space } from '../../theme/tokens';
-import type { VotingRepository } from './votingRepository';
+import { localize, type VotingSnapshot } from './votingRepository';
 
 interface VotesListScreenProps {
-  repository: VotingRepository;
-  voted: boolean;
+  snapshot: VotingSnapshot;
   onVote: () => void;
 }
 
 /** Votaciones Ciudadanas: the active vote (red top border) and the history of finished processes. */
-export function VotesListScreen({ repository, voted, onVote }: VotesListScreenProps) {
-  const { t } = useI18n();
+export function VotesListScreen({ snapshot, onVote }: VotesListScreenProps) {
+  const { t, language } = useI18n();
   const { colors } = useTheme();
   const [resultsSoon, setResultsSoon] = useState(false);
-  const active = repository.getActiveVote();
+  const { active, history } = snapshot;
   return (
     <>
       <Typography variant="display" tone="primary" accessibilityRole="header">{t('votes_title')}</Typography>
       <Typography tone="muted">{t('votes_intro')}</Typography>
+      {active ? (
+        <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="heading" style={{ color: colors.alert, fontWeight: '700' }}>{t('votes_active_heading')}</Typography>
         <Typography variant="label" style={{ color: colors.alert }}>{t('votes_in_progress')}</Typography>
@@ -48,28 +49,30 @@ export function VotesListScreen({ repository, voted, onVote }: VotesListScreenPr
             <Typography style={{ color: colors.alert, fontWeight: '700' }}>{t('votes_days', { n: active.daysLeft })}</Typography>
           </View>
         </View>
-        <Typography variant="heading" tone="primary" style={{ fontWeight: '700' }}>{t(active.title)}</Typography>
-        <Typography tone="muted">{t(active.description)}</Typography>
+        <Typography variant="heading" tone="primary" style={{ fontWeight: '700' }}>{localize(active.title, language)}</Typography>
+        <Typography tone="muted">{localize(active.description, language)}</Typography>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={voted ? t('vote_already') : t('home_vote_cta')}
-          accessibilityState={{ disabled: voted }}
-          disabled={voted}
+          accessibilityLabel={t('home_vote_cta')}
           onPress={onVote}
           style={({ pressed }) => ({
             minHeight: controlHeight,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: voted ? colors.disabled : colors.brandStrong,
+            backgroundColor: colors.brandStrong,
             borderRadius: radius.lg,
             opacity: pressed ? 0.85 : 1,
           })}
         >
-          <Typography style={{ color: colors.onBrand, fontWeight: '700' }}>{voted ? t('vote_already') : t('home_vote_cta')}</Typography>
+          <Typography style={{ color: colors.onBrand, fontWeight: '700' }}>{t('home_vote_cta')}</Typography>
         </Pressable>
       </View>
+        </>
+      ) : (
+        <Notice>{t('vote_none_active')}</Notice>
+      )}
       <Typography variant="title" accessibilityRole="header">{t('votes_history')}</Typography>
-      {repository.listHistory().map((entry) => (
+      {history.map((entry) => (
         <View
           key={entry.id}
           style={{
@@ -85,10 +88,10 @@ export function VotesListScreen({ repository, voted, onVote }: VotesListScreenPr
         >
           <View style={{ flex: 1, gap: space[2] }}>
             <Chip>{t('votes_finished')}</Chip>
-            <Typography variant="heading" tone="primary" style={{ fontWeight: '700' }}>{t(entry.title)}</Typography>
+            <Typography variant="heading" tone="primary" style={{ fontWeight: '700' }}>{localize(entry.title, language)}</Typography>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${t('votes_view_results')}: ${t(entry.title)}`}
+              accessibilityLabel={`${t('votes_view_results')}: ${localize(entry.title, language)}`}
               onPress={() => setResultsSoon(true)}
               hitSlop={space[2]}
             >

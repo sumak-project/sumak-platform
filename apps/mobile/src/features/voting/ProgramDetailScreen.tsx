@@ -8,11 +8,11 @@ import { controlHeight, radius, space } from '../../theme/tokens';
 import { AudioPlayerPlaceholder } from './components/AudioPlayerPlaceholder';
 import { ProjectCard } from './components/ProjectCard';
 import { tintColor } from './components/tint';
-import type { Program } from './votingRepository';
+import { localize, type Program } from './votingRepository';
 
 /** Program description, audio placeholder and the planned projects with duration and cost. */
 export function ProgramDetailScreen({ program }: { program: Program }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { colors } = useTheme();
   return (
     <>
@@ -31,14 +31,14 @@ export function ProgramDetailScreen({ program }: { program: Program }) {
         </View>
         <View style={{ flex: 1, gap: space[1] }}>
           <Typography variant="title" tone="primary" accessibilityRole="header" style={{ fontWeight: '700' }}>
-            {t(program.title)}
+            {localize(program.title, language)}
           </Typography>
           <Typography variant="label" tone="muted">{t('vote_org')}</Typography>
         </View>
       </View>
       <AudioPlayerPlaceholder seconds={program.audioSeconds} />
       <Typography variant="heading" tone="primary">{t('vote_includes')}</Typography>
-      <Typography tone="muted">{t(program.description)}</Typography>
+      <Typography tone="muted">{localize(program.description, language)}</Typography>
       <Typography variant="heading" tone="primary">{t('vote_projects_title')}</Typography>
       {program.projects.map((project) => (
         <ProjectCard key={project.id} project={project} />

@@ -1,8 +1,11 @@
 package ec.gob.sumak.bffadmin.graphql;
 
 import ec.gob.sumak.bffadmin.ApiError;
+import ec.gob.sumak.contracts.works.v1.CreateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 
 /**
@@ -23,7 +26,107 @@ final class WorksRequests {
       String requestRef,
       String claimedAmount) {}
 
+  record WorkInput(
+      String title,
+      String titleKi,
+      String description,
+      String descriptionKi,
+      String cup,
+      String parishRef,
+      String programRef,
+      String budgetLineRef,
+      String sectorRef,
+      String sectorName,
+      String sectorNameKi,
+      String categoryName,
+      String categoryNameKi,
+      String workType,
+      int fiscalYear,
+      String plannedStart,
+      String plannedEnd,
+      String plannedAmount,
+      String supervisorName,
+      int phase,
+      boolean carryover) {}
+
+  record CreateWorkInput(String commandId, WorkInput work) {}
+
+  record UpdateWorkInput(String workId, int expectedVersion, String commandId, WorkInput work) {}
+
+  record UpdateWorkProgressInput(
+      String workId,
+      int expectedVersion,
+      String commandId,
+      double physicalProgress,
+      double financialProgress,
+      int phase) {}
+
   private WorksRequests() {}
+
+  static CreateWorkRequest.Builder create(CreateWorkInput input) {
+    return CreateWorkRequest.newBuilder()
+        .setCommandId(Wire.uuid(input.commandId()))
+        .setWork(work(input.work()));
+  }
+
+  static UpdateWorkRequest.Builder update(UpdateWorkInput input) {
+    return UpdateWorkRequest.newBuilder()
+        .setWorkRef(Wire.uuid(input.workId()))
+        .setExpectedVersion(input.expectedVersion())
+        .setCommandId(Wire.uuid(input.commandId()))
+        .setWork(work(input.work()));
+  }
+
+  static UpdateWorkProgressRequest.Builder progress(UpdateWorkProgressInput input) {
+    return UpdateWorkProgressRequest.newBuilder()
+        .setWorkRef(Wire.uuid(input.workId()))
+        .setExpectedVersion(input.expectedVersion())
+        .setCommandId(Wire.uuid(input.commandId()))
+        .setPhysicalProgress(input.physicalProgress())
+        .setFinancialProgress(input.financialProgress())
+        .setPhase(input.phase());
+  }
+
+  /** Only shapes are checked here (UUIDs, required text); works-svc owns the rules. */
+  private static ec.gob.sumak.contracts.works.v1.WorkInput work(WorkInput in) {
+    if (in == null || blank(in.title()) || blank(in.cup()) || blank(in.plannedAmount())) {
+      throw new ApiError(ApiError.Code.VALIDATION_FAILED);
+    }
+    var work =
+        ec.gob.sumak.contracts.works.v1.WorkInput.newBuilder()
+            .setTitle(in.title())
+            .setDescription(nullToEmpty(in.description()))
+            .setCup(in.cup())
+            .setParishRef(Wire.uuid(in.parishRef()))
+            .setProgramRef(Wire.uuid(in.programRef()))
+            .setBudgetLineRef(Wire.uuid(in.budgetLineRef()))
+            .setSectorName(nullToEmpty(in.sectorName()))
+            .setCategoryName(nullToEmpty(in.categoryName()))
+            .setWorkType(nullToEmpty(in.workType()))
+            .setFiscalYear(in.fiscalYear())
+            .setPlannedStart(nullToEmpty(in.plannedStart()))
+            .setPlannedEnd(nullToEmpty(in.plannedEnd()))
+            .setPlannedAmount(in.plannedAmount())
+            .setSupervisorName(nullToEmpty(in.supervisorName()))
+            .setPhase(in.phase())
+            .setCarryover(in.carryover())
+            .setTitleKi(nullToEmpty(in.titleKi()))
+            .setDescriptionKi(nullToEmpty(in.descriptionKi()))
+            .setSectorNameKi(nullToEmpty(in.sectorNameKi()))
+            .setCategoryNameKi(nullToEmpty(in.categoryNameKi()));
+    if (in.sectorRef() != null) {
+      work.setSectorRef(Wire.uuid(in.sectorRef()));
+    }
+    return work.build();
+  }
+
+  private static boolean blank(String value) {
+    return value == null || value.isBlank();
+  }
+
+  private static String nullToEmpty(String value) {
+    return value == null ? "" : value;
+  }
 
   static PublishWorkRequest.Builder publish(PublishWorkInput input) {
     var request =
