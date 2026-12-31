@@ -59,18 +59,16 @@ describe('routes (SCRUM-429)', () => {
     expect(backFrom({ name: 'carryover' })).toEqual({ name: 'tracking' });
     expect(backFrom({ name: 'project', projectId: 'sucre', categoryId: 'roads', year: 2026 })).toEqual({ name: 'trackingCategory', categoryId: 'roads', year: 2026 });
     expect(backFrom({ name: 'project', projectId: 'labs' })).toEqual({ name: 'carryover' });
-    expect(backFrom({ name: 'assemblies' })).toEqual({ name: 'informed' });
   });
 
-  it('shows the bottom bar on tracking and assemblies but not on project screens', () => {
+  it('shows the bottom bar on tracking but not on project screens', () => {
     expect(showsNav({ name: 'tracking' })).toBe(true);
-    expect(showsNav({ name: 'assemblies' })).toBe(true);
     expect(showsNav({ name: 'project', projectId: 'sucre' })).toBe(false);
     expect(isMainRoute({ name: 'tracking' })).toBe(false);
   });
 
   it('has a translated title for the tracking routes', () => {
-    for (const route of [{ name: 'tracking' }, { name: 'trackingCategory', categoryId: 'roads', year: 2026 }, { name: 'carryover' }, { name: 'project', projectId: 'sucre' }, { name: 'assemblies' }] as Route[])
+    for (const route of [{ name: 'tracking' }, { name: 'trackingCategory', categoryId: 'roads', year: 2026 }, { name: 'carryover' }, { name: 'project', projectId: 'sucre' }] as Route[])
       expect(es[titleKey(route)]).toBeTruthy();
   });
 });
