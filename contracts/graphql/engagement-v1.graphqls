@@ -1,0 +1,141 @@
+"""Versioned engagement content contract (SCRUM-440, ADR-0026). Version: v1. Slice 1: news. Surveys and meetings are added as additive types."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "Published news, newest first. Citizens see only PUBLISHED articles."
+  news(pageSize: Int! = 20, pageToken: String): NewsPage!
+    @requiresAction(name: "engagement.news.read")
+  "One PUBLISHED article; a draft or archived one is not found."
+  newsArticle(id: ID!): NewsArticle!
+    @requiresAction(name: "engagement.news.read")
+  "Administration list: every status unless one is given, newest first."
+  managedNews(status: NewsStatus, pageSize: Int! = 20, pageToken: String): NewsPage!
+    @requiresAction(name: "engagement.news.manage")
+    @requiresInstitutionalScope
+  "Administration read of one article of any status."
+  managedNewsArticle(id: ID!): NewsArticle!
+    @requiresAction(name: "engagement.news.manage")
+    @requiresInstitutionalScope
+}
+
+type Mutation {
+  "Creates an article in DRAFT. Idempotent by commandId."
+  createNews(input: CreateNewsInput!): NewsCommand!
+    @requiresAction(name: "engagement.news.manage")
+    @requiresInstitutionalScope
+  "Replaces the whole content of a DRAFT or PUBLISHED article, with its complete ordered block list."
+  updateNews(input: UpdateNewsInput!): NewsCommand!
+    @requiresAction(name: "engagement.news.manage")
+    @requiresInstitutionalScope
+  "Publishes a DRAFT article with at least one block; sets its publication date."
+  publishNews(input: NewsCommandInput!): NewsCommand!
+    @requiresAction(name: "engagement.news.manage")
+    @requiresInstitutionalScope
+  "Archives a DRAFT or PUBLISHED article: hidden from citizens, kept for the record."
+  archiveNews(input: NewsCommandInput!): NewsCommand!
+    @requiresAction(name: "engagement.news.manage")
+    @requiresInstitutionalScope
+}
+
+enum NewsStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum NewsBlockKind {
+  PARAGRAPH
+  QUOTE
+  HEADING
+  BULLET
+}
+
+"Spanish is required; Kichwa is optional and clients fall back to Spanish."
+type LocalizedText {
+  es: String!
+  ki: String
+}
+
+type NewsArticle {
+  newsId: ID!
+  status: NewsStatus!
+  content: NewsContent!
+  "Absent until the first publication."
+  publishedAt: DateTime
+  updatedAt: DateTime!
+  rowVersion: Int!
+}
+
+type NewsContent {
+  "Category label shown on the card."
+  tag: LocalizedText!
+  "Icon name known to the clients (lowercase letters, digits, hyphen)."
+  icon: String!
+  title: LocalizedText!
+  excerpt: LocalizedText!
+  author: LocalizedText!
+  "Ordered body blocks."
+  blocks: [NewsBlock!]!
+}
+
+type NewsBlock {
+  kind: NewsBlockKind!
+  text: LocalizedText!
+}
+
+type NewsPage {
+  items: [NewsArticle!]!
+  "Empty on the last page."
+  nextPageToken: String
+}
+
+type NewsCommand {
+  newsId: ID!
+  status: NewsStatus!
+  rowVersion: Int!
+}
+
+input LocalizedTextInput {
+  es: String!
+  ki: String
+}
+
+input NewsBlockInput {
+  kind: NewsBlockKind!
+  text: LocalizedTextInput!
+}
+
+input NewsContentInput {
+  tag: LocalizedTextInput!
+  icon: String!
+  title: LocalizedTextInput!
+  excerpt: LocalizedTextInput!
+  author: LocalizedTextInput!
+  blocks: [NewsBlockInput!]!
+}
+
+input CreateNewsInput {
+  commandId: ID!
+  content: NewsContentInput!
+}
+
+input UpdateNewsInput {
+  commandId: ID!
+  newsId: ID!
+  expectedVersion: Int!
+  content: NewsContentInput!
+}
+
+input NewsCommandInput {
+  commandId: ID!
+  newsId: ID!
+  expectedVersion: Int!
+}

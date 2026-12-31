@@ -460,6 +460,19 @@ if running vote-eligibility-svc; then
   fi
 fi
 
+# SCRUM-440: engagement-svc (administrator-authored news). Health, owned database and seed rows only; the content
+# operations go through bff-admin and need an administrator token.
+if running engagement-svc; then
+  check "engagement-svc /health/ready 200" curl -fsS "http://127.0.0.1:${ENGAGEMENT_HTTP_PORT:-18116}/health/ready"
+  check "engagement-svc /health/live 200" curl -fsS "http://127.0.0.1:${ENGAGEMENT_HTTP_PORT:-18116}/health/live"
+  check "engagement-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${ENGAGEMENT_GRPC_HOST_PORT:-19116}"
+  engagement_db() { "${DC[@]}" exec -T -e PGPASSWORD="$ENGAGEMENT_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U engagement_runtime -d "$1" -tAc "$2"; }
+  check "engagement migrations applied (flyway_schema_history)" engagement_db sumak_engagement 'select 1 from flyway_schema_history where success limit 1'
+  for other in sumak_identity sumak_config sumak_registry; do
+    if engagement_db "$other" 'select 1' >/dev/null 2>&1; then bad "postgres engagement_runtime must NOT connect to $other"; else ok "postgres engagement_runtime denied on $other"; fi
+  done
+fi
+
 # SCRUM-404: vote-ballot-svc (the urna). Synthetic snapshot only; the service credential is a local-only value.
 if running vote-ballot-svc; then
   check "vote-ballot-svc /health/ready 200" curl -fsS "http://127.0.0.1:${VOTE_BALLOT_HTTP_PORT:-18114}/health/ready"

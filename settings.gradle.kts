@@ -29,6 +29,7 @@ include(
     ":services:budget-svc",
     ":services:works-svc",
     ":services:vote-eligibility-svc",
+    ":services:engagement-svc",
     ":services:vote-ballot-svc",
     ":services:vote-tally-svc",
     ":services:incident-svc",

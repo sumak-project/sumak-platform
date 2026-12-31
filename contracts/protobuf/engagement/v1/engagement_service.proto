@@ -1,0 +1,131 @@
+syntax = "proto3";
+
+package sumak.engagement.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "ec.gob.sumak.contracts.engagement.v1";
+
+// Citizen-facing content authored by administrators (SCRUM-440, ADR-0026). Slice 1 carries NEWS; surveys and
+// meetings are added later as additive RPCs. Internal gRPC only: the caller is bff-admin with the service
+// credential (ENGAGEMENT_GRPC_SERVICE_TOKEN; empty refuses every call). bff-admin checks the caller role itself
+// (EngagementAdminGate) because this service trusts the credential and does not know the caller. v1 is additive:
+// existing field numbers are never reused or renumbered; a removed field reserves its name and number.
+//
+// Errors (ErrorInfo domain "engagement.sumak"):
+//   INVALID_ARGUMENT INVALID_REQUEST       malformed UUID, blank or over-long text, unknown block kind, bad icon.
+//   NOT_FOUND NEWS_NOT_FOUND               unknown article (also a not published one on the published reads).
+//   FAILED_PRECONDITION NEWS_NOT_EDITABLE  the article is ARCHIVED and cannot change.
+//   FAILED_PRECONDITION NEWS_NOT_PUBLISHABLE  the article is not DRAFT or has no block.
+//   ABORTED VERSION_CONFLICT               expected_version is not the current row version.
+//   FAILED_PRECONDITION IDEMPOTENCY_CONFLICT  command_id reused with other content.
+//   UNAVAILABLE STORE_UNAVAILABLE          the database cannot be reached.
+service EngagementService {
+  // Creates an article in DRAFT. Idempotent by command_id.
+  rpc CreateNews(CreateNewsRequest) returns (NewsCommandResponse);
+  // Replaces the whole content (texts and the complete ordered block list) of a DRAFT or PUBLISHED article.
+  rpc UpdateNews(UpdateNewsRequest) returns (NewsCommandResponse);
+  // DRAFT -> PUBLISHED; sets published_at to now on the first publication.
+  rpc PublishNews(PublishNewsRequest) returns (NewsCommandResponse);
+  // DRAFT or PUBLISHED -> ARCHIVED (hidden from citizens, kept for the record).
+  rpc ArchiveNews(ArchiveNewsRequest) returns (NewsCommandResponse);
+  // Administrator read: every status, newest first.
+  rpc ListNews(ListNewsRequest) returns (ListNewsResponse);
+  rpc GetNews(GetNewsRequest) returns (NewsView);
+  // Citizen read: PUBLISHED only, newest published_at first.
+  rpc ListPublishedNews(ListPublishedNewsRequest) returns (ListNewsResponse);
+  rpc GetPublishedNews(GetNewsRequest) returns (NewsView);
+}
+
+// Spanish is required text; Kichwa is optional and empty when absent (clients fall back to Spanish).
+message LocalizedText {
+  string es = 1;
+  string ki = 2;
+}
+
+message NewsBlockContent {
+  // paragraph, quote, heading or bullet.
+  string kind = 1;
+  LocalizedText text = 2;
+}
+
+message NewsContent {
+  // Category label shown on the card, 1 to 60 characters per language.
+  LocalizedText tag = 1;
+  // Icon name known to the clients (lowercase letters, digits, hyphen), 1 to 40 characters.
+  string icon = 2;
+  // 1 to 220 characters per language.
+  LocalizedText title = 3;
+  // 1 to 500 characters per language.
+  LocalizedText excerpt = 4;
+  // 1 to 120 characters per language.
+  LocalizedText author = 5;
+  // Ordered; at most 60; each text 1 to 4000 characters per language.
+  repeated NewsBlockContent blocks = 6;
+}
+
+message CreateNewsRequest {
+  string command_id = 1;
+  NewsContent content = 2;
+}
+
+message UpdateNewsRequest {
+  string command_id = 1;
+  string news_id = 2;
+  int64 expected_version = 3;
+  NewsContent content = 4;
+}
+
+message PublishNewsRequest {
+  string command_id = 1;
+  string news_id = 2;
+  int64 expected_version = 3;
+}
+
+message ArchiveNewsRequest {
+  string command_id = 1;
+  string news_id = 2;
+  int64 expected_version = 3;
+}
+
+message NewsCommandResponse {
+  string news_id = 1;
+  // DRAFT, PUBLISHED or ARCHIVED.
+  string status = 2;
+  int64 row_version = 3;
+}
+
+message ListNewsRequest {
+  // DRAFT, PUBLISHED or ARCHIVED; empty means every status.
+  string status = 1;
+  // 1 to 50.
+  int32 page_size = 2;
+  // Opaque token of the previous page; empty for the first.
+  string page_token = 3;
+}
+
+message ListPublishedNewsRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message GetNewsRequest {
+  string news_id = 1;
+}
+
+message ListNewsResponse {
+  repeated NewsView items = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message NewsView {
+  string news_id = 1;
+  string status = 2;
+  NewsContent content = 3;
+  // Absent until the first publication.
+  google.protobuf.Timestamp published_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  int64 row_version = 6;
+}
