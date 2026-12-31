@@ -7,8 +7,8 @@ import "google/protobuf/timestamp.proto";
 option java_multiple_files = true;
 option java_package = "ec.gob.sumak.contracts.engagement.v1";
 
-// Citizen-facing content authored by administrators (SCRUM-440, ADR-0026). Slice 1 carries NEWS; surveys and
-// meetings are added later as additive RPCs. Internal gRPC only: the caller is bff-admin with the service
+// Citizen-facing content authored by administrators (SCRUM-440, ADR-0026). Slice 1 carries NEWS; slice 2
+// (SCRUM-443) adds MEETINGS with their ACTAS (minutes); surveys follow as additive RPCs. Internal gRPC only: the caller is bff-admin with the service
 // credential (ENGAGEMENT_GRPC_SERVICE_TOKEN; empty refuses every call). bff-admin checks the caller role itself
 // (EngagementAdminGate) because this service trusts the credential and does not know the caller. v1 is additive:
 // existing field numbers are never reused or renumbered; a removed field reserves its name and number.
@@ -20,6 +20,10 @@ option java_package = "ec.gob.sumak.contracts.engagement.v1";
 //   FAILED_PRECONDITION NEWS_NOT_PUBLISHABLE  the article is not DRAFT or has no block.
 //   ABORTED VERSION_CONFLICT               expected_version is not the current row version.
 //   FAILED_PRECONDITION IDEMPOTENCY_CONFLICT  command_id reused with other content.
+//   NOT_FOUND MEETING_NOT_FOUND            unknown meeting (also a not published one on the published reads and attendance).
+//   FAILED_PRECONDITION MEETING_NOT_EDITABLE  the meeting is CANCELLED and cannot change.
+//   FAILED_PRECONDITION MEETING_NOT_PUBLISHABLE  the meeting is not DRAFT.
+//   FAILED_PRECONDITION ACTA_NOT_PUBLISHABLE  the meeting is not PUBLISHED, has no acta, or the acta is already published.
 //   UNAVAILABLE STORE_UNAVAILABLE          the database cannot be reached.
 service EngagementService {
   // Creates an article in DRAFT. Idempotent by command_id.
@@ -36,6 +40,30 @@ service EngagementService {
   // Citizen read: PUBLISHED only, newest published_at first.
   rpc ListPublishedNews(ListPublishedNewsRequest) returns (ListNewsResponse);
   rpc GetPublishedNews(GetNewsRequest) returns (NewsView);
+
+  // Creates a meeting in DRAFT. Idempotent by command_id.
+  rpc CreateMeeting(CreateMeetingRequest) returns (MeetingCommandResponse);
+  // Replaces the content (texts, date, place, urgent flag) of a DRAFT or PUBLISHED meeting. The acta is untouched.
+  rpc UpdateMeeting(UpdateMeetingRequest) returns (MeetingCommandResponse);
+  // DRAFT -> PUBLISHED; sets published_at to now.
+  rpc PublishMeeting(MeetingCommandRequest) returns (MeetingCommandResponse);
+  // DRAFT or PUBLISHED -> CANCELLED (final; hidden from citizens, kept for the record).
+  rpc CancelMeeting(MeetingCommandRequest) returns (MeetingCommandResponse);
+  // Replaces the whole acta (ordered text blocks and/or one media-svc file) of a non cancelled meeting.
+  rpc SetMeetingActa(SetMeetingActaRequest) returns (MeetingCommandResponse);
+  // Shows the acta to citizens; needs a PUBLISHED meeting with an acta that is not yet published.
+  rpc PublishMeetingActa(MeetingCommandRequest) returns (MeetingCommandResponse);
+  // Administrator read: every status, latest scheduled first; the whole acta; attended is always false.
+  rpc ListMeetings(ListMeetingsRequest) returns (ListMeetingsResponse);
+  rpc GetMeeting(GetMeetingRequest) returns (MeetingView);
+  // Citizen read: PUBLISHED only, upcoming soonest first then past latest first; the acta only once published;
+  // attended tells whether attendee_ref confirmed.
+  rpc ListPublishedMeetings(ListPublishedMeetingsRequest) returns (ListMeetingsResponse);
+  rpc GetPublishedMeeting(GetPublishedMeetingRequest) returns (MeetingView);
+  // A citizen confirms attendance at a PUBLISHED meeting. Idempotent by (meeting_id, attendee_ref): a repeat changes
+  // nothing and returns the same count. attendee_ref is the opaque account reference taken from the verified token
+  // by bff-admin; it is stored as is and never logged.
+  rpc ConfirmMeetingAttendance(ConfirmMeetingAttendanceRequest) returns (AttendanceResponse);
 }
 
 // Spanish is required text; Kichwa is optional and empty when absent (clients fall back to Spanish).
@@ -128,4 +156,123 @@ message NewsView {
   google.protobuf.Timestamp published_at = 4;
   google.protobuf.Timestamp updated_at = 5;
   int64 row_version = 6;
+}
+
+// Meetings (SCRUM-443). Texts are LocalizedText: Spanish required, Kichwa optional.
+message MeetingContent {
+  // Label on the card, for example "URGENT TODAY", 1 to 60 characters per language.
+  LocalizedText tag = 1;
+  // 1 to 220 characters per language.
+  LocalizedText title = 2;
+  // Place, 1 to 200 characters per language.
+  LocalizedText location = 3;
+  // When the meeting starts; the clients compose the "when" line from it and the location.
+  google.protobuf.Timestamp scheduled_at = 4;
+  bool urgent = 5;
+}
+
+message ActaBlockContent {
+  // paragraph, quote, heading or bullet.
+  string kind = 1;
+  // 1 to 4000 characters per language.
+  LocalizedText text = 2;
+}
+
+message ActaContent {
+  // Ordered; at most 60.
+  repeated ActaBlockContent blocks = 1;
+  // Optional file kept by media-svc (UUID); at least one block or this file is required.
+  string media_file_id = 2;
+}
+
+message CreateMeetingRequest {
+  string command_id = 1;
+  MeetingContent content = 2;
+}
+
+message UpdateMeetingRequest {
+  string command_id = 1;
+  string meeting_id = 2;
+  int64 expected_version = 3;
+  MeetingContent content = 4;
+}
+
+message SetMeetingActaRequest {
+  string command_id = 1;
+  string meeting_id = 2;
+  int64 expected_version = 3;
+  ActaContent acta = 4;
+}
+
+// PublishMeeting, CancelMeeting and PublishMeetingActa.
+message MeetingCommandRequest {
+  string command_id = 1;
+  string meeting_id = 2;
+  int64 expected_version = 3;
+}
+
+message MeetingCommandResponse {
+  string meeting_id = 1;
+  // DRAFT, PUBLISHED or CANCELLED.
+  string status = 2;
+  int64 row_version = 3;
+}
+
+message ListMeetingsRequest {
+  // DRAFT, PUBLISHED or CANCELLED; empty means every status.
+  string status = 1;
+  // 1 to 50.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListPublishedMeetingsRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+  // Opaque account reference of the reading citizen (UUID), to fill MeetingView.attended.
+  string attendee_ref = 3;
+}
+
+message GetMeetingRequest {
+  string meeting_id = 1;
+}
+
+message GetPublishedMeetingRequest {
+  string meeting_id = 1;
+  string attendee_ref = 2;
+}
+
+message ConfirmMeetingAttendanceRequest {
+  string meeting_id = 1;
+  string attendee_ref = 2;
+}
+
+message AttendanceResponse {
+  string meeting_id = 1;
+  // Always true on success.
+  bool attended = 2;
+  int32 attendance_count = 3;
+}
+
+message ListMeetingsResponse {
+  repeated MeetingView items = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message MeetingView {
+  string meeting_id = 1;
+  string status = 2;
+  MeetingContent content = 3;
+  // Absent when there is no acta or, on the published reads, it is not published yet.
+  ActaContent acta = 4;
+  // Absent until the acta is published.
+  google.protobuf.Timestamp acta_published_at = 5;
+  // Absent until the first publication.
+  google.protobuf.Timestamp published_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+  int32 attendance_count = 8;
+  // Whether the reading citizen confirmed attendance; false on the administrator reads.
+  bool attended = 9;
+  int64 row_version = 10;
 }

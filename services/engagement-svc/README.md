@@ -1,8 +1,8 @@
 # engagement-svc
 
 Citizen-facing content authored by administrators (decision: `architecture/decisions/ADR-0026-engagement-svc-admin-authored-content.md`,
-status `Proposed`). Slice 1 ([SCRUM-440](https://sumak-project.atlassian.net/browse/SCRUM-440)) delivers NEWS; surveys and meetings with minutes
-follow as additive slices. Database `sumak_engagement`. Synthetic data only. Not deployed to AWS; QA wiring is `NOT_RUN`.
+status `Proposed`). Slice 1 ([SCRUM-440](https://sumak-project.atlassian.net/browse/SCRUM-440)) delivers NEWS; slice 2
+([SCRUM-443](https://sumak-project.atlassian.net/browse/SCRUM-443)) delivers MEETINGS and ACTAS (minutes); surveys follow as an additive slice. Database `sumak_engagement`. Synthetic data only. Not deployed to AWS; QA wiring is `NOT_RUN`.
 
 ## What exists (slice 1)
 
@@ -22,9 +22,29 @@ follow as additive slices. Database `sumak_engagement`. Synthetic data only. Not
 - ArchUnit: hexagonal, SOLID, CQRS separation (ADR-0014), logging, observability, no personal data. OpenTelemetry over OTLP only; JSON logs.
   Titles and texts are never logged.
 
-## Extending (surveys, meetings)
+## What exists (slice 2: meetings and actas)
 
-Add tables under the same Flyway history (`survey_*`, `meeting_*`), new application services and additive RPCs and GraphQL types; reuse the
+- Domain: `Meeting` aggregate (DRAFT, PUBLISHED, CANCELLED; cancelled is final) with `MeetingContent` (tag, title, location as
+  `LocalizedText`, `scheduledAt`, `urgent`; the citizen app composes the "when" line from date and place) and an optional `MeetingActa`
+  (ordered text blocks, at most 60, and/or one media-svc file reference; at least one of the two). The acta stays private until
+  `publishActa`; `Meeting.forCitizens()` drops an unpublished acta. Bounds: tag 60, title 220, location 200, block text 4000.
+- Flyway `V2__create_meetings_schema.sql`: `meeting`, `meeting_acta_block`, `meeting_attendance` (PK meeting + opaque `attendee_ref`).
+  The file reference is a plain UUID, never a foreign key. The seed `db/seed/R__seed_synthetic_meetings.sql` (the three meetings of the mock)
+  uses the same opt-in location as the news seed; dates are relative to the first run so the demo always has upcoming meetings.
+- gRPC additions (same `EngagementService`): `CreateMeeting`, `UpdateMeeting`, `PublishMeeting`, `CancelMeeting`, `SetMeetingActa`,
+  `PublishMeetingActa` (idempotent by `command_id`, optimistic by `expected_version`), `ListMeetings`/`GetMeeting` (any status, whole acta),
+  `ListPublishedMeetings`/`GetPublishedMeeting` (PUBLISHED only, upcoming soonest first then past ones, acta only once published, `attended`
+  for the given `attendee_ref`) and `ConfirmMeetingAttendance` (naturally idempotent per meeting and attendee; counts once).
+  bff-admin passes the verified token `sub` as `attendee_ref`; it is never logged and no name, document or location is stored.
+- Outbox: `MeetingPublished`, `MeetingCancelled`, `MeetingContentChanged`, `MeetingActaChanged`, `MeetingActaPublished` (reference and
+  version only). Attendance emits no event (high volume, no consumer yet). Attendance never changes the meeting `row_version`.
+- GraphQL (`contracts/graphql/engagement-v1.graphqls`, served by bff-admin): citizens `meetings`, `meeting`, `confirmMeetingAttendance`;
+  administrators `managedMeetings`, `managedMeeting`, `createMeeting`, `updateMeeting`, `publishMeeting`, `cancelMeeting`,
+  `setMeetingActa`, `publishMeetingActa` behind `EngagementAdminGate`.
+
+## Extending (surveys)
+
+Add tables under the same Flyway history (`survey_*`), new application services and additive RPCs and GraphQL types; reuse the
 idempotency store, outbox, `Digests`, the `EngagementAdminGate` in bff-admin and the seed location.
 
 ## Run

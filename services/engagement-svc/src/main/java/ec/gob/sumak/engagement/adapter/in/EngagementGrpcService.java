@@ -1,15 +1,28 @@
 package ec.gob.sumak.engagement.adapter.in;
 
 import ec.gob.sumak.contracts.engagement.v1.ArchiveNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.AttendanceResponse;
+import ec.gob.sumak.contracts.engagement.v1.ConfirmMeetingAttendanceRequest;
+import ec.gob.sumak.contracts.engagement.v1.CreateMeetingRequest;
 import ec.gob.sumak.contracts.engagement.v1.CreateNewsRequest;
 import ec.gob.sumak.contracts.engagement.v1.EngagementServiceGrpc;
+import ec.gob.sumak.contracts.engagement.v1.GetMeetingRequest;
 import ec.gob.sumak.contracts.engagement.v1.GetNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.GetPublishedMeetingRequest;
+import ec.gob.sumak.contracts.engagement.v1.ListMeetingsRequest;
+import ec.gob.sumak.contracts.engagement.v1.ListMeetingsResponse;
 import ec.gob.sumak.contracts.engagement.v1.ListNewsRequest;
 import ec.gob.sumak.contracts.engagement.v1.ListNewsResponse;
+import ec.gob.sumak.contracts.engagement.v1.ListPublishedMeetingsRequest;
 import ec.gob.sumak.contracts.engagement.v1.ListPublishedNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.MeetingCommandRequest;
+import ec.gob.sumak.contracts.engagement.v1.MeetingCommandResponse;
+import ec.gob.sumak.contracts.engagement.v1.MeetingView;
 import ec.gob.sumak.contracts.engagement.v1.NewsCommandResponse;
 import ec.gob.sumak.contracts.engagement.v1.NewsView;
 import ec.gob.sumak.contracts.engagement.v1.PublishNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.SetMeetingActaRequest;
+import ec.gob.sumak.contracts.engagement.v1.UpdateMeetingRequest;
 import ec.gob.sumak.contracts.engagement.v1.UpdateNewsRequest;
 import ec.gob.sumak.engagement.adapter.EngagementTelemetry;
 import ec.gob.sumak.engagement.application.ArchiveNewsCommand;
@@ -41,17 +54,27 @@ public final class EngagementGrpcService extends EngagementServiceGrpc.Engagemen
   private final CreateNewsService creation;
   private final ManageNewsService management;
   private final NewsQueryService queries;
+  private final MeetingGrpcOperations meetings;
   private final GrpcCalls calls;
 
   public EngagementGrpcService(
       CreateNewsService creation,
       ManageNewsService management,
       NewsQueryService queries,
+      MeetingServices meetingServices,
       EngagementTelemetry telemetry) {
     this.creation = creation;
     this.management = management;
     this.queries = queries;
     this.calls = new GrpcCalls(LOG, SERVICE, telemetry, GrpcErrorMapper::toStatus);
+    this.meetings =
+        new MeetingGrpcOperations(
+            meetingServices.creation(),
+            meetingServices.management(),
+            meetingServices.actas(),
+            meetingServices.queries(),
+            meetingServices.attendance(),
+            calls);
   }
 
   @Override
@@ -145,6 +168,70 @@ public final class EngagementGrpcService extends EngagementServiceGrpc.Engagemen
         "GetPublishedNews",
         out,
         () -> NewsMapper.view(queries.getPublished(uuid(request.getNewsId(), "news_id"))));
+  }
+
+  @Override
+  public void createMeeting(
+      CreateMeetingRequest request, StreamObserver<MeetingCommandResponse> out) {
+    meetings.create(request, out);
+  }
+
+  @Override
+  public void updateMeeting(
+      UpdateMeetingRequest request, StreamObserver<MeetingCommandResponse> out) {
+    meetings.update(request, out);
+  }
+
+  @Override
+  public void publishMeeting(
+      MeetingCommandRequest request, StreamObserver<MeetingCommandResponse> out) {
+    meetings.publish(request, out);
+  }
+
+  @Override
+  public void cancelMeeting(
+      MeetingCommandRequest request, StreamObserver<MeetingCommandResponse> out) {
+    meetings.cancel(request, out);
+  }
+
+  @Override
+  public void setMeetingActa(
+      SetMeetingActaRequest request, StreamObserver<MeetingCommandResponse> out) {
+    meetings.setActa(request, out);
+  }
+
+  @Override
+  public void publishMeetingActa(
+      MeetingCommandRequest request, StreamObserver<MeetingCommandResponse> out) {
+    meetings.publishActa(request, out);
+  }
+
+  @Override
+  public void listMeetings(ListMeetingsRequest request, StreamObserver<ListMeetingsResponse> out) {
+    meetings.list(request, out);
+  }
+
+  @Override
+  public void getMeeting(GetMeetingRequest request, StreamObserver<MeetingView> out) {
+    meetings.get(request, out);
+  }
+
+  @Override
+  public void listPublishedMeetings(
+      ListPublishedMeetingsRequest request, StreamObserver<ListMeetingsResponse> out) {
+    meetings.listPublished(request, out);
+  }
+
+  @Override
+  public void getPublishedMeeting(
+      GetPublishedMeetingRequest request, StreamObserver<MeetingView> out) {
+    meetings.getPublished(request, out);
+  }
+
+  @Override
+  public void confirmMeetingAttendance(
+      ConfirmMeetingAttendanceRequest request, StreamObserver<AttendanceResponse> out) {
+    meetings.confirmAttendance(request, out);
   }
 
   private static ListNewsResponse page(NewsPage page) {

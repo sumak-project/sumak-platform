@@ -1,8 +1,13 @@
 package ec.gob.sumak.engagement.adapter.in;
 
 import ec.gob.sumak.engagement.adapter.EngagementTelemetry;
+import ec.gob.sumak.engagement.application.ConfirmAttendanceService;
+import ec.gob.sumak.engagement.application.CreateMeetingService;
 import ec.gob.sumak.engagement.application.CreateNewsService;
+import ec.gob.sumak.engagement.application.ManageMeetingActaService;
+import ec.gob.sumak.engagement.application.ManageMeetingService;
 import ec.gob.sumak.engagement.application.ManageNewsService;
+import ec.gob.sumak.engagement.application.MeetingQueryService;
 import ec.gob.sumak.engagement.application.NewsQueryService;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
@@ -25,8 +30,19 @@ class GrpcServerConfiguration {
       CreateNewsService creation,
       ManageNewsService management,
       NewsQueryService queries,
+      CreateMeetingService meetingCreation,
+      ManageMeetingService meetingManagement,
+      ManageMeetingActaService meetingActas,
+      MeetingQueryService meetingQueries,
+      ConfirmAttendanceService attendance,
       EngagementTelemetry telemetry) {
-    return new EngagementGrpcService(creation, management, queries, telemetry);
+    return new EngagementGrpcService(
+        creation,
+        management,
+        queries,
+        new MeetingServices(
+            meetingCreation, meetingManagement, meetingActas, meetingQueries, attendance),
+        telemetry);
   }
 
   @Bean

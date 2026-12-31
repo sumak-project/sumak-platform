@@ -3,10 +3,12 @@ package ec.gob.sumak.engagement.adapter.in;
 import com.google.protobuf.Any;
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.engagement.application.IdempotencyConflictException;
+import ec.gob.sumak.engagement.application.MeetingNotFoundException;
 import ec.gob.sumak.engagement.application.NewsNotFoundException;
 import ec.gob.sumak.engagement.application.VersionConflictException;
 import ec.gob.sumak.engagement.application.port.EngagementStoreException;
 import ec.gob.sumak.engagement.domain.InvalidContentException;
+import ec.gob.sumak.engagement.domain.MeetingStateException;
 import ec.gob.sumak.engagement.domain.NewsStateException;
 import io.grpc.Status.Code;
 import io.grpc.StatusRuntimeException;
@@ -30,6 +32,15 @@ final class GrpcErrorMapper {
           status(
               Code.FAILED_PRECONDITION,
               state.editable() ? "NEWS_NOT_PUBLISHABLE" : "NEWS_NOT_EDITABLE");
+      case MeetingNotFoundException missing -> status(Code.NOT_FOUND, "MEETING_NOT_FOUND");
+      case MeetingStateException state ->
+          status(
+              Code.FAILED_PRECONDITION,
+              switch (state.reason()) {
+                case NOT_EDITABLE -> "MEETING_NOT_EDITABLE";
+                case NOT_PUBLISHABLE -> "MEETING_NOT_PUBLISHABLE";
+                case ACTA_NOT_PUBLISHABLE -> "ACTA_NOT_PUBLISHABLE";
+              });
       case VersionConflictException version -> status(Code.ABORTED, "VERSION_CONFLICT");
       case EngagementStoreException store -> status(Code.UNAVAILABLE, "STORE_UNAVAILABLE");
       case InvalidContentException invalid -> status(Code.INVALID_ARGUMENT, "INVALID_REQUEST");
