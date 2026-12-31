@@ -1,0 +1,26 @@
+.stack { display: grid; gap: var(--space-4); }
+.grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.section { display: grid; gap: var(--space-3); }
+.toolbar { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.nested { display: grid; gap: var(--space-3); }
+.anchor { outline: none; }
+.anchor:focus { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
+.bar { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
+
+.preview { display: grid; gap: var(--space-3); max-width: 26rem; margin-inline: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken); overflow: hidden; }
+.picture { position: relative; min-height: 9rem; display: grid; place-items: center; background: var(--p-gray-200); color: var(--color-text-muted); }
+.tag { position: absolute; left: var(--space-3); bottom: var(--space-3); display: inline-flex; gap: var(--space-1); align-items: center;
+  background: var(--color-primary); color: var(--color-on-primary); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3);
+  font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.body { display: grid; gap: var(--space-3); padding: 0 var(--space-4) var(--space-4); }
+.meta { color: var(--color-text-muted); font-size: var(--text-sm); }
+.headline { font-size: var(--text-xl); font-weight: var(--weight-semibold); color: var(--color-primary); }
+.lead { border-left: var(--space-1) solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); }
+.quote { background: var(--color-surface); border-left: var(--space-1) solid var(--color-primary); border-radius: var(--radius-md); padding: var(--space-3); font-style: italic; }
+.subtitle { font-size: var(--text-lg); font-weight: var(--weight-semibold); color: var(--color-primary); }
+.bullets { margin: 0; padding-left: var(--space-5); }
+.author { font-weight: var(--weight-semibold); }
+.more { color: var(--color-primary); font-weight: var(--weight-semibold); }

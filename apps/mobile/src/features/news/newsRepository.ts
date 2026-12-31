@@ -1,64 +1,83 @@
-import { log } from '../../api/log';
+import { fetchNewsPage, type RawBlockKind, type RawNewsArticle, type RawNewsPage } from '../../api/news';
+import type { Connection } from '../../api/incidents';
 import type { IconName } from '../../components/atoms/Icon';
-import type { TranslationKey } from '../../i18n/translate';
+import { localize, type Localized } from '../voting/votingRepository';
+
+export { localize, type Localized };
 
 export type NewsBlockKind = 'paragraph' | 'quote' | 'heading' | 'bullet';
 
 export interface NewsBlock {
   readonly kind: NewsBlockKind;
-  readonly text: TranslationKey;
+  readonly text: Localized;
 }
 
 export interface NewsArticle {
   readonly id: string;
-  readonly tag: TranslationKey;
+  readonly tag: Localized;
   readonly tagIcon: IconName;
-  readonly title: TranslationKey;
-  readonly excerpt: TranslationKey;
-  readonly time: TranslationKey;
-  readonly author: TranslationKey;
+  readonly title: Localized;
+  readonly excerpt: Localized;
+  readonly author: Localized;
+  /** ISO instant of the publication; null when the service did not give one. */
+  readonly publishedAt: string | null;
   readonly blocks: ReadonlyArray<NewsBlock>;
 }
 
-/**
- * Port for the community news. Only the in-memory mock below exists until the news service does; a real
- * adapter replaces it without touching the screens. Synthetic content, no network call.
- */
+/** Port for the community news. The GraphQL adapter below implements it; the screens do not know the transport. */
 export interface NewsRepository {
-  /** Newest first; the first article is the featured one. */
-  list(): ReadonlyArray<NewsArticle>;
-  get(id: string): NewsArticle | undefined;
+  /** Newest first; the first article is the featured one. Rejects with the API failure so screens can show an error state. */
+  load(): Promise<ReadonlyArray<NewsArticle>>;
 }
 
-const paragraph = (text: TranslationKey): NewsBlock => ({ kind: 'paragraph', text });
+/** Icons the administrators can pick in the admin web; anything else falls back to the news icon. */
+const ICONS: ReadonlyArray<IconName> = ['drop', 'leaf', 'pulse', 'book', 'basket', 'car', 'shield', 'megaphone', 'chart', 'calendar', 'people', 'news'];
 
-const ARTICLES: ReadonlyArray<NewsArticle> = [
-  {
-    id: 'water', tag: 'news_tag_works', tagIcon: 'drop', title: 'news_1_title', excerpt: 'news_1_excerpt', time: 'news_1_time', author: 'news_author',
-    blocks: [
-      paragraph('news_1_p1'),
-      { kind: 'quote', text: 'news_1_quote' },
-      { kind: 'heading', text: 'news_1_details' },
-      { kind: 'bullet', text: 'news_1_b1' },
-      { kind: 'bullet', text: 'news_1_b2' },
-      { kind: 'bullet', text: 'news_1_b3' },
-      paragraph('news_1_p2'),
-    ],
-  },
-  { id: 'fair', tag: 'news_tag_agriculture', tagIcon: 'leaf', title: 'news_2_title', excerpt: 'news_2_excerpt', time: 'news_2_time', author: 'news_author', blocks: [paragraph('news_2_p1')] },
-  { id: 'vaccine', tag: 'news_tag_health', tagIcon: 'pulse', title: 'news_3_title', excerpt: 'news_3_excerpt', time: 'news_3_time', author: 'news_author', blocks: [paragraph('news_3_p1')] },
-  { id: 'education', tag: 'news_tag_education', tagIcon: 'book', title: 'news_4_title', excerpt: 'news_4_excerpt', time: 'news_4_time', author: 'news_author', blocks: [paragraph('news_4_p1')] },
-  { id: 'workshops', tag: 'news_tag_development', tagIcon: 'basket', title: 'news_5_title', excerpt: 'news_5_excerpt', time: 'news_5_time', author: 'news_author', blocks: [paragraph('news_5_p1')] },
-];
+const KINDS: Record<RawBlockKind, NewsBlockKind> = { PARAGRAPH: 'paragraph', QUOTE: 'quote', HEADING: 'heading', BULLET: 'bullet' };
 
-/** Mock adapter: synthetic articles kept in memory. */
-export function createInMemoryNewsRepository(): NewsRepository {
+/** Safety net so a malformed feed cannot loop forever; 5 pages of 20 is far above the expected volume. */
+const MAX_PAGES = 5;
+
+export function toArticle(raw: RawNewsArticle): NewsArticle {
+  const { content } = raw;
+  const icon = content.icon as IconName;
   return {
-    list: () => ARTICLES,
-    get(id) {
-      const article = ARTICLES.find((item) => item.id === id);
-      if (!article) log('WARN', { operation: 'news_get', error_code: 'not_found', message: 'Mock news article not found' });
-      return article;
+    id: raw.newsId,
+    tag: content.tag,
+    tagIcon: ICONS.includes(icon) ? icon : 'news',
+    title: content.title,
+    excerpt: content.excerpt,
+    author: content.author,
+    publishedAt: raw.publishedAt,
+    blocks: content.blocks.map((block) => ({ kind: KINDS[block.kind] ?? 'paragraph', text: block.text })),
+  };
+}
+
+const two = (value: number) => String(value).padStart(2, '0');
+
+/** dd/mm/yyyy of the UTC day; no Intl dependency so it behaves the same on every device. */
+export function formatPublished(iso: string | null): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${two(date.getUTCDate())}/${two(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
+}
+
+export function createGraphqlNewsRepository(
+  connection: Connection,
+  fetchPage: (connection: Connection, pageToken: string | null) => Promise<RawNewsPage> = fetchNewsPage,
+): NewsRepository {
+  return {
+    async load() {
+      const articles: NewsArticle[] = [];
+      let token: string | null = null;
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const result: RawNewsPage = await fetchPage(connection, token);
+        articles.push(...result.items.map(toArticle));
+        if (!result.nextPageToken) break;
+        token = result.nextPageToken;
+      }
+      return articles;
     },
   };
 }
