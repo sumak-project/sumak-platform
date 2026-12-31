@@ -4,25 +4,26 @@ import { Typography } from '../../components/atoms/Typography';
 import { useI18n } from '../../i18n/I18nContext';
 import { space } from '../../theme/tokens';
 import { ProjectSummaryCard } from './ProjectSummaryCard';
-import type { TrackingRepository } from './trackingRepository';
+import { categoriesOf, pick, projectsOfCategory } from './trackingLogic';
+import type { Project } from './trackingRepository';
 
 interface Props {
-  repository: TrackingRepository;
+  projects: ReadonlyArray<Project>;
   categoryId: string;
   year: number;
   onProject: (projectId: string) => void;
 }
 
 /** Projects of one category. */
-export function CategoryProjectsScreen({ repository, categoryId, year, onProject }: Props) {
-  const { t } = useI18n();
-  const category = repository.categories(year).find((c) => c.id === categoryId);
+export function CategoryProjectsScreen({ projects, categoryId, year, onProject }: Props) {
+  const { t, language } = useI18n();
+  const category = categoriesOf(projects, year).find((c) => c.id === categoryId);
   return (
     <>
       <View style={{ paddingVertical: space[2] }}>
-        <Typography variant="display" tone="primary" accessibilityRole="header">{category ? t(category.name) : t('tracking_title')}</Typography>
+        <Typography variant="display" tone="primary" accessibilityRole="header">{category ? pick(category.name, language) : t('tracking_title')}</Typography>
       </View>
-      {repository.projectsOf(categoryId).map((project) => (
+      {projectsOfCategory(projects, categoryId, year).map((project) => (
         <ProjectSummaryCard key={project.id} project={project} onPress={() => onProject(project.id)} />
       ))}
     </>

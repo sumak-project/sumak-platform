@@ -81,6 +81,13 @@ export async function fetchUsers(accessToken: string, status: string | null): Pr
   return (data?.institutionalUsers?.edges ?? []).map((edge: { node: UserSummary }) => edge.node);
 }
 
+/** A GraphQL error response; `code` is the BFF error classification (for example CONFLICT) when present. */
+export class GraphqlFailure extends Error {
+  constructor(readonly code?: string) {
+    super('graphql_errors');
+  }
+}
+
 export async function graphql(accessToken: string, query: string, variables?: object) {
   const response = await post(
     '/graphql',
@@ -89,7 +96,7 @@ export async function graphql(accessToken: string, query: string, variables?: ob
   );
   if (!response.ok) throw new Error('graphql_status');
   const result = await response.json().catch(() => null);
-  if (!result || result.errors?.length) throw new Error('graphql_errors');
+  if (!result || result.errors?.length) throw new GraphqlFailure(result?.errors?.[0]?.extensions?.code);
   return result.data;
 }
 

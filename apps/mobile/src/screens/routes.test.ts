@@ -55,9 +55,9 @@ describe('routes (SCRUM-429)', () => {
 
   it('walks the project tracking flow back (SCRUM-433)', () => {
     expect(backFrom({ name: 'tracking' })).toEqual({ name: 'home' });
-    expect(backFrom({ name: 'trackingCategory', categoryId: 'roads' })).toEqual({ name: 'tracking' });
+    expect(backFrom({ name: 'trackingCategory', categoryId: 'roads', year: 2026 })).toEqual({ name: 'tracking' });
     expect(backFrom({ name: 'carryover' })).toEqual({ name: 'tracking' });
-    expect(backFrom({ name: 'project', projectId: 'sucre', categoryId: 'roads' })).toEqual({ name: 'trackingCategory', categoryId: 'roads' });
+    expect(backFrom({ name: 'project', projectId: 'sucre', categoryId: 'roads', year: 2026 })).toEqual({ name: 'trackingCategory', categoryId: 'roads', year: 2026 });
     expect(backFrom({ name: 'project', projectId: 'labs' })).toEqual({ name: 'carryover' });
     expect(backFrom({ name: 'assemblies' })).toEqual({ name: 'informed' });
   });
@@ -70,7 +70,7 @@ describe('routes (SCRUM-429)', () => {
   });
 
   it('has a translated title for the tracking routes', () => {
-    for (const route of [{ name: 'tracking' }, { name: 'trackingCategory', categoryId: 'roads' }, { name: 'carryover' }, { name: 'project', projectId: 'sucre' }, { name: 'assemblies' }] as Route[])
+    for (const route of [{ name: 'tracking' }, { name: 'trackingCategory', categoryId: 'roads', year: 2026 }, { name: 'carryover' }, { name: 'project', projectId: 'sucre' }, { name: 'assemblies' }] as Route[])
       expect(es[titleKey(route)]).toBeTruthy();
   });
 });

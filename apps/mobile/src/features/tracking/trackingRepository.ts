@@ -1,18 +1,24 @@
+import { fetchPublicWorks, type PublicWork } from '../../api/works';
+import type { Connection } from '../../api/incidents';
 import { log } from '../../api/log';
-import type { TranslationKey } from '../../i18n/translate';
-import { averageProgress } from './trackingLogic';
+
+/** Text entered by the administrators in Spanish and, optionally, Kichwa; the app falls back to Spanish. */
+export interface Localized {
+  readonly es: string;
+  readonly ki: string | null;
+}
 
 export type ProjectStatus = 'executing' | 'process';
 
 export interface Project {
   readonly id: string;
-  /** Category id, or the carryover group id. */
+  /** Category id: the Spanish category name. */
   readonly group: string;
-  readonly tag: TranslationKey;
-  readonly title: TranslationKey;
-  readonly description: TranslationKey;
-  readonly sector: TranslationKey;
-  readonly supervisor: TranslationKey;
+  readonly tag: Localized;
+  readonly title: Localized;
+  readonly description: Localized;
+  readonly sector: Localized;
+  readonly supervisor: string;
   readonly status: ProjectStatus;
   readonly progress: number;
   /** Share of the budget already accrued (devengado). */
@@ -25,93 +31,79 @@ export interface Project {
   readonly end: string;
   /** 0 start, 1 works, 2 delivery. */
   readonly phase: number;
+  readonly year: number;
+  readonly carryover: boolean;
 }
 
-export interface Category {
+export interface CategoryView {
   readonly id: string;
   readonly year: number;
-  readonly name: TranslationKey;
-  /** Budget assigned to the whole category. */
+  readonly name: Localized;
+  /** Sum of the planned amounts of the category's works: the per-category budget (budget-svc) is not available yet. */
   readonly budget: number;
-}
-
-export interface CategoryView extends Category {
   readonly projectCount: number;
   readonly progress: number;
 }
 
 export interface CarryoverGroup {
   readonly id: string;
-  readonly heading: TranslationKey;
+  readonly name: Localized;
+  readonly year: number;
   readonly projects: ReadonlyArray<Project>;
 }
 
-/**
- * Port for project tracking. Only the in-memory mock below exists until a projects service does; a real
- * adapter replaces it without touching the screens. Synthetic content, no network call.
- */
+/** Port for project tracking; the GraphQL adapter below reads what the administrators published. */
 export interface TrackingRepository {
-  fiscalYears(): ReadonlyArray<number>;
-  categories(year: number): ReadonlyArray<CategoryView>;
-  projectsOf(categoryId: string): ReadonlyArray<Project>;
-  carryover(): ReadonlyArray<CarryoverGroup>;
-  getProject(id: string): Project | undefined;
+  loadProjects(): Promise<ReadonlyArray<Project>>;
 }
 
-const CATEGORIES: ReadonlyArray<Category> = [
-  { id: 'roads', year: 2026, name: 'tracking_cat_roads', budget: 2_800_000 },
-  { id: 'health', year: 2026, name: 'tracking_cat_health', budget: 1_500_000 },
-];
+const MAX_PAGES = 20;
 
-const PROJECTS: ReadonlyArray<Project> = [
-  {
-    id: 'sucre', group: 'roads', tag: 'tracking_tag_roads', title: 'proj_sucre_title', description: 'proj_sucre_desc',
-    sector: 'proj_sucre_sector', supervisor: 'tracking_supervisor_1', status: 'executing', progress: 45, accrued: 60,
-    amount: 22_000, remaining: 12_000, termMonths: 3, start: '25/05/2026', end: '25/08/2026', phase: 1,
-  },
-  {
-    id: 'bridge', group: 'roads', tag: 'tracking_tag_roads', title: 'proj_bridge_title', description: 'proj_bridge_desc',
-    sector: 'proj_bridge_sector', supervisor: 'tracking_supervisor_2', status: 'executing', progress: 85, accrued: 80,
-    amount: 480_000, remaining: 72_000, termMonths: 10, start: '10/02/2026', end: '10/12/2026', phase: 1,
-  },
-  {
-    id: 'clinic', group: 'health', tag: 'tracking_tag_health', title: 'proj_clinic_title', description: 'proj_clinic_desc',
-    sector: 'proj_clinic_sector', supervisor: 'tracking_supervisor_2', status: 'executing', progress: 80, accrued: 70,
-    amount: 350_000, remaining: 70_000, termMonths: 8, start: '15/03/2026', end: '15/11/2026', phase: 2,
-  },
-  {
-    id: 'labs', group: 'education', tag: 'tracking_tag_education', title: 'proj_labs_title', description: 'proj_labs_desc',
-    sector: 'proj_labs_sector', supervisor: 'tracking_supervisor_1', status: 'process', progress: 50, accrued: 45,
-    amount: 120_000, remaining: 70_000, termMonths: 8, start: '01/09/2025', end: '01/05/2026', phase: 1,
-  },
-  {
-    id: 'sewer', group: 'sanitation', tag: 'tracking_tag_sanitation', title: 'proj_sewer_title', description: 'proj_sewer_desc',
-    sector: 'proj_sewer_sector', supervisor: 'tracking_supervisor_2', status: 'process', progress: 80, accrued: 75,
-    amount: 2_000_000, remaining: 1_630_000, termMonths: 14, start: '05/10/2025', end: '05/12/2026', phase: 1,
-  },
-];
+/** yyyy-MM-dd to dd/MM/yyyy as the reference shows dates; anything else is kept as received. */
+export function formatIsoDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : iso;
+}
 
-const CARRYOVER_GROUPS: ReadonlyArray<{ id: string; heading: TranslationKey }> = [
-  { id: 'education', heading: 'carryover_group_education' },
-  { id: 'sanitation', heading: 'carryover_group_sanitation' },
-];
+const localized = (es: string, ki: string | null): Localized => ({ es, ki: ki && ki.trim() ? ki : null });
 
-/** Mock adapter: synthetic projects, in memory only. */
-export function createInMemoryTrackingRepository(): TrackingRepository {
-  const projectsOf = (group: string) => PROJECTS.filter((p) => p.group === group);
+export function toProject(work: PublicWork): Project {
   return {
-    fiscalYears: () => [2026, 2025],
-    categories: (year) =>
-      CATEGORIES.filter((c) => c.year === year).map((c) => {
-        const projects = projectsOf(c.id);
-        return { ...c, projectCount: projects.length, progress: averageProgress(projects.map((p) => p.progress)) };
-      }),
-    projectsOf,
-    carryover: () => CARRYOVER_GROUPS.map((g) => ({ ...g, projects: projectsOf(g.id) })),
-    getProject(id) {
-      const found = PROJECTS.find((p) => p.id === id);
-      if (!found) log('WARN', { operation: 'tracking_project', error_code: 'not_found', message: 'Mock project is unknown' });
-      return found;
+    id: work.workId,
+    group: work.categoryName,
+    tag: localized(work.categoryName, work.categoryNameKi),
+    title: localized(work.title, work.titleKi),
+    description: localized(work.description, work.descriptionKi),
+    sector: localized(work.sectorName, work.sectorNameKi),
+    supervisor: work.supervisorName,
+    status: work.status === 'IN_PROGRESS' ? 'executing' : 'process',
+    progress: work.physicalProgress,
+    accrued: work.financialProgress,
+    amount: Number(work.plannedAmount),
+    remaining: Number(work.remainingAmount),
+    termMonths: work.termMonths,
+    start: formatIsoDate(work.plannedStart),
+    end: formatIsoDate(work.plannedEnd),
+    phase: work.phase,
+    year: work.fiscalYear,
+    carryover: work.carryover,
+  };
+}
+
+/** GraphQL adapter: follows the cursor until the last page. */
+export function createGraphqlTrackingRepository(connection: Connection): TrackingRepository {
+  return {
+    async loadProjects() {
+      const projects: Project[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const result = await fetchPublicWorks(connection, cursor);
+        projects.push(...result.items.map(toProject));
+        cursor = result.nextCursor;
+        if (!cursor) return projects;
+      }
+      log('WARN', { operation: 'tracking_load', error_code: 'page_cap', message: 'Works list truncated at the page cap' });
+      return projects;
     },
   };
 }

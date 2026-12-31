@@ -5,14 +5,14 @@ import { useI18n } from '../../i18n/I18nContext';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { radius, space } from '../../theme/tokens';
 import { ProjectSummaryCard } from './ProjectSummaryCard';
-import { averageProgress, formatBudget } from './trackingLogic';
-import type { TrackingRepository } from './trackingRepository';
+import { averageProgress, carryoverGroups, formatBudget, pick } from './trackingLogic';
+import type { Project } from './trackingRepository';
 
 /** Presupuesto de Arrastre: remaining investment, overall progress and the carried-over projects. */
-export function CarryoverScreen({ repository, onProject }: { repository: TrackingRepository; onProject: (projectId: string) => void }) {
-  const { t } = useI18n();
+export function CarryoverScreen({ projects: all, onProject }: { projects: ReadonlyArray<Project>; onProject: (projectId: string) => void }) {
+  const { t, language } = useI18n();
   const { colors } = useTheme();
-  const groups = repository.carryover();
+  const groups = carryoverGroups(all);
   const projects = groups.flatMap((g) => g.projects);
   const remaining = projects.reduce((sum, p) => sum + p.remaining, 0);
   const overall = averageProgress(projects.map((p) => p.progress));
@@ -32,9 +32,10 @@ export function CarryoverScreen({ repository, onProject }: { repository: Trackin
           <Typography variant="title" style={{ color: colors.onBrand, fontWeight: '700' }}>{`${overall}%`}</Typography>
         </View>
       </View>
+      {groups.length === 0 && <Typography tone="muted">{t('carryover_empty')}</Typography>}
       {groups.map((group) => (
         <View key={group.id} style={{ gap: space[3] }}>
-          <Typography variant="title" style={{ color: colors.indigo, fontWeight: '700' }} accessibilityRole="header">{t(group.heading)}</Typography>
+          <Typography variant="title" style={{ color: colors.indigo, fontWeight: '700' }} accessibilityRole="header">{t('carryover_group_title', { name: pick(group.name, language), year: group.year })}</Typography>
           {group.projects.map((project) => (
             <ProjectSummaryCard key={project.id} project={project} onPress={() => onProject(project.id)} />
           ))}
