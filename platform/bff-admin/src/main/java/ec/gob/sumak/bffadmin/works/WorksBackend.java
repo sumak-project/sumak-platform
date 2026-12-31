@@ -4,11 +4,15 @@ import com.google.common.util.concurrent.ListenableFuture;
 import ec.gob.sumak.bffadmin.backend.CallContext;
 import ec.gob.sumak.bffadmin.backend.GrpcClient;
 import ec.gob.sumak.bffadmin.backend.ResilientCalls;
+import ec.gob.sumak.contracts.works.v1.CreateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkResponse;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherResponse;
 import ec.gob.sumak.contracts.works.v1.RequestContext;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkRequest;
+import ec.gob.sumak.contracts.works.v1.WorkChangeResponse;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksResponse;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
@@ -60,6 +64,41 @@ public final class WorksBackend implements AutoCloseable {
         "REGISTER_PAYMENT_VOUCHER",
         caller,
         (stub, context) -> stub.registerPaymentVoucher(request.setContext(context).build()));
+  }
+
+  public Mono<WorkChangeResponse> createWork(
+      CallContext caller, CreateWorkRequest.Builder request) {
+    return call(
+        true,
+        "CREATE_WORK",
+        caller,
+        (stub, context) -> stub.createWork(request.setContext(context).build()));
+  }
+
+  public Mono<WorkChangeResponse> updateWork(
+      CallContext caller, UpdateWorkRequest.Builder request) {
+    return call(
+        true,
+        "UPDATE_WORK",
+        caller,
+        (stub, context) -> stub.updateWork(request.setContext(context).build()));
+  }
+
+  public Mono<WorkChangeResponse> updateWorkProgress(
+      CallContext caller, UpdateWorkProgressRequest.Builder request) {
+    return call(
+        true,
+        "UPDATE_WORK_PROGRESS",
+        caller,
+        (stub, context) -> stub.updateWorkProgress(request.setContext(context).build()));
+  }
+
+  public Mono<WorksResponse> publicWorks(CallContext caller, WorksRequest.Builder request) {
+    return call(
+        false,
+        "PUBLIC_WORKS",
+        caller,
+        (stub, context) -> stub.publicWorks(request.setContext(context).build()));
   }
 
   public Mono<WorksResponse> works(CallContext caller, WorksRequest.Builder request) {

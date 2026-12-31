@@ -2,6 +2,7 @@ package ec.gob.sumak.works.adapter.in;
 
 import com.google.protobuf.Any;
 import com.google.rpc.ErrorInfo;
+import ec.gob.sumak.works.application.DuplicateCupException;
 import ec.gob.sumak.works.application.IdempotencyConflictException;
 import ec.gob.sumak.works.application.StaleWorkVersionException;
 import ec.gob.sumak.works.application.WorkNotFoundException;
@@ -39,6 +40,7 @@ final class GrpcErrorMapper {
           status(Code.FAILED_PRECONDITION, "WORK_NOT_PUBLISHABLE");
       case WorkNotPublishedException draft ->
           status(Code.FAILED_PRECONDITION, "WORK_NOT_PUBLISHED");
+      case DuplicateCupException duplicate -> status(Code.ALREADY_EXISTS, "DUPLICATE_CUP");
       case WorkStoreException store -> status(Code.UNAVAILABLE, "STORE_UNAVAILABLE");
       case IllegalArgumentException invalid -> status(Code.INVALID_ARGUMENT, "INVALID_REQUEST");
       default -> status(Code.INTERNAL, "INTERNAL");

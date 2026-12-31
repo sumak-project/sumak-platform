@@ -14,11 +14,26 @@ type Query {
   works(parishRef: ID, first: Int! = 20, after: String): WorkPage!
     @requiresAction(name: "works.published.read")
     @requiresInstitutionalScope
+  "Published works for citizens (project tracking). Any authenticated account; only public data."
+  publicWorks(parishRef: ID, first: Int! = 20, after: String): WorkPage!
+    @requiresAction(name: "works.published.citizen_read")
 }
 
 type Mutation {
   publishWork(input: PublishWorkInput!): WorkPublication!
     @requiresAction(name: "works.publish")
+    @requiresInstitutionalScope
+  "Creates a DRAFT work from administrator-entered content; idempotent by commandId."
+  createWork(input: CreateWorkInput!): WorkChange!
+    @requiresAction(name: "works.manage")
+    @requiresInstitutionalScope
+  "Replaces the editable content (not the progress); stale expectedVersion is refused."
+  updateWork(input: UpdateWorkInput!): WorkChange!
+    @requiresAction(name: "works.manage")
+    @requiresInstitutionalScope
+  "Records progress of a published work; the status follows it."
+  updateWorkProgress(input: UpdateWorkProgressInput!): WorkChange!
+    @requiresAction(name: "works.manage")
     @requiresInstitutionalScope
   "Registers a payment voucher on a published work. The budget answers asynchronously, so the first state is PENDING_FUNDS; idempotent by requestRef."
   registerPaymentVoucher(input: RegisterPaymentVoucherInput!): PaymentVoucher!
@@ -61,6 +76,59 @@ type WorkPage {
   nextCursor: String
 }
 
+"Administrator-entered content of a work. Kichwa texts are optional. Dates are yyyy-MM-dd, amounts decimal strings in USD."
+input WorkInput {
+  title: String!
+  titleKi: String
+  description: String!
+  descriptionKi: String
+  cup: String!
+  parishRef: ID!
+  programRef: ID!
+  budgetLineRef: ID!
+  sectorRef: ID
+  sectorName: String!
+  sectorNameKi: String
+  categoryName: String!
+  categoryNameKi: String
+  workType: String!
+  fiscalYear: Int!
+  plannedStart: String!
+  plannedEnd: String!
+  plannedAmount: String!
+  supervisorName: String!
+  phase: Int! = 0
+  carryover: Boolean! = false
+}
+
+input CreateWorkInput {
+  commandId: ID!
+  work: WorkInput!
+}
+
+input UpdateWorkInput {
+  workId: ID!
+  expectedVersion: Int!
+  commandId: ID!
+  work: WorkInput!
+}
+
+"Percent values 0..100; phase 0 start, 1 works, 2 delivery."
+input UpdateWorkProgressInput {
+  workId: ID!
+  expectedVersion: Int!
+  commandId: ID!
+  physicalProgress: Float!
+  financialProgress: Float!
+  phase: Int!
+}
+
+type WorkChange {
+  workId: ID!
+  publicationVersion: Int!
+  version: Int!
+}
+
 type WorkCard {
   workId: ID!
   title: String!
@@ -68,4 +136,34 @@ type WorkCard {
   publicationVersion: Int!
   publishedAt: DateTime!
   incidentRef: ID
+  version: Int!
+  "DRAFT, PLANNED, IN_PROGRESS, COMPLETED or SUSPENDED."
+  status: String!
+  cup: String!
+  description: String!
+  titleKi: String
+  descriptionKi: String
+  programRef: ID!
+  budgetLineRef: ID!
+  sectorName: String!
+  sectorNameKi: String
+  categoryName: String!
+  categoryNameKi: String
+  workType: String!
+  fiscalYear: Int!
+  plannedStart: String!
+  plannedEnd: String!
+  termMonths: Int!
+  "Decimal string in USD."
+  plannedAmount: String!
+  "Derived: planned amount x (100 - financialProgress) / 100."
+  remainingAmount: String!
+  "Percent 0..100."
+  physicalProgress: Float!
+  "Percent 0..100 (the accrued share)."
+  financialProgress: Float!
+  supervisorName: String!
+  "0 start, 1 works, 2 delivery."
+  phase: Int!
+  carryover: Boolean!
 }

@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.rpc.ErrorInfo;
+import ec.gob.sumak.contracts.works.v1.CreateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest;
+import ec.gob.sumak.contracts.works.v1.WorkInput;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
@@ -13,6 +16,7 @@ import ec.gob.sumak.works.adapter.TestTelemetry;
 import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
 import ec.gob.sumak.works.application.InMemoryVouchers;
 import ec.gob.sumak.works.application.InMemoryWorks;
+import ec.gob.sumak.works.application.ManageWorkService;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
 import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
@@ -74,6 +78,8 @@ class WorksGrpcServiceTest {
             new PublishedWorksQueryService(store),
             new RegisterPaymentVoucherService(
                 store, vouchers, vouchers, store, Clock.systemUTC(), UUID::randomUUID),
+            new ManageWorkService(
+                store, store, store, store, Clock.systemUTC(), UUID::randomUUID),
             otel.telemetry);
     var name = "works-" + UUID.randomUUID();
     server =
@@ -286,5 +292,116 @@ class WorksGrpcServiceTest {
           Code.INVALID_ARGUMENT,
           "INVALID_REQUEST");
     }
+  }
+
+  private static WorkInput input(String cup, UUID parish) {
+    return WorkInput.newBuilder()
+        .setTitle("Obra")
+        .setDescription("Descripcion")
+        .setCup(cup)
+        .setParishRef(parish.toString())
+        .setProgramRef(UUID.randomUUID().toString())
+        .setBudgetLineRef(UUID.randomUUID().toString())
+        .setSectorName("Centro")
+        .setCategoryName("Vialidad")
+        .setWorkType("ROAD")
+        .setFiscalYear(2026)
+        .setPlannedStart("2026-05-25")
+        .setPlannedEnd("2026-08-25")
+        .setPlannedAmount("22000.00")
+        .setSupervisorName("Ing. Perez")
+        .build();
+  }
+
+  @Test
+  void managersCreateAndCitizensCannotButAnyAccountReadsPublicWorks() {
+    var command = UUID.randomUUID().toString();
+    var created =
+        stub("publisher")
+            .createWork(
+                CreateWorkRequest.newBuilder()
+                    .setCommandId(command)
+                    .setWork(input("SYN-1", parish))
+                    .build());
+    assertThat(created.getVersion()).isEqualTo(1);
+
+    refused(
+        () ->
+            stub("reader")
+                .createWork(
+                    CreateWorkRequest.newBuilder()
+                        .setCommandId(UUID.randomUUID().toString())
+                        .setWork(input("SYN-2", parish))
+                        .build()),
+        Code.PERMISSION_DENIED,
+        "AUTHORIZATION_DENIED");
+    refused(
+        () ->
+            stub("publisher")
+                .createWork(
+                    CreateWorkRequest.newBuilder()
+                        .setCommandId(UUID.randomUUID().toString())
+                        .setWork(input("SYN-1", parish))
+                        .build()),
+        Code.ALREADY_EXISTS,
+        "DUPLICATE_CUP");
+    refused(
+        () ->
+            stub("publisher")
+                .createWork(
+                    CreateWorkRequest.newBuilder()
+                        .setCommandId(UUID.randomUUID().toString())
+                        .setWork(input("SYN-3", parish).toBuilder().setPlannedStart("bad"))
+                        .build()),
+        Code.INVALID_ARGUMENT,
+        "INVALID_REQUEST");
+    refused(
+        () -> stub(null).publicWorks(WorksRequest.getDefaultInstance()),
+        Code.UNAUTHENTICATED,
+        "UNAUTHENTICATED");
+
+    var work = store.works.get(UUID.fromString(created.getWorkRef()));
+    store.works.put(work.id(), work.publish(null, Instant.now()));
+    var page = stub("citizen").publicWorks(WorksRequest.getDefaultInstance());
+    assertThat(page.getItemsList())
+        .singleElement()
+        .satisfies(
+            card -> {
+              assertThat(card.getCup()).isEqualTo("SYN-1");
+              assertThat(card.getPlannedAmount()).isEqualTo("22000.00");
+              assertThat(card.getRemainingAmount()).isEqualTo("22000.00");
+              assertThat(card.getTermMonths()).isEqualTo(3);
+              assertThat(card.getStatus()).isEqualTo("PLANNED");
+            });
+  }
+
+  @Test
+  void progressUpdateReturnsTheNewVersion() {
+    var created =
+        stub("publisher")
+            .createWork(
+                CreateWorkRequest.newBuilder()
+                    .setCommandId(UUID.randomUUID().toString())
+                    .setWork(input("SYN-1", parish))
+                    .build());
+    var work = store.works.get(UUID.fromString(created.getWorkRef()));
+    var published = work.publish(null, Instant.now());
+    store.works.put(work.id(), published);
+
+    var response =
+        stub("publisher")
+            .updateWorkProgress(
+                UpdateWorkProgressRequest.newBuilder()
+                    .setWorkRef(work.id().toString())
+                    .setExpectedVersion(published.version())
+                    .setCommandId(UUID.randomUUID().toString())
+                    .setPhysicalProgress(45)
+                    .setFinancialProgress(60)
+                    .setPhase(1)
+                    .build());
+
+    assertThat(response.getVersion()).isEqualTo(published.version() + 1);
+    assertThat(store.works.get(work.id()).profile().remainingAmount())
+        .isEqualByComparingTo("8800.00");
   }
 }

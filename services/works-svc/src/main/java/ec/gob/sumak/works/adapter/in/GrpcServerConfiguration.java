@@ -2,6 +2,7 @@ package ec.gob.sumak.works.adapter.in;
 
 import ec.gob.sumak.works.adapter.WorksTelemetry;
 import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
+import ec.gob.sumak.works.application.ManageWorkService;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
 import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
@@ -24,8 +25,9 @@ class GrpcServerConfiguration {
       PublishWorkService publication,
       PublishedWorksQueryService works,
       RegisterPaymentVoucherService vouchers,
+      ManageWorkService management,
       WorksTelemetry telemetry) {
-    return new WorksGrpcService(access, publication, works, vouchers, telemetry);
+    return new WorksGrpcService(access, publication, works, vouchers, management, telemetry);
   }
 
   @Bean

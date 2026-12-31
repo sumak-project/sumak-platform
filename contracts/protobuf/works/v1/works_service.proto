@@ -23,6 +23,18 @@ service WorksService {
   // FAILED_PRECONDITION (IDEMPOTENCY_CONFLICT). A work that is not published is refused with
   // FAILED_PRECONDITION (WORK_NOT_PUBLISHED). Same caller rules as PublishWork.
   rpc RegisterPaymentVoucher(RegisterPaymentVoucherRequest) returns (RegisterPaymentVoucherResponse);
+  // Creates a DRAFT work from administrator-entered content (SCRUM-437). Idempotent by command_id;
+  // a CUP already in use is refused with ALREADY_EXISTS (DUPLICATE_CUP). Needs the Works and
+  // Finance Administrator role over the parish.
+  rpc CreateWork(CreateWorkRequest) returns (WorkChangeResponse);
+  // Replaces the editable content. Progress is changed only by UpdateWorkProgress. A stale
+  // expected_version is refused with ABORTED.
+  rpc UpdateWork(UpdateWorkRequest) returns (WorkChangeResponse);
+  // Records progress of a published work and moves its status (IN_PROGRESS, COMPLETED).
+  rpc UpdateWorkProgress(UpdateWorkProgressRequest) returns (WorkChangeResponse);
+  // Same page as Works, readable by any authenticated account (citizens included): published works
+  // are public information. Scoped exception: no institutional role is checked.
+  rpc PublicWorks(WorksRequest) returns (WorksResponse);
 }
 
 message RequestContext {
@@ -70,6 +82,93 @@ message WorkCard {
   google.protobuf.Timestamp published_at = 5;
   // Empty when not linked to an incident.
   string incident_ref = 6;
+  // Tracking content (SCRUM-437). Optional texts are empty when not entered.
+  string cup = 7;
+  string description = 8;
+  string title_ki = 9;
+  string description_ki = 10;
+  string program_ref = 11;
+  string budget_line_ref = 12;
+  string sector_name = 13;
+  string sector_name_ki = 14;
+  string category_name = 15;
+  string category_name_ki = 16;
+  string work_type = 17;
+  int32 fiscal_year = 18;
+  // ISO dates (yyyy-MM-dd).
+  string planned_start = 19;
+  string planned_end = 20;
+  // Decimal strings in USD.
+  string planned_amount = 21;
+  string remaining_amount = 22;
+  // Percent 0..100.
+  double physical_progress = 23;
+  double financial_progress = 24;
+  string supervisor_name = 25;
+  // 0 start, 1 works, 2 delivery.
+  int32 phase = 26;
+  bool carryover = 27;
+  // DRAFT, PLANNED, IN_PROGRESS, COMPLETED or SUSPENDED.
+  string status = 28;
+  int32 term_months = 29;
+  int64 version = 30;
+}
+
+message WorkInput {
+  string title = 1;
+  string title_ki = 2;
+  string description = 3;
+  string description_ki = 4;
+  string cup = 5;
+  string parish_ref = 6;
+  string program_ref = 7;
+  string budget_line_ref = 8;
+  string sector_ref = 9;
+  string sector_name = 10;
+  string sector_name_ki = 11;
+  string category_name = 12;
+  string category_name_ki = 13;
+  string work_type = 14;
+  int32 fiscal_year = 15;
+  string planned_start = 16;
+  string planned_end = 17;
+  string planned_amount = 18;
+  string supervisor_name = 19;
+  int32 phase = 20;
+  bool carryover = 21;
+}
+
+message CreateWorkRequest {
+  RequestContext context = 1;
+  // Client idempotency key (UUID).
+  string command_id = 2;
+  WorkInput work = 3;
+}
+
+message UpdateWorkRequest {
+  RequestContext context = 1;
+  string work_ref = 2;
+  int64 expected_version = 3;
+  string command_id = 4;
+  WorkInput work = 5;
+}
+
+message UpdateWorkProgressRequest {
+  RequestContext context = 1;
+  string work_ref = 2;
+  int64 expected_version = 3;
+  string command_id = 4;
+  // Percent 0..100, two decimals at most.
+  double physical_progress = 5;
+  double financial_progress = 6;
+  int32 phase = 7;
+}
+
+message WorkChangeResponse {
+  string work_ref = 1;
+  int64 publication_version = 2;
+  // Row version after the command.
+  int64 version = 3;
 }
 
 message RegisterPaymentVoucherRequest {

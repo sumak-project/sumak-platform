@@ -4,6 +4,7 @@ import ec.gob.sumak.works.application.port.CommandLog;
 import ec.gob.sumak.works.application.port.EventOutbox;
 import ec.gob.sumak.works.application.port.PublishedWorks;
 import ec.gob.sumak.works.application.port.UnitOfWork;
+import ec.gob.sumak.works.application.port.WorkChanged;
 import ec.gob.sumak.works.application.port.WorkPublished;
 import ec.gob.sumak.works.application.port.WorkRepository;
 import ec.gob.sumak.works.domain.Work;
@@ -25,6 +26,7 @@ public final class InMemoryWorks
   public final Map<UUID, Work> works = new LinkedHashMap<>();
   public final Map<String, Entry> commands = new HashMap<>();
   public final List<WorkPublished> events = new ArrayList<>();
+  public final List<WorkChanged> changes = new ArrayList<>();
 
   public Work draft(UUID parish) {
     var work =
@@ -50,18 +52,43 @@ public final class InMemoryWorks
   }
 
   @Override
-  public Optional<Entry> find(UUID actorRef, UUID commandId) {
-    return Optional.ofNullable(commands.get(actorRef + ":" + commandId));
+  public Optional<Entry> find(UUID actorRef, String operation, UUID commandId) {
+    return Optional.ofNullable(commands.get(actorRef + ":" + operation + ":" + commandId));
   }
 
   @Override
-  public boolean record(UUID actorRef, UUID commandId, Entry entry) {
-    return commands.putIfAbsent(actorRef + ":" + commandId, entry) == null;
+  public boolean record(UUID actorRef, String operation, UUID commandId, Entry entry) {
+    return commands.putIfAbsent(actorRef + ":" + operation + ":" + commandId, entry) == null;
   }
 
   @Override
   public void add(WorkPublished event) {
     events.add(event);
+  }
+
+  @Override
+  public void add(WorkChanged event) {
+    changes.add(event);
+  }
+
+  @Override
+  public void insert(Work draft, UUID actorRef) {
+    works.put(draft.id(), draft);
+  }
+
+  @Override
+  public void saveChange(Work previous, Work changed, UUID actorRef, String reason) {
+    works.put(changed.id(), changed);
+  }
+
+  @Override
+  public boolean cupInUse(String cup, UUID exceptWorkRef) {
+    return works.values().stream()
+        .anyMatch(
+            w ->
+                w.profile() != null
+                    && w.profile().cup().equals(cup)
+                    && !w.id().equals(exceptWorkRef));
   }
 
   @Override
