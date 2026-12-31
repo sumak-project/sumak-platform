@@ -55,6 +55,7 @@ export const palette = {
   teal: '#0E8A94',
   disabled: '#8A9BB0',
   plum: '#A03060',
+  crimson: '#C2185B',
 } as const;
 
 export interface ThemeColors {
@@ -110,6 +111,8 @@ export interface ThemeColors {
   disabled: string;
   /** Second activity tile (reports) and its dark variant. */
   plum: string;
+  /** Urgent survey chip and button (reference design). */
+  crimson: string;
 }
 
 export const themes: Record<'light' | 'dark', ThemeColors> = {
@@ -158,6 +161,7 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     teal: palette.teal,
     disabled: palette.disabled,
     plum: palette.plum,
+    crimson: palette.crimson,
   },
   dark: {
     bg: '#0c1118',
@@ -204,6 +208,7 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     teal: palette.teal300,
     disabled: '#4a5568',
     plum: '#d98aa8',
+    crimson: '#f06292',
   },
 };
 

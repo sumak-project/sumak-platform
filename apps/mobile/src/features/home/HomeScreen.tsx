@@ -21,11 +21,12 @@ interface HomeScreenProps {
   voted: boolean;
   onVote: () => void;
   onVotes: () => void;
+  onInformed: () => void;
   /** Held by the session: Telegram is offered once, not on every return to Home. */
   telegramOffered: React.MutableRefObject<boolean>;
 }
 
-export function HomeScreen({ accessToken, onReport, onMyIncidents, voted, onVote, onVotes, telegramOffered }: HomeScreenProps) {
+export function HomeScreen({ accessToken, onReport, onMyIncidents, voted, onVote, onVotes, onInformed, telegramOffered }: HomeScreenProps) {
   const { t } = useI18n();
   const preview = isPreviewSession(accessToken);
   const { name } = identityOf(accessToken);
@@ -79,7 +80,7 @@ export function HomeScreen({ accessToken, onReport, onMyIncidents, voted, onVote
       <ActionCard title={t('home_menu_vote')} subtitle={t('home_menu_vote_desc')} icon="ballot" tint="blue" onPress={onVotes} />
       <ActionCard title={t('home_menu_tracking')} subtitle={t('home_menu_tracking_desc')} icon="chart" tint="lilac" onPress={comingSoon} />
       <ActionCard title={t('home_menu_damage')} subtitle={t('home_menu_damage_desc')} icon="wrench" tint="pink" onPress={onReport} />
-      <ActionCard title={t('home_menu_informed')} subtitle={t('home_menu_informed_desc')} icon="megaphone" tint="grey" onPress={comingSoon} />
+      <ActionCard title={t('home_menu_informed')} subtitle={t('home_menu_informed_desc')} icon="megaphone" tint="grey" onPress={onInformed} />
       <Button title={t('nav_my_incidents')} variant="link" onPress={onMyIncidents} />
       {sheetOpen && (
         <TelegramSheet accessToken={accessToken} onClose={() => setSheetOpen(false)} onLinked={() => setTelegram('PENDING')} />

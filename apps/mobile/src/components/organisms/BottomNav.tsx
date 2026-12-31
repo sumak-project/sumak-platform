@@ -8,7 +8,8 @@ import { Typography } from '../atoms/Typography';
 import { NAV_TABS, type NavTab } from './navTabs';
 
 interface BottomNavProps {
-  active: NavTab;
+  /** null on screens that show the bar without a highlighted tab (Mantente Informado, Encuestas). */
+  active: NavTab | null;
   onSelect: (tab: NavTab) => void;
 }
 
