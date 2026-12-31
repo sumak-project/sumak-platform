@@ -12,12 +12,12 @@ import { PhotoPlaceholder } from '../../components/molecules/PhotoPlaceholder';
 import { useI18n } from '../../i18n/I18nContext';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { controlHeight, heroHeight, radius, space } from '../../theme/tokens';
-import { formatExact, phaseStates } from './trackingLogic';
+import { formatExact, phaseStates, pick } from './trackingLogic';
 import type { Project } from './trackingRepository';
 
 /** Project detail: progress bars, description, facts, map placeholder, phases, incident banner and photos. */
 export function ProjectDetailScreen({ project, onReport }: { project: Project; onReport: () => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { colors } = useTheme();
   const [mapSoon, setMapSoon] = useState(false);
   const states = phaseStates(project.phase, 3);
@@ -34,9 +34,9 @@ export function ProjectDetailScreen({ project, onReport }: { project: Project; o
     <>
       <View style={{ gap: space[3] }}>
         <View style={{ alignSelf: 'flex-start', backgroundColor: colors.tintPink, borderRadius: radius.pill, paddingHorizontal: space[3], paddingVertical: space[1] }}>
-          <Typography variant="label" style={{ color: colors.alert }}>{t(project.tag)}</Typography>
+          <Typography variant="label" style={{ color: colors.alert }}>{pick(project.tag, language)}</Typography>
         </View>
-        <Typography variant="display" accessibilityRole="header">{t(project.title)}</Typography>
+        <Typography variant="display" accessibilityRole="header">{pick(project.title, language)}</Typography>
         <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space[1], backgroundColor: colors.positiveSoft, borderRadius: radius.pill, paddingHorizontal: space[3], paddingVertical: space[1] }}>
           <Icon name="wrench" color={colors.positive} size={16} />
           <Typography variant="caption" style={{ color: colors.positive, fontWeight: '700' }}>
@@ -65,14 +65,14 @@ export function ProjectDetailScreen({ project, onReport }: { project: Project; o
           <Icon name="info" color={colors.brand} />
           <Typography variant="heading" accessibilityRole="header">{t('project_description_title')}</Typography>
         </View>
-        <Typography tone="muted">{t(project.description)}</Typography>
+        <Typography tone="muted">{pick(project.description, language)}</Typography>
         <View style={{ flexDirection: 'row', gap: space[3] }}>
           <FactTile label={t('project_label_amount')} value={formatExact(project.amount)} />
           <FactTile label={t('project_label_term')} value={t('project_term_months', { n: project.termMonths })} />
         </View>
         <View style={{ flexDirection: 'row', gap: space[3] }}>
           <FactTile label={t('project_label_start')} value={project.start} />
-          <FactTile label={t('project_label_sector')} value={t(project.sector)} />
+          <FactTile label={t('project_label_sector')} value={pick(project.sector, language)} />
         </View>
       </Card>
       <View>
@@ -123,7 +123,7 @@ export function ProjectDetailScreen({ project, onReport }: { project: Project; o
           <Icon name="person" color={colors.onBrand} />
         </View>
         <View style={{ flex: 1 }}>
-          <Typography style={{ fontWeight: '700' }}>{t(project.supervisor)}</Typography>
+          <Typography style={{ fontWeight: '700' }}>{project.supervisor}</Typography>
           <Typography variant="caption" tone="muted">{t('project_supervisor_role')}</Typography>
         </View>
       </View>
