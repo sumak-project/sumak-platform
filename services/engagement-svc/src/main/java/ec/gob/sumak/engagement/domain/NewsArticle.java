@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * News article aggregate. Immutable: every change returns a new instance with the next row version.
- * DRAFT can be edited, published or archived; PUBLISHED can be edited or archived; ARCHIVED is final.
+ * DRAFT can be edited, published or archived; PUBLISHED can be edited or archived; ARCHIVED is
+ * final.
  */
 public final class NewsArticle {
   private final UUID id;

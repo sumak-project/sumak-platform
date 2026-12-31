@@ -11,8 +11,7 @@ import org.slf4j.LoggerFactory;
  * never logged. The caller identity is not forwarded to the use case.
  */
 final class EngagementCredentialInterceptor extends ServiceCredentialServerInterceptor {
-  private static final Logger LOG =
-      LoggerFactory.getLogger(EngagementCredentialInterceptor.class);
+  private static final Logger LOG = LoggerFactory.getLogger(EngagementCredentialInterceptor.class);
 
   EngagementCredentialInterceptor(String serviceToken) {
     super(

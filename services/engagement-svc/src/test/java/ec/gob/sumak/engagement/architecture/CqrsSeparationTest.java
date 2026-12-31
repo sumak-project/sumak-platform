@@ -11,8 +11,8 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 /**
- * ADR-0014: command and query are separate modules inside engagement-svc; the query side
- * never touches the command side.
+ * ADR-0014: command and query are separate modules inside engagement-svc; the query side never
+ * touches the command side.
  */
 @AnalyzeClasses(
     packages = "ec.gob.sumak.engagement",

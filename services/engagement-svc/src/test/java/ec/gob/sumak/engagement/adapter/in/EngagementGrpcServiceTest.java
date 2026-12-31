@@ -182,7 +182,8 @@ class EngagementGrpcServiceTest {
                 .build(),
             CreateNewsRequest.getDefaultInstance());
     for (var request : invalid) {
-      assertFailure(() -> stub(TOKEN).createNews(request), Code.INVALID_ARGUMENT, "INVALID_REQUEST");
+      assertFailure(
+          () -> stub(TOKEN).createNews(request), Code.INVALID_ARGUMENT, "INVALID_REQUEST");
     }
     assertThat(stores.articles).isEmpty();
   }
@@ -259,11 +260,11 @@ class EngagementGrpcServiceTest {
                 .setExpectedVersion(1)
                 .build());
     var citizen =
-        stub(TOKEN).listPublishedNews(ListPublishedNewsRequest.newBuilder().setPageSize(10).build());
+        stub(TOKEN)
+            .listPublishedNews(ListPublishedNewsRequest.newBuilder().setPageSize(10).build());
     assertThat(citizen.getItemsList()).extracting(v -> v.getNewsId()).containsExactly(live);
     assertFailure(
-        () ->
-            stub(TOKEN).getPublishedNews(GetNewsRequest.newBuilder().setNewsId(draft).build()),
+        () -> stub(TOKEN).getPublishedNews(GetNewsRequest.newBuilder().setNewsId(draft).build()),
         Code.NOT_FOUND,
         "NEWS_NOT_FOUND");
     var admin = stub(TOKEN).listNews(ListNewsRequest.newBuilder().setPageSize(10).build());

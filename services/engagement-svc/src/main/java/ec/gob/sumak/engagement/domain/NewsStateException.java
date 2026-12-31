@@ -9,7 +9,9 @@ public class NewsStateException extends RuntimeException {
     this.editable = editable;
   }
 
-  /** False when the article cannot be edited at all (ARCHIVED); true when only publishing failed. */
+  /**
+   * False when the article cannot be edited at all (ARCHIVED); true when only publishing failed.
+   */
   public boolean editable() {
     return editable;
   }

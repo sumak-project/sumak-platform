@@ -1,10 +1,10 @@
 package ec.gob.sumak.engagement.adapter.out;
 
-import ec.gob.sumak.messaging.JdbcOutbox;
-import ec.gob.sumak.messaging.PendingEvent;
-import ec.gob.sumak.engagement.application.port.EventOutbox;
 import ec.gob.sumak.engagement.application.port.EngagementEvent;
 import ec.gob.sumak.engagement.application.port.EngagementStoreException;
+import ec.gob.sumak.engagement.application.port.EventOutbox;
+import ec.gob.sumak.messaging.JdbcOutbox;
+import ec.gob.sumak.messaging.PendingEvent;
 import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -52,7 +52,8 @@ public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Ro
   public PostgresOutboxStore(JdbcTemplate jdbc) {
     super(
         jdbc,
-        new Binding<>(LOG, LEASE, "aggregate_ref", OutboxMessage::new, EngagementStoreException::new));
+        new Binding<>(
+            LOG, LEASE, "aggregate_ref", OutboxMessage::new, EngagementStoreException::new));
   }
 
   @Override

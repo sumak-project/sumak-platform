@@ -12,8 +12,8 @@ public interface NewsRepository {
   void add(NewsArticle article);
 
   /**
-   * Stores the changed article, only if its stored row version is still {@code
-   * expectedRowVersion}. Returns false when it changed meanwhile.
+   * Stores the changed article, only if its stored row version is still {@code expectedRowVersion}.
+   * Returns false when it changed meanwhile.
    */
   boolean update(NewsArticle article, long expectedRowVersion);
 }

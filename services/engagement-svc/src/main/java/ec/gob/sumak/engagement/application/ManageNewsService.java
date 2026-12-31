@@ -137,8 +137,7 @@ public final class ManageNewsService {
       throw new VersionConflictException();
     }
     outbox.add(
-        NewsChangedEvent.of(
-            eventType, UUID.randomUUID(), changed.id(), changed.rowVersion(), now));
+        NewsChangedEvent.of(eventType, UUID.randomUUID(), changed.id(), changed.rowVersion(), now));
     LOG.atInfo()
         .addKeyValue("operation", logOperation(operation))
         .log(

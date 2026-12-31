@@ -66,8 +66,7 @@ public final class EngagementBackend implements AutoCloseable {
 
   public Mono<ListNewsResponse> listPublished(
       CallContext caller, ListPublishedNewsRequest request) {
-    return call(
-        false, "LIST_PUBLISHED_NEWS", caller, stub -> stub.listPublishedNews(request));
+    return call(false, "LIST_PUBLISHED_NEWS", caller, stub -> stub.listPublishedNews(request));
   }
 
   public Mono<NewsView> getPublished(CallContext caller, GetNewsRequest request) {
@@ -115,8 +114,10 @@ public final class EngagementBackend implements AutoCloseable {
         caller,
         () ->
             command
-                ? client.command(operation, caller, EngagementServiceGrpc::newFutureStub, invocation)
-                : client.query(operation, caller, EngagementServiceGrpc::newFutureStub, invocation));
+                ? client.command(
+                    operation, caller, EngagementServiceGrpc::newFutureStub, invocation)
+                : client.query(
+                    operation, caller, EngagementServiceGrpc::newFutureStub, invocation));
   }
 
   @Override

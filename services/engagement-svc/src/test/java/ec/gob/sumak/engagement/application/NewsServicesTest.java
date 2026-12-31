@@ -20,8 +20,7 @@ import org.junit.jupiter.api.Test;
 /** Use cases over in-memory ports; synthetic values only. */
 class NewsServicesTest {
   private final InMemoryStores stores = new InMemoryStores();
-  private final Clock clock =
-      Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC);
+  private final Clock clock = Clock.fixed(Instant.parse("2026-12-31T10:00:00Z"), ZoneOffset.UTC);
   private final CreateNewsService creation =
       new CreateNewsService(stores.repository, stores.idempotency, stores.unitOfWork, clock);
   private final ManageNewsService management =
@@ -88,9 +87,7 @@ class NewsServicesTest {
   void aStaleVersionIsRejectedAndNothingChanges() {
     var draft = created("T");
     assertThatThrownBy(
-            () ->
-                management.publish(
-                    new PublishNewsCommand(UUID.randomUUID(), draft.newsId(), 99)))
+            () -> management.publish(new PublishNewsCommand(UUID.randomUUID(), draft.newsId(), 99)))
         .isInstanceOf(VersionConflictException.class);
     assertThat(stores.articles.get(draft.newsId()).status()).isEqualTo(NewsStatus.DRAFT);
     assertThat(stores.events).isEmpty();

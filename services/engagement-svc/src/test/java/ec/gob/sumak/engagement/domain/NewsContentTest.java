@@ -46,7 +46,8 @@ class NewsContentTest {
   @Test
   void blocksAreBoundedAndNeverNull() {
     var tooMany = Collections.nCopies(61, ONE.get(0));
-    assertThatThrownBy(() -> with("drop", "T", tooMany)).isInstanceOf(InvalidContentException.class);
+    assertThatThrownBy(() -> with("drop", "T", tooMany))
+        .isInstanceOf(InvalidContentException.class);
     assertThatThrownBy(() -> with("drop", "T", null)).isInstanceOf(NullPointerException.class);
   }
 

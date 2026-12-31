@@ -142,8 +142,7 @@ class EngagementContractParityTest extends ComponentTest {
           } else {
             var expected =
                 switch (graphqlName) {
-                  case "ID", "String", "NewsStatus", "NewsBlockKind" ->
-                      Set.of("STRING");
+                  case "ID", "String", "NewsStatus", "NewsBlockKind" -> Set.of("STRING");
                   case "Int" -> Set.of("INT32", "INT64");
                   case "Boolean" -> Set.of("BOOL");
                   case "DateTime" -> Set.of("MESSAGE");

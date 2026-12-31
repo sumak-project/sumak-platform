@@ -35,8 +35,7 @@ class EngagementOperationsTest extends ComponentTest {
           + "{ items { "
           + ARTICLE
           + " } nextPageToken } }";
-  private static final String GET =
-      "query($id: ID!) { newsArticle(id: $id) { " + ARTICLE + " } }";
+  private static final String GET = "query($id: ID!) { newsArticle(id: $id) { " + ARTICLE + " } }";
   private static final String MANAGED =
       "query($status: NewsStatus, $size: Int!) { managedNews(status: $status, pageSize: $size) "
           + "{ items { newsId status } nextPageToken } }";
@@ -150,8 +149,7 @@ class EngagementOperationsTest extends ComponentTest {
     assertThat(ENGAGEMENT.calls()).isEmpty();
 
     IDENTITY.respond(Operations.me(1));
-    var allowed =
-        client.post(ISSUER.accessToken(), MANAGED, Map.of("status", "DRAFT", "size", 10));
+    var allowed = client.post(ISSUER.accessToken(), MANAGED, Map.of("status", "DRAFT", "size", 10));
     assertThat(allowed.errors()).isEmpty();
     assertThat(allowed.data().get("managedNews").toString()).contains("status=DRAFT");
     assertThat(((ListNewsRequest) ENGAGEMENT.calls().get(0).request()).getStatus())
@@ -193,7 +191,11 @@ class EngagementOperationsTest extends ComponentTest {
   void createMapsEveryFieldAndTheBlockKindsToTheWireNames() {
     IDENTITY.respond(Operations.me(1));
     ENGAGEMENT.respond(
-        NewsCommandResponse.newBuilder().setNewsId(REF).setStatus("DRAFT").setRowVersion(1).build());
+        NewsCommandResponse.newBuilder()
+            .setNewsId(REF)
+            .setStatus("DRAFT")
+            .setRowVersion(1)
+            .build());
 
     var response = client.post(ISSUER.accessToken(), CREATE, createInput("HEADING"));
 
@@ -213,7 +215,8 @@ class EngagementOperationsTest extends ComponentTest {
   void malformedArgumentsNeverReachTheBackend() {
     IDENTITY.respond(Operations.me(1));
     Map<String, Object> badVersion =
-        Map.of("input", Map.of("commandId", Operations.COMMAND, "newsId", REF, "expectedVersion", 0));
+        Map.of(
+            "input", Map.of("commandId", Operations.COMMAND, "newsId", REF, "expectedVersion", 0));
     Map<String, Object> badId =
         Map.of("input", Map.of("commandId", "nope", "newsId", REF, "expectedVersion", 1));
 

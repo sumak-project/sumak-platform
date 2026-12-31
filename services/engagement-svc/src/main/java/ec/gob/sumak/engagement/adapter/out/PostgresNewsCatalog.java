@@ -34,8 +34,7 @@ public final class PostgresNewsCatalog implements NewsCatalog {
                             s.name(),
                             limit,
                             offset))
-                .orElseGet(
-                    () -> rows.load(NewsRows.ORDER + " LIMIT ? OFFSET ?", limit, offset)));
+                .orElseGet(() -> rows.load(NewsRows.ORDER + " LIMIT ? OFFSET ?", limit, offset)));
   }
 
   @Override

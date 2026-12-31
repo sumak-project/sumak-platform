@@ -13,10 +13,10 @@ import reactor.core.publisher.Mono;
 
 /**
  * Engagement (news) operations. A rejected caller fails before its arguments are mapped and never
- * reaches a backend. Reading PUBLISHED news is open to every authenticated caller (the citizen
- * app) and uses the published-only RPCs; reading other statuses and every mutation first passes
- * {@link EngagementAdminGate}, because engagement-svc trusts the service credential and does not
- * know the caller.
+ * reaches a backend. Reading PUBLISHED news is open to every authenticated caller (the citizen app)
+ * and uses the published-only RPCs; reading other statuses and every mutation first passes {@link
+ * EngagementAdminGate}, because engagement-svc trusts the service credential and does not know the
+ * caller.
  */
 @Controller
 class EngagementController {
@@ -33,7 +33,8 @@ class EngagementController {
       @Argument int pageSize,
       @Argument String pageToken,
       @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
-    return Authenticated.request(caller, () -> EngagementRequests.listPublished(pageSize, pageToken))
+    return Authenticated.request(
+            caller, () -> EngagementRequests.listPublished(pageSize, pageToken))
         .flatMap(request -> backend.listPublished(caller, request))
         .map(EngagementViews::page);
   }
