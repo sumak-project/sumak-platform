@@ -30,6 +30,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 /** Publication over real PostgreSQL, using the runtime role; each test takes its own seed work. */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class WorksPublicationIT {
+  // The tracking seed also publishes works; the draft seed works 1 and 2 live in this parish.
+  private static final UUID DRAFT_PARISH =
+      UUID.fromString("d1000000-0000-4000-8000-000000000001");
   private static PostgreSQLContainer<?> postgres;
   private static JdbcTemplate jdbc;
   private static PostgresWorkStore works;
@@ -85,7 +88,7 @@ class WorksPublicationIT {
     assertThat(count("work_status_history")).isEqualTo(1);
     assertThat(count("idempotency_record")).isEqualTo(1);
     assertThat(count("outbox_event")).isEqualTo(1);
-    assertThat(new PublishedWorksQueryService(works).page(null, 10, null).items())
+    assertThat(new PublishedWorksQueryService(works).page(DRAFT_PARISH, 10, null).items())
         .singleElement()
         .satisfies(work -> assertThat(work.incidentRef()).isEqualTo(command.incidentRef()));
   }
@@ -119,8 +122,8 @@ class WorksPublicationIT {
   void keysetPagingAndParishFilterRunInSql() {
     var query = new PublishedWorksQueryService(works);
 
-    var first = query.page(null, 1, null);
-    var second = query.page(null, 1, first.nextCursor());
+    var first = query.page(DRAFT_PARISH, 1, null);
+    var second = query.page(DRAFT_PARISH, 1, first.nextCursor());
 
     assertThat(first.items().get(0).id()).isEqualTo(seed(2));
     assertThat(second.items().get(0).id()).isEqualTo(seed(1));
