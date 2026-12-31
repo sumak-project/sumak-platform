@@ -8,10 +8,19 @@ public interface CommandLog {
   /** The stored outcome of a completed command. */
   record Entry(String requestDigest, UUID workRef, long publicationVersion, long version) {}
 
-  Optional<Entry> find(UUID actorRef, UUID commandId);
+  /** Publication commands keep their original operation name. */
+  default Optional<Entry> find(UUID actorRef, UUID commandId) {
+    return find(actorRef, "PublishWork", commandId);
+  }
+
+  Optional<Entry> find(UUID actorRef, String operation, UUID commandId);
 
   /**
    * @return false when the command was recorded meanwhile by a concurrent transaction
    */
-  boolean record(UUID actorRef, UUID commandId, Entry entry);
+  default boolean record(UUID actorRef, UUID commandId, Entry entry) {
+    return record(actorRef, "PublishWork", commandId, entry);
+  }
+
+  boolean record(UUID actorRef, String operation, UUID commandId, Entry entry);
 }

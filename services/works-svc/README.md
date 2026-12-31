@@ -47,7 +47,24 @@ request replays the stored voucher, another content under the same key is `IDEMP
   check that `line_ref` is the work's own budget line (budget-svc rejects unknown or unpublished lines), no timeout
   or reconciliation of vouchers left in `PENDING_FUNDS`, no GraphQL mutation or query of vouchers.
 
-No work creation (synthetic drafts come from the opt-in seed below), no geometry, budget, contract, progress or media data.
+Work creation arrived with SCRUM-437 (below). No geometry, budget, contract, progress or media data.
+
+## Project tracking (SCRUM-437)
+
+- `V3` adds the tracking columns to `public_work`: Kichwa texts (`title_ki`, `description_ki`, `sector_name_ki`,
+  `category_name_ki`), `sector_name`, `category_name`, `supervisor_name`, `phase` (0 start, 1 works, 2 delivery) and
+  `carryover`. The remaining amount is derived (`planned_amount x (100 - financial_progress) / 100`), never stored; the
+  term in months is derived from the planned dates.
+- gRPC (additive): `CreateWork` (DRAFT), `UpdateWork`, `UpdateWorkProgress` (published works only; moves the status to
+  `IN_PROGRESS` / `COMPLETED`, `COMPLETED` needs phase 2) and `PublicWorks`. Commands need
+  `WORKS_AND_FINANCE_ADMINISTRATOR`, are idempotent by `command_id` per account and operation, check
+  `expected_version` under a row lock, and emit `WorkChanged` (`sumak.works.work-changed.v1`) through the outbox.
+  A CUP in use is `ALREADY_EXISTS` (`DUPLICATE_CUP`).
+- Scoped exception: `PublicWorks` accepts any non-blank access token (citizens are not institutional callers, so
+  identity cannot validate them here); the BFF validates the JWT first. Only published works, which are public data.
+- The synthetic tracking seed (`R__seed_synthetic_tracking_works.sql`, 5 published works matching the mobile content)
+  lives in `db/seed`, opt-in through `WORKS_FLYWAY_LOCATIONS`; PROD keeps the default `classpath:db/migration`.
+- budget-svc seed for the program lines (`b2...`/`c2...` refs used above) is NOT included in this slice.
 
 ## Operation
 

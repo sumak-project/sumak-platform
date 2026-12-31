@@ -5,6 +5,7 @@ import ec.gob.sumak.messaging.PendingEvent;
 import ec.gob.sumak.works.application.port.EventOutbox;
 import ec.gob.sumak.works.application.port.OutboxMessage;
 import ec.gob.sumak.works.application.port.OutboxStore;
+import ec.gob.sumak.works.application.port.WorkChanged;
 import ec.gob.sumak.works.application.port.WorkPublished;
 import ec.gob.sumak.works.application.port.WorkStoreException;
 import java.time.Instant;
@@ -19,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Row, OutboxMessage>
     implements OutboxStore, EventOutbox {
   static final String EVENT_TYPE = "WorkPublished";
+  static final String CHANGED_EVENT_TYPE = "WorkChanged";
   private static final Logger LOG = LoggerFactory.getLogger(PostgresOutboxStore.class);
   private static final JsonMapper MAPPER = JsonMapper.builder().build();
   static final String LEASE =
@@ -82,18 +84,53 @@ public final class PostgresOutboxStore extends JdbcOutbox<PostgresOutboxStore.Ro
     }
   }
 
+  @Override
+  public void add(WorkChanged event) {
+    var payload = new LinkedHashMap<String, Object>();
+    payload.put("eventId", event.eventId().toString());
+    payload.put("occurredAt", event.occurredAt().toString());
+    payload.put("aggregateId", event.workRef().toString());
+    payload.put("aggregateVersion", event.aggregateVersion());
+    payload.put("workRef", event.workRef().toString());
+    payload.put("parishRef", event.parishRef().toString());
+    payload.put("change", event.change());
+    payload.put("status", event.status());
+    payload.put("physicalProgress", event.physicalProgress().toPlainString());
+    payload.put("financialProgress", event.financialProgress().toPlainString());
+    var row =
+        new Row(
+            event.eventId(),
+            event.workRef(),
+            event.aggregateVersion(),
+            MAPPER.writeValueAsString(payload),
+            event.occurredAt(),
+            CHANGED_EVENT_TYPE);
+    if (!append(row)) {
+      throw new IllegalStateException("outbox already holds this work version");
+    }
+  }
+
   /** One row of the outbox table. */
   record Row(
-      UUID eventId, UUID aggregateRef, long aggregateVersion, String envelope, Instant occurredAt)
+      UUID eventId,
+      UUID aggregateRef,
+      long aggregateVersion,
+      String envelope,
+      Instant occurredAt,
+      String eventType)
       implements PendingEvent {
-    @Override
-    public String aggregateType() {
-      return "PublicWork";
+    Row(
+        UUID eventId,
+        UUID aggregateRef,
+        long aggregateVersion,
+        String envelope,
+        Instant occurredAt) {
+      this(eventId, aggregateRef, aggregateVersion, envelope, occurredAt, EVENT_TYPE);
     }
 
     @Override
-    public String eventType() {
-      return EVENT_TYPE;
+    public String aggregateType() {
+      return "PublicWork";
     }
 
     @Override

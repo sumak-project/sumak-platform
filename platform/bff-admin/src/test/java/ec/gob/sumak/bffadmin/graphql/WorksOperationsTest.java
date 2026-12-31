@@ -198,4 +198,159 @@ class WorksOperationsTest extends ComponentTest {
     // Five failures open the breaker; later calls do not reach the backend.
     assertThat(WORKS_SERVER.calls()).hasSize(5);
   }
+
+  private static final String CARD_FIELDS =
+      "workId title status cup description titleKi sectorName categoryName workType fiscalYear"
+          + " plannedStart plannedEnd termMonths plannedAmount remainingAmount physicalProgress"
+          + " financialProgress supervisorName phase carryover version";
+
+  private static Map<String, Object> workInput() {
+    return Map.ofEntries(
+        Map.entry("title", "Asfaltado Calle Sucre"),
+        Map.entry("description", "Descripcion"),
+        Map.entry("cup", "SYN-TRK-0001"),
+        Map.entry("parishRef", REF),
+        Map.entry("programRef", REF),
+        Map.entry("budgetLineRef", REF),
+        Map.entry("sectorName", "Tabacundo Centro"),
+        Map.entry("categoryName", "Vialidad y Transporte"),
+        Map.entry("workType", "ROADS"),
+        Map.entry("fiscalYear", 2026),
+        Map.entry("plannedStart", "2026-05-25"),
+        Map.entry("plannedEnd", "2026-08-25"),
+        Map.entry("plannedAmount", "22000.00"),
+        Map.entry("supervisorName", "Ing. Juan Perez"));
+  }
+
+  @Test
+  void publicWorksMapsTheTrackingCardForCitizens() {
+    WORKS_SERVER.respond(
+        WorksResponse.newBuilder()
+            .addItems(
+                WorkCard.newBuilder()
+                    .setWorkRef(REF)
+                    .setTitle("Asfaltado Calle Sucre")
+                    .setParishRef(REF)
+                    .setProgramRef(REF)
+                    .setBudgetLineRef(REF)
+                    .setPublishedAt(Timestamp.newBuilder().setSeconds(1_767_225_600L))
+                    .setStatus("IN_PROGRESS")
+                    .setCup("SYN-TRK-0001")
+                    .setPlannedAmount("22000.00")
+                    .setRemainingAmount("8800.00")
+                    .setPhysicalProgress(45)
+                    .setFinancialProgress(60)
+                    .setTermMonths(3)
+                    .setPhase(1)
+                    .setVersion(2))
+            .build());
+
+    var response =
+        client.post(
+            ISSUER.accessToken(),
+            "query($first: Int!) { publicWorks(first: $first) { items { " + CARD_FIELDS + " } } }",
+            Map.of("first", 50));
+
+    assertThat(response.errors()).isEmpty();
+    assertThat(response.data().get("publicWorks").toString())
+        .contains(
+            "remainingAmount=8800.00", "physicalProgress=45.0", "termMonths=3", "titleKi=null");
+    assertThat(WORKS_SERVER.calls().get(0).request()).isInstanceOf(WorksRequest.class);
+  }
+
+  @Test
+  void createWorkForwardsEveryFieldAndTheCommandId() {
+    WORKS_SERVER.respond(
+        ec.gob.sumak.contracts.works.v1.WorkChangeResponse.newBuilder()
+            .setWorkRef(REF)
+            .setVersion(1)
+            .build());
+
+    var response =
+        client.post(
+            ISSUER.accessToken(),
+            "mutation($input: CreateWorkInput!) { createWork(input: $input) { workId version } }",
+            Map.of("input", Map.of("commandId", Operations.COMMAND, "work", workInput())));
+
+    assertThat(response.errors()).isEmpty();
+    var request =
+        (ec.gob.sumak.contracts.works.v1.CreateWorkRequest) WORKS_SERVER.calls().get(0).request();
+    assertThat(request.getCommandId()).isEqualTo(Operations.COMMAND);
+    assertThat(request.getWork().getCup()).isEqualTo("SYN-TRK-0001");
+    assertThat(request.getWork().getPlannedAmount()).isEqualTo("22000.00");
+    assertThat(request.getWork().getSectorRef()).isEmpty();
+  }
+
+  @Test
+  void updateAndProgressForwardTheVersionAndValues() {
+    WORKS_SERVER.respond(
+        ec.gob.sumak.contracts.works.v1.WorkChangeResponse.newBuilder()
+            .setWorkRef(REF)
+            .setVersion(5)
+            .build());
+
+    var response =
+        client.post(
+            ISSUER.accessToken(),
+            "mutation($input: UpdateWorkProgressInput!) "
+                + "{ updateWorkProgress(input: $input) { workId version } }",
+            Map.of(
+                "input",
+                Map.of(
+                    "workId",
+                    REF,
+                    "expectedVersion",
+                    4,
+                    "commandId",
+                    Operations.COMMAND,
+                    "physicalProgress",
+                    45.5,
+                    "financialProgress",
+                    60,
+                    "phase",
+                    1)));
+
+    assertThat(response.errors()).isEmpty();
+    var request =
+        (ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest)
+            WORKS_SERVER.calls().get(0).request();
+    assertThat(request.getExpectedVersion()).isEqualTo(4);
+    assertThat(request.getPhysicalProgress()).isEqualTo(45.5);
+    assertThat(request.getPhase()).isEqualTo(1);
+  }
+
+  @Test
+  void createWorkRejectsMalformedInputBeforeTheBackendAndAnonymousCallers() {
+    var bad = new java.util.HashMap<>(workInput());
+    bad.put("parishRef", "nope");
+    var mutation = "mutation($input: CreateWorkInput!) { createWork(input: $input) { workId } }";
+
+    var malformed =
+        client.post(
+            ISSUER.accessToken(),
+            mutation,
+            Map.of("input", Map.of("commandId", Operations.COMMAND, "work", bad)));
+    var anonymous =
+        client.post(
+            null,
+            mutation,
+            Map.of("input", Map.of("commandId", Operations.COMMAND, "work", workInput())));
+
+    assertThat(malformed.errors().toString()).contains("VALIDATION_FAILED");
+    assertThat(anonymous.errors().toString()).contains("UNAUTHENTICATED");
+    assertThat(WORKS_SERVER.calls()).isEmpty();
+  }
+
+  @Test
+  void aDuplicateCupIsAConflict() {
+    WORKS_SERVER.fail(Status.ALREADY_EXISTS);
+
+    var response =
+        client.post(
+            ISSUER.accessToken(),
+            "mutation($input: CreateWorkInput!) { createWork(input: $input) { workId } }",
+            Map.of("input", Map.of("commandId", Operations.COMMAND, "work", workInput())));
+
+    assertThat(response.errors().toString()).contains("CONFLICT");
+  }
 }
