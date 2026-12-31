@@ -77,3 +77,28 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew --no-daemon :services:vot
 ```
 
 `PostgresVoteProcessRepositoryIT` needs Docker (Testcontainers); without it that gate is `NOT_RUN`.
+
+## Vote content for the citizen app (SCRUM-438)
+
+Everything the mobile vote flow shows is entered by administrators through bff-admin and stored here.
+
+- Flyway `V3__add_vote_content_presentation.sql`: `vote_process` gets `title_ki`, `description_es`, `description_ki`;
+  `vote_option` (a program card) gets `position`, `label_ki`, `description_es/ki`, `icon`, `tint`
+  (`BLUE|PINK|TEAL|GREEN|ORANGE|PURPLE`) and `audio_seconds`; new `vote_option_project` (`name_es`, `name_ki`,
+  `duration_value` + `duration_unit` `MONTHS|WEEKS`, `cost_usd`). Texts are Spanish with an optional Kichwa version.
+- gRPC (additive, `VoteProcessAdmin`): `ListVoteProcesses`, `GetVoteProcess`, `UpdateVoteProcess`, `AddVoteOption`,
+  `UpdateVoteOption` (replaces the option content and its complete project list), `CloseVoteProcess`; `CreateVoteProcess`
+  accepts the same content. Every command is idempotent by `command_id`, guarded by `expected_version`, and commits its
+  outbox event (`VoteProcessContentChanged`, `VoteProcessClosed`) in the same transaction. Content changes are DRAFT only
+  because the ballot snapshot is frozen when the process opens; `CloseVoteProcess` needs OPEN (`PROCESS_NOT_OPEN`).
+  Ballot casting and the anonymity services are untouched.
+- Synthetic seed (never PROD): `src/main/resources/db/seed/R__seed_synthetic_vote_content.sql` is a repeatable, idempotent
+  migration with the participatory budget 2027 (6 programs, 15 projects) and two closed historical processes, taken from
+  the mobile mock. It is in a separate Flyway location: add `classpath:db/seed` to `VOTE_ELIGIBILITY_FLYWAY_LOCATIONS`
+  (`infra/local/.env.example` does it for the local stack). Without the location nothing is written. The seeded OPEN
+  process carries a synthetic snapshot hash and no snapshot is installed in the urna, so it is readable but not votable
+  until the casting slices land.
+- Read side: `VoteProcessQueryService` over the `VoteProcessCatalog` port. Known gap: it lives in the application
+  package, not in the `query` module, because `CqrsSeparationTest` forbids the query module from using JDBC; a real
+  projection is a later slice.
+

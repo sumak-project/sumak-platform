@@ -247,3 +247,15 @@ python3 -m unittest discover -s tests -v
 
 Component tests run over HTTP against loopback fake gRPC servers and an issuer
 with tokens signed by a key generated at runtime. Synthetic data only.
+
+## Voting content (SCRUM-438)
+
+`voting-v1.graphqls` exposes the content of the citizen vote flow: queries `votingProcesses(status)` and
+`votingProcess(id)` (any authenticated caller reads OPEN and CLOSED processes with only their enabled options; DRAFT needs a
+voting administrator) and the mutations `createVotingProcess`, `updateVotingProcess`, `addVotingOption`,
+`updateVotingOption`, `openVotingProcess`, `closeVotingProcess`. vote-eligibility-svc only trusts a service credential
+(`BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN`, empty means every voting operation answers `UNAVAILABLE`), so `VotingAdminGate`
+checks the caller itself: identity-svc must report the super administrator or the social communication and citizen
+participation role with `GLOBAL` scope, otherwise `FORBIDDEN` before any backend call. Casting a vote is not part of this
+contract.
+

@@ -5,12 +5,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.protobuf.Timestamp;
 import com.google.rpc.ErrorInfo;
+import ec.gob.sumak.contracts.voteeligibility.v1.AddVoteOptionRequest;
+import ec.gob.sumak.contracts.voteeligibility.v1.CloseVoteProcessRequest;
 import ec.gob.sumak.contracts.voteeligibility.v1.CreateVoteProcessRequest;
+import ec.gob.sumak.contracts.voteeligibility.v1.GetVoteProcessRequest;
+import ec.gob.sumak.contracts.voteeligibility.v1.ListVoteProcessesRequest;
+import ec.gob.sumak.contracts.voteeligibility.v1.OptionContent;
+import ec.gob.sumak.contracts.voteeligibility.v1.ProcessContent;
+import ec.gob.sumak.contracts.voteeligibility.v1.UpdateVoteOptionRequest;
+import ec.gob.sumak.contracts.voteeligibility.v1.UpdateVoteProcessRequest;
 import ec.gob.sumak.contracts.voteeligibility.v1.VoteOptionInput;
 import ec.gob.sumak.contracts.voteeligibility.v1.VoteProcessAdminGrpc;
+import ec.gob.sumak.contracts.voteeligibility.v1.VoteProjectInput;
 import ec.gob.sumak.voteeligibility.adapter.TestTelemetry;
 import ec.gob.sumak.voteeligibility.application.CreateVoteProcessService;
 import ec.gob.sumak.voteeligibility.application.InMemoryStores;
+import ec.gob.sumak.voteeligibility.application.ManageVoteProcessService;
+import ec.gob.sumak.voteeligibility.application.VoteProcessQueryService;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.Status.Code;
@@ -41,11 +52,19 @@ class VoteProcessAdminGrpcServiceTest {
     var useCase =
         new CreateVoteProcessService(
             stores.repository, stores.idempotency, stores.unitOfWork, Clock.systemUTC());
+    var manage =
+        new ManageVoteProcessService(
+            stores.repository,
+            stores.idempotency,
+            stores.unitOfWork,
+            stores.outbox,
+            Clock.systemUTC());
+    var queries = new VoteProcessQueryService(stores.catalog);
     var name = "vote-eligibility-" + UUID.randomUUID();
     server =
         new VoteEligibilityGrpcServer(
             InProcessServerBuilder.forName(name).directExecutor(),
-            new VoteProcessAdminGrpcService(useCase, null, otel.telemetry),
+            new VoteProcessAdminGrpcService(useCase, null, manage, queries, otel.telemetry),
             new VoteEligibilityCredentialInterceptor(TOKEN),
             Duration.ofSeconds(1));
     server.start();
@@ -195,6 +214,8 @@ class VoteProcessAdminGrpcServiceTest {
                 new CreateVoteProcessService(
                     stores.repository, stores.idempotency, stores.unitOfWork, Clock.systemUTC()),
                 null,
+                null,
+                null,
                 otel.telemetry),
             new VoteEligibilityCredentialInterceptor(""),
             Duration.ofSeconds(1));
@@ -213,5 +234,183 @@ class VoteProcessAdminGrpcServiceTest {
       closedChannel.shutdownNow();
       closed.stop();
     }
+  }
+
+  private static VoteOptionInput.Builder richOption(String program) {
+    return VoteOptionInput.newBuilder()
+        .setProgramRef(program)
+        .setDisplayLabel("Salud y Bienestar")
+        .setPosition(2)
+        .setContent(
+            OptionContent.newBuilder()
+                .setLabelKi("Alli Kawsay")
+                .setDescriptionEs("Equipamiento de centros de salud")
+                .setIcon("pulse")
+                .setTint("PINK")
+                .setAudioSeconds(130))
+        .addProjects(
+            VoteProjectInput.newBuilder()
+                .setNameEs("Brigadas Médicas")
+                .setDurationValue("12")
+                .setDurationUnit("MONTHS")
+                .setCostUsd("60000"));
+  }
+
+  @Test
+  void createWithContentIsReadBackByGetAndList() {
+    var request =
+        valid(UUID.randomUUID().toString())
+            .setContent(ProcessContent.newBuilder().setDescriptionEs("Priorice proyectos"))
+            .addOptions(richOption(UUID.randomUUID().toString()))
+            .build();
+    var created = stub(TOKEN).createVoteProcess(request);
+
+    var view =
+        stub(TOKEN)
+            .getVoteProcess(
+                GetVoteProcessRequest.newBuilder().setProcessId(created.getProcessId()).build());
+    assertThat(view.getContent().getDescriptionEs()).isEqualTo("Priorice proyectos");
+    var rich =
+        view.getOptionsList().stream().filter(o -> o.getPosition() == 2).findFirst().orElseThrow();
+    assertThat(rich.getContent().getTint()).isEqualTo("PINK");
+    assertThat(rich.getContent().getAudioSeconds()).isEqualTo(130);
+    assertThat(rich.getProjects(0).getDurationValue()).isEqualTo("12.0");
+    assertThat(rich.getProjects(0).getCostUsd()).isEqualTo("60000.00");
+
+    var drafts =
+        stub(TOKEN)
+            .listVoteProcesses(ListVoteProcessesRequest.newBuilder().setStatus("DRAFT").build());
+    var open =
+        stub(TOKEN)
+            .listVoteProcesses(ListVoteProcessesRequest.newBuilder().setStatus("OPEN").build());
+    assertThat(drafts.getProcessesCount()).isEqualTo(1);
+    assertThat(open.getProcessesCount()).isZero();
+  }
+
+  @Test
+  void getOfAnUnknownProcessIsNotFoundAndABadStatusIsInvalid() {
+    assertCode(
+        () ->
+            stub(TOKEN)
+                .getVoteProcess(
+                    GetVoteProcessRequest.newBuilder()
+                        .setProcessId(UUID.randomUUID().toString())
+                        .build()),
+        Code.NOT_FOUND);
+    assertCode(
+        () ->
+            stub(TOKEN)
+                .listVoteProcesses(
+                    ListVoteProcessesRequest.newBuilder().setStatus("LATER").build()),
+        Code.INVALID_ARGUMENT);
+  }
+
+  @Test
+  void addAndUpdateOptionAndUpdateProcessAreAppliedWithAnIdempotentCommand() {
+    var created = stub(TOKEN).createVoteProcess(valid(UUID.randomUUID().toString()).build());
+    var add =
+        AddVoteOptionRequest.newBuilder()
+            .setCommandId(UUID.randomUUID().toString())
+            .setProcessId(created.getProcessId())
+            .setExpectedVersion(1)
+            .setOption(richOption(UUID.randomUUID().toString()))
+            .build();
+    var added = stub(TOKEN).addVoteOption(add);
+    assertThat(stub(TOKEN).addVoteOption(add)).isEqualTo(added);
+    assertThat(added.getRowVersion()).isEqualTo(2);
+
+    var updated =
+        stub(TOKEN)
+            .updateVoteOption(
+                UpdateVoteOptionRequest.newBuilder()
+                    .setCommandId(UUID.randomUUID().toString())
+                    .setProcessId(created.getProcessId())
+                    .setOptionId(added.getOptionId())
+                    .setExpectedVersion(2)
+                    .setDisplayLabel("Salud")
+                    .setEnabled(true)
+                    .build());
+    assertThat(updated.getRowVersion()).isEqualTo(3);
+
+    var process =
+        stub(TOKEN)
+            .updateVoteProcess(
+                UpdateVoteProcessRequest.newBuilder()
+                    .setCommandId(UUID.randomUUID().toString())
+                    .setProcessId(created.getProcessId())
+                    .setExpectedVersion(3)
+                    .setTitle("Budget 2028")
+                    .setOpensAt(ts("2028-01-10T08:00:00Z"))
+                    .setClosesAt(ts("2028-01-12T20:00:00Z"))
+                    .build());
+    assertThat(process.getRowVersion()).isEqualTo(4);
+    assertThat(stores.processes.get(UUID.fromString(created.getProcessId())).title())
+        .isEqualTo("Budget 2028");
+  }
+
+  @Test
+  void invalidProjectValuesAndUnknownOptionsMapToStatuses() {
+    var created = stub(TOKEN).createVoteProcess(valid(UUID.randomUUID().toString()).build());
+    var bad =
+        richOption(UUID.randomUUID().toString())
+            .clearProjects()
+            .addProjects(
+                VoteProjectInput.newBuilder()
+                    .setNameEs("x")
+                    .setDurationValue("abc")
+                    .setDurationUnit("MONTHS")
+                    .setCostUsd("1"));
+    assertCode(
+        () ->
+            stub(TOKEN)
+                .addVoteOption(
+                    AddVoteOptionRequest.newBuilder()
+                        .setCommandId(UUID.randomUUID().toString())
+                        .setProcessId(created.getProcessId())
+                        .setExpectedVersion(1)
+                        .setOption(bad)
+                        .build()),
+        Code.INVALID_ARGUMENT);
+    assertThatThrownBy(
+            () ->
+                stub(TOKEN)
+                    .updateVoteOption(
+                        UpdateVoteOptionRequest.newBuilder()
+                            .setCommandId(UUID.randomUUID().toString())
+                            .setProcessId(created.getProcessId())
+                            .setOptionId(UUID.randomUUID().toString())
+                            .setExpectedVersion(1)
+                            .setDisplayLabel("x")
+                            .setEnabled(true)
+                            .build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class, e -> assertThat(reason(e)).isEqualTo("OPTION_NOT_FOUND"));
+  }
+
+  @Test
+  void closingADraftIsProcessNotOpen() {
+    var created = stub(TOKEN).createVoteProcess(valid(UUID.randomUUID().toString()).build());
+    assertThatThrownBy(
+            () ->
+                stub(TOKEN)
+                    .closeVoteProcess(
+                        CloseVoteProcessRequest.newBuilder()
+                            .setCommandId(UUID.randomUUID().toString())
+                            .setProcessId(created.getProcessId())
+                            .setExpectedVersion(1)
+                            .build()))
+        .isInstanceOfSatisfying(
+            StatusRuntimeException.class,
+            e -> {
+              assertThat(e.getStatus().getCode()).isEqualTo(Code.FAILED_PRECONDITION);
+              assertThat(reason(e)).isEqualTo("PROCESS_NOT_OPEN");
+            });
+  }
+
+  @Test
+  void theNewRpcsRefuseACallWithoutTheServiceCredential() {
+    assertCode(
+        () -> stub(null).listVoteProcesses(ListVoteProcessesRequest.getDefaultInstance()),
+        Code.UNAUTHENTICATED);
   }
 }

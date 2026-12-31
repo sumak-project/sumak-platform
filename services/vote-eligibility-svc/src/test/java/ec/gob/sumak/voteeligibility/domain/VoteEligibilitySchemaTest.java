@@ -75,4 +75,36 @@ class VoteEligibilitySchemaTest {
     assertThat(sql).contains("snapshot_hash ~ '^[0-9a-f]{64}$'");
     assertThat(sql.toLowerCase()).doesNotContain("references");
   }
+
+  private static String resource(String path) throws IOException {
+    try (var in = VoteEligibilitySchemaTest.class.getClassLoader().getResourceAsStream(path)) {
+      assertThat(in).as(path).isNotNull();
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+
+  @Test
+  void v3AddsPresentationColumnsAndTheProjectTable() throws IOException {
+    var sql = resource("db/migration/V3__add_vote_content_presentation.sql");
+    assertThat(sql).contains("ALTER TABLE vote_option").contains("ALTER TABLE vote_process");
+    assertThat(sql).contains("CREATE TABLE vote_option_project ");
+    assertThat(sql).contains("name_es").contains("name_ki").contains("label_ki");
+    assertThat(sql).contains("tint IN ('BLUE', 'PINK', 'TEAL', 'GREEN', 'ORANGE', 'PURPLE')");
+    assertThat(sql).contains("duration_unit IN ('MONTHS', 'WEEKS')");
+    assertThat(sql.split("REFERENCES", -1).length - 1)
+        .isEqualTo(1); // only option_id -> vote_option
+    assertThat(sql.toLowerCase()).doesNotContain("cedula").doesNotContain("gps");
+  }
+
+  @Test
+  void theSyntheticSeedLivesOutsideTheDefaultMigrationLocation() throws IOException {
+    var seed = resource("db/seed/R__seed_synthetic_vote_content.sql");
+    assertThat(seed).contains("SYNTHETIC").contains("ON CONFLICT (id) DO NOTHING");
+    assertThat(seed).contains("INSERT INTO vote_option_project");
+    assertThat(
+            VoteEligibilitySchemaTest.class
+                .getClassLoader()
+                .getResource("db/migration/R__seed_synthetic_vote_content.sql"))
+        .isNull();
+  }
 }

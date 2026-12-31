@@ -1,7 +1,9 @@
 package ec.gob.sumak.voteeligibility.adapter.out;
 
 import ec.gob.sumak.voteeligibility.application.CreateVoteProcessService;
+import ec.gob.sumak.voteeligibility.application.ManageVoteProcessService;
 import ec.gob.sumak.voteeligibility.application.OpenVoteProcessService;
+import ec.gob.sumak.voteeligibility.application.VoteProcessQueryService;
 import ec.gob.sumak.voteeligibility.application.port.BallotSnapshotInstaller;
 import ec.gob.sumak.voteeligibility.application.port.EligibilitySnapshotBuilder;
 import java.time.Clock;
@@ -47,5 +49,21 @@ class PersistenceConfiguration {
         snapshots,
         installer,
         Clock.systemUTC());
+  }
+
+  @Bean
+  ManageVoteProcessService manageVoteProcessService(
+      JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+    return new ManageVoteProcessService(
+        new PostgresVoteProcessRepository(jdbc),
+        new PostgresIdempotencyStore(jdbc),
+        new TransactionalUnitOfWork(new TransactionTemplate(transactionManager)),
+        new PostgresOutboxStore(jdbc),
+        Clock.systemUTC());
+  }
+
+  @Bean
+  VoteProcessQueryService voteProcessQueryService(JdbcTemplate jdbc) {
+    return new VoteProcessQueryService(new PostgresVoteProcessCatalog(jdbc));
   }
 }
