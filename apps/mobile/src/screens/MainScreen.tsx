@@ -7,7 +7,9 @@ import { SettingsSheet } from '../components/organisms/SettingsSheet';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { NewsScreen } from '../features/news/NewsScreen';
 import { NewsDetailScreen } from '../features/news/NewsDetailScreen';
-import { createInMemoryNewsRepository } from '../features/news/newsRepository';
+import { localize } from '../features/news/newsRepository';
+import { useNews } from '../features/news/useNews';
+import { Notice } from '../components/molecules/Notice';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { IncidentDetailScreen } from '../features/incidents/IncidentDetailScreen';
 import { IncidentListScreen } from '../features/incidents/IncidentListScreen';
@@ -48,7 +50,7 @@ interface MainScreenProps {
 }
 
 export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [route, setRoute] = useState<Route>({ name: 'home' });
   const telegramOffered = useRef(false);
@@ -57,7 +59,7 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   // Real vote content (GraphQL) is loaded once per session; the in-progress picks live in memory only.
   const { state: voting, reload: reloadVoting } = useVoting(accessToken);
   const activeVote = voting.status === 'ready' ? voting.snapshot.active : null;
-  const [newsRepository] = useState(createInMemoryNewsRepository);
+  const { state: news, reload: reloadNews } = useNews(accessToken);
   const [profileRepository] = useState(createInMemoryProfileRepository);
   const [surveysRepository] = useState(createInMemorySurveysRepository);
   const [assembliesRepository] = useState(createInMemoryAssembliesRepository);
@@ -106,10 +108,10 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     if (assembliesRepository.registerAttendance(meetingId)) setAttendedIds((ids) => [...ids, meetingId]);
   };
   const shareArticle = (articleId: string) => {
-    const article = newsRepository.get(articleId);
+    const article = news.status === 'ready' ? news.articles.find((candidate) => candidate.id === articleId) : undefined;
     if (!article) return;
     log('INFO', { operation: 'news_share', message: 'News share opened' });
-    Share.share({ message: t(article.title) }).catch(() => {
+    Share.share({ message: localize(article.title, language) }).catch(() => {
       log('WARN', { operation: 'news_share', error_code: 'share_failed', message: 'News share could not be opened' });
     });
   };
@@ -182,11 +184,11 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
         />
       )}
       {route.name === 'news' && (
-        <NewsScreen repository={newsRepository} onOpen={(articleId) => setRoute({ name: 'newsDetail', articleId })} />
+        <NewsScreen state={news} onRetry={reloadNews} onOpen={(articleId) => setRoute({ name: 'newsDetail', articleId })} />
       )}
       {route.name === 'newsDetail' && (() => {
-        const article = newsRepository.get(route.articleId);
-        return article ? <NewsDetailScreen article={article} /> : null;
+        const article = news.status === 'ready' ? news.articles.find((candidate) => candidate.id === route.articleId) : undefined;
+        return article ? <NewsDetailScreen article={article} /> : <Notice>{t('news_not_found')}</Notice>;
       })()}
       {route.name === 'profile' && (
         <ProfileScreen

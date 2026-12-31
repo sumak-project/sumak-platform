@@ -31,6 +31,13 @@ export const SECTIONS: Section[] = [
     roles: ['SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION'],
     built: true,
   },
+  {
+    id: 'news',
+    label: 'nav_news',
+    icon: 'news',
+    roles: ['SOCIAL_COMMUNICATION_AND_CITIZEN_PARTICIPATION'],
+    built: true,
+  },
   { id: 'incidents', label: 'nav_incidents', icon: 'incidents', roles: ['INCIDENTS_AND_COMPLAINTS_OPERATOR'], built: false },
   {
     id: 'communication',
