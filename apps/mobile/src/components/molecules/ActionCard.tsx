@@ -8,7 +8,7 @@ import { Typography } from '../atoms/Typography';
 /** Tappable menu row: round icon, title, one-line description and a chevron (reference design). */
 export type CardTint = 'blue' | 'lilac' | 'pink' | 'grey';
 
-export function ActionCard({ title, subtitle, icon, onPress, tint }: { title: string; subtitle: string; icon: IconName; onPress: () => void; tint?: CardTint }) {
+export function ActionCard({ title, subtitle, icon, onPress, tint, badge }: { title: string; subtitle: string; icon: IconName; onPress: () => void; tint?: CardTint; badge?: string }) {
   const { colors } = useTheme();
   const tints = { blue: colors.tintBlue, lilac: colors.tintLilac, pink: colors.tintPink, grey: colors.tintGrey };
   const circleBg = tint ? tints[tint] : colors.navActiveBg;
@@ -16,7 +16,7 @@ export function ActionCard({ title, subtitle, icon, onPress, tint }: { title: st
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${subtitle}`}
+      accessibilityLabel={badge ? `${title}, ${badge}. ${subtitle}` : `${title}. ${subtitle}`}
       onPress={onPress}
       style={({ pressed }) => ({
         flexDirection: 'row',
@@ -44,7 +44,14 @@ export function ActionCard({ title, subtitle, icon, onPress, tint }: { title: st
         <Icon name={icon} color={circleFg} />
       </View>
       <View style={{ flex: 1, gap: space[1] }}>
-        <Typography variant="body" style={{ fontWeight: '600' }}>{title}</Typography>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space[2] }}>
+          <Typography variant="body" style={{ fontWeight: '600' }}>{title}</Typography>
+          {badge && (
+            <View style={{ backgroundColor: colors.tintPink, borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: space[1] }}>
+              <Typography variant="caption" style={{ color: colors.crimson, fontWeight: '700' }}>{badge}</Typography>
+            </View>
+          )}
+        </View>
         <Typography variant="caption" tone="muted">{subtitle}</Typography>
       </View>
       <Icon name="chevronRight" color={colors.textMuted} />

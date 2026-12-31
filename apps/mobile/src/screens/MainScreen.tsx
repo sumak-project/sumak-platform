@@ -13,6 +13,11 @@ import { IncidentDetailScreen } from '../features/incidents/IncidentDetailScreen
 import { IncidentListScreen } from '../features/incidents/IncidentListScreen';
 import { ReportIncidentScreen } from '../features/incidents/ReportIncidentScreen';
 import { identityOf, isPreviewSession } from '../features/profile/identity';
+import { InformedScreen } from '../features/surveys/InformedScreen';
+import { SurveyQuestionScreen } from '../features/surveys/SurveyQuestionScreen';
+import { SurveysScreen } from '../features/surveys/SurveysScreen';
+import { canAdvance, initialSurveyState, isLastQuestion, surveyReducer } from '../features/surveys/surveyLogic';
+import { createInMemorySurveysRepository } from '../features/surveys/surveysRepository';
 import { createInMemoryProfileRepository } from '../features/profile/profileRepository';
 import { ConfirmVoteScreen } from '../features/voting/ConfirmVoteScreen';
 import { ProgramDetailScreen } from '../features/voting/ProgramDetailScreen';
@@ -23,7 +28,7 @@ import { canSubmit, initialVoteState, voteReducer } from '../features/voting/vot
 import { createInMemoryVotingRepository } from '../features/voting/votingRepository';
 import { useI18n } from '../i18n/I18nContext';
 import { AppLayout } from '../templates/AppLayout';
-import { backFrom, isMainRoute, routeForTab, titleKey, type Route } from './routes';
+import { backFrom, isMainRoute, routeForTab, showsNav, titleKey, type Route } from './routes';
 
 interface MainScreenProps {
   accessToken: string;
@@ -41,6 +46,8 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   const [repository] = useState(createInMemoryVotingRepository);
   const [newsRepository] = useState(createInMemoryNewsRepository);
   const [profileRepository] = useState(createInMemoryProfileRepository);
+  const [surveysRepository] = useState(createInMemorySurveysRepository);
+  const [survey, dispatchSurvey] = useReducer(surveyReducer, initialSurveyState(0));
   const [vote, dispatchVote] = useReducer(voteReducer, initialVoteState);
   const [voteFailed, setVoteFailed] = useState(false);
   const voted = repository.hasVoted();
@@ -70,6 +77,22 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     dispatchVote({ type: 'confirm' });
     setRoute({ name: 'thanks' });
   };
+  const startSurvey = (surveyId: string) => {
+    const item = surveysRepository.get(surveyId);
+    if (!item) return;
+    log('INFO', { operation: 'survey_open', message: 'Survey flow opened' });
+    dispatchSurvey({ type: 'start', questionCount: item.questions.length });
+    setRoute({ name: 'survey', surveyId });
+  };
+  const advanceSurvey = () => {
+    if (route.name !== 'survey' || !canAdvance(survey)) return;
+    if (!isLastQuestion(survey)) {
+      dispatchSurvey({ type: 'next' });
+      return;
+    }
+    if (surveysRepository.submit(route.surveyId, survey.answers)) setRoute({ name: 'surveyThanks' });
+    else log('ERROR', { operation: 'survey_submit', error_code: 'submit_failed', message: 'Survey could not be recorded' });
+  };
   const shareArticle = (articleId: string) => {
     const article = newsRepository.get(articleId);
     if (!article) return;
@@ -87,6 +110,12 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
       case 'confirm':
         return <StickyAction label={t('vote_confirm_cta')} onPress={confirmVote} />;
       case 'thanks':
+        return <StickyAction label={t('vote_thanks_cta')} onPress={() => setRoute({ name: 'home' })} />;
+      case 'survey': {
+        const last = isLastQuestion(survey);
+        return <StickyAction label={t(last ? 'survey_submit' : 'survey_next')} onPress={advanceSurvey} disabled={!canAdvance(survey)} />;
+      }
+      case 'surveyThanks':
         return <StickyAction label={t('vote_thanks_cta')} onPress={() => setRoute({ name: 'home' })} />;
       case 'newsDetail':
         return <StickyAction label={t('news_share')} onPress={() => shareArticle(route.articleId)} />;
@@ -111,10 +140,10 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     <AppLayout
       key={route.name}
       title={t(titleKey(route))}
-      onBack={main || route.name === 'thanks' ? undefined : goBack}
-      bare={route.name === 'thanks'}
+      onBack={main || route.name === 'thanks' || route.name === 'surveyThanks' ? undefined : goBack}
+      bare={route.name === 'thanks' || route.name === 'surveyThanks'}
       footer={footer}
-      bottomNav={isMainRoute(route) ? <BottomNav active={route.name} onSelect={(tab) => setRoute(routeForTab(tab))} /> : undefined}
+      bottomNav={showsNav(route) ? <BottomNav active={isMainRoute(route) ? route.name : null} onSelect={(tab) => setRoute(routeForTab(tab))} /> : undefined}
       onSettings={() => setSettingsOpen(true)}
       onLogout={onLogout}
     >
@@ -127,6 +156,7 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
           voted={voted}
           onVote={() => openVote('home')}
           onVotes={() => setRoute({ name: 'votes' })}
+          onInformed={() => setRoute({ name: 'informed' })}
         />
       )}
       {route.name === 'news' && (
@@ -162,6 +192,26 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
         <ConfirmVoteScreen repository={repository} picks={vote.picks} name={identityOf(accessToken).name ?? t('profile_name_unknown')} failed={voteFailed} />
       )}
       {route.name === 'thanks' && <ThanksScreen />}
+      {route.name === 'informed' && (
+        <InformedScreen
+          activeSurveys={surveysRepository.activeCount()}
+          onSurveys={() => setRoute({ name: 'surveys' })}
+          onNews={() => setRoute({ name: 'news' })}
+        />
+      )}
+      {route.name === 'surveys' && <SurveysScreen repository={surveysRepository} onStart={startSurvey} />}
+      {route.name === 'survey' && (() => {
+        const item = surveysRepository.get(route.surveyId);
+        return item ? (
+          <SurveyQuestionScreen
+            survey={item}
+            state={survey}
+            onSelect={(optionId) => dispatchSurvey({ type: 'select', optionId })}
+            onPrevious={() => dispatchSurvey({ type: 'prev' })}
+          />
+        ) : null;
+      })()}
+      {route.name === 'surveyThanks' && <ThanksScreen body="survey_thanks_body" />}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
     </AppLayout>
   );

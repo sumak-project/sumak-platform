@@ -12,13 +12,20 @@ export type Route =
   | { name: 'vote'; from: 'home' | 'votes' }
   | { name: 'program'; programId: string }
   | { name: 'confirm' }
-  | { name: 'thanks' };
+  | { name: 'thanks' }
+  | { name: 'informed' }
+  | { name: 'surveys' }
+  | { name: 'survey'; surveyId: string }
+  | { name: 'surveyThanks' };
 
 /** Main screens show the bottom navigation; inner screens show a back button instead. */
 export const MAIN_ROUTES: ReadonlyArray<Route['name']> = ['news', 'home', 'profile'];
 
 export const isMainRoute = (route: Route): route is Extract<Route, { name: 'home' | 'news' | 'profile' }> =>
   MAIN_ROUTES.includes(route.name);
+
+/** Mantente Informado and Encuestas show the bottom bar (no tab highlighted) and keep the back button. */
+export const showsNav = (route: Route): boolean => isMainRoute(route) || route.name === 'informed' || route.name === 'surveys';
 
 export const routeForTab = (tab: 'news' | 'home' | 'profile'): Route =>
   tab === 'news' ? { name: 'news' } : tab === 'profile' ? { name: 'profile' } : { name: 'home' };
@@ -31,6 +38,10 @@ export const backFrom = (route: Route): Route => {
       return route.from === 'votes' ? { name: 'votes' } : { name: 'home' };
     case 'newsDetail':
       return { name: 'news' };
+    case 'surveys':
+      return { name: 'informed' };
+    case 'survey':
+      return { name: 'surveys' };
     case 'program':
     case 'confirm':
       return { name: 'vote', from: 'home' };
@@ -52,6 +63,10 @@ const TITLES: Record<Route['name'], TranslationKey> = {
   program: 'vote_program_title',
   confirm: 'vote_confirm_title',
   thanks: 'vote_thanks_title',
+  informed: 'informed_title',
+  surveys: 'surveys_title',
+  survey: 'survey_title',
+  surveyThanks: 'vote_thanks_title',
 };
 
 export const titleKey = (route: Route): TranslationKey => TITLES[route.name];
