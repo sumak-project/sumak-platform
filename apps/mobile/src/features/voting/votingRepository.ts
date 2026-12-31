@@ -1,13 +1,22 @@
 import type { IconName } from '../../components/atoms/Icon';
-import { log } from '../../api/log';
-import type { TranslationKey } from '../../i18n/translate';
-import { canSubmit, type ProjectDuration } from './votingLogic';
+import type { Language } from '../../i18n/translate';
+import { fetchVotingProcesses, type RawOption, type RawProcess, type RawProject } from '../../api/voting';
+import type { Connection } from '../../api/incidents';
+import type { ProjectDuration } from './votingLogic';
 
 export type ProgramTint = 'blue' | 'pink' | 'teal' | 'green' | 'orange' | 'purple';
 
+/** Text typed by an administrator: Spanish always, Kichwa when provided. */
+export interface Localized {
+  readonly es: string;
+  readonly ki: string | null;
+}
+
+export const localize = (text: Localized, language: Language): string => (language === 'ki' && text.ki ? text.ki : text.es);
+
 export interface Project {
   readonly id: string;
-  readonly name: TranslationKey;
+  readonly name: Localized;
   readonly duration: ProjectDuration;
   readonly costUsd: number;
 }
@@ -16,113 +25,85 @@ export interface Program {
   readonly id: string;
   readonly icon: IconName;
   readonly tint: ProgramTint;
-  readonly title: TranslationKey;
-  readonly description: TranslationKey;
+  readonly title: Localized;
+  readonly description: Localized;
   readonly audioSeconds: number;
   readonly projects: ReadonlyArray<Project>;
 }
 
 export interface ActiveVote {
   readonly id: string;
-  readonly title: TranslationKey;
-  readonly description: TranslationKey;
+  readonly title: Localized;
+  readonly description: Localized;
   readonly daysLeft: number;
+  readonly programs: ReadonlyArray<Program>;
 }
 
 export interface HistoryEntry {
   readonly id: string;
-  readonly title: TranslationKey;
+  readonly title: Localized;
 }
 
-/**
- * Port for the vote flow. Today only the in-memory mock below exists: a real adapter (gRPC/GraphQL to the
- * voting services) replaces it later without touching the screens. Nothing here is a real vote.
- */
+export interface VotingSnapshot {
+  /** The newest OPEN process, or null when no vote is active. */
+  readonly active: ActiveVote | null;
+  readonly history: ReadonlyArray<HistoryEntry>;
+}
+
+/** Port of the vote flow. The GraphQL adapter below implements it; casting a ballot is not part of it yet. */
 export interface VotingRepository {
-  listPrograms(): ReadonlyArray<Program>;
-  getProgram(id: string): Program | undefined;
-  getActiveVote(): ActiveVote;
-  listHistory(): ReadonlyArray<HistoryEntry>;
-  hasVoted(): boolean;
-  /** Throws on an invalid or repeated submission. */
-  submitVote(picks: readonly string[]): void;
+  /** Rejects with the API failure (network, session, service) so screens can show an error state. */
+  load(): Promise<VotingSnapshot>;
 }
 
-const months = (value: number): ProjectDuration => ({ value, unit: 'months' });
-const weeks = (value: number): ProjectDuration => ({ value, unit: 'weeks' });
+/** Icons the administrators can pick in the admin web; anything else falls back to a neutral one. */
+const ICONS: ReadonlyArray<IconName> = ['car', 'pulse', 'book', 'leaf', 'shield', 'basket', 'location', 'wrench', 'megaphone', 'flame', 'chart', 'news'];
+const TINTS: ReadonlyArray<ProgramTint> = ['blue', 'pink', 'teal', 'green', 'orange', 'purple'];
 
-const PROGRAMS: ReadonlyArray<Program> = [
-  {
-    id: 'roads', icon: 'car', tint: 'blue', title: 'prog_roads_title', description: 'prog_roads_desc', audioSeconds: 105,
-    projects: [
-      { id: 'roads-1', name: 'proj_roads_1', duration: months(2), costUsd: 120000 },
-      { id: 'roads-2', name: 'proj_roads_2', duration: months(1.5), costUsd: 85000 },
-      { id: 'roads-3', name: 'proj_roads_3', duration: months(6), costUsd: 350000 },
-      { id: 'roads-4', name: 'proj_roads_4', duration: weeks(3), costUsd: 40000 },
-    ],
-  },
-  {
-    id: 'health', icon: 'pulse', tint: 'pink', title: 'prog_health_title', description: 'prog_health_desc', audioSeconds: 130,
-    projects: [
-      { id: 'health-1', name: 'proj_health_1', duration: months(4), costUsd: 250000 },
-      { id: 'health-2', name: 'proj_health_2', duration: months(1), costUsd: 75000 },
-      { id: 'health-3', name: 'proj_health_3', duration: months(12), costUsd: 60000 },
-    ],
-  },
-  {
-    id: 'education', icon: 'book', tint: 'teal', title: 'prog_education_title', description: 'prog_education_desc', audioSeconds: 120,
-    projects: [
-      { id: 'education-1', name: 'proj_education_1', duration: months(4), costUsd: 90000 },
-      { id: 'education-2', name: 'proj_education_2', duration: months(12), costUsd: 45000 },
-    ],
-  },
-  {
-    id: 'environment', icon: 'leaf', tint: 'green', title: 'prog_environment_title', description: 'prog_environment_desc', audioSeconds: 115,
-    projects: [
-      { id: 'environment-1', name: 'proj_environment_1', duration: months(6), costUsd: 55000 },
-      { id: 'environment-2', name: 'proj_environment_2', duration: months(5), costUsd: 130000 },
-    ],
-  },
-  {
-    id: 'security', icon: 'shield', tint: 'orange', title: 'prog_security_title', description: 'prog_security_desc', audioSeconds: 110,
-    projects: [
-      { id: 'security-1', name: 'proj_security_1', duration: months(2), costUsd: 30000 },
-      { id: 'security-2', name: 'proj_security_2', duration: months(3), costUsd: 95000 },
-    ],
-  },
-  {
-    id: 'production', icon: 'basket', tint: 'purple', title: 'prog_production_title', description: 'prog_production_desc', audioSeconds: 125,
-    projects: [
-      { id: 'production-1', name: 'proj_production_1', duration: months(1), costUsd: 20000 },
-      { id: 'production-2', name: 'proj_production_2', duration: months(3), costUsd: 35000 },
-    ],
-  },
-];
+const DAY_MS = 86_400_000;
 
-const ACTIVE_VOTE: ActiveVote = { id: 'pb-2027', title: 'home_vote_title', description: 'home_vote_desc', daysLeft: 10 };
+const mapProject = (project: RawProject): Project => ({
+  id: project.projectId,
+  name: { es: project.nameEs, ki: project.nameKi },
+  duration: { value: Number(project.durationValue), unit: project.durationUnit === 'WEEKS' ? 'weeks' : 'months' },
+  costUsd: Number(project.costUsd),
+});
 
-const HISTORY: ReadonlyArray<HistoryEntry> = [
-  { id: 'pb-2025', title: 'votes_history_2025' },
-  { id: 'pb-2024', title: 'votes_history_2024' },
-];
-
-/** Mock adapter: synthetic data, state kept in memory for the lifetime of the instance. */
-export function createInMemoryVotingRepository(): VotingRepository {
-  let voted = false;
+function mapOption(option: RawOption): Program {
+  const icon = option.content.icon as IconName | null;
+  const tint = option.content.tint?.toLowerCase() as ProgramTint | undefined;
   return {
-    listPrograms: () => PROGRAMS,
-    getProgram: (id) => PROGRAMS.find((program) => program.id === id),
-    getActiveVote: () => ACTIVE_VOTE,
-    listHistory: () => HISTORY,
-    hasVoted: () => voted,
-    submitVote(picks) {
-      const known = picks.every((id) => PROGRAMS.some((program) => program.id === id));
-      if (voted || !canSubmit(picks) || !known || new Set(picks).size !== picks.length) {
-        log('WARN', { operation: 'vote_submit', error_code: voted ? 'already_voted' : 'invalid_picks', message: 'Mock vote rejected' });
-        throw new Error('invalid vote submission');
-      }
-      voted = true;
-      log('INFO', { operation: 'vote_submit', message: 'Mock vote recorded in memory' });
-    },
+    id: option.optionId,
+    icon: icon && ICONS.includes(icon) ? icon : 'ballot',
+    tint: tint && TINTS.includes(tint) ? tint : 'blue',
+    title: { es: option.displayLabel, ki: option.content.labelKi },
+    description: { es: option.content.descriptionEs ?? '', ki: option.content.descriptionKi },
+    audioSeconds: option.content.audioSeconds,
+    projects: option.projects.map(mapProject),
   };
 }
+
+export function toSnapshot(processes: ReadonlyArray<RawProcess>, now: Date): VotingSnapshot {
+  const open = processes.find((process) => process.status === 'OPEN');
+  const daysLeft = (closesAt: string) => Math.max(0, Math.ceil((Date.parse(closesAt) - now.getTime()) / DAY_MS));
+  return {
+    active: open
+      ? {
+          id: open.processId,
+          title: { es: open.title, ki: open.content.titleKi },
+          description: { es: open.content.descriptionEs ?? '', ki: open.content.descriptionKi },
+          daysLeft: daysLeft(open.closesAt),
+          programs: [...open.options].sort((a, b) => a.position - b.position).map(mapOption),
+        }
+      : null,
+    history: processes
+      .filter((process) => process.status === 'CLOSED')
+      .map((process) => ({ id: process.processId, title: { es: process.title, ki: process.content.titleKi } })),
+  };
+}
+
+export function createGraphqlVotingRepository(connection: Connection, now: () => Date = () => new Date()): VotingRepository {
+  return { load: async () => toSnapshot(await fetchVotingProcesses(connection), now()) };
+}
+
+export const EMPTY_SNAPSHOT: VotingSnapshot = { active: null, history: [] };

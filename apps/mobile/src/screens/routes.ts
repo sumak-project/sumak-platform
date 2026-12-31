@@ -12,7 +12,7 @@ export type Route =
   | { name: 'vote'; from: 'home' | 'votes' }
   | { name: 'program'; programId: string }
   | { name: 'confirm' }
-  | { name: 'thanks' }
+  | { name: 'underConstruction' }
   | { name: 'informed' }
   | { name: 'surveys' }
   | { name: 'survey'; surveyId: string }
@@ -74,7 +74,7 @@ const TITLES: Record<Route['name'], TranslationKey> = {
   vote: 'vote_title',
   program: 'vote_program_title',
   confirm: 'vote_confirm_title',
-  thanks: 'vote_thanks_title',
+  underConstruction: 'under_construction_title',
   informed: 'informed_title',
   surveys: 'surveys_title',
   survey: 'survey_title',

@@ -1,30 +1,28 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Typography } from '../../components/atoms/Typography';
-import { Notice } from '../../components/molecules/Notice';
 import { useI18n } from '../../i18n/I18nContext';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { space } from '../../theme/tokens';
 import { ProgramCard } from './components/ProgramCard';
 import { MAX_PICKS, priorityOf } from './votingLogic';
-import type { VotingRepository } from './votingRepository';
+import { localize, type ActiveVote } from './votingRepository';
 
 interface VoteScreenProps {
-  repository: VotingRepository;
+  vote: ActiveVote;
   picks: readonly string[];
   onToggle: (id: string) => void;
   onDetails: (id: string) => void;
 }
 
 /** Pick up to three priorities, in order; the submit bar lives in the layout footer. */
-export function VoteScreen({ repository, picks, onToggle, onDetails }: VoteScreenProps) {
-  const { t } = useI18n();
+export function VoteScreen({ vote, picks, onToggle, onDetails }: VoteScreenProps) {
+  const { t, language } = useI18n();
   const { colors } = useTheme();
   return (
     <>
       <Typography variant="display" tone="primary" accessibilityRole="header">{t('vote_title')}</Typography>
-      <Typography tone="muted">{t('vote_intro')}</Typography>
-      <Notice tone="warning">{t('vote_mock_notice')}</Notice>
+      <Typography tone="muted">{t('vote_intro', { title: localize(vote.title, language) })}</Typography>
       <View
         style={{
           flexDirection: 'row',
@@ -40,7 +38,7 @@ export function VoteScreen({ repository, picks, onToggle, onDetails }: VoteScree
           {t('vote_counter', { n: picks.length, max: MAX_PICKS })}
         </Typography>
       </View>
-      {repository.listPrograms().map((program) => (
+      {vote.programs.map((program) => (
         <ProgramCard
           key={program.id}
           program={program}

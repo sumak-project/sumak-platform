@@ -5,7 +5,7 @@ import { Typography } from '../../../components/atoms/Typography';
 import { useI18n } from '../../../i18n/I18nContext';
 import { useTheme } from '../../../preferences/PreferencesContext';
 import { controlHeight, radius, space } from '../../../theme/tokens';
-import type { Program } from '../votingRepository';
+import { localize, type Program } from '../votingRepository';
 import { tintColor } from './tint';
 
 interface ProgramCardProps {
@@ -19,12 +19,13 @@ interface ProgramCardProps {
 /** Selectable priority option: green border, check badge and p1..p3 badge when picked. */
 export function ProgramCard({ program, priority, onToggle, onDetails }: ProgramCardProps) {
   const { colors } = useTheme();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const title = localize(program.title, language);
   const picked = priority !== null;
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityLabel={`${t(program.title)}${picked ? `. ${t('vote_selected', { n: priority })}` : ''}`}
+      accessibilityLabel={`${title}${picked ? `. ${t('vote_selected', { n: priority })}` : ''}`}
       accessibilityState={{ checked: picked }}
       onPress={onToggle}
       style={({ pressed }) => ({
@@ -71,17 +72,17 @@ export function ProgramCard({ program, priority, onToggle, onDetails }: ProgramC
       </View>
       <View style={{ flex: 1, gap: space[2] }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space[2] }}>
-          <Typography variant="heading" style={{ flex: 1, fontWeight: '700' }}>{t(program.title)}</Typography>
+          <Typography variant="heading" style={{ flex: 1, fontWeight: '700' }}>{title}</Typography>
           {picked && (
             <View style={{ backgroundColor: colors.positive, borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: space[1] }}>
               <Typography variant="caption" style={{ color: colors.onPositive, fontWeight: '700' }}>{`p${priority}`}</Typography>
             </View>
           )}
         </View>
-        <Typography tone="muted">{t(program.description)}</Typography>
+        <Typography tone="muted">{localize(program.description, language)}</Typography>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${t('vote_details')}: ${t(program.title)}`}
+          accessibilityLabel={`${t('vote_details')}: ${title}`}
           onPress={onDetails}
           hitSlop={space[2]}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space[1], minHeight: controlHeight - space[3] }}

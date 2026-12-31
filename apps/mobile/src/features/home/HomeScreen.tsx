@@ -11,13 +11,17 @@ import { useI18n } from '../../i18n/I18nContext';
 import { space } from '../../theme/tokens';
 import { identityOf, isPreviewSession } from '../profile/identity';
 import { TelegramSheet } from '../telegram/TelegramSheet';
+import { VoteUnavailable } from '../voting/components/VoteUnavailable';
+import type { VotingState } from '../voting/useVoting';
+import { localize } from '../voting/votingRepository';
 
 interface HomeScreenProps {
   accessToken: string;
   onReport: () => void;
   onMyIncidents: () => void;
-  /** The citizen already voted: the card button is grey and disabled. */
-  voted: boolean;
+  /** Real vote content: the card shows the active process, or a loading, empty or error state. */
+  voting: VotingState;
+  onRetryVoting: () => void;
   onVote: () => void;
   onVotes: () => void;
   onInformed: () => void;
@@ -26,8 +30,8 @@ interface HomeScreenProps {
   telegramOffered: React.MutableRefObject<boolean>;
 }
 
-export function HomeScreen({ accessToken, onReport, onMyIncidents, voted, onVote, onVotes, onInformed, onTracking, telegramOffered }: HomeScreenProps) {
-  const { t } = useI18n();
+export function HomeScreen({ accessToken, onReport, onMyIncidents, voting, onRetryVoting, onVote, onVotes, onInformed, onTracking, telegramOffered }: HomeScreenProps) {
+  const { t, language } = useI18n();
   const preview = isPreviewSession(accessToken);
   const { name } = identityOf(accessToken);
   const [telegram, setTelegram] = useState<TelegramState | null>(null);
@@ -64,14 +68,17 @@ export function HomeScreen({ accessToken, onReport, onMyIncidents, voted, onVote
           </View>
         )}
       </View>
-      <FeaturedCard
-        chip={t('home_vote_chip')}
-        title={t('home_vote_title')}
-        description={t('home_vote_desc')}
-        actionLabel={t(voted ? 'vote_already' : 'home_vote_cta')}
-        onAction={onVote}
-        disabled={voted}
-      />
+      {voting.status === 'ready' && voting.snapshot.active ? (
+        <FeaturedCard
+          chip={t('home_vote_chip')}
+          title={localize(voting.snapshot.active.title, language)}
+          description={localize(voting.snapshot.active.description, language)}
+          actionLabel={t('home_vote_cta')}
+          onAction={onVote}
+        />
+      ) : (
+        <VoteUnavailable state={voting} onRetry={onRetryVoting} />
+      )}
       <Typography variant="title" accessibilityRole="header">{t('home_menu_title')}</Typography>
       <ActionCard title={t('home_menu_vote')} subtitle={t('home_menu_vote_desc')} icon="ballot" tint="blue" onPress={onVotes} />
       <ActionCard title={t('home_menu_tracking')} subtitle={t('home_menu_tracking_desc')} icon="chart" tint="lilac" onPress={onTracking} />
