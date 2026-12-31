@@ -1,0 +1,2 @@
+.actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
+.actions button[data-destructive='true'] { background: var(--color-danger-text); color: var(--color-surface); }
