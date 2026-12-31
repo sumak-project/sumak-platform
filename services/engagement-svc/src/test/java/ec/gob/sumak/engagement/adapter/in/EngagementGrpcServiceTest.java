@@ -61,7 +61,11 @@ class EngagementGrpcServiceTest {
         new EngagementGrpcServer(
             InProcessServerBuilder.forName(name).directExecutor(),
             new EngagementGrpcService(
-                creation, management, new NewsQueryService(stores.catalog), otel.telemetry),
+                creation,
+                management,
+                new NewsQueryService(stores.catalog),
+                MeetingGrpcFixtures.services(stores, Clock.systemUTC()),
+                otel.telemetry),
             new EngagementCredentialInterceptor(TOKEN),
             Duration.ofSeconds(1));
     server.start();

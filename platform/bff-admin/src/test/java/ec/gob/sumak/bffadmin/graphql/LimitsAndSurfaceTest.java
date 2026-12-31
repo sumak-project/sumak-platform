@@ -49,7 +49,11 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "news",
             "newsArticle",
             "managedNews",
-            "managedNewsArticle");
+            "managedNewsArticle",
+            "meetings",
+            "meeting",
+            "managedMeetings",
+            "managedMeeting");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
@@ -85,7 +89,14 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "createNews",
             "updateNews",
             "publishNews",
-            "archiveNews");
+            "archiveNews",
+            "createMeeting",
+            "updateMeeting",
+            "publishMeeting",
+            "cancelMeeting",
+            "setMeetingActa",
+            "publishMeetingActa",
+            "confirmMeetingAttendance");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
         new String[] {
@@ -122,6 +133,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
                     "votingProcess",
                     "news",
                     "newsArticle",
+                    "meetings",
+                    "meeting",
+                    "confirmMeetingAttendance",
                     "createUploadIntent",
                     "confirmMediaUpload",
                     "refreshUploadIntent")

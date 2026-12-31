@@ -5,23 +5,34 @@ import ec.gob.sumak.engagement.application.port.EngagementStoreException;
 import ec.gob.sumak.engagement.application.port.EventOutbox;
 import ec.gob.sumak.engagement.application.port.IdempotencyEntry;
 import ec.gob.sumak.engagement.application.port.IdempotencyStore;
+import ec.gob.sumak.engagement.application.port.MeetingAttendance;
+import ec.gob.sumak.engagement.application.port.MeetingCatalog;
+import ec.gob.sumak.engagement.application.port.MeetingRepository;
 import ec.gob.sumak.engagement.application.port.NewsCatalog;
 import ec.gob.sumak.engagement.application.port.NewsRepository;
 import ec.gob.sumak.engagement.application.port.UnitOfWork;
+import ec.gob.sumak.engagement.domain.Meeting;
+import ec.gob.sumak.engagement.domain.MeetingStatus;
 import ec.gob.sumak.engagement.domain.NewsArticle;
 import ec.gob.sumak.engagement.domain.NewsStatus;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** In-memory ports for unit and gRPC contract tests. */
 public final class InMemoryStores {
   public final Map<UUID, NewsArticle> articles = new HashMap<>();
+  public final Map<UUID, Meeting> meetings = new HashMap<>();
+  public final Set<String> attendees = new java.util.HashSet<>();
   public final Map<String, IdempotencyEntry> entries = new HashMap<>();
   public final List<EngagementEvent> events = new ArrayList<>();
   public boolean storeDown;
@@ -73,6 +84,99 @@ public final class InMemoryStores {
           return Optional.ofNullable(articles.get(id));
         }
       };
+
+  public final MeetingRepository meetingRepository =
+      new MeetingRepository() {
+        @Override
+        public Optional<Meeting> findById(UUID id) {
+          return Optional.ofNullable(meetings.get(id));
+        }
+
+        @Override
+        public void add(Meeting meeting) {
+          if (storeDown) {
+            throw new EngagementStoreException(new RuntimeException("down"));
+          }
+          meetings.put(meeting.id(), meeting);
+        }
+
+        @Override
+        public boolean update(Meeting meeting, long expectedRowVersion) {
+          var current = meetings.get(meeting.id());
+          if (current == null || current.rowVersion() != expectedRowVersion) {
+            return false;
+          }
+          // The attendance count belongs to the attendance store, not to a content change.
+          meetings.put(meeting.id(), withCount(meeting, current.attendanceCount()));
+          return true;
+        }
+      };
+
+  public final MeetingCatalog meetingCatalog =
+      new MeetingCatalog() {
+        @Override
+        public List<Meeting> list(Optional<MeetingStatus> status, int limit, int offset) {
+          return meetings.values().stream()
+              .filter(m -> status.isEmpty() || m.status() == status.get())
+              .sorted(Comparator.comparing((Meeting m) -> m.content().scheduledAt()).reversed())
+              .skip(offset)
+              .limit(limit)
+              .toList();
+        }
+
+        @Override
+        public List<Meeting> listPublished(Instant now, int limit, int offset) {
+          var published =
+              meetings.values().stream().filter(m -> m.status() == MeetingStatus.PUBLISHED);
+          var all = published.toList();
+          var upcoming =
+              all.stream()
+                  .filter(m -> !m.content().scheduledAt().isBefore(now))
+                  .sorted(Comparator.comparing((Meeting m) -> m.content().scheduledAt()));
+          var past =
+              all.stream()
+                  .filter(m -> m.content().scheduledAt().isBefore(now))
+                  .sorted(
+                      Comparator.comparing((Meeting m) -> m.content().scheduledAt()).reversed());
+          return java.util.stream.Stream.concat(upcoming, past).skip(offset).limit(limit).toList();
+        }
+
+        @Override
+        public Optional<Meeting> find(UUID id) {
+          return Optional.ofNullable(meetings.get(id));
+        }
+
+        @Override
+        public Set<UUID> attendedBy(UUID attendee, Collection<UUID> meetingIds) {
+          return meetingIds.stream()
+              .filter(id -> attendees.contains(id + ":" + attendee))
+              .collect(Collectors.toSet());
+        }
+      };
+
+  public final MeetingAttendance attendance =
+      (meetingId, attendee, at) -> {
+        if (!attendees.add(meetingId + ":" + attendee)) {
+          return false;
+        }
+        var current = meetings.get(meetingId);
+        meetings.put(meetingId, withCount(current, current.attendanceCount() + 1));
+        return true;
+      };
+
+  private static Meeting withCount(Meeting m, int count) {
+    return Meeting.restore(
+        m.id(),
+        m.content(),
+        m.acta().orElse(null),
+        m.actaPublishedAt().orElse(null),
+        m.status(),
+        m.publishedAt().orElse(null),
+        m.createdAt(),
+        m.updatedAt(),
+        count,
+        m.rowVersion());
+  }
 
   public final EventOutbox outbox = events::add;
 

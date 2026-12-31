@@ -4,17 +4,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import ec.gob.sumak.contracts.engagement.v1.ActaBlockContent;
+import ec.gob.sumak.contracts.engagement.v1.ActaContent;
 import ec.gob.sumak.contracts.engagement.v1.ArchiveNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.AttendanceResponse;
+import ec.gob.sumak.contracts.engagement.v1.ConfirmMeetingAttendanceRequest;
+import ec.gob.sumak.contracts.engagement.v1.CreateMeetingRequest;
 import ec.gob.sumak.contracts.engagement.v1.CreateNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.GetPublishedMeetingRequest;
+import ec.gob.sumak.contracts.engagement.v1.ListMeetingsRequest;
+import ec.gob.sumak.contracts.engagement.v1.ListMeetingsResponse;
 import ec.gob.sumak.contracts.engagement.v1.ListNewsRequest;
 import ec.gob.sumak.contracts.engagement.v1.ListNewsResponse;
+import ec.gob.sumak.contracts.engagement.v1.ListPublishedMeetingsRequest;
 import ec.gob.sumak.contracts.engagement.v1.ListPublishedNewsRequest;
 import ec.gob.sumak.contracts.engagement.v1.LocalizedText;
+import ec.gob.sumak.contracts.engagement.v1.MeetingCommandRequest;
+import ec.gob.sumak.contracts.engagement.v1.MeetingCommandResponse;
+import ec.gob.sumak.contracts.engagement.v1.MeetingContent;
+import ec.gob.sumak.contracts.engagement.v1.MeetingView;
 import ec.gob.sumak.contracts.engagement.v1.NewsBlockContent;
 import ec.gob.sumak.contracts.engagement.v1.NewsCommandResponse;
 import ec.gob.sumak.contracts.engagement.v1.NewsContent;
 import ec.gob.sumak.contracts.engagement.v1.NewsView;
 import ec.gob.sumak.contracts.engagement.v1.PublishNewsRequest;
+import ec.gob.sumak.contracts.engagement.v1.SetMeetingActaRequest;
+import ec.gob.sumak.contracts.engagement.v1.UpdateMeetingRequest;
 import ec.gob.sumak.contracts.engagement.v1.UpdateNewsRequest;
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLInputObjectType;
@@ -53,7 +68,21 @@ class EngagementContractParityTest extends ComponentTest {
           Map.entry("UpdateNewsInput", List.of(UpdateNewsRequest.getDescriptor())),
           Map.entry(
               "NewsCommandInput",
-              List.of(PublishNewsRequest.getDescriptor(), ArchiveNewsRequest.getDescriptor())));
+              List.of(PublishNewsRequest.getDescriptor(), ArchiveNewsRequest.getDescriptor())),
+          Map.entry("Meeting", List.of(MeetingView.getDescriptor())),
+          Map.entry("MeetingContent", List.of(MeetingContent.getDescriptor())),
+          Map.entry("MeetingContentInput", List.of(MeetingContent.getDescriptor())),
+          Map.entry("Acta", List.of(ActaContent.getDescriptor())),
+          Map.entry("ActaInput", List.of(ActaContent.getDescriptor())),
+          Map.entry("ActaBlock", List.of(ActaBlockContent.getDescriptor())),
+          Map.entry("ActaBlockInput", List.of(ActaBlockContent.getDescriptor())),
+          Map.entry("MeetingPage", List.of(ListMeetingsResponse.getDescriptor())),
+          Map.entry("MeetingCommand", List.of(MeetingCommandResponse.getDescriptor())),
+          Map.entry("MeetingAttendance", List.of(AttendanceResponse.getDescriptor())),
+          Map.entry("CreateMeetingInput", List.of(CreateMeetingRequest.getDescriptor())),
+          Map.entry("UpdateMeetingInput", List.of(UpdateMeetingRequest.getDescriptor())),
+          Map.entry("SetMeetingActaInput", List.of(SetMeetingActaRequest.getDescriptor())),
+          Map.entry("MeetingCommandInput", List.of(MeetingCommandRequest.getDescriptor())));
 
   @Autowired GraphQlSource graphQl;
 
@@ -75,6 +104,49 @@ class EngagementContractParityTest extends ComponentTest {
   }
 
   @Test
+  void meetingQueryArgumentsMatchTheirRequestsExceptTheCallerReference() {
+    // attendee_ref is never an argument: bff-admin takes it from the verified token subject.
+    assertArguments("meetings", ListPublishedMeetingsRequest.getDescriptor(), "attendee_ref");
+    assertArguments("managedMeetings", ListMeetingsRequest.getDescriptor());
+    for (var query : List.of("meeting", "managedMeeting")) {
+      assertThat(graphQl.schema().getQueryType().getFieldDefinition(query).getArguments())
+          .extracting(argument -> argument.getName())
+          .containsExactly("id");
+    }
+    assertThat(GetPublishedMeetingRequest.getDescriptor().getFields())
+        .extracting(FieldDescriptor::getName)
+        .containsExactly("meeting_id", "attendee_ref");
+    assertThat(
+            graphQl
+                .schema()
+                .getMutationType()
+                .getFieldDefinition("confirmMeetingAttendance")
+                .getArguments())
+        .extracting(argument -> argument.getName())
+        .containsExactly("meetingId");
+    assertThat(ConfirmMeetingAttendanceRequest.getDescriptor().getFields())
+        .extracting(FieldDescriptor::getName)
+        .containsExactly("meeting_id", "attendee_ref");
+  }
+
+  @Test
+  void everyMeetingMutationHasItsRpc() {
+    var mutations =
+        graphQl.schema().getMutationType().getFieldDefinitions().stream()
+            .map(field -> field.getName())
+            .toList();
+    assertThat(mutations)
+        .contains(
+            "createMeeting",
+            "updateMeeting",
+            "publishMeeting",
+            "cancelMeeting",
+            "setMeetingActa",
+            "publishMeetingActa",
+            "confirmMeetingAttendance");
+  }
+
+  @Test
   void everyAdministrationMutationHasItsRpc() {
     var mutations =
         graphQl.schema().getMutationType().getFieldDefinitions().stream()
@@ -87,9 +159,11 @@ class EngagementContractParityTest extends ComponentTest {
   void enumValuesMatchTheServiceVocabulary() {
     assertEnum("NewsStatus", Set.of("DRAFT", "PUBLISHED", "ARCHIVED"));
     assertEnum("NewsBlockKind", Set.of("PARAGRAPH", "QUOTE", "HEADING", "BULLET"));
+    assertEnum("MeetingStatus", Set.of("DRAFT", "PUBLISHED", "CANCELLED"));
+    assertEnum("ActaBlockKind", Set.of("PARAGRAPH", "QUOTE", "HEADING", "BULLET"));
   }
 
-  private void assertArguments(String query, Descriptor request) {
+  private void assertArguments(String query, Descriptor request, String... notArguments) {
     var list = new LinkedHashMap<String, GraphQLType>();
     graphQl
         .schema()
@@ -97,7 +171,7 @@ class EngagementContractParityTest extends ComponentTest {
         .getFieldDefinition(query)
         .getArguments()
         .forEach(argument -> list.put(argument.getName(), argument.getType()));
-    assertFields(query, list, request);
+    assertFields(query, list, request, notArguments);
   }
 
   private void assertEnum(String type, Set<String> expected) {
@@ -121,9 +195,12 @@ class EngagementContractParityTest extends ComponentTest {
   }
 
   private static void assertFields(
-      String path, Map<String, GraphQLType> fields, Descriptor message) {
+      String path, Map<String, GraphQLType> fields, Descriptor message, String... skipped) {
     var wire = new LinkedHashMap<String, FieldDescriptor>();
-    message.getFields().forEach(field -> wire.put(field.getName(), field));
+    var skip = Set.of(skipped);
+    message.getFields().stream()
+        .filter(field -> !skip.contains(field.getName()))
+        .forEach(field -> wire.put(field.getName(), field));
     assertThat(fields.keySet().stream().map(EngagementContractParityTest::snakeCase).toList())
         .as(path + " vs " + message.getName())
         .containsExactlyInAnyOrderElementsOf(wire.keySet());
@@ -142,7 +219,13 @@ class EngagementContractParityTest extends ComponentTest {
           } else {
             var expected =
                 switch (graphqlName) {
-                  case "ID", "String", "NewsStatus", "NewsBlockKind" -> Set.of("STRING");
+                  case "ID",
+                          "String",
+                          "NewsStatus",
+                          "NewsBlockKind",
+                          "MeetingStatus",
+                          "ActaBlockKind" ->
+                      Set.of("STRING");
                   case "Int" -> Set.of("INT32", "INT64");
                   case "Boolean" -> Set.of("BOOL");
                   case "DateTime" -> Set.of("MESSAGE");

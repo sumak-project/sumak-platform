@@ -1,4 +1,4 @@
-"""Versioned engagement content contract (SCRUM-440, ADR-0026). Version: v1. Slice 1: news. Surveys and meetings are added as additive types."""
+"""Versioned engagement content contract (SCRUM-440, ADR-0026). Version: v1. Slice 1: news. Slice 2 (SCRUM-443): meetings with actas. Surveys are added as additive types."""
 schema {
   query: Query
   mutation: Mutation
@@ -24,6 +24,20 @@ type Query {
   managedNewsArticle(id: ID!): NewsArticle!
     @requiresAction(name: "engagement.news.manage")
     @requiresInstitutionalScope
+  "PUBLISHED meetings: upcoming soonest first, then past ones latest first. attended tells whether the caller confirmed."
+  meetings(pageSize: Int! = 20, pageToken: String): MeetingPage!
+    @requiresAction(name: "engagement.meetings.read")
+  "One PUBLISHED meeting; a draft or cancelled one is not found. The acta is present only once published."
+  meeting(id: ID!): Meeting!
+    @requiresAction(name: "engagement.meetings.read")
+  "Administration list: every status unless one is given, latest scheduled first."
+  managedMeetings(status: MeetingStatus, pageSize: Int! = 20, pageToken: String): MeetingPage!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "Administration read of one meeting of any status, with its whole acta."
+  managedMeeting(id: ID!): Meeting!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
 }
 
 type Mutation {
@@ -43,6 +57,33 @@ type Mutation {
   archiveNews(input: NewsCommandInput!): NewsCommand!
     @requiresAction(name: "engagement.news.manage")
     @requiresInstitutionalScope
+  "Creates a meeting in DRAFT. Idempotent by commandId."
+  createMeeting(input: CreateMeetingInput!): MeetingCommand!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "Replaces the content (texts, date, place, urgent flag) of a DRAFT or PUBLISHED meeting; the acta is untouched."
+  updateMeeting(input: UpdateMeetingInput!): MeetingCommand!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "Publishes a DRAFT meeting; sets its publication date."
+  publishMeeting(input: MeetingCommandInput!): MeetingCommand!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "Cancels a DRAFT or PUBLISHED meeting: final, hidden from citizens, kept for the record."
+  cancelMeeting(input: MeetingCommandInput!): MeetingCommand!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "Replaces the whole acta (ordered text blocks and/or one media file) of a non cancelled meeting."
+  setMeetingActa(input: SetMeetingActaInput!): MeetingCommand!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "Shows the acta to citizens; needs a PUBLISHED meeting with an unpublished acta."
+  publishMeetingActa(input: MeetingCommandInput!): MeetingCommand!
+    @requiresAction(name: "engagement.meetings.manage")
+    @requiresInstitutionalScope
+  "The caller confirms attendance at a PUBLISHED meeting. Idempotent: a repeat changes nothing."
+  confirmMeetingAttendance(meetingId: ID!): MeetingAttendance!
+    @requiresAction(name: "engagement.meetings.attend")
 }
 
 enum NewsStatus {
@@ -137,5 +178,120 @@ input UpdateNewsInput {
 input NewsCommandInput {
   commandId: ID!
   newsId: ID!
+  expectedVersion: Int!
+}
+
+enum MeetingStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+enum ActaBlockKind {
+  PARAGRAPH
+  QUOTE
+  HEADING
+  BULLET
+}
+
+type Meeting {
+  meetingId: ID!
+  status: MeetingStatus!
+  content: MeetingContent!
+  "Absent when there is no acta or, for citizens, it is not published yet."
+  acta: Acta
+  "Absent until the acta is published."
+  actaPublishedAt: DateTime
+  "Absent until the first publication."
+  publishedAt: DateTime
+  updatedAt: DateTime!
+  attendanceCount: Int!
+  "Whether the caller confirmed attendance; always false on the administration reads."
+  attended: Boolean!
+  rowVersion: Int!
+}
+
+type MeetingContent {
+  "Label on the card, for example the urgency."
+  tag: LocalizedText!
+  title: LocalizedText!
+  "Place of the meeting."
+  location: LocalizedText!
+  "When it starts; clients compose the \"when\" line from it and the location."
+  scheduledAt: DateTime!
+  urgent: Boolean!
+}
+
+type Acta {
+  "Ordered text blocks."
+  blocks: [ActaBlock!]!
+  "File kept by media-svc, if any."
+  mediaFileId: ID
+}
+
+type ActaBlock {
+  kind: ActaBlockKind!
+  text: LocalizedText!
+}
+
+type MeetingPage {
+  items: [Meeting!]!
+  "Empty on the last page."
+  nextPageToken: String
+}
+
+type MeetingCommand {
+  meetingId: ID!
+  status: MeetingStatus!
+  rowVersion: Int!
+}
+
+type MeetingAttendance {
+  meetingId: ID!
+  "Always true on success."
+  attended: Boolean!
+  attendanceCount: Int!
+}
+
+input MeetingContentInput {
+  tag: LocalizedTextInput!
+  title: LocalizedTextInput!
+  location: LocalizedTextInput!
+  scheduledAt: DateTime!
+  urgent: Boolean!
+}
+
+input ActaBlockInput {
+  kind: ActaBlockKind!
+  text: LocalizedTextInput!
+}
+
+input ActaInput {
+  blocks: [ActaBlockInput!]!
+  mediaFileId: ID
+}
+
+input CreateMeetingInput {
+  commandId: ID!
+  content: MeetingContentInput!
+}
+
+input UpdateMeetingInput {
+  commandId: ID!
+  meetingId: ID!
+  expectedVersion: Int!
+  content: MeetingContentInput!
+}
+
+input SetMeetingActaInput {
+  commandId: ID!
+  meetingId: ID!
+  expectedVersion: Int!
+  acta: ActaInput!
+}
+
+input MeetingCommandInput {
+  commandId: ID!
+  meetingId: ID!
   expectedVersion: Int!
 }
