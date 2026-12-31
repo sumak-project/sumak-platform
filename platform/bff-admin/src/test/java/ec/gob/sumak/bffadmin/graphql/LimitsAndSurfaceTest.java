@@ -42,7 +42,8 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "myIncidents",
             "parishes",
             "publishedBudgets",
-            "works");
+            "works",
+            "publicWorks");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
@@ -62,6 +63,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "publishBudgetVersion",
             "closeFiscalYear",
             "publishWork",
+            "createWork",
+            "updateWork",
+            "updateWorkProgress",
             "registerPaymentVoucher",
             "createUploadIntent",
             "confirmMediaUpload",
