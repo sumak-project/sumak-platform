@@ -36,6 +36,19 @@ export const palette = {
   red100: '#fde3e1',
   red300: '#f2958f',
   white: '#ffffff',
+  // Reference design (SCRUM-429)
+  brand: '#004A87',
+  brandDeep: '#003366',
+  pageBg: '#F5F7FA',
+  leaf: '#5B8226',
+  leafSoft: '#E8F3E6',
+  alert: '#D32F2F',
+  navCircle: '#E8EBEF',
+  navCircleIcon: '#555555',
+  tintBlue: '#E6EFFA',
+  tintLilac: '#EFE6F7',
+  tintPink: '#FBE6EC',
+  tintGrey: '#E4E8EE',
 } as const;
 
 export interface ThemeColors {
@@ -67,11 +80,27 @@ export interface ThemeColors {
   shadow: string;
   /** The logo files have a white background: this tile keeps them readable on dark surfaces. */
   logoTile: string;
+  /** Reference-design brand colors: navy accents, deep-navy buttons, green call to action, alert red. */
+  brand: string;
+  brandStrong: string;
+  onBrand: string;
+  positive: string;
+  onPositive: string;
+  positiveSoft: string;
+  alert: string;
+  /** Bottom navigation: inactive circle and its icon. */
+  navCircle: string;
+  navCircleIcon: string;
+  /** Soft tints behind menu icons. */
+  tintBlue: string;
+  tintLilac: string;
+  tintPink: string;
+  tintGrey: string;
 }
 
 export const themes: Record<'light' | 'dark', ThemeColors> = {
   light: {
-    bg: palette.gray50,
+    bg: palette.pageBg,
     surface: palette.white,
     surfaceSunken: palette.gray100,
     overlay: 'rgba(7, 26, 43, 0.52)',
@@ -79,7 +108,7 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     borderStrong: palette.gray300,
     text: palette.gray900,
     textMuted: palette.gray500,
-    primary: palette.navy800,
+    primary: palette.brand,
     onPrimary: palette.white,
     accent: palette.copper600,
     link: palette.navy600,
@@ -96,6 +125,19 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     watermark: 0.055,
     shadow: '#0f1e32',
     logoTile: 'transparent',
+    brand: palette.brand,
+    brandStrong: palette.brandDeep,
+    onBrand: palette.white,
+    positive: palette.leaf,
+    onPositive: palette.white,
+    positiveSoft: palette.leafSoft,
+    alert: palette.alert,
+    navCircle: palette.navCircle,
+    navCircleIcon: palette.navCircleIcon,
+    tintBlue: palette.tintBlue,
+    tintLilac: palette.tintLilac,
+    tintPink: palette.tintPink,
+    tintGrey: palette.tintGrey,
   },
   dark: {
     bg: '#0c1118',
@@ -123,6 +165,19 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     watermark: 0.07,
     shadow: '#000000',
     logoTile: palette.white,
+    brand: palette.navy300,
+    brandStrong: palette.navy600,
+    onBrand: palette.navy950,
+    positive: palette.green300,
+    onPositive: palette.navy950,
+    positiveSoft: '#12301f',
+    alert: palette.red300,
+    navCircle: '#243044',
+    navCircleIcon: '#98a3b6',
+    tintBlue: '#1b2b3f',
+    tintLilac: '#2a2140',
+    tintPink: '#3a1d2a',
+    tintGrey: '#243044',
   },
 };
 
@@ -132,10 +187,13 @@ export type FontSize = keyof typeof fontSize;
 
 export const weight = { regular: '400', medium: '500', semibold: '600' } as const;
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48, 8: 64 } as const;
-export const radius = { sm: 6, md: 10, lg: 14, pill: 999 } as const;
+export const radius = { sm: 6, md: 10, lg: 14, xl: 24, pill: 999 } as const;
 /** Minimum touch target (Android guideline is 48dp). */
 export const controlHeight = 48;
 export const navHeight = 64;
+/** Bottom navigation circle diameter and the lift of the active item. */
+export const navCircleSize = 56;
+export const navLift = 8;
 export const contentMax = 560;
 
 export type ThemeName = 'system' | 'light' | 'dark';
