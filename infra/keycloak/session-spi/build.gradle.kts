@@ -5,7 +5,7 @@ plugins {
 description = "Keycloak authenticator: one concurrent admin-web session per administrator (SCRUM-261)"
 
 // Keycloak provides these at runtime (Quarkus distribution); they are compile-only here.
-val keycloakVersion = "26.8.2"
+val keycloakVersion = "26.8.3"
 
 dependencies {
     compileOnly("org.keycloak:keycloak-core:$keycloakVersion")

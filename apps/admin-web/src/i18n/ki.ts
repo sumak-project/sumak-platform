@@ -75,4 +75,5 @@ export const ki: Partial<Record<TranslationKey, string>> = {
   telegram_later: 'Kunanka mana',
   telegram_connect: 'Telegramwan tinkichina',
   telegram_linked: 'Telegramwan tinkichishka',
+  nav_news: 'Willaykuna',
 };

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BackHandler, Share } from 'react-native';
 import { log } from '../api/log';
 import { StickyAction } from '../components/molecules/StickyAction';
@@ -7,7 +7,9 @@ import { SettingsSheet } from '../components/organisms/SettingsSheet';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { NewsScreen } from '../features/news/NewsScreen';
 import { NewsDetailScreen } from '../features/news/NewsDetailScreen';
-import { createInMemoryNewsRepository } from '../features/news/newsRepository';
+import { localize } from '../features/news/newsRepository';
+import { useNews } from '../features/news/useNews';
+import { Notice } from '../components/molecules/Notice';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { IncidentDetailScreen } from '../features/incidents/IncidentDetailScreen';
 import { IncidentListScreen } from '../features/incidents/IncidentListScreen';
@@ -19,7 +21,10 @@ import { CarryoverScreen } from '../features/tracking/CarryoverScreen';
 import { CategoryProjectsScreen } from '../features/tracking/CategoryProjectsScreen';
 import { ProjectDetailScreen } from '../features/tracking/ProjectDetailScreen';
 import { TrackingScreen } from '../features/tracking/TrackingScreen';
-import { createInMemoryTrackingRepository } from '../features/tracking/trackingRepository';
+import { TrackingStatus } from '../features/tracking/TrackingStatus';
+import { createGraphqlTrackingRepository } from '../features/tracking/trackingRepository';
+import { useTrackingData } from '../features/tracking/useTrackingData';
+import { useConnection } from '../features/incidents/useIncidentApi';
 import { InformedScreen } from '../features/surveys/InformedScreen';
 import { SurveyQuestionScreen } from '../features/surveys/SurveyQuestionScreen';
 import { SurveysScreen } from '../features/surveys/SurveysScreen';
@@ -45,7 +50,7 @@ interface MainScreenProps {
 }
 
 export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [route, setRoute] = useState<Route>({ name: 'home' });
   const telegramOffered = useRef(false);
@@ -54,11 +59,14 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   // Real vote content (GraphQL) is loaded once per session; the in-progress picks live in memory only.
   const { state: voting, reload: reloadVoting } = useVoting(accessToken);
   const activeVote = voting.status === 'ready' ? voting.snapshot.active : null;
-  const [newsRepository] = useState(createInMemoryNewsRepository);
+  const { state: news, reload: reloadNews } = useNews(accessToken);
   const [profileRepository] = useState(createInMemoryProfileRepository);
   const [surveysRepository] = useState(createInMemorySurveysRepository);
-  const [trackingRepository] = useState(createInMemoryTrackingRepository);
   const [assembliesRepository] = useState(createInMemoryAssembliesRepository);
+  const connection = useConnection(accessToken);
+  const trackingRepository = useMemo(() => createGraphqlTrackingRepository(connection), [connection]);
+  const trackingRoute = route.name === 'tracking' || route.name === 'trackingCategory' || route.name === 'carryover' || route.name === 'project';
+  const tracking = useTrackingData(trackingRepository, trackingRoute);
   const [attendedIds, setAttendedIds] = useState<string[]>([]);
   const [survey, dispatchSurvey] = useReducer(surveyReducer, initialSurveyState(0));
   const [vote, dispatchVote] = useReducer(voteReducer, initialVoteState);
@@ -100,10 +108,10 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     if (assembliesRepository.registerAttendance(meetingId)) setAttendedIds((ids) => [...ids, meetingId]);
   };
   const shareArticle = (articleId: string) => {
-    const article = newsRepository.get(articleId);
+    const article = news.status === 'ready' ? news.articles.find((candidate) => candidate.id === articleId) : undefined;
     if (!article) return;
     log('INFO', { operation: 'news_share', message: 'News share opened' });
-    Share.share({ message: t(article.title) }).catch(() => {
+    Share.share({ message: localize(article.title, language) }).catch(() => {
       log('WARN', { operation: 'news_share', error_code: 'share_failed', message: 'News share could not be opened' });
     });
   };
@@ -176,11 +184,11 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
         />
       )}
       {route.name === 'news' && (
-        <NewsScreen repository={newsRepository} onOpen={(articleId) => setRoute({ name: 'newsDetail', articleId })} />
+        <NewsScreen state={news} onRetry={reloadNews} onOpen={(articleId) => setRoute({ name: 'newsDetail', articleId })} />
       )}
       {route.name === 'newsDetail' && (() => {
-        const article = newsRepository.get(route.articleId);
-        return article ? <NewsDetailScreen article={article} /> : null;
+        const article = news.status === 'ready' ? news.articles.find((candidate) => candidate.id === route.articleId) : undefined;
+        return article ? <NewsDetailScreen article={article} /> : <Notice>{t('news_not_found')}</Notice>;
       })()}
       {route.name === 'profile' && (
         <ProfileScreen
@@ -238,26 +246,33 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
       {route.name === 'assemblies' && (
         <AssembliesScreen repository={assembliesRepository} attendedIds={attendedIds} onRegister={registerAttendance} />
       )}
-      {route.name === 'tracking' && (
-        <TrackingScreen
-          repository={trackingRepository}
-          onCategory={(categoryId) => setRoute({ name: 'trackingCategory', categoryId })}
-          onCarryover={() => setRoute({ name: 'carryover' })}
-        />
-      )}
-      {route.name === 'trackingCategory' && (
-        <CategoryProjectsScreen
-          repository={trackingRepository}
-          categoryId={route.categoryId}
-          year={trackingRepository.fiscalYears()[0] ?? 0}
-          onProject={(projectId) => setRoute({ name: 'project', projectId, categoryId: route.categoryId })}
-        />
-      )}
-      {route.name === 'carryover' && (
-        <CarryoverScreen repository={trackingRepository} onProject={(projectId) => setRoute({ name: 'project', projectId })} />
-      )}
-      {route.name === 'project' && (() => {
-        const project = trackingRepository.getProject(route.projectId);
+      {trackingRoute && tracking.state.status !== 'ready' && <TrackingStatus state={tracking.state} onRetry={tracking.reload} />}
+      {trackingRoute && tracking.state.status === 'ready' && (() => {
+        const projects = tracking.state.projects;
+        if (route.name === 'tracking') {
+          return (
+            <TrackingScreen
+              projects={projects}
+              onCategory={(categoryId, year) => setRoute({ name: 'trackingCategory', categoryId, year })}
+              onCarryover={() => setRoute({ name: 'carryover' })}
+            />
+          );
+        }
+        if (route.name === 'trackingCategory') {
+          const { categoryId, year } = route;
+          return (
+            <CategoryProjectsScreen
+              projects={projects}
+              categoryId={categoryId}
+              year={year}
+              onProject={(projectId) => setRoute({ name: 'project', projectId, categoryId, year })}
+            />
+          );
+        }
+        if (route.name === 'carryover') {
+          return <CarryoverScreen projects={projects} onProject={(projectId) => setRoute({ name: 'project', projectId })} />;
+        }
+        const project = projects.find((p) => p.id === (route as { projectId: string }).projectId);
         return project ? <ProjectDetailScreen project={project} onReport={() => setRoute({ name: 'report' })} /> : null;
       })()}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}

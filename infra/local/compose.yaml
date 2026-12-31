@@ -758,7 +758,7 @@ services:
   # Keycloak 26 answers 401 to service-account tokens on the admin events API, a user token works.
   keycloak-events-init:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [apps]
     networks: [sumak-local]
     restart: "no"
@@ -792,7 +792,7 @@ services:
   # (the import only runs on an empty volume) and never touches users or sessions.
   keycloak-session-flow-init:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [apps]
     networks: [sumak-local]
     restart: "no"
@@ -1340,7 +1340,7 @@ services:
 
   ad-staff-keycloak-seed:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [identity]
     networks: [sumak-local]
     restart: "no"
@@ -1356,7 +1356,7 @@ services:
 
   local-admin-keycloak-seed:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [apps]
     networks: [sumak-local]
     restart: "no"

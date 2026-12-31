@@ -6,7 +6,7 @@ import { PhotoPlaceholder } from '../../components/molecules/PhotoPlaceholder';
 import { useI18n } from '../../i18n/I18nContext';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { radius, space } from '../../theme/tokens';
-import { formatExact } from './trackingLogic';
+import { formatExact, pick } from './trackingLogic';
 import type { Project } from './trackingRepository';
 
 const Fact = ({ label, value }: { label: string; value: string }) => (
@@ -18,9 +18,9 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
 
 /** Project card of the tracking lists: photo with status pill, title, amounts, dates and progress. */
 export function ProjectSummaryCard({ project, onPress }: { project: Project; onPress: () => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { colors } = useTheme();
-  const title = t(project.title);
+  const title = pick(project.title, language);
   return (
     <Pressable
       accessibilityRole="button"

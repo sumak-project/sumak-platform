@@ -54,7 +54,7 @@ export function NewsCard({ tag, tagIcon, time, title, excerpt, readMore, feature
   );
 }
 
-/** No real photos before the news service exists: a tinted block with the topic icon and the tag chip on it. */
+/** No photo upload for news yet: a tinted block with the topic icon and the tag chip on it. */
 export function NewsPicture({ tag, tagIcon, height = heroHeight }: { tag: string; tagIcon: IconName; height?: number }) {
   const { colors } = useTheme();
   return (

@@ -13,6 +13,11 @@ const work = {
   publicationVersion: 2,
   publishedAt: '2027-01-02T00:00:00Z',
   incidentRef: null,
+  version: 3,
+  status: 'IN_PROGRESS',
+  physicalProgress: 45,
+  financialProgress: 60,
+  phase: 1,
 };
 
 async function fillVoucher(user: ReturnType<typeof userEvent.setup>, amount: string) {
