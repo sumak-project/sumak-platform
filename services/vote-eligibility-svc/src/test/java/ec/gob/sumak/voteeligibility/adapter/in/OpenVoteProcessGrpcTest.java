@@ -80,7 +80,7 @@ class OpenVoteProcessGrpcTest {
     server =
         new VoteEligibilityGrpcServer(
             InProcessServerBuilder.forName(name).directExecutor(),
-            new VoteProcessAdminGrpcService(create, open, otel.telemetry),
+            new VoteProcessAdminGrpcService(create, open, null, null, otel.telemetry),
             new VoteEligibilityCredentialInterceptor(TOKEN),
             Duration.ofSeconds(1));
     server.start();

@@ -1178,6 +1178,8 @@ services:
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       VOTE_ELIGIBILITY_GRPC_ENABLED: "false"
+      # The synthetic vote content seed is opt-in (.env.example turns it on for this local stack; never in QA or PROD).
+      VOTE_ELIGIBILITY_FLYWAY_LOCATIONS: ${VOTE_ELIGIBILITY_FLYWAY_LOCATIONS:-classpath:db/migration}
       VOTE_ELIGIBILITY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_eligibility
       VOTE_ELIGIBILITY_DB_USERNAME: vote_eligibility_runtime
       VOTE_ELIGIBILITY_DB_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
@@ -1391,6 +1393,9 @@ services:
       BFF_ADMIN_WORKS_GRPC_TARGET: works-svc:9090
       # Media uploads (SCRUM-375): the caller token is forwarded and media-svc authorizes it through identity; no service token.
       BFF_ADMIN_MEDIA_GRPC_TARGET: media-svc:9090
+      # Voting content (SCRUM-438): service credential of vote-eligibility-svc; bff-admin checks the caller role itself.
+      BFF_ADMIN_VOTING_GRPC_TARGET: vote-eligibility-svc:9090
+      BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:?}
       # The web dev server (Vite) proxies same-origin; CORS stays closed unless a browser origin is listed here.
       BFF_ADMIN_CORS_ALLOWED_ORIGINS: ${BFF_ADMIN_CORS_ALLOWED_ORIGINS:-}
     depends_on:
@@ -1402,6 +1407,7 @@ services:
       budget-svc: {condition: service_healthy}
       works-svc: {condition: service_healthy}
       media-svc: {condition: service_healthy}
+      vote-eligibility-svc: {condition: service_healthy}
       local-admin-keycloak-seed: {condition: service_completed_successfully}
       local-admin-identity-seed: {condition: service_completed_successfully}
       keycloak-session-flow-init: {condition: service_completed_successfully}

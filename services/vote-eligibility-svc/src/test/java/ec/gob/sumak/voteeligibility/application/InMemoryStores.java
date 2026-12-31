@@ -54,6 +54,22 @@ public final class InMemoryStores {
         }
       };
 
+  public final ec.gob.sumak.voteeligibility.application.port.VoteProcessCatalog catalog =
+      new ec.gob.sumak.voteeligibility.application.port.VoteProcessCatalog() {
+        @Override
+        public List<VoteProcess> list(
+            Optional<ec.gob.sumak.voteeligibility.domain.VoteProcessStatus> status) {
+          return processes.values().stream()
+              .filter(p -> status.isEmpty() || p.status() == status.get())
+              .toList();
+        }
+
+        @Override
+        public Optional<VoteProcess> find(UUID id) {
+          return Optional.ofNullable(processes.get(id));
+        }
+      };
+
   public final EventOutbox outbox =
       event -> {
         if (outboxDown) {
