@@ -31,6 +31,17 @@ const GLYPHS = {
   megaphone: 'megaphone-outline',
   flame: 'flame-outline',
   chevronRight: 'chevron-forward',
+  car: 'car-outline',
+  pulse: 'pulse-outline',
+  book: 'book-outline',
+  leaf: 'leaf-outline',
+  shield: 'shield-checkmark-outline',
+  basket: 'basket-outline',
+  clock: 'time-outline',
+  cash: 'cash-outline',
+  play: 'play',
+  volume: 'volume-high-outline',
+  info: 'information-circle-outline',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;

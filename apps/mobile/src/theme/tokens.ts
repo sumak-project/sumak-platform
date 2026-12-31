@@ -49,6 +49,11 @@ export const palette = {
   tintLilac: '#EFE6F7',
   tintPink: '#FBE6EC',
   tintGrey: '#E4E8EE',
+  tintTeal: '#E0F4F6',
+  tintOrange: '#FFF1E0',
+  tintPurple: '#E3C4EC',
+  teal: '#0E8A94',
+  disabled: '#8A9BB0',
 } as const;
 
 export interface ThemeColors {
@@ -96,6 +101,12 @@ export interface ThemeColors {
   tintLilac: string;
   tintPink: string;
   tintGrey: string;
+  tintTeal: string;
+  tintOrange: string;
+  tintPurple: string;
+  /** Third priority color and disabled-button fill. */
+  teal: string;
+  disabled: string;
 }
 
 export const themes: Record<'light' | 'dark', ThemeColors> = {
@@ -138,6 +149,11 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     tintLilac: palette.tintLilac,
     tintPink: palette.tintPink,
     tintGrey: palette.tintGrey,
+    tintTeal: palette.tintTeal,
+    tintOrange: palette.tintOrange,
+    tintPurple: palette.tintPurple,
+    teal: palette.teal,
+    disabled: palette.disabled,
   },
   dark: {
     bg: '#0c1118',
@@ -178,6 +194,11 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     tintLilac: '#2a2140',
     tintPink: '#3a1d2a',
     tintGrey: '#243044',
+    tintTeal: '#14313a',
+    tintOrange: '#3a2a14',
+    tintPurple: '#34213d',
+    teal: palette.teal300,
+    disabled: '#4a5568',
   },
 };
 

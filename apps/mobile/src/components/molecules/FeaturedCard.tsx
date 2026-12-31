@@ -11,10 +11,12 @@ interface FeaturedCardProps {
   description: string;
   actionLabel: string;
   onAction: () => void;
+  /** Grey, not pressable (the citizen already voted). */
+  disabled?: boolean;
 }
 
 /** Highlighted call to action (active vote): dashed card, green chip and a green pill button. */
-export function FeaturedCard({ chip, title, description, actionLabel, onAction }: FeaturedCardProps) {
+export function FeaturedCard({ chip, title, description, actionLabel, onAction, disabled }: FeaturedCardProps) {
   const { colors } = useTheme();
   return (
     <View
@@ -48,18 +50,20 @@ export function FeaturedCard({ chip, title, description, actionLabel, onAction }
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={actionLabel}
+        disabled={disabled}
+        accessibilityState={{ disabled: Boolean(disabled) }}
         onPress={onAction}
         style={({ pressed }) => ({
           minHeight: controlHeight,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: colors.positive,
+          backgroundColor: disabled ? colors.disabled : colors.positive,
           borderRadius: radius.pill,
           paddingHorizontal: space[5],
           opacity: pressed ? 0.85 : 1,
         })}
       >
-        <Typography style={{ color: colors.onPositive, fontWeight: '700' }}>{actionLabel}</Typography>
+        <Typography style={{ color: disabled ? colors.onBrand : colors.onPositive, fontWeight: '700' }}>{actionLabel}</Typography>
       </Pressable>
     </View>
   );

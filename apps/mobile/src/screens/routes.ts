@@ -6,7 +6,12 @@ export type Route =
   | { name: 'profile' }
   | { name: 'report' }
   | { name: 'list' }
-  | { name: 'detail'; incidentId: string; from: 'home' | 'list' };
+  | { name: 'detail'; incidentId: string; from: 'home' | 'list' }
+  | { name: 'votes' }
+  | { name: 'vote'; from: 'home' | 'votes' }
+  | { name: 'program'; programId: string }
+  | { name: 'confirm' }
+  | { name: 'thanks' };
 
 /** Main screens show the bottom navigation; inner screens show a back button instead. */
 export const MAIN_ROUTES: ReadonlyArray<Route['name']> = ['news', 'home', 'profile'];
@@ -17,8 +22,19 @@ export const isMainRoute = (route: Route): route is Extract<Route, { name: 'home
 export const routeForTab = (tab: 'news' | 'home' | 'profile'): Route =>
   tab === 'news' ? { name: 'news' } : tab === 'profile' ? { name: 'profile' } : { name: 'home' };
 
-export const backFrom = (route: Route): Route =>
-  route.name === 'detail' && route.from === 'list' ? { name: 'list' } : { name: 'home' };
+export const backFrom = (route: Route): Route => {
+  switch (route.name) {
+    case 'detail':
+      return route.from === 'list' ? { name: 'list' } : { name: 'home' };
+    case 'vote':
+      return route.from === 'votes' ? { name: 'votes' } : { name: 'home' };
+    case 'program':
+    case 'confirm':
+      return { name: 'vote', from: 'home' };
+    default:
+      return { name: 'home' };
+  }
+};
 
 const TITLES: Record<Route['name'], TranslationKey> = {
   home: 'nav_home',
@@ -27,6 +43,11 @@ const TITLES: Record<Route['name'], TranslationKey> = {
   report: 'nav_report',
   list: 'nav_my_incidents',
   detail: 'nav_incident',
+  votes: 'votes_title',
+  vote: 'vote_title',
+  program: 'vote_program_title',
+  confirm: 'vote_confirm_title',
+  thanks: 'vote_thanks_title',
 };
 
 export const titleKey = (route: Route): TranslationKey => TITLES[route.name];

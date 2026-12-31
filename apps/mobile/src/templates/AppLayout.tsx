@@ -13,22 +13,26 @@ interface AppLayoutProps {
   onBack?: () => void;
   /** Bottom navigation, only on main screens. */
   bottomNav?: React.ReactNode;
+  /** Sticky action bar (vote flow); shown instead of the bottom navigation. */
+  footer?: React.ReactNode;
+  /** No top bar (thank-you screen). */
+  bare?: boolean;
   children: React.ReactNode;
 }
 
 /** Signed-in frame: top bar and scrolling content over the logo watermark. */
-export function AppLayout({ title, onSettings, onLogout, onBack, bottomNav, children }: AppLayoutProps) {
+export function AppLayout({ title, onSettings, onLogout, onBack, bottomNav, footer, bare, children }: AppLayoutProps) {
   const { colors } = useTheme();
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Topbar title={title} onBack={onBack} onSettings={onSettings} onLogout={onLogout} />
+      {!bare && <Topbar title={title} onBack={onBack} onSettings={onSettings} onLogout={onLogout} />}
       <View style={{ flex: 1 }}>
         <Watermark />
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space[4], gap: space[4], maxWidth: contentMax, width: '100%', alignSelf: 'center' }}>
           {children}
         </ScrollView>
       </View>
-      {bottomNav}
+      {footer ?? bottomNav}
     </SafeAreaView>
   );
 }
