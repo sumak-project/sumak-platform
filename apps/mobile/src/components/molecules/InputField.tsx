@@ -16,9 +16,11 @@ interface InputFieldProps extends TextInputProps {
   error?: string;
   /** Reference-design form field: bold sentence-case label and a white rounded box. */
   reference?: boolean;
+  /** Sentence-case label (reference login) instead of the small caps label. */
+  plainLabel?: boolean;
 }
 
-export function InputField({ label, icon, isPassword, helper, error, reference, ...props }: InputFieldProps) {
+export function InputField({ label, icon, isPassword, helper, error, reference, plainLabel, ...props }: InputFieldProps) {
   const { colors, fs } = useTheme();
   const { t } = useI18n();
   const [hidden, setHidden] = useState(Boolean(isPassword));
@@ -26,7 +28,7 @@ export function InputField({ label, icon, isPassword, helper, error, reference, 
     <View style={{ gap: space[1] }}>
       {reference
         ? <Typography variant="body" style={{ fontWeight: '700' }}>{label}</Typography>
-        : <Typography variant="label" tone="muted">{label}</Typography>}
+        : <Typography variant={plainLabel ? 'body' : 'label'} tone="muted">{label}</Typography>}
       <View
         style={{
           flexDirection: 'row',
