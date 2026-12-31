@@ -56,6 +56,8 @@ export const palette = {
   disabled: '#8A9BB0',
   plum: '#A03060',
   crimson: '#C2185B',
+  indigo: '#4F46E5',
+  indigoSoft: '#C7C2F0',
 } as const;
 
 export interface ThemeColors {
@@ -113,6 +115,9 @@ export interface ThemeColors {
   plum: string;
   /** Urgent survey chip and button (reference design). */
   crimson: string;
+  /** Presupuesto de Arrastre accents (reference design). */
+  indigo: string;
+  indigoSoft: string;
 }
 
 export const themes: Record<'light' | 'dark', ThemeColors> = {
@@ -162,6 +167,8 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     disabled: palette.disabled,
     plum: palette.plum,
     crimson: palette.crimson,
+    indigo: palette.indigo,
+    indigoSoft: palette.indigoSoft,
   },
   dark: {
     bg: '#0c1118',
@@ -209,6 +216,8 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     disabled: '#4a5568',
     plum: '#d98aa8',
     crimson: '#f06292',
+    indigo: '#a5a0f5',
+    indigoSoft: '#3a3668',
   },
 };
 

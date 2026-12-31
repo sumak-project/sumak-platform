@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { es } from '../i18n/es';
-import { backFrom, isMainRoute, routeForTab, titleKey, type Route } from './routes';
+import { backFrom, isMainRoute, routeForTab, showsNav, titleKey, type Route } from './routes';
 
 describe('routes (SCRUM-429)', () => {
   it('shows the bottom navigation only on home, news and profile', () => {
@@ -51,5 +51,26 @@ describe('routes (SCRUM-429)', () => {
       { name: 'votes' }, { name: 'vote', from: 'home' }, { name: 'program', programId: 'roads' }, { name: 'confirm' }, { name: 'thanks' },
     ];
     for (const route of routes) expect(es[titleKey(route)]).toBeTruthy();
+  });
+
+  it('walks the project tracking flow back (SCRUM-433)', () => {
+    expect(backFrom({ name: 'tracking' })).toEqual({ name: 'home' });
+    expect(backFrom({ name: 'trackingCategory', categoryId: 'roads' })).toEqual({ name: 'tracking' });
+    expect(backFrom({ name: 'carryover' })).toEqual({ name: 'tracking' });
+    expect(backFrom({ name: 'project', projectId: 'sucre', categoryId: 'roads' })).toEqual({ name: 'trackingCategory', categoryId: 'roads' });
+    expect(backFrom({ name: 'project', projectId: 'labs' })).toEqual({ name: 'carryover' });
+    expect(backFrom({ name: 'assemblies' })).toEqual({ name: 'informed' });
+  });
+
+  it('shows the bottom bar on tracking and assemblies but not on project screens', () => {
+    expect(showsNav({ name: 'tracking' })).toBe(true);
+    expect(showsNav({ name: 'assemblies' })).toBe(true);
+    expect(showsNav({ name: 'project', projectId: 'sucre' })).toBe(false);
+    expect(isMainRoute({ name: 'tracking' })).toBe(false);
+  });
+
+  it('has a translated title for the tracking routes', () => {
+    for (const route of [{ name: 'tracking' }, { name: 'trackingCategory', categoryId: 'roads' }, { name: 'carryover' }, { name: 'project', projectId: 'sucre' }, { name: 'assemblies' }] as Route[])
+      expect(es[titleKey(route)]).toBeTruthy();
   });
 });

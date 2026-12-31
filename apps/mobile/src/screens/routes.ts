@@ -16,7 +16,12 @@ export type Route =
   | { name: 'informed' }
   | { name: 'surveys' }
   | { name: 'survey'; surveyId: string }
-  | { name: 'surveyThanks' };
+  | { name: 'surveyThanks' }
+  | { name: 'tracking' }
+  | { name: 'trackingCategory'; categoryId: string }
+  | { name: 'carryover' }
+  | { name: 'project'; projectId: string; categoryId?: string }
+  | { name: 'assemblies' };
 
 /** Main screens show the bottom navigation; inner screens show a back button instead. */
 export const MAIN_ROUTES: ReadonlyArray<Route['name']> = ['news', 'home', 'profile'];
@@ -25,7 +30,7 @@ export const isMainRoute = (route: Route): route is Extract<Route, { name: 'home
   MAIN_ROUTES.includes(route.name);
 
 /** Mantente Informado and Encuestas show the bottom bar (no tab highlighted) and keep the back button. */
-export const showsNav = (route: Route): boolean => isMainRoute(route) || route.name === 'informed' || route.name === 'surveys';
+export const showsNav = (route: Route): boolean => isMainRoute(route) || route.name === 'informed' || route.name === 'surveys' || route.name === 'tracking' || route.name === 'assemblies';
 
 export const routeForTab = (tab: 'news' | 'home' | 'profile'): Route =>
   tab === 'news' ? { name: 'news' } : tab === 'profile' ? { name: 'profile' } : { name: 'home' };
@@ -42,6 +47,13 @@ export const backFrom = (route: Route): Route => {
       return { name: 'informed' };
     case 'survey':
       return { name: 'surveys' };
+    case 'assemblies':
+      return { name: 'informed' };
+    case 'trackingCategory':
+    case 'carryover':
+      return { name: 'tracking' };
+    case 'project':
+      return route.categoryId ? { name: 'trackingCategory', categoryId: route.categoryId } : { name: 'carryover' };
     case 'program':
     case 'confirm':
       return { name: 'vote', from: 'home' };
@@ -67,6 +79,11 @@ const TITLES: Record<Route['name'], TranslationKey> = {
   surveys: 'surveys_title',
   survey: 'survey_title',
   surveyThanks: 'vote_thanks_title',
+  tracking: 'tracking_title',
+  trackingCategory: 'tracking_title',
+  carryover: 'carryover_title',
+  project: 'tracking_detail_title',
+  assemblies: 'assemblies_title',
 };
 
 export const titleKey = (route: Route): TranslationKey => TITLES[route.name];
