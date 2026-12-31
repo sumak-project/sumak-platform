@@ -42,6 +42,16 @@ const GLYPHS = {
   play: 'play',
   volume: 'volume-high-outline',
   info: 'information-circle-outline',
+  calendar: 'calendar-outline',
+  chat: 'chatbubble-outline',
+  idCard: 'card-outline',
+  edit: 'pencil',
+  globe: 'globe-outline',
+  warning: 'warning-outline',
+  checkAll: 'checkmark-done',
+  drop: 'water-outline',
+  image: 'image-outline',
+  share: 'share-social-outline',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;

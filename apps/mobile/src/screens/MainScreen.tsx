@@ -1,16 +1,19 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, Share } from 'react-native';
 import { log } from '../api/log';
 import { StickyAction } from '../components/molecules/StickyAction';
 import { BottomNav } from '../components/organisms/BottomNav';
 import { SettingsSheet } from '../components/organisms/SettingsSheet';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { NewsScreen } from '../features/news/NewsScreen';
+import { NewsDetailScreen } from '../features/news/NewsDetailScreen';
+import { createInMemoryNewsRepository } from '../features/news/newsRepository';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { IncidentDetailScreen } from '../features/incidents/IncidentDetailScreen';
 import { IncidentListScreen } from '../features/incidents/IncidentListScreen';
 import { ReportIncidentScreen } from '../features/incidents/ReportIncidentScreen';
-import { identityOf } from '../features/profile/identity';
+import { identityOf, isPreviewSession } from '../features/profile/identity';
+import { createInMemoryProfileRepository } from '../features/profile/profileRepository';
 import { ConfirmVoteScreen } from '../features/voting/ConfirmVoteScreen';
 import { ProgramDetailScreen } from '../features/voting/ProgramDetailScreen';
 import { ThanksScreen } from '../features/voting/ThanksScreen';
@@ -36,6 +39,8 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   const main = isMainRoute(route);
   // Mock voting adapter and the in-progress vote live for the whole session; nothing leaves the device.
   const [repository] = useState(createInMemoryVotingRepository);
+  const [newsRepository] = useState(createInMemoryNewsRepository);
+  const [profileRepository] = useState(createInMemoryProfileRepository);
   const [vote, dispatchVote] = useReducer(voteReducer, initialVoteState);
   const [voteFailed, setVoteFailed] = useState(false);
   const voted = repository.hasVoted();
@@ -65,6 +70,14 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     dispatchVote({ type: 'confirm' });
     setRoute({ name: 'thanks' });
   };
+  const shareArticle = (articleId: string) => {
+    const article = newsRepository.get(articleId);
+    if (!article) return;
+    log('INFO', { operation: 'news_share', message: 'News share opened' });
+    Share.share({ message: t(article.title) }).catch(() => {
+      log('WARN', { operation: 'news_share', error_code: 'share_failed', message: 'News share could not be opened' });
+    });
+  };
   const footer = (() => {
     switch (route.name) {
       case 'vote':
@@ -75,6 +88,8 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
         return <StickyAction label={t('vote_confirm_cta')} onPress={confirmVote} />;
       case 'thanks':
         return <StickyAction label={t('vote_thanks_cta')} onPress={() => setRoute({ name: 'home' })} />;
+      case 'newsDetail':
+        return <StickyAction label={t('news_share')} onPress={() => shareArticle(route.articleId)} />;
       default:
         return undefined;
     }
@@ -114,9 +129,18 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
           onVotes={() => setRoute({ name: 'votes' })}
         />
       )}
-      {route.name === 'news' && <NewsScreen />}
+      {route.name === 'news' && (
+        <NewsScreen repository={newsRepository} onOpen={(articleId) => setRoute({ name: 'newsDetail', articleId })} />
+      )}
+      {route.name === 'newsDetail' && (() => {
+        const article = newsRepository.get(route.articleId);
+        return article ? <NewsDetailScreen article={article} /> : null;
+      })()}
       {route.name === 'profile' && (
-        <ProfileScreen accessToken={accessToken} onSettings={() => setSettingsOpen(true)} onLogout={onLogout} />
+        <ProfileScreen
+          profile={profileRepository.getProfile(accessToken)}
+          preview={isPreviewSession(accessToken)}
+          onSettings={() => setSettingsOpen(true)} onLogout={onLogout} />
       )}
       {route.name === 'report' && <ReportIncidentScreen accessToken={accessToken} onOpenIncident={openIncident} />}
       {route.name === 'list' && <IncidentListScreen accessToken={accessToken} onOpenIncident={openIncident} />}
