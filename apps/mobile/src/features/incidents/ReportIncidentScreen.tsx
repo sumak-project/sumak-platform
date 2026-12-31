@@ -4,12 +4,17 @@ import { CATEGORIES, IncidentFailure, reportIncident, type IncidentErrorCode } f
 import { Button } from '../../components/atoms/Button';
 import { Typography } from '../../components/atoms/Typography';
 import { Card } from '../../components/molecules/Card';
+import { LocationCard } from '../../components/molecules/LocationCard';
+import { UploadBox } from '../../components/molecules/UploadBox';
 import { InputField } from '../../components/molecules/InputField';
 import { Notice } from '../../components/molecules/Notice';
 import { OptionList } from '../../components/molecules/OptionList';
 import { useI18n } from '../../i18n/I18nContext';
 import { controlHeight, radius, space } from '../../theme/tokens';
 import { useTheme } from '../../preferences/PreferencesContext';
+import { log } from '../../api/log';
+import { isPreviewSession } from '../profile/identity';
+import { PREVIEW_GEO, PREVIEW_INCIDENT_ID } from './previewIncidents';
 import { currentLocation, LocationFailure, type LocationError } from './location';
 import { categoryKey } from './presentation';
 import {
@@ -38,11 +43,13 @@ export function ReportIncidentScreen({ accessToken, onOpenIncident }: ReportInci
   const submission = useRef<Submission | null>(null);
   const update = (changes: Partial<ReportForm>) => setForm((current) => ({ ...current, ...changes }));
 
+  const preview = isPreviewSession(accessToken);
+
   const locate = async () => {
     setLocating(true);
     setError(null);
     try {
-      update({ geo: await currentLocation() });
+      update({ geo: preview ? PREVIEW_GEO : await currentLocation() });
     } catch (failure) {
       setError(failure instanceof LocationFailure ? failure.code : 'error_location_unavailable');
     } finally {
@@ -54,6 +61,12 @@ export function ReportIncidentScreen({ accessToken, onOpenIncident }: ReportInci
     const checked = validateReport({ ...form, mediaIds: photoUploads.mediaIds });
     if ('error' in checked) {
       setError(checked.error);
+      return;
+    }
+    if (preview) {
+      // Offline design preview: nothing is sent.
+      log('INFO', { operation: 'report_incident', message: 'Preview report accepted locally' });
+      setCreatedId(PREVIEW_INCIDENT_ID);
       return;
     }
     submission.current = prepareSubmission(submission.current, checked.content, newId);
@@ -82,49 +95,52 @@ export function ReportIncidentScreen({ accessToken, onOpenIncident }: ReportInci
   }
 
   return (
-    <Card>
+    <>
+      <View style={{ gap: space[2], paddingVertical: space[2] }}>
+        <Typography variant="display" accessibilityRole="header">{t('report_title')}</Typography>
+        <Typography tone="muted">{t('report_subtitle')}</Typography>
+      </View>
       <OptionList
+        reference
         label={t('report_category')}
         value={form.category}
         options={CATEGORIES.map((value) => ({ value, label: t(categoryKey(value)) }))}
         onChange={(category) => update({ category })}
       />
       <InputField
+        reference
         label={t('report_summary')}
+        placeholder={t('report_summary_placeholder')}
         value={form.summary}
         onChangeText={(summary) => update({ summary })}
         maxLength={MAX_SUMMARY}
       />
       <InputField
+        reference
         label={t('report_description')}
+        placeholder={t('report_description_placeholder')}
         value={form.description}
         onChangeText={(description) => update({ description })}
         maxLength={MAX_DESCRIPTION}
         multiline
-        numberOfLines={4}
+        numberOfLines={5}
         textAlignVertical="top"
       />
       <View style={{ gap: space[2] }}>
-        <Typography variant="label" tone="muted">{t('report_location')}</Typography>
+        <Typography style={{ fontWeight: '700' }}>{t('report_location')}</Typography>
         <Typography variant="caption" tone="muted">{t('report_location_hint')}</Typography>
-        {form.geo && (
-          <Notice tone="success">
-            {t('report_location_ready', { meters: Math.round(form.geo.accuracyMeters) })}
-          </Notice>
-        )}
-        <Button
-          title={t(form.geo ? 'report_location_again' : 'report_location_use')}
-          icon="location"
-          variant="secondary"
+        <LocationCard
+          status={form.geo ? t('report_location_ready', { meters: Math.round(form.geo.accuracyMeters) }) : undefined}
+          actionLabel={t(form.geo ? 'report_location_again' : 'report_location_use')}
           loading={locating}
           disabled={sending}
-          onPress={locate}
+          onAction={locate}
         />
       </View>
       <PhotoSection uploads={photoUploads} disabled={sending} />
       {error && <Notice tone="danger">{t(error)}</Notice>}
-      <Button title={t('report_send')} icon="send" loading={sending} disabled={locating || photoUploads.inFlight} onPress={submit} />
-    </Card>
+      <Button brand title={t('report_send')} loading={sending} disabled={locating || photoUploads.inFlight} onPress={submit} />
+    </>
   );
 }
 
@@ -140,8 +156,7 @@ function PhotoSection({ uploads, disabled }: { uploads: ReturnType<typeof usePho
   const { photos } = uploads;
   return (
     <View style={{ gap: space[2] }}>
-      <Typography variant="label" tone="muted">{t('photos_title')}</Typography>
-      <Typography variant="caption" tone="muted">{t('photos_hint', { max: MAX_PHOTOS })}</Typography>
+      <Typography style={{ fontWeight: '700' }}>{t('photos_title')}</Typography>
       {photos.map((photo: Photo) => (
         <View key={photo.localId} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
           <Image
@@ -163,10 +178,9 @@ function PhotoSection({ uploads, disabled }: { uploads: ReturnType<typeof usePho
       ))}
       {uploads.problem && <Notice tone="warning">{t(uploads.problem)}</Notice>}
       {uploads.failedCount > 0 && <Notice tone="warning">{t('photos_failed_note')}</Notice>}
-      <Button
-        title={t('photos_add')}
-        icon="add"
-        variant="secondary"
+      <UploadBox
+        title={t('photos_upload')}
+        hint={t('photos_upload_hint')}
         disabled={disabled || photos.length >= MAX_PHOTOS}
         onPress={uploads.pick}
       />

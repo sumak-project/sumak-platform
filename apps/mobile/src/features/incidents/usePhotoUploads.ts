@@ -3,6 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Connection } from '../../api/incidents';
 import { log } from '../../api/log';
+import { isPreviewSession } from '../profile/identity';
 import {
   confirmMediaUpload, createUploadIntent, refreshUploadIntent, uploadBytes, uploadWithRefresh, type UploadIntent,
 } from '../../api/media';
@@ -51,7 +52,12 @@ export function usePhotoUploads(connection: Connection, newId: () => string) {
     setPhotos((current) => current.map((item) => (item.localId === photo.localId ? photo : item)));
   }, []);
 
-  const run = useCallback((photo: Photo) => void uploadPhoto(photo, deps, replace), [deps, replace]);
+  // Offline design preview: the photo is marked ready locally and nothing is uploaded.
+  const preview = isPreviewSession(connection.accessToken);
+  const run = useCallback((photo: Photo) => {
+    if (preview) return replace({ ...photo, status: 'ready' });
+    void uploadPhoto(photo, deps, replace);
+  }, [preview, deps, replace]);
 
   const pick = useCallback(async () => {
     setProblem(null);

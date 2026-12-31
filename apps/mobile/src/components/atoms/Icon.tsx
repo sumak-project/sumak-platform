@@ -54,6 +54,9 @@ const GLYPHS = {
   share: 'share-social-outline',
   map: 'map-outline',
   people: 'people-outline',
+  camera: 'camera-outline',
+  locate: 'locate-outline',
+  pin: 'location-sharp',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;

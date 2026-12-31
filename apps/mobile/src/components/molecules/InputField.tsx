@@ -14,24 +14,28 @@ interface InputFieldProps extends TextInputProps {
   helper?: string;
   /** Field-level error shown under the input; also marks the border. */
   error?: string;
+  /** Reference-design form field: bold sentence-case label and a white rounded box. */
+  reference?: boolean;
 }
 
-export function InputField({ label, icon, isPassword, helper, error, ...props }: InputFieldProps) {
+export function InputField({ label, icon, isPassword, helper, error, reference, ...props }: InputFieldProps) {
   const { colors, fs } = useTheme();
   const { t } = useI18n();
   const [hidden, setHidden] = useState(Boolean(isPassword));
   return (
     <View style={{ gap: space[1] }}>
-      <Typography variant="label" tone="muted">{label}</Typography>
+      {reference
+        ? <Typography variant="body" style={{ fontWeight: '700' }}>{label}</Typography>
+        : <Typography variant="label" tone="muted">{label}</Typography>}
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           minHeight: controlHeight,
-          backgroundColor: colors.surfaceSunken,
+          backgroundColor: reference ? colors.surface : colors.surfaceSunken,
           borderColor: error ? colors.dangerText : colors.border,
           borderWidth: 1,
-          borderRadius: radius.md,
+          borderRadius: reference ? radius.lg : radius.md,
           paddingHorizontal: space[3],
           gap: space[2],
         }}

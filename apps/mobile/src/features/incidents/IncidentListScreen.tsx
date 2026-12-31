@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable } from 'react-native';
+import { View } from 'react-native';
 import { fetchMyIncidents, IncidentFailure, type Incident, type IncidentErrorCode } from '../../api/incidents';
 import { Button } from '../../components/atoms/Button';
-import { Chip } from '../../components/atoms/Chip';
 import { Typography } from '../../components/atoms/Typography';
-import { Card } from '../../components/molecules/Card';
+import { IncidentCard } from '../../components/molecules/IncidentCard';
 import { Notice } from '../../components/molecules/Notice';
 import { useI18n } from '../../i18n/I18nContext';
-import { categoryKey, formatDate, parishName, statusKey, statusTone } from './presentation';
+import { space } from '../../theme/tokens';
+import { isPreviewSession } from '../profile/identity';
+import { previewIncidents } from './previewIncidents';
+import { categoryIcon, categoryKey, formatDate, parishName, statusKey, statusTone } from './presentation';
 import { useConnection, useParishes } from './useIncidentApi';
 
 interface IncidentListScreenProps {
@@ -26,6 +28,13 @@ export function IncidentListScreen({ accessToken, onOpenIncident }: IncidentList
 
   // A null cursor reloads from the start; otherwise the next page is appended.
   const load = useCallback(async (after: string | null) => {
+    // Offline design preview: synthetic incidents, no network call.
+    if (isPreviewSession(accessToken)) {
+      setItems(previewIncidents());
+      setCursor(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -37,7 +46,7 @@ export function IncidentListScreen({ accessToken, onOpenIncident }: IncidentList
     } finally {
       setLoading(false);
     }
-  }, [connection]);
+  }, [connection, accessToken]);
 
   useEffect(() => {
     void load(null);
@@ -45,21 +54,22 @@ export function IncidentListScreen({ accessToken, onOpenIncident }: IncidentList
 
   return (
     <>
+      <View style={{ gap: space[2], paddingVertical: space[2] }}>
+        <Typography variant="display" accessibilityRole="header">{t('incidents_title')}</Typography>
+        <Typography tone="muted">{t('incidents_subtitle')}</Typography>
+      </View>
       {items.map((incident) => (
-        <Pressable
+        <IncidentCard
           key={incident.incidentId}
-          accessibilityRole="button"
+          title={incident.summary}
+          meta={[t(categoryKey(incident.category)), parishName(parishes, incident.parishRef), formatDate(incident.createdAt)]
+            .filter(Boolean)
+            .join(' · ')}
+          icon={categoryIcon(incident.category)}
+          status={t(statusKey(incident.status))}
+          tone={statusTone(incident.status)}
           onPress={() => onOpenIncident(incident.incidentId)}
-        >
-          <Card title={incident.summary}>
-            <Typography variant="caption" tone="muted">
-              {[t(categoryKey(incident.category)), parishName(parishes, incident.parishRef), formatDate(incident.createdAt)]
-                .filter(Boolean)
-                .join(' · ')}
-            </Typography>
-            <Chip tone={statusTone(incident.status)}>{t(statusKey(incident.status))}</Chip>
-          </Card>
-        </Pressable>
+        />
       ))}
       {!loading && !error && items.length === 0 && <Notice>{t('incidents_empty')}</Notice>}
       {error && <Notice tone="danger">{t(error)}</Notice>}

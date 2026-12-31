@@ -238,6 +238,9 @@ export const contentMax = 560;
 /** Profile avatar diameter and the height of the news picture placeholder. */
 export const avatarSize = 96;
 export const heroHeight = 180;
+/** Report form: map placeholder height and the round camera button of the photo box. */
+export const mapHeight = 140;
+export const uploadCircle = 64;
 
 export type ThemeName = 'system' | 'light' | 'dark';
 export type TextSize = 'sm' | 'md' | 'lg' | 'xl';
