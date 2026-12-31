@@ -15,8 +15,6 @@ import { IncidentDetailScreen } from '../features/incidents/IncidentDetailScreen
 import { IncidentListScreen } from '../features/incidents/IncidentListScreen';
 import { ReportIncidentScreen } from '../features/incidents/ReportIncidentScreen';
 import { identityOf, isPreviewSession } from '../features/profile/identity';
-import { AssembliesScreen } from '../features/assemblies/AssembliesScreen';
-import { createInMemoryAssembliesRepository } from '../features/assemblies/assembliesRepository';
 import { CarryoverScreen } from '../features/tracking/CarryoverScreen';
 import { CategoryProjectsScreen } from '../features/tracking/CategoryProjectsScreen';
 import { ProjectDetailScreen } from '../features/tracking/ProjectDetailScreen';
@@ -62,12 +60,10 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   const { state: news, reload: reloadNews } = useNews(accessToken);
   const [profileRepository] = useState(createInMemoryProfileRepository);
   const [surveysRepository] = useState(createInMemorySurveysRepository);
-  const [assembliesRepository] = useState(createInMemoryAssembliesRepository);
   const connection = useConnection(accessToken);
   const trackingRepository = useMemo(() => createGraphqlTrackingRepository(connection), [connection]);
   const trackingRoute = route.name === 'tracking' || route.name === 'trackingCategory' || route.name === 'carryover' || route.name === 'project';
   const tracking = useTrackingData(trackingRepository, trackingRoute);
-  const [attendedIds, setAttendedIds] = useState<string[]>([]);
   const [survey, dispatchSurvey] = useReducer(surveyReducer, initialSurveyState(0));
   const [vote, dispatchVote] = useReducer(voteReducer, initialVoteState);
   const goBack = useCallback(() => {
@@ -103,9 +99,6 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     }
     if (surveysRepository.submit(route.surveyId, survey.answers)) setRoute({ name: 'surveyThanks' });
     else log('ERROR', { operation: 'survey_submit', error_code: 'submit_failed', message: 'Survey could not be recorded' });
-  };
-  const registerAttendance = (meetingId: string) => {
-    if (assembliesRepository.registerAttendance(meetingId)) setAttendedIds((ids) => [...ids, meetingId]);
   };
   const shareArticle = (articleId: string) => {
     const article = news.status === 'ready' ? news.articles.find((candidate) => candidate.id === articleId) : undefined;
@@ -221,13 +214,8 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
       {route.name === 'informed' && (
         <InformedScreen
           activeSurveys={surveysRepository.activeCount()}
-          urgentMeetings={assembliesRepository.urgentCount()}
-          featured={assembliesRepository.featured()}
-          attended={attendedIds.includes(assembliesRepository.featured()?.id ?? '')}
           onSurveys={() => setRoute({ name: 'surveys' })}
           onNews={() => setRoute({ name: 'news' })}
-          onMeetings={() => setRoute({ name: 'assemblies' })}
-          onRegister={registerAttendance}
         />
       )}
       {route.name === 'surveys' && <SurveysScreen repository={surveysRepository} onStart={startSurvey} />}
@@ -243,9 +231,6 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
         ) : null;
       })()}
       {route.name === 'surveyThanks' && <ThanksScreen body="survey_thanks_body" />}
-      {route.name === 'assemblies' && (
-        <AssembliesScreen repository={assembliesRepository} attendedIds={attendedIds} onRegister={registerAttendance} />
-      )}
       {trackingRoute && tracking.state.status !== 'ready' && <TrackingStatus state={tracking.state} onRetry={tracking.reload} />}
       {trackingRoute && tracking.state.status === 'ready' && (() => {
         const projects = tracking.state.projects;

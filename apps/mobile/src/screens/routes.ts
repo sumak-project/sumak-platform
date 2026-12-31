@@ -20,8 +20,7 @@ export type Route =
   | { name: 'tracking' }
   | { name: 'trackingCategory'; categoryId: string; year: number }
   | { name: 'carryover' }
-  | { name: 'project'; projectId: string; categoryId?: string; year?: number }
-  | { name: 'assemblies' };
+  | { name: 'project'; projectId: string; categoryId?: string; year?: number };
 
 /** Main screens show the bottom navigation; inner screens show a back button instead. */
 export const MAIN_ROUTES: ReadonlyArray<Route['name']> = ['news', 'home', 'profile'];
@@ -30,7 +29,7 @@ export const isMainRoute = (route: Route): route is Extract<Route, { name: 'home
   MAIN_ROUTES.includes(route.name);
 
 /** Mantente Informado and Encuestas show the bottom bar (no tab highlighted) and keep the back button. */
-export const showsNav = (route: Route): boolean => isMainRoute(route) || route.name === 'informed' || route.name === 'surveys' || route.name === 'tracking' || route.name === 'assemblies';
+export const showsNav = (route: Route): boolean => isMainRoute(route) || route.name === 'informed' || route.name === 'surveys' || route.name === 'tracking';
 
 export const routeForTab = (tab: 'news' | 'home' | 'profile'): Route =>
   tab === 'news' ? { name: 'news' } : tab === 'profile' ? { name: 'profile' } : { name: 'home' };
@@ -47,8 +46,6 @@ export const backFrom = (route: Route): Route => {
       return { name: 'informed' };
     case 'survey':
       return { name: 'surveys' };
-    case 'assemblies':
-      return { name: 'informed' };
     case 'trackingCategory':
     case 'carryover':
       return { name: 'tracking' };
@@ -83,7 +80,6 @@ const TITLES: Record<Route['name'], TranslationKey> = {
   trackingCategory: 'tracking_title',
   carryover: 'carryover_title',
   project: 'tracking_detail_title',
-  assemblies: 'assemblies_title',
 };
 
 export const titleKey = (route: Route): TranslationKey => TITLES[route.name];

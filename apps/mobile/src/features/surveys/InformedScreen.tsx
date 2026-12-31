@@ -2,25 +2,17 @@ import React from 'react';
 import { View } from 'react-native';
 import { Typography } from '../../components/atoms/Typography';
 import { ActionCard } from '../../components/molecules/ActionCard';
-import { MeetingCard } from '../../components/molecules/MeetingCard';
-import type { Meeting } from '../assemblies/assembliesRepository';
 import { useI18n } from '../../i18n/I18nContext';
 import { space } from '../../theme/tokens';
 
 interface InformedScreenProps {
   activeSurveys: number;
-  urgentMeetings: number;
-  /** The urgent meeting shown as a card under the rows. */
-  featured?: Meeting;
-  attended: boolean;
   onSurveys: () => void;
   onNews: () => void;
-  onMeetings: () => void;
-  onRegister: (meetingId: string) => void;
 }
 
-/** Mantente Informado hub: Encuestas (active count), Noticias, Reuniones y Actas (urgent count) and the urgent assembly. */
-export function InformedScreen({ activeSurveys, urgentMeetings, featured, attended, onSurveys, onNews, onMeetings, onRegister }: InformedScreenProps) {
+/** Mantente Informado hub: Encuestas (active count), Noticias. */
+export function InformedScreen({ activeSurveys, onSurveys, onNews }: InformedScreenProps) {
   const { t } = useI18n();
   return (
     <>
@@ -37,24 +29,6 @@ export function InformedScreen({ activeSurveys, urgentMeetings, featured, attend
         onPress={onSurveys}
       />
       <ActionCard title={t('informed_news')} subtitle={t('informed_news_desc')} icon="news" tint="grey" onPress={onNews} />
-      <ActionCard
-        title={t('informed_meetings')}
-        subtitle={t('informed_meetings_desc')}
-        icon="people"
-        tint="lilac"
-        badge={urgentMeetings > 0 ? t('informed_meetings_badge', { n: urgentMeetings }) : undefined}
-        onPress={onMeetings}
-      />
-      {featured && (
-        <MeetingCard
-          tag={t('informed_urgent_today')}
-          title={t(featured.title)}
-          when={t(featured.when)}
-          urgent
-          attended={attended}
-          onRegister={() => onRegister(featured.id)}
-        />
-      )}
     </>
   );
 }
