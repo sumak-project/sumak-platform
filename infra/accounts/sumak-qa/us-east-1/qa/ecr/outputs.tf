@@ -127,3 +127,13 @@ output "vote_tally_repository_url" {
   description = "QA vote-tally-svc ECR repository URL."
   value       = module.vote_tally_ecr.repository_url
 }
+
+output "engagement_repository_arn" {
+  description = "QA engagement-svc ECR repository ARN."
+  value       = module.engagement_ecr.repository_arn
+}
+
+output "engagement_repository_url" {
+  description = "QA engagement-svc ECR repository URL."
+  value       = module.engagement_ecr.repository_url
+}

@@ -168,3 +168,15 @@ module "vote_tally_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "engagement_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/engagement-svc"
+
+  tags = {
+    Artifact    = "engagement-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}

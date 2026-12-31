@@ -29,6 +29,7 @@ SERVICES = (
     "vote-eligibility-svc",
     "vote-ballot-svc",
     "vote-tally-svc",
+    "engagement-svc",
 )
 COMMANDS = {
     service: (

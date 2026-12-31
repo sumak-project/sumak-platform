@@ -96,3 +96,11 @@ spec:
   clusterIP: None
   selector: {app.kubernetes.io/instance: vote-tally-svc}
   ports: [{name: grpc, port: 9090, targetPort: grpc}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: engagement-svc-headless, namespace: sumak-qa}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/instance: engagement-svc}
+  ports: [{name: grpc, port: 9090, targetPort: grpc}]
