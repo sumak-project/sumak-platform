@@ -1,0 +1,9 @@
+.stack { display: grid; gap: var(--space-4); }
+.grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.section { display: grid; gap: var(--space-3); }
+.toolbar { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.nested { display: grid; gap: var(--space-3); }
+.anchor { outline: none; }
+.anchor:focus { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.plain { margin: 0; padding: 0; border: 0; min-width: 0; }

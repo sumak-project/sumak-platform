@@ -6,12 +6,12 @@ import { useI18n } from '../../../i18n/I18nContext';
 import { useTheme } from '../../../preferences/PreferencesContext';
 import { radius, space } from '../../../theme/tokens';
 import { durationKey, formatCost } from '../votingLogic';
-import type { Project } from '../votingRepository';
+import { localize, type Project } from '../votingRepository';
 
 /** One planned project with its duration (grey chip) and cost (red-tint chip). */
 export function ProjectCard({ project }: { project: Project }) {
   const { colors } = useTheme();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   return (
     <View
       style={{
@@ -25,7 +25,7 @@ export function ProjectCard({ project }: { project: Project }) {
         gap: space[3],
       }}
     >
-      <Typography variant="heading" style={{ fontWeight: '700' }}>{t(project.name)}</Typography>
+      <Typography variant="heading" style={{ fontWeight: '700' }}>{localize(project.name, language)}</Typography>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
         <Chip icon="clock">{t(durationKey(project.duration), { n: project.duration.value })}</Chip>
         <Chip tone="danger" icon="cash">{formatCost(project.costUsd)}</Chip>
