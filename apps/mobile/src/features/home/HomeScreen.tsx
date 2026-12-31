@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { getBaseUrl } from '../../api/baseUrl';
-import { fetchTelegramState, firstNameFromToken, type TelegramState } from '../../api/session';
 import { View } from 'react-native';
+import { getBaseUrl } from '../../api/baseUrl';
+import { fetchTelegramState, type TelegramState } from '../../api/session';
+import { Button } from '../../components/atoms/Button';
 import { Chip } from '../../components/atoms/Chip';
 import { Typography } from '../../components/atoms/Typography';
 import { ActionCard } from '../../components/molecules/ActionCard';
+import { FeaturedCard } from '../../components/molecules/FeaturedCard';
+import { Notice } from '../../components/molecules/Notice';
 import { useI18n } from '../../i18n/I18nContext';
 import { space } from '../../theme/tokens';
+import { identityOf, isPreviewSession } from '../profile/identity';
 import { TelegramSheet } from '../telegram/TelegramSheet';
 
 interface HomeScreenProps {
@@ -19,11 +23,15 @@ interface HomeScreenProps {
 
 export function HomeScreen({ accessToken, onReport, onMyIncidents, telegramOffered }: HomeScreenProps) {
   const { t } = useI18n();
-  const name = firstNameFromToken(accessToken);
+  const preview = isPreviewSession(accessToken);
+  const { name } = identityOf(accessToken);
   const [telegram, setTelegram] = useState<TelegramState | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [soon, setSoon] = useState(false);
 
   useEffect(() => {
+    // The offline design preview has no backend: no network call, mock data only.
+    if (preview) return;
     let active = true;
     // Failure or no notification backend yields null: nothing is shown.
     void fetchTelegramState(getBaseUrl(), accessToken).then((state) => {
@@ -35,15 +43,17 @@ export function HomeScreen({ accessToken, onReport, onMyIncidents, telegramOffer
     return () => {
       active = false;
     };
-  }, [accessToken, telegramOffered]);
+  }, [accessToken, preview, telegramOffered]);
+
+  const comingSoon = () => setSoon(true);
 
   return (
     <>
       <View style={{ gap: space[1], paddingVertical: space[2] }}>
-        <Typography variant="title" tone="primary" accessibilityRole="header">
-          {name && !/\d/.test(name) ? t('home_welcome', { name }) : t('nav_home')}
+        <Typography variant="display" tone="primary" accessibilityRole="header">
+          {name ? t('home_greeting', { name }) : t('nav_home')}
         </Typography>
-        <Typography tone="muted">{t('login_subtitle')}</Typography>
+        <Typography tone="muted">{t('home_subtitle')}</Typography>
         {(telegram === 'LINKED' || telegram === 'PENDING') && (
           <View style={{ alignSelf: 'flex-start', paddingTop: space[1] }}>
             <Chip tone={telegram === 'LINKED' ? 'success' : 'warning'}>
@@ -52,9 +62,20 @@ export function HomeScreen({ accessToken, onReport, onMyIncidents, telegramOffer
           </View>
         )}
       </View>
-      <Typography variant="heading" accessibilityRole="header">{t('home_incidents_title')}</Typography>
-      <ActionCard title={t('nav_report')} subtitle={t('home_report_desc')} icon="add" onPress={onReport} />
-      <ActionCard title={t('nav_my_incidents')} subtitle={t('home_my_incidents_desc')} icon="list" onPress={onMyIncidents} />
+      <FeaturedCard
+        chip={t('home_vote_chip')}
+        title={t('home_vote_title')}
+        description={t('home_vote_desc')}
+        actionLabel={t('home_vote_cta')}
+        onAction={comingSoon}
+      />
+      {soon && <Notice tone="warning">{t('home_soon')}</Notice>}
+      <Typography variant="title" accessibilityRole="header">{t('home_menu_title')}</Typography>
+      <ActionCard title={t('home_menu_vote')} subtitle={t('home_menu_vote_desc')} icon="ballot" tint="blue" onPress={comingSoon} />
+      <ActionCard title={t('home_menu_tracking')} subtitle={t('home_menu_tracking_desc')} icon="chart" tint="lilac" onPress={comingSoon} />
+      <ActionCard title={t('home_menu_damage')} subtitle={t('home_menu_damage_desc')} icon="wrench" tint="pink" onPress={onReport} />
+      <ActionCard title={t('home_menu_informed')} subtitle={t('home_menu_informed_desc')} icon="megaphone" tint="grey" onPress={comingSoon} />
+      <Button title={t('nav_my_incidents')} variant="link" onPress={onMyIncidents} />
       {sheetOpen && (
         <TelegramSheet accessToken={accessToken} onClose={() => setSheetOpen(false)} onLinked={() => setTelegram('PENDING')} />
       )}

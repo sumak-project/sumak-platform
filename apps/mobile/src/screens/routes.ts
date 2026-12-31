@@ -2,15 +2,28 @@ import type { TranslationKey } from '../i18n/translate';
 
 export type Route =
   | { name: 'home' }
+  | { name: 'news' }
+  | { name: 'profile' }
   | { name: 'report' }
   | { name: 'list' }
   | { name: 'detail'; incidentId: string; from: 'home' | 'list' };
+
+/** Main screens show the bottom navigation; inner screens show a back button instead. */
+export const MAIN_ROUTES: ReadonlyArray<Route['name']> = ['news', 'home', 'profile'];
+
+export const isMainRoute = (route: Route): route is Extract<Route, { name: 'home' | 'news' | 'profile' }> =>
+  MAIN_ROUTES.includes(route.name);
+
+export const routeForTab = (tab: 'news' | 'home' | 'profile'): Route =>
+  tab === 'news' ? { name: 'news' } : tab === 'profile' ? { name: 'profile' } : { name: 'home' };
 
 export const backFrom = (route: Route): Route =>
   route.name === 'detail' && route.from === 'list' ? { name: 'list' } : { name: 'home' };
 
 const TITLES: Record<Route['name'], TranslationKey> = {
   home: 'nav_home',
+  news: 'nav_news',
+  profile: 'nav_profile',
   report: 'nav_report',
   list: 'nav_my_incidents',
   detail: 'nav_incident',

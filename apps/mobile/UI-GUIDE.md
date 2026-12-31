@@ -38,6 +38,10 @@ Login and Home follow the instructor-team reference app (`ldalomoto/SUMAK`, bran
 
 **Kichwa keys:** every new key goes in both `es.ts` and `ki.ts`. `i18n.parity.test.ts` fails on a Spanish key without Kichwa unless it is in its `KI_PENDING` ratchet list (known debt: incidents, photos, Telegram text); remove keys from that list as they are translated, never add new ones.
 
+## Bottom navigation and Home (SCRUM-429)
+
+`BottomNav` (organism) shows three tabs left to right: Noticias, Inicio, Perfil; the active tab is a raised brand circle with a bold label. It appears only on main routes (`isMainRoute` in `src/screens/routes.ts`: home, news, profile); inner screens keep the back button. News and Profile are placeholders with mock content (profile shows the name, the cedula masked as `17******78`, preferences and logout). Home shows the active-vote card first, then "Menu Principal"; rows without a backend show a "Proximamente" notice. When the session token is `preview` (`PREVIEW_TOKEN`) Home makes no network call and uses the synthetic identity in `features/profile/identity.ts`. New brand colors (brand, brandStrong, positive, alert, tints, nav circles) live in `tokens.ts` with dark variants.
+
 ## Screens
 
 Login -> citizen Home (greeting, Telegram entry point, incidents) -> Report incident / My incidents -> Incident detail. Registration success returns to login with cedula prefilled. Top bar contains Settings and logout. No admin identity, Users, or placeholder screens are in scope. Navigation is a small route state in `src/screens/`; there is no navigation library.

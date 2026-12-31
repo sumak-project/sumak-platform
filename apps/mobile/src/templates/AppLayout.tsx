@@ -11,11 +11,13 @@ interface AppLayoutProps {
   onSettings: () => void;
   onLogout: () => void;
   onBack?: () => void;
+  /** Bottom navigation, only on main screens. */
+  bottomNav?: React.ReactNode;
   children: React.ReactNode;
 }
 
 /** Signed-in frame: top bar and scrolling content over the logo watermark. */
-export function AppLayout({ title, onSettings, onLogout, onBack, children }: AppLayoutProps) {
+export function AppLayout({ title, onSettings, onLogout, onBack, bottomNav, children }: AppLayoutProps) {
   const { colors } = useTheme();
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -26,6 +28,7 @@ export function AppLayout({ title, onSettings, onLogout, onBack, children }: App
           {children}
         </ScrollView>
       </View>
+      {bottomNav}
     </SafeAreaView>
   );
 }

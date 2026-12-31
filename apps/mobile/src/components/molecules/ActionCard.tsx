@@ -6,8 +6,13 @@ import { Icon, type IconName } from '../atoms/Icon';
 import { Typography } from '../atoms/Typography';
 
 /** Tappable menu row: round icon, title, one-line description and a chevron (reference design). */
-export function ActionCard({ title, subtitle, icon, onPress }: { title: string; subtitle: string; icon: IconName; onPress: () => void }) {
+export type CardTint = 'blue' | 'lilac' | 'pink' | 'grey';
+
+export function ActionCard({ title, subtitle, icon, onPress, tint }: { title: string; subtitle: string; icon: IconName; onPress: () => void; tint?: CardTint }) {
   const { colors } = useTheme();
+  const tints = { blue: colors.tintBlue, lilac: colors.tintLilac, pink: colors.tintPink, grey: colors.tintGrey };
+  const circleBg = tint ? tints[tint] : colors.navActiveBg;
+  const circleFg = tint ? colors.brand : colors.navActiveText;
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,7 +27,7 @@ export function ActionCard({ title, subtitle, icon, onPress }: { title: string; 
         backgroundColor: colors.surface,
         borderColor: colors.border,
         borderWidth: 1,
-        borderRadius: radius.lg,
+        borderRadius: radius.xl,
         opacity: pressed ? 0.85 : 1,
       })}
     >
@@ -33,10 +38,10 @@ export function ActionCard({ title, subtitle, icon, onPress }: { title: string; 
           borderRadius: radius.pill,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: colors.navActiveBg,
+          backgroundColor: circleBg,
         }}
       >
-        <Icon name={icon} color={colors.navActiveText} />
+        <Icon name={icon} color={circleFg} />
       </View>
       <View style={{ flex: 1, gap: space[1] }}>
         <Typography variant="body" style={{ fontWeight: '600' }}>{title}</Typography>

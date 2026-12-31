@@ -23,6 +23,13 @@ const GLYPHS = {
   location: 'location-outline',
   chevronDown: 'chevron-down',
   circleOutline: 'ellipse-outline',
+  news: 'newspaper-outline',
+  home: 'home-outline',
+  ballot: 'file-tray-outline',
+  chart: 'bar-chart-outline',
+  wrench: 'construct-outline',
+  megaphone: 'megaphone-outline',
+  flame: 'flame-outline',
   chevronRight: 'chevron-forward',
 } as const;
 
