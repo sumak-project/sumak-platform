@@ -33,27 +33,34 @@ DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
 GAD_REFERENCE_KEY = "SUMAK_IDENTITY_GAD_REFERENCE_KEY"
 SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc",
-            "registry-svc", "vote-ballot-svc", "vote-eligibility-svc", "vote-tally-svc")
+            "registry-svc", "vote-ballot-svc", "vote-eligibility-svc", "vote-tally-svc", "engagement-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
                "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo", "works-svc": "works",
                "budget-svc": "budget", "media-svc": "media", "registry-svc": "registry",
-               "vote-eligibility-svc": "vote_eligibility", "vote-ballot-svc": "ballot", "vote-tally-svc": "vote_tally"}
+               "vote-eligibility-svc": "vote_eligibility", "vote-ballot-svc": "ballot", "vote-tally-svc": "vote_tally", "engagement-svc": "engagement"}
 DATABASE = {"incident": "sumak_incident_write", "works": "sumak_works_write",
             "budget": "sumak_budget_write", "media": "sumak_media",
             "ballot": "sumak_vote_ballot"}  # every other service: sumak_<key>
 # Voting-domain services (SCRUM-417): no Kafka relay or consumer exists yet, so no broker settings are written for them.
-NO_KAFKA = ("registry", "vote_eligibility", "ballot", "vote_tally")
+NO_KAFKA = ("registry", "vote_eligibility", "ballot", "vote_tally", "engagement")
 # Service credentials generated in the cluster for the voting-domain gRPC servers (QA only, none is deployed to PROD).
 VOTE_TOKEN_KEYS = ("REGISTRY_GRPC_SERVICE_TOKEN", "REGISTRY_IMPORT_SERVICE_TOKEN", "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN",
-                   "BALLOT_GRPC_SERVICE_TOKEN", "VOTE_TALLY_GRPC_SERVICE_TOKEN")
+                   "BALLOT_GRPC_SERVICE_TOKEN", "VOTE_TALLY_GRPC_SERVICE_TOKEN", "ENGAGEMENT_GRPC_SERVICE_TOKEN")
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
 CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
 BUDGET_WORKS = (("BUDGET", "budget-svc"), ("WORKS", "works-svc"), ("MEDIA", "media-svc"))
 # Opt-in synthetic parishes (QA only): invented boundaries, without them every reported incident is rejected.
 GEO_SEED_SETTING = "SUMAK_GEO_SYNTHETIC_SEED"
+# QA only: services whose opt-in synthetic Flyway location (classpath:db/seed) is enabled by default so QA comes up with
+# content (user decision 2026-12-31). SUMAK_QA_SYNTHETIC_SEED=false turns it off; PROD never seeds.
+QA_SEED_SETTING = "SUMAK_QA_SYNTHETIC_SEED"
+QA_SEEDED = ("geo", "works", "budget", "vote_eligibility", "engagement")
+# bff-admin: services that authenticate bff-admin with a service token (prefix, service, key in grpc-service-tokens)
+BFF_TOKEN_SERVICES = (("VOTING", "vote-eligibility-svc", "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN"),
+                      ("ENGAGEMENT", "engagement-svc", "ENGAGEMENT_GRPC_SERVICE_TOKEN"))
 NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
 CHART = os.path.join("infra", "helm", "service")
 GRPC_TOKEN_SECRET = "grpc-service-tokens"
@@ -605,6 +612,14 @@ class Deployer:
         _log(logging.INFO, "deploy_platform", "done", components=",".join(names), environment=self.name)
 
     # -- services
+    def qa_seed_enabled(self, key: str) -> bool:
+        """Synthetic seed Flyway location: QA only, on by default, off with SUMAK_QA_SYNTHETIC_SEED=false."""
+        if self.name != "qa" or key not in QA_SEEDED:
+            return False
+        if key == "geo" and self.settings.get(GEO_SEED_SETTING, "").strip().lower() == "true":
+            return True
+        return self.settings.get(QA_SEED_SETTING, "").strip().lower() != "false"
+
     def service_config(self, component: str, key: str, db_host: str, db_port: int) -> dict:
         """ConfigMap data, keys to copy from in-cluster Secrets and the migration Job setup (port of the QA script)."""
         prefix, n = key.upper(), self.name
@@ -635,12 +650,6 @@ class Deployer:
             copy.append((GRPC_TOKEN_SECRET, "INCIDENT_GRPC_SERVICE_TOKEN", "INCIDENT_GRPC_SERVICE_TOKEN"))
         elif key == "geo":
             flags += [("GEO_OUTBOX_RELAY_ENABLED", "false"), ("GEO_KAFKA_ENABLED", "false"), ("GEO_GRPC_ENABLED", "false")]
-            # A database seeded once stays valid when a later run leaves the seed location out.
-            flags.append(("SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS", "repeatable:missing,*:future"))
-            if self.name == "qa" and self.settings.get(GEO_SEED_SETTING, "").strip().lower() == "true":
-                flags.append(("GEO_FLYWAY_LOCATIONS", "classpath:db/migration,classpath:db/seed"))
-                _log(logging.WARNING, "deploy_service", "synthetic parish seed enabled", component="geo-svc",
-                     error_code="synthetic_seed")
             copy.append((GRPC_TOKEN_SECRET, "GEO_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"))
             if kafka_up:
                 data["GEO_KAFKA_ENABLED"] = "true"
@@ -696,6 +705,12 @@ class Deployer:
             data["NOTIFICATION_KAFKA_DLQ_TOPIC"] = n + ".sumak.notification.dlq.v1"
             data["NOTIFICATION_OUTBOX_TOPIC"] = n + ".sumak.notification.restricted.v1"
             data["NOTIFICATION_TELEGRAM_BOT_USERNAME"] = self.settings.get("NOTIFICATION_TELEGRAM_BOT_USERNAME", "")
+        if self.qa_seed_enabled(key):
+            # A database seeded once stays valid when a later run leaves the seed location out.
+            flags.append(("SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS", "repeatable:missing,*:future"))
+            flags.append((prefix + "_FLYWAY_LOCATIONS", "classpath:db/migration,classpath:db/seed"))
+            _log(logging.WARNING, "deploy_service", "synthetic seed enabled", component=component,
+                 error_code="synthetic_seed")
         if kafka_up and key not in NO_KAFKA:  # without the platform broker the relay and consumers stay off
             data[prefix + "_OUTBOX_RELAY_ENABLED"] = "true"
             data[prefix + "_KAFKA_BOOTSTRAP_SERVERS"] = "kafka." + self.domain + ":9092"
@@ -798,7 +813,7 @@ class Deployer:
                 env["BFF_ADMIN_NOTIFICATION_GRPC_TARGET"] = "dns:///notification-svc-headless." + self.domain + ":9090"
             # gRPC service tokens are copied from the in-cluster Secret; they never reach a command line.
             if n != "prod":
-                for prefix, service in CITIZEN_FLOW:
+                for prefix, service in CITIZEN_FLOW + tuple((p, s) for p, s, _ in BFF_TOKEN_SERVICES):
                     env["BFF_ADMIN_" + prefix + "_GRPC_TARGET"] = "dns:///" + service + "-headless." + self.domain + ":9090"
             if n != "prod" and self.exists("secret", GRPC_TOKEN_SECRET):
                 res = self.kube(component, ["get", "secret", GRPC_TOKEN_SECRET, "--namespace", self.ns, "-o", "json"])
@@ -810,6 +825,12 @@ class Deployer:
                 for prefix, service in CITIZEN_FLOW:
                     if prefix + "_GRPC_SERVICE_TOKEN" in stored:
                         tokens["BFF_ADMIN_" + prefix + "_GRPC_SERVICE_TOKEN"] = stored[prefix + "_GRPC_SERVICE_TOKEN"]
+                    else:
+                        _log(logging.WARNING, "deploy_edge", "no gRPC token; " + service + " operations stay unavailable",
+                             component=component, error_code="grpc_token_absent")
+                for prefix, service, token_key in BFF_TOKEN_SERVICES:
+                    if token_key in stored:
+                        tokens["BFF_ADMIN_" + prefix + "_GRPC_SERVICE_TOKEN"] = stored[token_key]
                     else:
                         _log(logging.WARNING, "deploy_edge", "no gRPC token; " + service + " operations stay unavailable",
                              component=component, error_code="grpc_token_absent")

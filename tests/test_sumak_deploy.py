@@ -97,7 +97,7 @@ class Fake:
                                  "INCIDENT_GRPC_SERVICE_TOKEN": "aW5j", "GEO_GRPC_SERVICE_TOKEN": "Z2Vv",
                                  "REGISTRY_GRPC_SERVICE_TOKEN": "cmVn", "REGISTRY_IMPORT_SERVICE_TOKEN": "aW1w",
                                  "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN": "ZWxp", "BALLOT_GRPC_SERVICE_TOKEN": "YmFs",
-                                 "VOTE_TALLY_GRPC_SERVICE_TOKEN": "dGFs",
+                                 "VOTE_TALLY_GRPC_SERVICE_TOKEN": "dGFs", "ENGAGEMENT_GRPC_SERVICE_TOKEN": "ZW5n",
                                  "RABBITMQ_DEFAULT_USER": "dQ==", "RABBITMQ_DEFAULT_PASS": "cA==",
                                  "NOTIFICATION_KEYCLOAK_CLIENT_SECRET": "Yw==", "NOTIFICATION_KEYCLOAK_USER_PASSWORD": "dQ==",
                                  "IDENTITY_ADMIN_CLIENT_SECRET": "YQ=="}}
@@ -650,7 +650,7 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(self._migration_env(fake, "incident-svc")["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "")
         flags = self._migration_env(fake, "geo-svc")
         self.assertEqual(flags["GEO_KAFKA_ENABLED"], "false")
-        self.assertNotIn("GEO_FLYWAY_LOCATIONS", flags)
+        self.assertEqual(flags["GEO_FLYWAY_LOCATIONS"], "classpath:db/migration,classpath:db/seed")  # QA seeds by default
         topics = self._manifests(fake, "ConfigMap", "notification-svc-env")[0]["data"]["NOTIFICATION_KAFKA_TOPICS"]
         self.assertIn(",qa.sumak.incident.incident-status-changed.v1", topics)
         env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
@@ -804,6 +804,38 @@ class DeployTest(unittest.TestCase):
         text = " ".join(s or "" for _a, s, _e in fake.calls)
         for key in deploy.VOTE_TOKEN_KEYS:
             self.assertIn(key, text)
+
+
+    # -- engagement-svc and QA synthetic seeds (SCRUM-445)
+    def test_engagement_svc_is_registered_and_wired_like_its_siblings(self):
+        self.assertIn("engagement-svc", deploy.SERVICES)
+        self.assertEqual(deploy.SERVICE_KEY["engagement-svc"], "engagement")
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="engagement-svc,bff-admin")
+        data = self._manifests(fake, "ConfigMap", "engagement-svc-env")[0]["data"]
+        self.assertEqual(data["ENGAGEMENT_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_engagement?sslmode=require")
+        self.assertFalse([k for k in data if "KAFKA" in k or "OUTBOX" in k])
+        flags = self._migration_env(fake, "engagement-svc")
+        self.assertEqual(flags["ENGAGEMENT_GRPC_ENABLED"], "false")
+        self.assertEqual(flags["ENGAGEMENT_FLYWAY_LOCATIONS"], "classpath:db/migration,classpath:db/seed")
+        env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
+        self.assertEqual(env["BFF_ADMIN_ENGAGEMENT_GRPC_TARGET"], "dns:///engagement-svc-headless.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(env["BFF_ADMIN_VOTING_GRPC_TARGET"], "dns:///vote-eligibility-svc-headless.sumak-qa.svc.cluster.local:9090")
+        tokens = self._manifests(fake, "Secret", "bff-admin-secrets")[0]["data"]
+        self.assertEqual(tokens["BFF_ADMIN_ENGAGEMENT_GRPC_SERVICE_TOKEN"], "ZW5n")
+        self.assertIn("BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN", tokens)
+
+    def test_qa_seeds_synthetic_content_by_default_and_can_opt_out(self):
+        for key, comp in (("WORKS", "works-svc"), ("BUDGET", "budget-svc"), ("VOTE_ELIGIBILITY", "vote-eligibility-svc"),
+                          ("ENGAGEMENT", "engagement-svc"), ("GEO", "geo-svc")):
+            make_repo(self.root)
+            fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+            run(self.root, fake, only=comp)
+            self.assertEqual(self._migration_env(fake, comp)[key + "_FLYWAY_LOCATIONS"], "classpath:db/migration,classpath:db/seed")
+            fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+            run(self.root, fake, only=comp, settings={deploy.QA_SEED_SETTING: "false"})
+            self.assertNotIn(key + "_FLYWAY_LOCATIONS", self._migration_env(fake, comp))
 
 
 if __name__ == "__main__":

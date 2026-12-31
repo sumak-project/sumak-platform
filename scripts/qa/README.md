@@ -350,8 +350,8 @@ QA only: neither service is in the PROD inventory. Each step changes AWS or the 
    `rds-core-qa/geo-*`). No new node, database instance or ingress rule.
 2. `./sumak images qa` from a clean checkout of the promoted commit.
 3. `./sumak db-bootstrap qa`: `sumak_incident_write` and `sumak_geo` with postgis and their roles.
-4. `SUMAK_GEO_SYNTHETIC_SEED=true ./sumak deploy qa` with the usual QA variables. Without the seed flag no parish
-   exists and every reported incident is rejected. The seed is invented data.
+4. `./sumak deploy qa` with the usual QA variables. QA seeds synthetic content by default (see "QA synthetic seed"
+   below); the geo parishes are required, otherwise every reported incident is rejected.
 5. On an n8n host that already existed, reload the workflows (SCRUM-338 template) with the
    [in-place update](../../integration/n8n/README.md) after step 1. A newly created host already has them.
 
@@ -379,3 +379,20 @@ role (no IAM resource is created: Learner Lab roles are pre-provisioned; if the 
 answers PENDING, fail closed), so KMS HMAC can replace it later. The value is never printed or logged.
 
 Known gap: no Kafka or RabbitMQ settings are written (the services have no relay or consumer yet).
+
+## QA synthetic seed (SCRUM-445)
+
+`sumak deploy qa` enables the opt-in Flyway seed location (`<SERVICE>_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed`)
+on the migration Job of geo-svc, works-svc, budget-svc, vote-eligibility-svc and engagement-svc, so QA comes up with the
+content the citizen app shows (news, tracked works, budget classifier, vote content, parishes) after `qa-up`.
+The seeds are repeatable and idempotent (fixed ids, `ON CONFLICT DO NOTHING`): administrators edit the rows through the
+admin web and a later deploy never overwrites them. The data is invented. QA only: PROD and local defaults stay
+`classpath:db/migration`. Set `SUMAK_QA_SYNTHETIC_SEED=false` to deploy QA without it (`SUMAK_GEO_SYNTHETIC_SEED=true` still
+forces the parish seed). The migration Job also sets `SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS=repeatable:missing,*:future`.
+
+## engagement-svc in QA (SCRUM-445)
+
+Same path as its siblings: ECR repo `sumak/qa/engagement-svc` and secret owner `engagement` (Terraform, apply needs approval),
+`sumak images qa`, `sumak db-bootstrap qa`, `sumak deploy qa` (`ENGAGEMENT_GRPC_SERVICE_TOKEN` generated in
+`grpc-service-tokens`, copied to bff-admin as `BFF_ADMIN_ENGAGEMENT_GRPC_SERVICE_TOKEN`; bff-admin also gets the
+`BFF_ADMIN_ENGAGEMENT_GRPC_TARGET` and `BFF_ADMIN_VOTING_GRPC_*` target and token). The service has no Kafka relay.
