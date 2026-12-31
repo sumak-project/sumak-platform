@@ -71,8 +71,7 @@ class NewsPersistenceIT {
     var published = catalog.list(Optional.of(NewsStatus.PUBLISHED), 10, 0);
     assertThat(published).hasSizeGreaterThanOrEqualTo(5);
     // Other tests add articles; the seed article is addressed by its fixed id.
-    var first =
-        catalog.find(UUID.fromString("f2000000-0000-4000-8000-000000000001")).orElseThrow();
+    var first = catalog.find(UUID.fromString("f2000000-0000-4000-8000-000000000001")).orElseThrow();
     assertThat(first.content().title().es()).contains("Agua Potable");
     assertThat(first.content().title().ki()).isNotBlank();
     assertThat(first.content().icon()).isEqualTo("drop");
