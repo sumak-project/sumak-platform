@@ -9,6 +9,8 @@ import ec.gob.sumak.voteeligibility.application.port.BallotRejectedException;
 import ec.gob.sumak.voteeligibility.application.port.BallotUnavailableException;
 import ec.gob.sumak.voteeligibility.application.port.VoteStoreException;
 import ec.gob.sumak.voteeligibility.domain.InvalidVoteProcessException;
+import ec.gob.sumak.voteeligibility.domain.OptionNotFoundException;
+import ec.gob.sumak.voteeligibility.domain.VoteProcessNotOpenException;
 import ec.gob.sumak.voteeligibility.domain.VoteProcessStateException;
 import io.grpc.Status.Code;
 import io.grpc.StatusRuntimeException;
@@ -28,6 +30,9 @@ final class GrpcErrorMapper {
       case IdempotencyConflictException conflict ->
           status(Code.FAILED_PRECONDITION, "IDEMPOTENCY_CONFLICT");
       case VoteProcessNotFoundException missing -> status(Code.NOT_FOUND, "PROCESS_NOT_FOUND");
+      case OptionNotFoundException missing -> status(Code.NOT_FOUND, "OPTION_NOT_FOUND");
+      case VoteProcessNotOpenException state ->
+          status(Code.FAILED_PRECONDITION, "PROCESS_NOT_OPEN");
       case VoteProcessStateException state -> status(Code.FAILED_PRECONDITION, "PROCESS_NOT_DRAFT");
       case VersionConflictException version -> status(Code.ABORTED, "VERSION_CONFLICT");
       case BallotRejectedException rejected ->

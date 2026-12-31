@@ -94,6 +94,14 @@ sumak:
         target: ${BFF_ADMIN_MEDIA_GRPC_TARGET:localhost:9097}
         query-deadline: ${BFF_ADMIN_MEDIA_GRPC_QUERY_DEADLINE:PT2S}
         command-deadline: ${BFF_ADMIN_MEDIA_GRPC_COMMAND_DEADLINE:PT5S}
+    # Service token of vote-eligibility-svc; the BFF checks the caller role itself (VotingAdminGate).
+    # Optional: without a token the voting operations answer UNAVAILABLE.
+    voting:
+      grpc:
+        target: ${BFF_ADMIN_VOTING_GRPC_TARGET:localhost:9098}
+        service-token: ${BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN:}
+        query-deadline: ${BFF_ADMIN_VOTING_GRPC_QUERY_DEADLINE:PT2S}
+        command-deadline: ${BFF_ADMIN_VOTING_GRPC_COMMAND_DEADLINE:PT5S}
     graphql:
       max-depth: ${BFF_ADMIN_GRAPHQL_MAX_DEPTH:8}
       max-complexity: ${BFF_ADMIN_GRAPHQL_MAX_COMPLEXITY:2000}

@@ -33,6 +33,7 @@ public final class VoteProcess {
   private final Instant updatedAt;
   private final long rowVersion;
   private final String snapshotHash;
+  private final ProcessText text;
 
   @SuppressWarnings("java:S107") // one parameter per stored column
   private VoteProcess(
@@ -48,7 +49,8 @@ public final class VoteProcess {
       Instant createdAt,
       Instant updatedAt,
       long rowVersion,
-      String snapshotHash) {
+      String snapshotHash,
+      ProcessText text) {
     this.id = Objects.requireNonNull(id, "id");
     this.title = Checks.text(title, "title", MAX_TITLE);
     this.opensAt = Objects.requireNonNull(opensAt, "opensAt");
@@ -68,6 +70,7 @@ public final class VoteProcess {
     }
     this.rowVersion = rowVersion;
     this.snapshotHash = checkedHash(snapshotHash, status);
+    this.text = Objects.requireNonNull(text, "text");
   }
 
   private static String checkedHash(String hash, VoteProcessStatus status) {
@@ -110,6 +113,32 @@ public final class VoteProcess {
       UUID territoryVersionRef,
       List<VoteOption> options,
       Instant now) {
+    return draft(
+        id,
+        title,
+        opensAt,
+        closesAt,
+        ruleRef,
+        protocolVersion,
+        territoryVersionRef,
+        options,
+        ProcessText.NONE,
+        now);
+  }
+
+  /** A new process in DRAFT with its presentation text. */
+  @SuppressWarnings("java:S107") // the creation command carries these fields
+  public static VoteProcess draft(
+      UUID id,
+      String title,
+      Instant opensAt,
+      Instant closesAt,
+      UUID ruleRef,
+      String protocolVersion,
+      UUID territoryVersionRef,
+      List<VoteOption> options,
+      ProcessText text,
+      Instant now) {
     return new VoteProcess(
         id,
         title,
@@ -123,7 +152,8 @@ public final class VoteProcess {
         now,
         now,
         1L,
-        null);
+        null,
+        text);
   }
 
   @SuppressWarnings("java:S107") // one parameter per stored column
@@ -141,6 +171,39 @@ public final class VoteProcess {
       Instant updatedAt,
       long rowVersion,
       String snapshotHash) {
+    return restore(
+        id,
+        title,
+        opensAt,
+        closesAt,
+        status,
+        ruleRef,
+        protocolVersion,
+        territoryVersionRef,
+        options,
+        createdAt,
+        updatedAt,
+        rowVersion,
+        snapshotHash,
+        ProcessText.NONE);
+  }
+
+  @SuppressWarnings("java:S107") // one parameter per stored column
+  public static VoteProcess restore(
+      UUID id,
+      String title,
+      Instant opensAt,
+      Instant closesAt,
+      VoteProcessStatus status,
+      UUID ruleRef,
+      String protocolVersion,
+      UUID territoryVersionRef,
+      List<VoteOption> options,
+      Instant createdAt,
+      Instant updatedAt,
+      long rowVersion,
+      String snapshotHash,
+      ProcessText text) {
     return new VoteProcess(
         id,
         title,
@@ -154,7 +217,8 @@ public final class VoteProcess {
         createdAt,
         updatedAt,
         rowVersion,
-        snapshotHash);
+        snapshotHash,
+        text);
   }
 
   /**
@@ -180,7 +244,82 @@ public final class VoteProcess {
         createdAt,
         now,
         rowVersion + 1,
-        snapshotHash);
+        snapshotHash,
+        text);
+  }
+
+  /** Closes an OPEN process: status CLOSED and the row version incremented. */
+  public VoteProcess close(Instant now) {
+    Objects.requireNonNull(now, "now");
+    if (status != VoteProcessStatus.OPEN) {
+      throw new VoteProcessNotOpenException("only an OPEN process can be closed");
+    }
+    return copy(title, opensAt, closesAt, VoteProcessStatus.CLOSED, options, text, now);
+  }
+
+  /** Replaces the title, window and presentation text of a DRAFT process. */
+  public VoteProcess revise(
+      String newTitle, Instant newOpensAt, Instant newClosesAt, ProcessText newText, Instant now) {
+    requireDraft();
+    return copy(newTitle, newOpensAt, newClosesAt, status, options, newText, now);
+  }
+
+  /** Adds an option to a DRAFT process; a repeated program reference is invalid. */
+  public VoteProcess withOption(VoteOption option, Instant now) {
+    requireDraft();
+    var all = new java.util.ArrayList<>(options);
+    all.add(Objects.requireNonNull(option, "option"));
+    return copy(title, opensAt, closesAt, status, all, text, now);
+  }
+
+  /** Replaces one option of a DRAFT process with its revised form. */
+  public VoteProcess withOptionReplaced(VoteOption revised, Instant now) {
+    requireDraft();
+    if (options.stream().noneMatch(o -> o.id().equals(revised.id()))) {
+      throw new OptionNotFoundException();
+    }
+    var all = options.stream().map(o -> o.id().equals(revised.id()) ? revised : o).toList();
+    return copy(title, opensAt, closesAt, status, all, text, now);
+  }
+
+  public Optional<VoteOption> option(UUID optionId) {
+    return options.stream().filter(o -> o.id().equals(optionId)).findFirst();
+  }
+
+  public ProcessText text() {
+    return text;
+  }
+
+  private void requireDraft() {
+    if (status != VoteProcessStatus.DRAFT) {
+      throw new VoteProcessStateException("only a DRAFT process can be edited");
+    }
+  }
+
+  @SuppressWarnings("java:S107") // internal copy with the changed parts
+  private VoteProcess copy(
+      String newTitle,
+      Instant newOpensAt,
+      Instant newClosesAt,
+      VoteProcessStatus newStatus,
+      List<VoteOption> newOptions,
+      ProcessText newText,
+      Instant now) {
+    return new VoteProcess(
+        id,
+        newTitle,
+        newOpensAt,
+        newClosesAt,
+        newStatus,
+        ruleRef,
+        protocolVersion,
+        territoryVersionRef,
+        newOptions,
+        createdAt,
+        now,
+        rowVersion + 1,
+        snapshotHash,
+        newText);
   }
 
   public Optional<String> snapshotHash() {

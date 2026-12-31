@@ -34,6 +34,31 @@ service VoteProcessAdmin {
   //                                          the process stays DRAFT and the same command can be retried.
   // The eligibility snapshot is a documented stub until the registry-svc integration (ADR-0025).
   rpc OpenVoteProcess(OpenVoteProcessRequest) returns (OpenVoteProcessResponse);
+
+  // Lists vote processes with their content (SCRUM-438), newest opening first. status is optional: empty
+  // returns every status; otherwise DRAFT, OPEN or CLOSED (anything else is INVALID_ARGUMENT INVALID_REQUEST).
+  // Who may see DRAFT processes is decided by the caller (bff-admin); this service trusts its credential.
+  rpc ListVoteProcesses(ListVoteProcessesRequest) returns (ListVoteProcessesResponse);
+
+  // Reads one process with its options and projects. NOT_FOUND PROCESS_NOT_FOUND for an unknown id.
+  rpc GetVoteProcess(GetVoteProcessRequest) returns (VoteProcessView);
+
+  // Closes an OPEN process (SCRUM-438). Idempotent by command_id. Errors: PROCESS_NOT_FOUND, VERSION_CONFLICT
+  // (ABORTED), FAILED_PRECONDITION PROCESS_NOT_OPEN when the process is not OPEN. Writes VoteProcessClosed
+  // to the outbox in the same transaction.
+  rpc CloseVoteProcess(CloseVoteProcessRequest) returns (VoteProcessCommandResponse);
+
+  // Replaces the title, window and presentation text of a DRAFT process. Same errors as CloseVoteProcess,
+  // with FAILED_PRECONDITION PROCESS_NOT_DRAFT for a process that is not DRAFT. Idempotent by command_id.
+  rpc UpdateVoteProcess(UpdateVoteProcessRequest) returns (VoteProcessCommandResponse);
+
+  // Adds an option (program) with its presentation content and projects to a DRAFT process. A program_ref
+  // already present is INVALID_ARGUMENT INVALID_REQUEST. Idempotent by command_id. Returns the new option id.
+  rpc AddVoteOption(AddVoteOptionRequest) returns (VoteOptionCommandResponse);
+
+  // Replaces the editable content of an option of a DRAFT process, including its complete list of projects
+  // (an empty list removes them). NOT_FOUND OPTION_NOT_FOUND for an unknown option. Idempotent by command_id.
+  rpc UpdateVoteOption(UpdateVoteOptionRequest) returns (VoteOptionCommandResponse);
 }
 
 message VoteOptionInput {
@@ -43,6 +68,46 @@ message VoteOptionInput {
   string parish_ref = 2;
   // Label shown to citizens, 1 to 200 characters.
   string display_label = 3;
+  // Presentation content entered by administrators (SCRUM-438); all optional.
+  OptionContent content = 4;
+  // Position in the list, 0 or more; ties keep creation order.
+  int32 position = 5;
+  // Projects listed under the option, at most 50; their ids are assigned by the service.
+  repeated VoteProjectInput projects = 6;
+}
+
+// Presentation content of an option (program card). Texts are Spanish with an optional Kichwa translation.
+message OptionContent {
+  // Kichwa label, 1 to 200 characters when present.
+  string label_ki = 1;
+  // Up to 2000 characters each.
+  string description_es = 2;
+  string description_ki = 3;
+  // Icon token of the citizen app (a-z, 0-9, _ or -; 1 to 40 characters); empty when none.
+  string icon = 4;
+  // BLUE, PINK, TEAL, GREEN, ORANGE or PURPLE; empty when none.
+  string tint = 5;
+  // Length of the audio explanation in seconds, 0 to 3600; 0 means no audio.
+  int32 audio_seconds = 6;
+}
+
+message VoteProjectInput {
+  // Spanish name, 1 to 200 characters.
+  string name_es = 1;
+  string name_ki = 2;
+  // Planned duration, positive with one decimal, as a decimal string (for example "1.5").
+  string duration_value = 3;
+  // MONTHS or WEEKS.
+  string duration_unit = 4;
+  // Planned cost in USD, not negative, two decimals, as a decimal string.
+  string cost_usd = 5;
+}
+
+// Optional presentation text of a process; Kichwa title and the Spanish and Kichwa descriptions.
+message ProcessContent {
+  string title_ki = 1;
+  string description_es = 2;
+  string description_ki = 3;
 }
 
 message CreateVoteProcessRequest {
@@ -61,6 +126,8 @@ message CreateVoteProcessRequest {
   string territory_version_ref = 7;
   // At least one; every option is created enabled.
   repeated VoteOptionInput options = 8;
+  // Presentation text of the process (SCRUM-438); optional.
+  ProcessContent content = 9;
 }
 
 message CreateVoteProcessResponse {
@@ -86,4 +153,98 @@ message OpenVoteProcessResponse {
   int64 row_version = 3;
   // Lowercase hexadecimal SHA-256 of the snapshot installed in the urna (64 characters).
   string snapshot_hash = 4;
+}
+
+message ListVoteProcessesRequest {
+  // DRAFT, OPEN or CLOSED; empty for all.
+  string status = 1;
+}
+
+message ListVoteProcessesResponse {
+  repeated VoteProcessView processes = 1;
+}
+
+message GetVoteProcessRequest {
+  string process_id = 1;
+}
+
+message VoteProjectView {
+  string project_id = 1;
+  string name_es = 2;
+  string name_ki = 3;
+  string duration_value = 4;
+  string duration_unit = 5;
+  string cost_usd = 6;
+}
+
+message VoteOptionView {
+  string option_id = 1;
+  string program_ref = 2;
+  string parish_ref = 3;
+  string display_label = 4;
+  bool enabled = 5;
+  int32 position = 6;
+  OptionContent content = 7;
+  repeated VoteProjectView projects = 8;
+}
+
+message VoteProcessView {
+  string process_id = 1;
+  string title = 2;
+  ProcessContent content = 3;
+  google.protobuf.Timestamp opens_at = 4;
+  google.protobuf.Timestamp closes_at = 5;
+  string status = 6;
+  int64 row_version = 7;
+  repeated VoteOptionView options = 8;
+}
+
+message CloseVoteProcessRequest {
+  string command_id = 1;
+  string process_id = 2;
+  int64 expected_version = 3;
+}
+
+message UpdateVoteProcessRequest {
+  string command_id = 1;
+  string process_id = 2;
+  int64 expected_version = 3;
+  string title = 4;
+  google.protobuf.Timestamp opens_at = 5;
+  google.protobuf.Timestamp closes_at = 6;
+  ProcessContent content = 7;
+}
+
+message VoteProcessCommandResponse {
+  string process_id = 1;
+  string status = 2;
+  int64 row_version = 3;
+}
+
+message AddVoteOptionRequest {
+  string command_id = 1;
+  string process_id = 2;
+  int64 expected_version = 3;
+  VoteOptionInput option = 4;
+}
+
+message UpdateVoteOptionRequest {
+  string command_id = 1;
+  string process_id = 2;
+  string option_id = 3;
+  int64 expected_version = 4;
+  string parish_ref = 5;
+  string display_label = 6;
+  bool enabled = 7;
+  int32 position = 8;
+  OptionContent content = 9;
+  // The complete new list of projects.
+  repeated VoteProjectInput projects = 10;
+}
+
+message VoteOptionCommandResponse {
+  string process_id = 1;
+  string option_id = 2;
+  string status = 3;
+  int64 row_version = 4;
 }
