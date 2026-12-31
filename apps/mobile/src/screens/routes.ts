@@ -4,6 +4,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'news' }
   | { name: 'profile' }
+  | { name: 'newsDetail'; articleId: string }
   | { name: 'report' }
   | { name: 'list' }
   | { name: 'detail'; incidentId: string; from: 'home' | 'list' }
@@ -28,6 +29,8 @@ export const backFrom = (route: Route): Route => {
       return route.from === 'list' ? { name: 'list' } : { name: 'home' };
     case 'vote':
       return route.from === 'votes' ? { name: 'votes' } : { name: 'home' };
+    case 'newsDetail':
+      return { name: 'news' };
     case 'program':
     case 'confirm':
       return { name: 'vote', from: 'home' };
@@ -40,6 +43,7 @@ const TITLES: Record<Route['name'], TranslationKey> = {
   home: 'nav_home',
   news: 'nav_news',
   profile: 'nav_profile',
+  newsDetail: 'news_detail_title',
   report: 'nav_report',
   list: 'nav_my_incidents',
   detail: 'nav_incident',

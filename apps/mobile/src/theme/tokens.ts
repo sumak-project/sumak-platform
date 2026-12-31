@@ -54,6 +54,7 @@ export const palette = {
   tintPurple: '#E3C4EC',
   teal: '#0E8A94',
   disabled: '#8A9BB0',
+  plum: '#A03060',
 } as const;
 
 export interface ThemeColors {
@@ -107,6 +108,8 @@ export interface ThemeColors {
   /** Third priority color and disabled-button fill. */
   teal: string;
   disabled: string;
+  /** Second activity tile (reports) and its dark variant. */
+  plum: string;
 }
 
 export const themes: Record<'light' | 'dark', ThemeColors> = {
@@ -154,6 +157,7 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     tintPurple: palette.tintPurple,
     teal: palette.teal,
     disabled: palette.disabled,
+    plum: palette.plum,
   },
   dark: {
     bg: '#0c1118',
@@ -199,6 +203,7 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     tintPurple: '#34213d',
     teal: palette.teal300,
     disabled: '#4a5568',
+    plum: '#d98aa8',
   },
 };
 
@@ -216,6 +221,9 @@ export const navHeight = 64;
 export const navCircleSize = 56;
 export const navLift = 8;
 export const contentMax = 560;
+/** Profile avatar diameter and the height of the news picture placeholder. */
+export const avatarSize = 96;
+export const heroHeight = 180;
 
 export type ThemeName = 'system' | 'light' | 'dark';
 export type TextSize = 'sm' | 'md' | 'lg' | 'xl';

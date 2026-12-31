@@ -33,6 +33,11 @@ describe('routes (SCRUM-429)', () => {
     expect(isMainRoute({ name: 'program', programId: 'roads' })).toBe(false);
   });
 
+  it('opens a news article from the list and returns to it (SCRUM-431)', () => {
+    expect(backFrom({ name: 'newsDetail', articleId: 'water' })).toEqual({ name: 'news' });
+    expect(isMainRoute({ name: 'newsDetail', articleId: 'water' })).toBe(false);
+  });
+
   it('maps each tab to its route', () => {
     expect(routeForTab('news')).toEqual({ name: 'news' });
     expect(routeForTab('home')).toEqual({ name: 'home' });
@@ -41,7 +46,7 @@ describe('routes (SCRUM-429)', () => {
 
   it('has a translated title for every route', () => {
     const routes: Route[] = [
-      { name: 'home' }, { name: 'news' }, { name: 'profile' }, { name: 'report' }, { name: 'list' },
+      { name: 'home' }, { name: 'news' }, { name: 'profile' }, { name: 'newsDetail', articleId: 'water' }, { name: 'report' }, { name: 'list' },
       { name: 'detail', incidentId: 'x', from: 'home' },
       { name: 'votes' }, { name: 'vote', from: 'home' }, { name: 'program', programId: 'roads' }, { name: 'confirm' }, { name: 'thanks' },
     ];
