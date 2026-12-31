@@ -31,8 +31,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class WorksPublicationIT {
   // The tracking seed also publishes works; the draft seed works 1 and 2 live in this parish.
-  private static final UUID DRAFT_PARISH =
-      UUID.fromString("d1000000-0000-4000-8000-000000000001");
+  private static final UUID DRAFT_PARISH = UUID.fromString("d1000000-0000-4000-8000-000000000001");
   private static PostgreSQLContainer<?> postgres;
   private static JdbcTemplate jdbc;
   private static PostgresWorkStore works;
