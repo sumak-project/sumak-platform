@@ -12,12 +12,14 @@ interface ButtonProps {
   icon?: IconName;
   loading?: boolean;
   disabled?: boolean;
+  /** Reference-design call to action: deep-navy block with a larger radius. */
+  brand?: boolean;
 }
 
-export function Button({ title, onPress, variant = 'primary', icon, loading, disabled }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', icon, loading, disabled, brand }: ButtonProps) {
   const { colors } = useTheme();
   const filled = variant === 'primary';
-  const foreground = filled ? colors.onPrimary : variant === 'link' ? colors.link : colors.primary;
+  const foreground = brand ? colors.onBrand : filled ? colors.onPrimary : variant === 'link' ? colors.link : colors.primary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -27,7 +29,8 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
       style={({ pressed }) => [
         styles.base,
         {
-          backgroundColor: filled ? colors.primary : 'transparent',
+          backgroundColor: brand ? colors.brandStrong : filled ? colors.primary : 'transparent',
+          borderRadius: brand ? radius.lg : radius.md,
           borderColor: variant === 'secondary' ? colors.borderStrong : 'transparent',
           opacity: disabled ? 0.55 : pressed ? 0.85 : 1,
         },
@@ -38,10 +41,10 @@ export function Button({ title, onPress, variant = 'primary', icon, loading, dis
       ) : (
         <View style={styles.row}>
           {icon && <Icon name={icon} color={foreground} />}
-          <Typography variant="body" tone={filled ? 'onPrimary' : 'primary'}
+          <Typography variant="body" tone={filled && !brand ? 'onPrimary' : 'primary'}
             style={variant === 'link'
               ? { color: foreground, fontWeight: '500', textDecorationLine: 'underline' }
-              : { fontWeight: '600' }}>
+              : { fontWeight: '600', ...(brand ? { color: foreground } : {}) }}>
             {title}
           </Typography>
         </View>

@@ -11,16 +11,21 @@ export function OptionList<T extends string>({
   value,
   options,
   onChange,
+  reference,
 }: {
   label: string;
   value: T | null;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  /** Reference-design label: bold, sentence case. */
+  reference?: boolean;
 }) {
   const { colors } = useTheme();
   return (
     <View accessibilityRole="radiogroup" style={{ gap: space[1] }}>
-      <Typography variant="label" tone="muted">{label}</Typography>
+      {reference
+        ? <Typography variant="body" style={{ fontWeight: '700' }}>{label}</Typography>
+        : <Typography variant="label" tone="muted">{label}</Typography>}
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -36,7 +41,7 @@ export function OptionList<T extends string>({
               paddingHorizontal: space[3],
               gap: space[2],
               borderWidth: 1,
-              borderRadius: radius.md,
+              borderRadius: reference ? radius.lg : radius.md,
               borderColor: selected ? colors.primary : colors.border,
               backgroundColor: selected ? colors.surfaceSunken : colors.surface,
             }}
