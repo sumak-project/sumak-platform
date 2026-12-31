@@ -75,3 +75,7 @@ bash -n ../../scripts/dev/build-apk.sh
 ```
 
 `npm test` (Vitest) covers pure logic including raw-values guard, i18n fallback/placeholders/key parity, preferences parsing, citizen authorization and Telegram link allow-list. Record actual results. No QA APK build or distribution is claimed; component/e2e tests, real-device run, and WCAG audit are `NOT_RUN` unless separately evidenced.
+
+## Entry sequence and app bar (SCRUM-435)
+
+Before sign-in the app shows the splash, then the biometric screen, then the password login (`src/screens/entry.ts` is the tested stage machine). The biometric screen is visual only: there is no native biometric module, so the sensor and the button fall through to the password login. The app bar (menu or back, SUMAK logo, "Pedro Moncayo", ES/Kichwa pill, logout) opens the preferences from the menu button; on the password login the preferences stay reachable through the gear icon. Password recovery has no backend yet and shows a notice.

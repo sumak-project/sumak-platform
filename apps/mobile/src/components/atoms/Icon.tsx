@@ -57,6 +57,8 @@ const GLYPHS = {
   camera: 'camera-outline',
   locate: 'locate-outline',
   pin: 'location-sharp',
+  menu: 'menu',
+  fingerprint: 'finger-print',
 } as const;
 
 export type IconName = keyof typeof GLYPHS;

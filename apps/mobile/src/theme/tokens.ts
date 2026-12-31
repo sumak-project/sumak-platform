@@ -58,6 +58,9 @@ export const palette = {
   crimson: '#C2185B',
   indigo: '#4F46E5',
   indigoSoft: '#C7C2F0',
+  // Entry sequence (SCRUM-435)
+  splashTrack: 'rgba(255, 255, 255, 0.35)',
+  splashSoft: 'rgba(255, 255, 255, 0.85)',
 } as const;
 
 export interface ThemeColors {
@@ -118,6 +121,11 @@ export interface ThemeColors {
   /** Presupuesto de Arrastre accents (reference design). */
   indigo: string;
   indigoSoft: string;
+  /** Splash screen: always the brand navy with white text, in every theme. */
+  splash: string;
+  onSplash: string;
+  onSplashSoft: string;
+  splashTrack: string;
 }
 
 export const themes: Record<'light' | 'dark', ThemeColors> = {
@@ -169,6 +177,10 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     crimson: palette.crimson,
     indigo: palette.indigo,
     indigoSoft: palette.indigoSoft,
+    splash: palette.brand,
+    onSplash: palette.white,
+    onSplashSoft: palette.splashSoft,
+    splashTrack: palette.splashTrack,
   },
   dark: {
     bg: '#0c1118',
@@ -218,22 +230,36 @@ export const themes: Record<'light' | 'dark', ThemeColors> = {
     crimson: '#f06292',
     indigo: '#a5a0f5',
     indigoSoft: '#3a3668',
+    splash: palette.brand,
+    onSplash: palette.white,
+    onSplashSoft: palette.splashSoft,
+    splashTrack: palette.splashTrack,
   },
 };
 
 /** Font sizes in dp before the user's text-size preference. */
-export const fontSize = { '2xs': 11, xs: 12, sm: 13, md: 15, lg: 17, xl: 22, '2xl': 28 } as const;
+export const fontSize = { '2xs': 11, xs: 12, sm: 13, md: 15, lg: 17, xl: 22, '2xl': 28, '3xl': 34, '4xl': 44 } as const;
 export type FontSize = keyof typeof fontSize;
 
-export const weight = { regular: '400', medium: '500', semibold: '600' } as const;
+export const weight = { regular: '400', medium: '500', semibold: '600', bold: '700' } as const;
 export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48, 8: 64 } as const;
-export const radius = { sm: 6, md: 10, lg: 14, xl: 24, pill: 999 } as const;
+export const radius = { sm: 6, md: 10, lg: 14, xl: 24, xxl: 32, pill: 999 } as const;
 /** Minimum touch target (Android guideline is 48dp). */
 export const controlHeight = 48;
 export const navHeight = 64;
 /** Bottom navigation circle diameter and the lift of the active item. */
 export const navCircleSize = 56;
 export const navLift = 8;
+/** Entry sequence (splash, biometric and password login) and app bar sizes. */
+export const entrySize = {
+  splashLogo: 176,
+  splashLogoRadius: 36,
+  splashBar: 120,
+  splashBarHeight: 4,
+  loginLogo: 120,
+  sensor: 112,
+  appBarLogo: 44,
+} as const;
 export const contentMax = 560;
 /** Profile avatar diameter and the height of the news picture placeholder. */
 export const avatarSize = 96;
