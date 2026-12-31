@@ -99,6 +99,7 @@ class LimitsAndSurfaceTest extends ComponentTest {
                     "myIncidents",
                     "reportIncident",
                     "parishes",
+                    "publicWorks",
                     "createUploadIntent",
                     "confirmMediaUpload",
                     "refreshUploadIntent")
