@@ -43,6 +43,7 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "parishes",
             "publishedBudgets",
             "works",
+            "publicWorks",
             "votingProcesses",
             "votingProcess");
     assertThat(schema.getMutationType().getFieldDefinitions())
@@ -64,6 +65,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "publishBudgetVersion",
             "closeFiscalYear",
             "publishWork",
+            "createWork",
+            "updateWork",
+            "updateWorkProgress",
             "registerPaymentVoucher",
             "createUploadIntent",
             "confirmMediaUpload",
@@ -104,6 +108,7 @@ class LimitsAndSurfaceTest extends ComponentTest {
                     "myIncidents",
                     "reportIncident",
                     "parishes",
+                    "publicWorks",
                     "votingProcesses",
                     "votingProcess",
                     "createUploadIntent",
