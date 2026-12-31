@@ -17,11 +17,15 @@ interface HomeScreenProps {
   accessToken: string;
   onReport: () => void;
   onMyIncidents: () => void;
+  /** The citizen already voted: the card button is grey and disabled. */
+  voted: boolean;
+  onVote: () => void;
+  onVotes: () => void;
   /** Held by the session: Telegram is offered once, not on every return to Home. */
   telegramOffered: React.MutableRefObject<boolean>;
 }
 
-export function HomeScreen({ accessToken, onReport, onMyIncidents, telegramOffered }: HomeScreenProps) {
+export function HomeScreen({ accessToken, onReport, onMyIncidents, voted, onVote, onVotes, telegramOffered }: HomeScreenProps) {
   const { t } = useI18n();
   const preview = isPreviewSession(accessToken);
   const { name } = identityOf(accessToken);
@@ -66,12 +70,13 @@ export function HomeScreen({ accessToken, onReport, onMyIncidents, telegramOffer
         chip={t('home_vote_chip')}
         title={t('home_vote_title')}
         description={t('home_vote_desc')}
-        actionLabel={t('home_vote_cta')}
-        onAction={comingSoon}
+        actionLabel={t(voted ? 'vote_already' : 'home_vote_cta')}
+        onAction={onVote}
+        disabled={voted}
       />
       {soon && <Notice tone="warning">{t('home_soon')}</Notice>}
       <Typography variant="title" accessibilityRole="header">{t('home_menu_title')}</Typography>
-      <ActionCard title={t('home_menu_vote')} subtitle={t('home_menu_vote_desc')} icon="ballot" tint="blue" onPress={comingSoon} />
+      <ActionCard title={t('home_menu_vote')} subtitle={t('home_menu_vote_desc')} icon="ballot" tint="blue" onPress={onVotes} />
       <ActionCard title={t('home_menu_tracking')} subtitle={t('home_menu_tracking_desc')} icon="chart" tint="lilac" onPress={comingSoon} />
       <ActionCard title={t('home_menu_damage')} subtitle={t('home_menu_damage_desc')} icon="wrench" tint="pink" onPress={onReport} />
       <ActionCard title={t('home_menu_informed')} subtitle={t('home_menu_informed_desc')} icon="megaphone" tint="grey" onPress={comingSoon} />

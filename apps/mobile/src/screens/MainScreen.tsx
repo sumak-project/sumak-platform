@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
+import { log } from '../api/log';
+import { StickyAction } from '../components/molecules/StickyAction';
 import { BottomNav } from '../components/organisms/BottomNav';
 import { SettingsSheet } from '../components/organisms/SettingsSheet';
 import { HomeScreen } from '../features/home/HomeScreen';
@@ -8,6 +10,14 @@ import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { IncidentDetailScreen } from '../features/incidents/IncidentDetailScreen';
 import { IncidentListScreen } from '../features/incidents/IncidentListScreen';
 import { ReportIncidentScreen } from '../features/incidents/ReportIncidentScreen';
+import { identityOf } from '../features/profile/identity';
+import { ConfirmVoteScreen } from '../features/voting/ConfirmVoteScreen';
+import { ProgramDetailScreen } from '../features/voting/ProgramDetailScreen';
+import { ThanksScreen } from '../features/voting/ThanksScreen';
+import { VoteScreen } from '../features/voting/VoteScreen';
+import { VotesListScreen } from '../features/voting/VotesListScreen';
+import { canSubmit, initialVoteState, voteReducer } from '../features/voting/votingLogic';
+import { createInMemoryVotingRepository } from '../features/voting/votingRepository';
 import { useI18n } from '../i18n/I18nContext';
 import { AppLayout } from '../templates/AppLayout';
 import { backFrom, isMainRoute, routeForTab, titleKey, type Route } from './routes';
@@ -24,7 +34,51 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   const telegramOffered = useRef(false);
   const atHome = route.name === 'home';
   const main = isMainRoute(route);
-  const goBack = useCallback(() => setRoute(backFrom), []);
+  // Mock voting adapter and the in-progress vote live for the whole session; nothing leaves the device.
+  const [repository] = useState(createInMemoryVotingRepository);
+  const [vote, dispatchVote] = useReducer(voteReducer, initialVoteState);
+  const [voteFailed, setVoteFailed] = useState(false);
+  const voted = repository.hasVoted();
+  const goBack = useCallback(() => {
+    if (route.name === 'confirm') dispatchVote({ type: 'back' });
+    setRoute(backFrom);
+  }, [route.name]);
+  const openVote = (from: 'home' | 'votes') => {
+    if (repository.hasVoted()) return;
+    log('INFO', { operation: 'vote_open', message: 'Vote flow opened' });
+    setRoute({ name: 'vote', from });
+  };
+  const reviewVote = () => {
+    if (!canSubmit(vote.picks)) return;
+    dispatchVote({ type: 'review' });
+    setVoteFailed(false);
+    setRoute({ name: 'confirm' });
+  };
+  const confirmVote = () => {
+    try {
+      repository.submitVote(vote.picks);
+    } catch {
+      setVoteFailed(true);
+      log('ERROR', { operation: 'vote_confirm', error_code: 'submit_failed', message: 'Vote could not be recorded' });
+      return;
+    }
+    dispatchVote({ type: 'confirm' });
+    setRoute({ name: 'thanks' });
+  };
+  const footer = (() => {
+    switch (route.name) {
+      case 'vote':
+        return <StickyAction label={t('vote_submit')} onPress={reviewVote} disabled={!canSubmit(vote.picks)} />;
+      case 'program':
+        return <StickyAction label={t('vote_back_to_vote')} onPress={goBack} />;
+      case 'confirm':
+        return <StickyAction label={t('vote_confirm_cta')} onPress={confirmVote} />;
+      case 'thanks':
+        return <StickyAction label={t('vote_thanks_cta')} onPress={() => setRoute({ name: 'home' })} />;
+      default:
+        return undefined;
+    }
+  })();
   const openIncident = (incidentId: string) =>
     setRoute((from) => ({ name: 'detail', incidentId, from: from.name === 'list' ? 'list' : 'home' }));
 
@@ -42,7 +96,9 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
     <AppLayout
       key={route.name}
       title={t(titleKey(route))}
-      onBack={main ? undefined : goBack}
+      onBack={main || route.name === 'thanks' ? undefined : goBack}
+      bare={route.name === 'thanks'}
+      footer={footer}
       bottomNav={isMainRoute(route) ? <BottomNav active={route.name} onSelect={(tab) => setRoute(routeForTab(tab))} /> : undefined}
       onSettings={() => setSettingsOpen(true)}
       onLogout={onLogout}
@@ -53,6 +109,9 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
           telegramOffered={telegramOffered}
           onReport={() => setRoute({ name: 'report' })}
           onMyIncidents={() => setRoute({ name: 'list' })}
+          voted={voted}
+          onVote={() => openVote('home')}
+          onVotes={() => setRoute({ name: 'votes' })}
         />
       )}
       {route.name === 'news' && <NewsScreen />}
@@ -62,6 +121,23 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
       {route.name === 'report' && <ReportIncidentScreen accessToken={accessToken} onOpenIncident={openIncident} />}
       {route.name === 'list' && <IncidentListScreen accessToken={accessToken} onOpenIncident={openIncident} />}
       {route.name === 'detail' && <IncidentDetailScreen accessToken={accessToken} incidentId={route.incidentId} />}
+      {route.name === 'votes' && <VotesListScreen repository={repository} voted={voted} onVote={() => openVote('votes')} />}
+      {route.name === 'vote' && (
+        <VoteScreen
+          repository={repository}
+          picks={vote.picks}
+          onToggle={(id) => dispatchVote({ type: 'toggle', id })}
+          onDetails={(programId) => setRoute({ name: 'program', programId })}
+        />
+      )}
+      {route.name === 'program' && (() => {
+        const program = repository.getProgram(route.programId);
+        return program ? <ProgramDetailScreen program={program} /> : null;
+      })()}
+      {route.name === 'confirm' && (
+        <ConfirmVoteScreen repository={repository} picks={vote.picks} name={identityOf(accessToken).name ?? t('profile_name_unknown')} failed={voteFailed} />
+      )}
+      {route.name === 'thanks' && <ThanksScreen />}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}
     </AppLayout>
   );
