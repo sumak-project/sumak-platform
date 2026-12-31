@@ -44,6 +44,7 @@ SERVICES: Tuple[Tuple[str, str, str], ...] = (
     ("vote_eligibility", "vote_eligibility", "vote-eligibility-svc"),
     ("ballot", "vote_ballot", "vote-ballot-svc"),  # urna store: its own database and roles, never shared
     ("vote_tally", "vote_tally", "vote-tally-svc"),
+    ("engagement", "engagement", "engagement-svc"),
 )
 # Created by the RDS master user: the migration role cannot create extensions.
 POSTGIS_PREFIXES = ("incident", "geo")

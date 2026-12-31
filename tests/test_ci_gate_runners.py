@@ -151,7 +151,7 @@ class LoadStressGateTests(GateCase):
 THIRTEEN_SERVICES = (
     "identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc",
     "geo-svc", "budget-svc", "works-svc", "media-svc", "registry-svc", "vote-eligibility-svc",
-    "vote-ballot-svc", "vote-tally-svc",
+    "vote-ballot-svc", "vote-tally-svc", "engagement-svc",
 )
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/promotion-integration-gate.yml"
 
@@ -193,7 +193,7 @@ class IntegrationGateScopeTests(GateCase):
         self.assertEqual(1, code)
         self.assertEqual("FAIL", document["status"])
         self.assertEqual("FAIL", document["components"]["registry-svc"]["status"])
-        self.assertEqual(12, sum(c["status"] == "PASS" for c in document["components"].values()))
+        self.assertEqual(13, sum(c["status"] == "PASS" for c in document["components"].values()))
 
 
 class IntegrationGateTests(GateCase):

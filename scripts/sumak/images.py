@@ -66,6 +66,7 @@ IMAGES = (
     ImageSpec("vote-eligibility-svc", "services/vote-eligibility-svc/Dockerfile"),
     ImageSpec("vote-ballot-svc", "services/vote-ballot-svc/Dockerfile"),
     ImageSpec("vote-tally-svc", "services/vote-tally-svc/Dockerfile"),
+    ImageSpec("engagement-svc", "services/engagement-svc/Dockerfile"),
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
     ImageSpec("kafka", "infra/images/kafka/Dockerfile", "infra/images/kafka"),
