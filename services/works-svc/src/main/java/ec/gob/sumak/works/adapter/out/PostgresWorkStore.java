@@ -103,12 +103,32 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
                  supervisor_name, phase, carryover, row_version)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               """,
-              draft.id(), p.cup(), draft.title(), p.titleKi(), p.description(), p.descriptionKi(),
-              p.programRef(), p.budgetLineRef(), draft.parishRef(), p.sectorRef(), p.sectorName(),
-              p.sectorNameKi(), p.categoryName(), p.categoryNameKi(), p.workType(),
-              p.fiscalYear(), p.plannedStart(), p.plannedEnd(), p.plannedAmount(),
-              p.physicalProgress(), p.financialProgress(), draft.status().name(),
-              p.supervisorName(), p.phase(), p.carryover(), draft.version());
+              draft.id(),
+              p.cup(),
+              draft.title(),
+              p.titleKi(),
+              p.description(),
+              p.descriptionKi(),
+              p.programRef(),
+              p.budgetLineRef(),
+              draft.parishRef(),
+              p.sectorRef(),
+              p.sectorName(),
+              p.sectorNameKi(),
+              p.categoryName(),
+              p.categoryNameKi(),
+              p.workType(),
+              p.fiscalYear(),
+              p.plannedStart(),
+              p.plannedEnd(),
+              p.plannedAmount(),
+              p.physicalProgress(),
+              p.financialProgress(),
+              draft.status().name(),
+              p.supervisorName(),
+              p.phase(),
+              p.carryover(),
+              draft.version());
           return history(draft.id(), null, draft.status().name(), "CREATED", actorRef);
         });
   }
@@ -130,15 +150,35 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
                   supervisor_name = ?, phase = ?, carryover = ?, row_version = ?, updated_at = now()
               WHERE id = ?
               """,
-              p.cup(), changed.title(), p.titleKi(), p.description(), p.descriptionKi(),
-              p.programRef(), p.budgetLineRef(), changed.parishRef(), p.sectorRef(),
-              p.sectorName(), p.sectorNameKi(), p.categoryName(), p.categoryNameKi(),
-              p.workType(), p.fiscalYear(), p.plannedStart(), p.plannedEnd(), p.plannedAmount(),
-              p.physicalProgress(), p.financialProgress(), changed.status().name(),
-              p.supervisorName(), p.phase(), p.carryover(), changed.version(), changed.id());
+              p.cup(),
+              changed.title(),
+              p.titleKi(),
+              p.description(),
+              p.descriptionKi(),
+              p.programRef(),
+              p.budgetLineRef(),
+              changed.parishRef(),
+              p.sectorRef(),
+              p.sectorName(),
+              p.sectorNameKi(),
+              p.categoryName(),
+              p.categoryNameKi(),
+              p.workType(),
+              p.fiscalYear(),
+              p.plannedStart(),
+              p.plannedEnd(),
+              p.plannedAmount(),
+              p.physicalProgress(),
+              p.financialProgress(),
+              changed.status().name(),
+              p.supervisorName(),
+              p.phase(),
+              p.carryover(),
+              changed.version(),
+              changed.id());
           if (previous.status() != changed.status()) {
-            history(changed.id(), previous.status().name(), changed.status().name(), reason,
-                actorRef);
+            history(
+                changed.id(), previous.status().name(), changed.status().name(), reason, actorRef);
           }
           return 1;
         });
@@ -166,7 +206,12 @@ public final class PostgresWorkStore implements WorkRepository, CommandLog, Publ
           (id, work_id, previous_status, new_status, reason, actor_ref, occurred_at)
         VALUES (?, ?, ?, ?, ?, ?, now())
         """,
-        UUID.randomUUID(), workId, previous, next, reason, actor);
+        UUID.randomUUID(),
+        workId,
+        previous,
+        next,
+        reason,
+        actor);
   }
 
   @Override

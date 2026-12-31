@@ -42,18 +42,38 @@ class ManageWorkServiceTest {
         null,
         parish,
         new WorkProfile(
-            cup, "Descripcion", null, null, program, line, null,
-            "Centro", null, "Vialidad", null, "ROAD", 2026, LocalDate.parse("2026-05-25"),
-            LocalDate.parse("2026-08-25"), new BigDecimal("22000.00"), BigDecimal.ZERO,
-            BigDecimal.ZERO, "Ing. Perez", 0, false));
+            cup,
+            "Descripcion",
+            null,
+            null,
+            program,
+            line,
+            null,
+            "Centro",
+            null,
+            "Vialidad",
+            null,
+            "ROAD",
+            2026,
+            LocalDate.parse("2026-05-25"),
+            LocalDate.parse("2026-08-25"),
+            new BigDecimal("22000.00"),
+            BigDecimal.ZERO,
+            BigDecimal.ZERO,
+            "Ing. Perez",
+            0,
+            false));
   }
 
   @Test
   void createStoresADraftAndEmitsOneFact() {
-    var result = service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
+    var result =
+        service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
 
     assertThat(store.works.get(result.workRef()).status()).isEqualTo(WorkStatus.DRAFT);
-    assertThat(store.changes).singleElement().satisfies(e -> assertThat(e.change()).isEqualTo("CREATED"));
+    assertThat(store.changes)
+        .singleElement()
+        .satisfies(e -> assertThat(e.change()).isEqualTo("CREATED"));
   }
 
   @Test
@@ -73,7 +93,8 @@ class ManageWorkServiceTest {
     service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
     assertThatThrownBy(
             () ->
-                service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global))
+                service.create(
+                    new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global))
         .isInstanceOf(DuplicateCupException.class);
   }
 
@@ -87,18 +108,21 @@ class ManageWorkServiceTest {
                     InstitutionalRole.WORKS_AND_FINANCE_ADMINISTRATOR,
                     "GEO:" + UUID.randomUUID())));
     assertThatThrownBy(
-            () -> service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), other))
+            () ->
+                service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), other))
         .isInstanceOf(ec.gob.sumak.works.application.port.CallerRejectedException.class);
     assertThat(store.works).isEmpty();
   }
 
   @Test
   void updateChecksTheExpectedVersion() {
-    var created = service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
+    var created =
+        service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
     assertThatThrownBy(
             () ->
                 service.update(
-                    new ManageWorkCommands.Update(UUID.randomUUID(), created.workRef(), 9, spec("C1")),
+                    new ManageWorkCommands.Update(
+                        UUID.randomUUID(), created.workRef(), 9, spec("C1")),
                     global))
         .isInstanceOf(StaleWorkVersionException.class);
     var updated =
@@ -110,7 +134,8 @@ class ManageWorkServiceTest {
 
   @Test
   void progressOnADraftIsRefusedAndOnAPublishedWorkMovesStatus() {
-    var created = service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
+    var created =
+        service.create(new ManageWorkCommands.Create(UUID.randomUUID(), spec("C1")), global);
     assertThatThrownBy(
             () ->
                 service.updateProgress(
@@ -119,13 +144,18 @@ class ManageWorkServiceTest {
                     global))
         .isInstanceOf(ec.gob.sumak.works.domain.WorkNotPublishedException.class);
 
-    var published = store.works.get(created.workRef()).publish(null, Instant.parse("2026-12-31T10:00:00Z"));
+    var published =
+        store.works.get(created.workRef()).publish(null, Instant.parse("2026-12-31T10:00:00Z"));
     store.works.put(published.id(), published);
     var result =
         service.updateProgress(
             new ManageWorkCommands.Progress(
-                UUID.randomUUID(), created.workRef(), published.version(),
-                new BigDecimal("45"), new BigDecimal("60"), 1),
+                UUID.randomUUID(),
+                created.workRef(),
+                published.version(),
+                new BigDecimal("45"),
+                new BigDecimal("60"),
+                1),
             global);
 
     assertThat(store.works.get(result.workRef()).status()).isEqualTo(WorkStatus.IN_PROGRESS);
@@ -137,7 +167,8 @@ class ManageWorkServiceTest {
     assertThatThrownBy(
             () ->
                 service.update(
-                    new ManageWorkCommands.Update(UUID.randomUUID(), UUID.randomUUID(), 1, spec("C1")),
+                    new ManageWorkCommands.Update(
+                        UUID.randomUUID(), UUID.randomUUID(), 1, spec("C1")),
                     global))
         .isInstanceOf(WorkNotFoundException.class);
   }

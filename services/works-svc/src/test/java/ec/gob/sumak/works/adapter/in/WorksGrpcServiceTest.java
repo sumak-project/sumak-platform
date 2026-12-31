@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.rpc.ErrorInfo;
 import ec.gob.sumak.contracts.works.v1.CreateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
+import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest;
 import ec.gob.sumak.contracts.works.v1.WorkInput;
-import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
 import ec.gob.sumak.support.BearerTokenInterceptor;
@@ -78,8 +78,7 @@ class WorksGrpcServiceTest {
             new PublishedWorksQueryService(store),
             new RegisterPaymentVoucherService(
                 store, vouchers, vouchers, store, Clock.systemUTC(), UUID::randomUUID),
-            new ManageWorkService(
-                store, store, store, store, Clock.systemUTC(), UUID::randomUUID),
+            new ManageWorkService(store, store, store, store, Clock.systemUTC(), UUID::randomUUID),
             otel.telemetry);
     var name = "works-" + UUID.randomUUID();
     server =

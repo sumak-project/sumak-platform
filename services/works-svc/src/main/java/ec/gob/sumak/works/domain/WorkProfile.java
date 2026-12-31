@@ -78,17 +78,51 @@ public record WorkProfile(
 
   WorkProfile withTitleKi(String newTitleKi) {
     return new WorkProfile(
-        cup, description, newTitleKi, descriptionKi, programRef, budgetLineRef, sectorRef,
-        sectorName, sectorNameKi, categoryName, categoryNameKi, workType, fiscalYear,
-        plannedStart, plannedEnd, plannedAmount, physicalProgress, financialProgress,
-        supervisorName, phase, carryover);
+        cup,
+        description,
+        newTitleKi,
+        descriptionKi,
+        programRef,
+        budgetLineRef,
+        sectorRef,
+        sectorName,
+        sectorNameKi,
+        categoryName,
+        categoryNameKi,
+        workType,
+        fiscalYear,
+        plannedStart,
+        plannedEnd,
+        plannedAmount,
+        physicalProgress,
+        financialProgress,
+        supervisorName,
+        phase,
+        carryover);
   }
 
   WorkProfile withProgress(BigDecimal physical, BigDecimal financial, int newPhase) {
     return new WorkProfile(
-        cup, description, titleKi, descriptionKi, programRef, budgetLineRef, sectorRef,
-        sectorName, sectorNameKi, categoryName, categoryNameKi, workType, fiscalYear,
-        plannedStart, plannedEnd, plannedAmount, physical, financial, supervisorName, newPhase,
+        cup,
+        description,
+        titleKi,
+        descriptionKi,
+        programRef,
+        budgetLineRef,
+        sectorRef,
+        sectorName,
+        sectorNameKi,
+        categoryName,
+        categoryNameKi,
+        workType,
+        fiscalYear,
+        plannedStart,
+        plannedEnd,
+        plannedAmount,
+        physical,
+        financial,
+        supervisorName,
+        newPhase,
         carryover);
   }
 

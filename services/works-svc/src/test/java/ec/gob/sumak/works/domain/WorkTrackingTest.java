@@ -62,10 +62,27 @@ class WorkTrackingTest {
     assertThatThrownBy(
             () ->
                 new WorkProfile(
-                    "C", "d", null, null, UUID.randomUUID(), UUID.randomUUID(), null, "s", null,
-                    "c", null, "ROAD", 2026, LocalDate.parse("2026-02-01"),
-                    LocalDate.parse("2026-01-01"), BigDecimal.ONE, BigDecimal.ZERO,
-                    BigDecimal.ZERO, "x", 0, false))
+                    "C",
+                    "d",
+                    null,
+                    null,
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    null,
+                    "s",
+                    null,
+                    "c",
+                    null,
+                    "ROAD",
+                    2026,
+                    LocalDate.parse("2026-02-01"),
+                    LocalDate.parse("2026-01-01"),
+                    BigDecimal.ONE,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    "x",
+                    0,
+                    false))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> profile("-1")).isInstanceOf(IllegalArgumentException.class);
   }

@@ -51,8 +51,7 @@ class WorkTrackingIT {
     var unit =
         new TransactionalUnitOfWork(
             new TransactionTemplate(new DataSourceTransactionManager(dataSource)));
-    manage =
-        new ManageWorkService(works, works, outbox, unit, Clock.systemUTC(), UUID::randomUUID);
+    manage = new ManageWorkService(works, works, outbox, unit, Clock.systemUTC(), UUID::randomUUID);
     publish = new PublishWorkService(works, works, outbox, unit, Clock.systemUTC());
   }
 
@@ -67,10 +66,27 @@ class WorkTrackingIT {
         "Ruray",
         UUID.randomUUID(),
         new WorkProfile(
-            cup, "Descripcion", null, null, UUID.randomUUID(), UUID.randomUUID(), null,
-            "Centro", null, "Vialidad", null, "ROADS", 2026, LocalDate.parse("2026-05-25"),
-            LocalDate.parse("2026-08-25"), new BigDecimal("22000.00"), BigDecimal.ZERO,
-            BigDecimal.ZERO, "Ing. Perez", 0, false));
+            cup,
+            "Descripcion",
+            null,
+            null,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            null,
+            "Centro",
+            null,
+            "Vialidad",
+            null,
+            "ROADS",
+            2026,
+            LocalDate.parse("2026-05-25"),
+            LocalDate.parse("2026-08-25"),
+            new BigDecimal("22000.00"),
+            BigDecimal.ZERO,
+            BigDecimal.ZERO,
+            "Ing. Perez",
+            0,
+            false));
   }
 
   @Test

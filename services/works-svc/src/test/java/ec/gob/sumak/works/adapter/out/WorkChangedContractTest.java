@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The stored WorkChanged payload and topic against {@code contracts/events/works-v1.asyncapi.yaml}. */
+/**
+ * The stored WorkChanged payload and topic against {@code contracts/events/works-v1.asyncapi.yaml}.
+ */
 class WorkChangedContractTest {
   private final ArrayList<Object[]> inserts = new ArrayList<>();
   private final PostgresOutboxStore store =
@@ -40,7 +42,8 @@ class WorkChangedContractTest {
             "IN_PROGRESS",
             new BigDecimal("45.00"),
             new BigDecimal("60.00")));
-    Map<?, ?> payload = JsonMapper.builder().build().readValue((String) inserts.getLast()[6], Map.class);
+    Map<?, ?> payload =
+        JsonMapper.builder().build().readValue((String) inserts.getLast()[6], Map.class);
     var contract = Files.readString(Path.of("../../contracts/events/works-v1.asyncapi.yaml"));
 
     assertThat(contract).contains("address: " + KafkaEventPublisher.CHANGED_TOPIC);

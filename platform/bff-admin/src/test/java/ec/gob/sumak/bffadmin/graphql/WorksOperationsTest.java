@@ -253,7 +253,8 @@ class WorksOperationsTest extends ComponentTest {
 
     assertThat(response.errors()).isEmpty();
     assertThat(response.data().get("publicWorks").toString())
-        .contains("remainingAmount=8800.00", "physicalProgress=45.0", "termMonths=3", "titleKi=null");
+        .contains(
+            "remainingAmount=8800.00", "physicalProgress=45.0", "termMonths=3", "titleKi=null");
     assertThat(WORKS_SERVER.calls().get(0).request()).isInstanceOf(WorksRequest.class);
   }
 
@@ -296,12 +297,18 @@ class WorksOperationsTest extends ComponentTest {
             Map.of(
                 "input",
                 Map.of(
-                    "workId", REF,
-                    "expectedVersion", 4,
-                    "commandId", Operations.COMMAND,
-                    "physicalProgress", 45.5,
-                    "financialProgress", 60,
-                    "phase", 1)));
+                    "workId",
+                    REF,
+                    "expectedVersion",
+                    4,
+                    "commandId",
+                    Operations.COMMAND,
+                    "physicalProgress",
+                    45.5,
+                    "financialProgress",
+                    60,
+                    "phase",
+                    1)));
 
     assertThat(response.errors()).isEmpty();
     var request =
@@ -316,8 +323,7 @@ class WorksOperationsTest extends ComponentTest {
   void createWorkRejectsMalformedInputBeforeTheBackendAndAnonymousCallers() {
     var bad = new java.util.HashMap<>(workInput());
     bad.put("parishRef", "nope");
-    var mutation =
-        "mutation($input: CreateWorkInput!) { createWork(input: $input) { workId } }";
+    var mutation = "mutation($input: CreateWorkInput!) { createWork(input: $input) { workId } }";
 
     var malformed =
         client.post(

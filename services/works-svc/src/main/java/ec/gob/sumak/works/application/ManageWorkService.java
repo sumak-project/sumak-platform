@@ -65,7 +65,8 @@ public final class ManageWorkService {
             throw new DuplicateCupException();
           }
           var work =
-              Work.create(ids.get(), spec.title(), spec.titleKi(), spec.parishRef(), spec.profile());
+              Work.create(
+                  ids.get(), spec.title(), spec.titleKi(), spec.parishRef(), spec.profile());
           works.insert(work, caller.accountRef());
           return finish(caller, CREATE, command.commandId(), digest, work, "CREATED");
         });

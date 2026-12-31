@@ -3,14 +3,14 @@ package ec.gob.sumak.works.adapter.in;
 import com.google.protobuf.Timestamp;
 import ec.gob.sumak.contracts.works.v1.CreateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.PublishWorkRequest;
-import ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest;
-import ec.gob.sumak.contracts.works.v1.UpdateWorkRequest;
-import ec.gob.sumak.contracts.works.v1.WorkChangeResponse;
-import ec.gob.sumak.contracts.works.v1.WorkInput;
 import ec.gob.sumak.contracts.works.v1.PublishWorkResponse;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherRequest;
 import ec.gob.sumak.contracts.works.v1.RegisterPaymentVoucherResponse;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest;
+import ec.gob.sumak.contracts.works.v1.UpdateWorkRequest;
 import ec.gob.sumak.contracts.works.v1.WorkCard;
+import ec.gob.sumak.contracts.works.v1.WorkChangeResponse;
+import ec.gob.sumak.contracts.works.v1.WorkInput;
 import ec.gob.sumak.contracts.works.v1.WorksRequest;
 import ec.gob.sumak.contracts.works.v1.WorksResponse;
 import ec.gob.sumak.contracts.works.v1.WorksServiceGrpc;
@@ -21,18 +21,18 @@ import ec.gob.sumak.works.application.AuthorizeWorksAccessService;
 import ec.gob.sumak.works.application.ManageWorkCommands;
 import ec.gob.sumak.works.application.ManageWorkService;
 import ec.gob.sumak.works.application.PublicationResult;
-import ec.gob.sumak.works.application.WorkSpec;
-import ec.gob.sumak.works.domain.WorkProfile;
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import ec.gob.sumak.works.application.PublishWorkCommand;
 import ec.gob.sumak.works.application.PublishWorkService;
 import ec.gob.sumak.works.application.PublishedWorksQueryService;
 import ec.gob.sumak.works.application.RegisterPaymentVoucherCommand;
 import ec.gob.sumak.works.application.RegisterPaymentVoucherService;
+import ec.gob.sumak.works.application.WorkSpec;
 import ec.gob.sumak.works.domain.Work;
+import ec.gob.sumak.works.domain.WorkProfile;
 import io.grpc.stub.StreamObserver;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -129,8 +129,7 @@ public final class WorksGrpcService extends WorksServiceGrpc.WorksServiceImplBas
         () -> {
           var caller = access.requirePublisher(BearerTokenInterceptor.ACCESS_TOKEN.get());
           var command =
-              new ManageWorkCommands.Create(
-                  uuid(request.getCommandId()), spec(request.getWork()));
+              new ManageWorkCommands.Create(uuid(request.getCommandId()), spec(request.getWork()));
           return change(management.create(command, caller));
         });
   }

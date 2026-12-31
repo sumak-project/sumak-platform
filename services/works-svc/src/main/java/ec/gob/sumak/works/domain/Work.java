@@ -45,8 +45,7 @@ public record Work(
     Objects.requireNonNull(profile, "profile");
     requireTitle(title);
     return new Work(
-        id, title, parishRef, WorkStatus.DRAFT, null, 0, 1, null,
-        profile.withTitleKi(titleKi));
+        id, title, parishRef, WorkStatus.DRAFT, null, 0, 1, null, profile.withTitleKi(titleKi));
   }
 
   /** Replaces the editable content; publication state is kept. */
@@ -54,8 +53,14 @@ public record Work(
     requireTitle(newTitle);
     Objects.requireNonNull(newProfile, "profile");
     return new Work(
-        id, newTitle, Objects.requireNonNull(newParish, "parishRef"), status, publishedAt,
-        publicationVersion, version + 1, incidentRef,
+        id,
+        newTitle,
+        Objects.requireNonNull(newParish, "parishRef"),
+        status,
+        publishedAt,
+        publicationVersion,
+        version + 1,
+        incidentRef,
         carryProgress(newProfile).withTitleKi(newTitleKi));
   }
 
@@ -63,7 +68,8 @@ public record Work(
   private WorkProfile carryProgress(WorkProfile edited) {
     return profile == null
         ? edited
-        : edited.withProgress(profile.physicalProgress(), profile.financialProgress(), profile.phase());
+        : edited.withProgress(
+            profile.physicalProgress(), profile.financialProgress(), profile.phase());
   }
 
   /**
@@ -83,13 +89,18 @@ public record Work(
     var nextStatus = status;
     if (status != WorkStatus.SUSPENDED) {
       nextStatus =
-          complete
-              ? WorkStatus.COMPLETED
-              : physical.signum() > 0 ? WorkStatus.IN_PROGRESS : status;
+          complete ? WorkStatus.COMPLETED : physical.signum() > 0 ? WorkStatus.IN_PROGRESS : status;
     }
     return new Work(
-        id, title, parishRef, nextStatus, publishedAt, publicationVersion, version + 1,
-        incidentRef, next);
+        id,
+        title,
+        parishRef,
+        nextStatus,
+        publishedAt,
+        publicationVersion,
+        version + 1,
+        incidentRef,
+        next);
   }
 
   private static void requireTitle(String value) {
