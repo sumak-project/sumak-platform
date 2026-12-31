@@ -2,6 +2,7 @@ package ec.gob.sumak.bffadmin.graphql;
 
 import ec.gob.sumak.bffadmin.support.FakeBudgetServer;
 import ec.gob.sumak.bffadmin.support.FakeConfigServer;
+import ec.gob.sumak.bffadmin.support.FakeEngagementServer;
 import ec.gob.sumak.bffadmin.support.FakeGeoServer;
 import ec.gob.sumak.bffadmin.support.FakeIdentityServer;
 import ec.gob.sumak.bffadmin.support.FakeIncidentServer;
@@ -32,6 +33,8 @@ abstract class ComponentTest {
   static final FakeWorksServer WORKS_SERVER = new FakeWorksServer();
   static final FakeMediaServer MEDIA = new FakeMediaServer();
   static final FakeVotingServer VOTING = new FakeVotingServer();
+  static final FakeEngagementServer ENGAGEMENT = new FakeEngagementServer();
+  static final String ENGAGEMENT_TOKEN = "synthetic-engagement-" + "service-token";
   static final String VOTING_TOKEN = "synthetic-voting-" + "service-token";
   static final String INCIDENT_TOKEN = "synthetic-incident-" + "service-token";
   static final String GEO_TOKEN = "synthetic-geo-" + "service-token";
@@ -64,6 +67,9 @@ abstract class ComponentTest {
     properties.add("sumak.bff-admin.voting.grpc.target", VOTING::target);
     properties.add("sumak.bff-admin.voting.grpc.service-token", () -> VOTING_TOKEN);
     properties.add("sumak.bff-admin.voting.grpc.query-deadline", () -> "PT1S");
+    properties.add("sumak.bff-admin.engagement.grpc.target", ENGAGEMENT::target);
+    properties.add("sumak.bff-admin.engagement.grpc.service-token", () -> ENGAGEMENT_TOKEN);
+    properties.add("sumak.bff-admin.engagement.grpc.query-deadline", () -> "PT1S");
     properties.add("sumak.bff-admin.oidc.issuer", () -> LocalIssuer.ISSUER);
     properties.add("sumak.bff-admin.oidc.audience", () -> LocalIssuer.AUDIENCE);
     properties.add("sumak.bff-admin.oidc.jwks-uri", () -> ISSUER.jwksUri().toString());
@@ -81,6 +87,7 @@ abstract class ComponentTest {
     WORKS_SERVER.reset();
     MEDIA.reset();
     VOTING.reset();
+    ENGAGEMENT.reset();
     client = new GraphQlTestClient(port);
   }
 }

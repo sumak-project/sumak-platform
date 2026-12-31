@@ -259,3 +259,12 @@ checks the caller itself: identity-svc must report the super administrator or th
 participation role with `GLOBAL` scope, otherwise `FORBIDDEN` before any backend call. Casting a vote is not part of this
 contract.
 
+## Engagement content: news (SCRUM-440)
+
+`engagement-v1.graphqls` exposes the administrator-authored news of the citizen app. Any authenticated caller reads
+PUBLISHED news with `news(pageSize, pageToken)` and `newsArticle(id)` (they use the published-only RPCs, so a draft or archived
+article is never returned). `managedNews(status, pageSize, pageToken)`, `managedNewsArticle(id)` and the mutations `createNews`,
+`updateNews`, `publishNews`, `archiveNews` first pass `EngagementAdminGate` (super administrator or social communication and
+citizen participation role with GLOBAL scope, as identity-svc reports them) because engagement-svc only trusts the service
+credential `BFF_ADMIN_ENGAGEMENT_GRPC_SERVICE_TOKEN` (empty: every news operation answers `UNAVAILABLE`). Spanish text is required
+and Kichwa optional per field. Parity with `engagement_service.proto` is enforced by `EngagementContractParityTest`.
