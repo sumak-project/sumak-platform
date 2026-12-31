@@ -18,9 +18,9 @@ export type Route =
   | { name: 'survey'; surveyId: string }
   | { name: 'surveyThanks' }
   | { name: 'tracking' }
-  | { name: 'trackingCategory'; categoryId: string }
+  | { name: 'trackingCategory'; categoryId: string; year: number }
   | { name: 'carryover' }
-  | { name: 'project'; projectId: string; categoryId?: string }
+  | { name: 'project'; projectId: string; categoryId?: string; year?: number }
   | { name: 'assemblies' };
 
 /** Main screens show the bottom navigation; inner screens show a back button instead. */
@@ -53,7 +53,7 @@ export const backFrom = (route: Route): Route => {
     case 'carryover':
       return { name: 'tracking' };
     case 'project':
-      return route.categoryId ? { name: 'trackingCategory', categoryId: route.categoryId } : { name: 'carryover' };
+      return route.categoryId && route.year !== undefined ? { name: 'trackingCategory', categoryId: route.categoryId, year: route.year } : { name: 'carryover' };
     case 'program':
     case 'confirm':
       return { name: 'vote', from: 'home' };

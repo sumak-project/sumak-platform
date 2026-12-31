@@ -6,23 +6,23 @@ import { Typography } from '../../components/atoms/Typography';
 import { useI18n } from '../../i18n/I18nContext';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { controlHeight, radius, space } from '../../theme/tokens';
-import { formatBudget } from './trackingLogic';
-import type { CategoryView, TrackingRepository } from './trackingRepository';
+import { categoriesOf, fiscalYears, formatBudget, pick } from './trackingLogic';
+import type { CategoryView, Project } from './trackingRepository';
 
 interface TrackingScreenProps {
-  repository: TrackingRepository;
-  onCategory: (categoryId: string) => void;
+  projects: ReadonlyArray<Project>;
+  onCategory: (categoryId: string, year: number) => void;
   onCarryover: () => void;
 }
 
 function CategoryCard({ category, onPress }: { category: CategoryView; onPress: () => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { colors } = useTheme();
   const count = t(category.projectCount === 1 ? 'tracking_projects_one' : 'tracking_projects_many', { n: category.projectCount });
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t(category.name)}. ${count}. ${t('tracking_progress')} ${category.progress}%`}
+      accessibilityLabel={`${pick(category.name, language)}. ${count}. ${t('tracking_progress')} ${category.progress}%`}
       onPress={onPress}
       style={({ pressed }) => ({
         backgroundColor: colors.surface,
@@ -36,7 +36,7 @@ function CategoryCard({ category, onPress }: { category: CategoryView; onPress: 
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
         <View style={{ flex: 1 }}>
-          <Typography variant="heading" tone="primary" style={{ fontWeight: '700' }}>{t(category.name)}</Typography>
+          <Typography variant="heading" tone="primary" style={{ fontWeight: '700' }}>{pick(category.name, language)}</Typography>
           <Typography variant="caption" tone="muted">{count}</Typography>
         </View>
         <Icon name="chevronRight" color={colors.textMuted} />
@@ -57,13 +57,13 @@ function CategoryCard({ category, onPress }: { category: CategoryView; onPress: 
 }
 
 /** Seguimiento de Proyectos: carryover tab, fiscal-year selector and one card per category. */
-export function TrackingScreen({ repository, onCategory, onCarryover }: TrackingScreenProps) {
+export function TrackingScreen({ projects, onCategory, onCarryover }: TrackingScreenProps) {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const years = repository.fiscalYears();
+  const years = fiscalYears(projects);
   const [year, setYear] = useState(years[0] ?? 0);
   const [open, setOpen] = useState(false);
-  const categories = repository.categories(year);
+  const categories = categoriesOf(projects, year);
   return (
     <>
       <View style={{ gap: space[2], paddingVertical: space[2] }}>
@@ -114,7 +114,7 @@ export function TrackingScreen({ repository, onCategory, onCarryover }: Tracking
       </View>
       {categories.length === 0 && <Typography tone="muted">{t('tracking_year_empty')}</Typography>}
       {categories.map((category) => (
-        <CategoryCard key={category.id} category={category} onPress={() => onCategory(category.id)} />
+        <CategoryCard key={category.id} category={category} onPress={() => onCategory(category.id, year)} />
       ))}
     </>
   );

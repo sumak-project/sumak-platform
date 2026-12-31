@@ -1,50 +1,61 @@
-import { describe, expect, it } from 'vitest';
-import { es } from '../../i18n/es';
-import { ki } from '../../i18n/ki';
-import { averageProgress } from './trackingLogic';
-import { createInMemoryTrackingRepository } from './trackingRepository';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Connection } from '../../api/incidents';
+import type { PublicWork } from '../../api/works';
+import { createGraphqlTrackingRepository, formatIsoDate, toProject } from './trackingRepository';
 
-describe('in-memory tracking repository (mock, SCRUM-433)', () => {
-  const repo = createInMemoryTrackingRepository();
+const fetchPublicWorks = vi.fn();
+vi.mock('../../api/works', () => ({ fetchPublicWorks: (...args: unknown[]) => fetchPublicWorks(...args) }));
 
-  it('matches the reference category cards for 2026', () => {
-    const [roads, health] = repo.categories(2026);
-    expect([roads?.projectCount, roads?.budget, roads?.progress]).toEqual([2, 2_800_000, 65]);
-    expect([health?.projectCount, health?.budget, health?.progress]).toEqual([1, 1_500_000, 80]);
-    expect(repo.categories(2025)).toEqual([]);
-    expect(repo.fiscalYears()).toEqual([2026, 2025]);
+const work = (overrides: Partial<PublicWork> = {}): PublicWork => ({
+  workId: 'w1', title: 'Asfaltado Calle Sucre', titleKi: null, description: 'Rehabilitación', descriptionKi: ' ', sectorName: 'Tabacundo Centro',
+  sectorNameKi: null, categoryName: 'Vialidad y Transporte', categoryNameKi: 'Ñankuna', workType: 'Vial', fiscalYear: 2026,
+  plannedStart: '2026-05-25', plannedEnd: '2026-08-25', termMonths: 3, plannedAmount: '22000.00', remainingAmount: '12000.00',
+  physicalProgress: 45, financialProgress: 60, supervisorName: 'Ing. Juan Pérez', phase: 1, carryover: false, status: 'IN_PROGRESS', ...overrides,
+});
+
+const connection: Connection = { baseUrl: 'http://x', accessToken: 't', newId: () => 'id' };
+
+describe('toProject', () => {
+  it('maps a published work to the tracking model', () => {
+    const project = toProject(work());
+    expect(project).toMatchObject({
+      id: 'w1', group: 'Vialidad y Transporte', status: 'executing', progress: 45, accrued: 60, amount: 22000, remaining: 12000,
+      start: '25/05/2026', end: '25/08/2026', phase: 1, year: 2026, carryover: false, supervisor: 'Ing. Juan Pérez',
+    });
+    expect(project.tag).toEqual({ es: 'Vialidad y Transporte', ki: 'Ñankuna' });
   });
 
-  it('matches the reference carryover summary', () => {
-    const projects = repo.carryover().flatMap((g) => g.projects);
-    expect(projects.reduce((sum, p) => sum + p.remaining, 0)).toBe(1_700_000);
-    expect(averageProgress(projects.map((p) => p.progress))).toBe(65);
+  it('treats a blank Kichwa text as absent so the app falls back to Spanish', () => {
+    expect(toProject(work()).description.ki).toBeNull();
   });
 
-  it('finds projects by id and returns undefined for unknown ones', () => {
-    expect(repo.getProject('sucre')?.phase).toBe(1);
-    expect(repo.getProject('nope')).toBeUndefined();
+  it('shows works that are not in progress as "en proceso"', () => {
+    expect(toProject(work({ status: 'PLANNED' })).status).toBe('process');
+  });
+});
+
+describe('formatIsoDate', () => {
+  it('formats ISO dates and keeps anything else', () => {
+    expect(formatIsoDate('2026-05-25')).toBe('25/05/2026');
+    expect(formatIsoDate('soon')).toBe('soon');
+  });
+});
+
+describe('graphql tracking repository', () => {
+  beforeEach(() => fetchPublicWorks.mockReset());
+
+  it('follows the cursor until the last page', async () => {
+    fetchPublicWorks
+      .mockResolvedValueOnce({ items: [work({ workId: 'a' })], nextCursor: 'c1' })
+      .mockResolvedValueOnce({ items: [work({ workId: 'b' })], nextCursor: null });
+    const projects = await createGraphqlTrackingRepository(connection).loadProjects();
+    expect(projects.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(fetchPublicWorks).toHaveBeenNthCalledWith(1, connection, null);
+    expect(fetchPublicWorks).toHaveBeenNthCalledWith(2, connection, 'c1');
   });
 
-  it('keeps valid percentages and phases', () => {
-    for (const p of repo.carryover().flatMap((g) => g.projects).concat(repo.projectsOf('roads'), repo.projectsOf('health'))) {
-      for (const v of [p.progress, p.accrued]) expect(v >= 0 && v <= 100).toBe(true);
-      expect(p.phase >= 0 && p.phase <= 2).toBe(true);
-    }
-  });
-
-  it('has Spanish and Kichwa text for every project, category and group', () => {
-    const keys = [
-      ...repo.categories(2026).map((c) => c.name),
-      ...repo.carryover().map((g) => g.heading),
-      ...repo.carryover().flatMap((g) => g.projects),
-      ...repo.projectsOf('roads'),
-      ...repo.projectsOf('health'),
-    ].flatMap((x) => (typeof x === 'string' ? [x] : 'title' in x ? [x.tag, x.title, x.description, x.sector, x.supervisor] : []));
-    expect(keys.length).toBeGreaterThan(10);
-    for (const key of keys) {
-      expect(es[key], key).toBeTruthy();
-      expect(ki[key as keyof typeof ki], key).toBeTruthy();
-    }
+  it('rejects when the backend fails so the screen can show the error state', async () => {
+    fetchPublicWorks.mockRejectedValueOnce(new Error('error_network'));
+    await expect(createGraphqlTrackingRepository(connection).loadProjects()).rejects.toThrow('error_network');
   });
 });

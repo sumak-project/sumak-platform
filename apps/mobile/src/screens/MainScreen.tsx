@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { BackHandler, Share } from 'react-native';
 import { log } from '../api/log';
 import { StickyAction } from '../components/molecules/StickyAction';
@@ -21,7 +21,10 @@ import { CarryoverScreen } from '../features/tracking/CarryoverScreen';
 import { CategoryProjectsScreen } from '../features/tracking/CategoryProjectsScreen';
 import { ProjectDetailScreen } from '../features/tracking/ProjectDetailScreen';
 import { TrackingScreen } from '../features/tracking/TrackingScreen';
-import { createInMemoryTrackingRepository } from '../features/tracking/trackingRepository';
+import { TrackingStatus } from '../features/tracking/TrackingStatus';
+import { createGraphqlTrackingRepository } from '../features/tracking/trackingRepository';
+import { useTrackingData } from '../features/tracking/useTrackingData';
+import { useConnection } from '../features/incidents/useIncidentApi';
 import { InformedScreen } from '../features/surveys/InformedScreen';
 import { SurveyQuestionScreen } from '../features/surveys/SurveyQuestionScreen';
 import { SurveysScreen } from '../features/surveys/SurveysScreen';
@@ -59,8 +62,11 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
   const { state: news, reload: reloadNews } = useNews(accessToken);
   const [profileRepository] = useState(createInMemoryProfileRepository);
   const [surveysRepository] = useState(createInMemorySurveysRepository);
-  const [trackingRepository] = useState(createInMemoryTrackingRepository);
   const [assembliesRepository] = useState(createInMemoryAssembliesRepository);
+  const connection = useConnection(accessToken);
+  const trackingRepository = useMemo(() => createGraphqlTrackingRepository(connection), [connection]);
+  const trackingRoute = route.name === 'tracking' || route.name === 'trackingCategory' || route.name === 'carryover' || route.name === 'project';
+  const tracking = useTrackingData(trackingRepository, trackingRoute);
   const [attendedIds, setAttendedIds] = useState<string[]>([]);
   const [survey, dispatchSurvey] = useReducer(surveyReducer, initialSurveyState(0));
   const [vote, dispatchVote] = useReducer(voteReducer, initialVoteState);
@@ -240,26 +246,33 @@ export function MainScreen({ accessToken, onLogout }: MainScreenProps) {
       {route.name === 'assemblies' && (
         <AssembliesScreen repository={assembliesRepository} attendedIds={attendedIds} onRegister={registerAttendance} />
       )}
-      {route.name === 'tracking' && (
-        <TrackingScreen
-          repository={trackingRepository}
-          onCategory={(categoryId) => setRoute({ name: 'trackingCategory', categoryId })}
-          onCarryover={() => setRoute({ name: 'carryover' })}
-        />
-      )}
-      {route.name === 'trackingCategory' && (
-        <CategoryProjectsScreen
-          repository={trackingRepository}
-          categoryId={route.categoryId}
-          year={trackingRepository.fiscalYears()[0] ?? 0}
-          onProject={(projectId) => setRoute({ name: 'project', projectId, categoryId: route.categoryId })}
-        />
-      )}
-      {route.name === 'carryover' && (
-        <CarryoverScreen repository={trackingRepository} onProject={(projectId) => setRoute({ name: 'project', projectId })} />
-      )}
-      {route.name === 'project' && (() => {
-        const project = trackingRepository.getProject(route.projectId);
+      {trackingRoute && tracking.state.status !== 'ready' && <TrackingStatus state={tracking.state} onRetry={tracking.reload} />}
+      {trackingRoute && tracking.state.status === 'ready' && (() => {
+        const projects = tracking.state.projects;
+        if (route.name === 'tracking') {
+          return (
+            <TrackingScreen
+              projects={projects}
+              onCategory={(categoryId, year) => setRoute({ name: 'trackingCategory', categoryId, year })}
+              onCarryover={() => setRoute({ name: 'carryover' })}
+            />
+          );
+        }
+        if (route.name === 'trackingCategory') {
+          const { categoryId, year } = route;
+          return (
+            <CategoryProjectsScreen
+              projects={projects}
+              categoryId={categoryId}
+              year={year}
+              onProject={(projectId) => setRoute({ name: 'project', projectId, categoryId, year })}
+            />
+          );
+        }
+        if (route.name === 'carryover') {
+          return <CarryoverScreen projects={projects} onProject={(projectId) => setRoute({ name: 'project', projectId })} />;
+        }
+        const project = projects.find((p) => p.id === (route as { projectId: string }).projectId);
         return project ? <ProjectDetailScreen project={project} onReport={() => setRoute({ name: 'report' })} /> : null;
       })()}
       {settingsOpen && <SettingsSheet onClose={() => setSettingsOpen(false)} />}

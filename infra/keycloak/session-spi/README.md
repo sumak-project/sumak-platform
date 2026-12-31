@@ -1,7 +1,7 @@
 # Keycloak single admin session (SCRUM-261)
 
 Decision (2026-12-08): admin-web is for administrators only, so each administrator may hold **one** simultaneous session in
-the admin-web client. This module is the Keycloak 26.8.2 authenticator that enforces it.
+the admin-web client. This module is the Keycloak 26.8.3 authenticator that enforces it.
 
 ## Behaviour
 
@@ -33,7 +33,7 @@ Variables: `KC_ADMIN_USER`, `KC_ADMIN_PASSWORD`, `SESSION_PROTECTED_CLIENT_ID` (
 
 - Local: the one-shot `keycloak-session-flow-init` (profile `apps`, `ADMIN_WEB_CLIENT_ID`, default `sumak-local-cli`) runs it on every
   `./stack.sh up`. For an existing local realm nothing else is needed (no reset). Local Keycloak is built by
-  `infra/local/keycloak/Dockerfile` (official 26.8.2 image + the jar in `/opt/keycloak/providers`).
+  `infra/local/keycloak/Dockerfile` (official 26.8.3 image + the jar in `/opt/keycloak/providers`).
 - Local check: `./stack.sh smoke` signs in twice as the demo administrator with PKCE (two cookie jars) and asserts the
   confirmation page, Cancelar (first session kept), Continuar (first refresh token dead, one session left).
 
