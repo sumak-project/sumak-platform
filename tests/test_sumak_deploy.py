@@ -342,6 +342,40 @@ class DeployTest(unittest.TestCase):
         self.assertIn("bff-admin", str(cm.exception))
         self.assertNotIn("api-gateway", [c[0][2] for c in fake.calls if c[0][0] == "helm"])
 
+    def _stuck_fake(self, last_status):
+        """helm upgrade of api-gateway fails once with a stuck release; `helm history` reports `last_status`."""
+        state = {"stuck": True}
+
+        class Stuck(Fake):
+            def __call__(inner, argv, env, stdin_text=None):
+                res = super().__call__(argv, env, stdin_text)
+                if argv[0] == "helm" and argv[1] == "upgrade" and argv[2] == "api-gateway" and state["stuck"]:
+                    state["stuck"] = False
+                    return access.Result(1, "", "Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress")
+                if argv[0] == "helm" and argv[1] == "history":
+                    rows = [{"revision": 1, "status": "superseded"}, {"revision": 2, "status": "deployed"}] \
+                        if last_status == "pending-upgrade" else []
+                    rows.append({"revision": len(rows) + 1, "status": last_status})
+                    return access.Result(0, json.dumps(rows), "")
+                return res
+
+        return Stuck(present={"deployment/keycloak"})
+
+    def test_stuck_pending_install_release_is_uninstalled_and_retried(self):
+        make_repo(self.root)
+        fake = self._stuck_fake("pending-install")
+        rc, _ = run(self.root, fake, only="api-gateway")
+        helm = [c[0][1] for c in fake.calls if c[0][0] == "helm" and c[0][2] == "api-gateway"]
+        self.assertEqual(helm, ["upgrade", "history", "uninstall", "upgrade"])
+
+    def test_stuck_pending_upgrade_release_is_rolled_back_and_retried(self):
+        make_repo(self.root)
+        fake = self._stuck_fake("pending-upgrade")
+        rc, _ = run(self.root, fake, only="api-gateway")
+        calls = [c[0] for c in fake.calls if c[0][0] == "helm" and c[0][2] == "api-gateway"]
+        self.assertEqual([c[1] for c in calls], ["upgrade", "history", "rollback", "upgrade"])
+        self.assertEqual(calls[2][3], "2")  # last deployed revision
+
     def test_wrong_account_stops_before_cluster(self):
         make_repo(self.root)
         fake = Fake(account="999999999999")

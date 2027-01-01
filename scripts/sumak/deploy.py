@@ -63,6 +63,7 @@ BFF_TOKEN_SERVICES = (("VOTING", "vote-eligibility-svc", "VOTE_ELIGIBILITY_GRPC_
                       ("ENGAGEMENT", "engagement-svc", "ENGAGEMENT_GRPC_SERVICE_TOKEN"))
 NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
 CHART = os.path.join("infra", "helm", "service")
+STUCK_RELEASE = "another operation (install/upgrade/rollback) is in progress"
 GRPC_TOKEN_SECRET = "grpc-service-tokens"
 KEYCLOAK_SECRET = "keycloak-secrets"
 # "Connect with Telegram" inbound path: internal NLB of the n8n root -> this NodePort -> notification-svc listener.
@@ -536,7 +537,30 @@ class Deployer:
             argv += ["--cleanup-on-fail", "--history-max", "5"]
         else:
             argv += ["--atomic", "--cleanup-on-fail", "--wait", "--timeout", "10m", "--history-max", "5"]
-        self._run(component, ["helm", *argv], self.kenv, None, True, "helm upgrade")
+        res = self._run(component, ["helm", *argv], self.kenv, None, False, "helm upgrade")
+        if res.returncode != 0 and STUCK_RELEASE in (res.stderr or ""):
+            self.recover_stuck_release(component)
+            res = self._run(component, ["helm", *argv], self.kenv, None, False, "helm upgrade")
+        if res.returncode != 0:
+            _log(logging.ERROR, "deploy", "helm upgrade failed", component=component, error_code="command_failed", status=res.returncode)
+            raise DeployError(component + ": helm upgrade failed (status " + str(res.returncode) + "): "
+                              + self.redact((res.stderr or "").strip()[-300:]))
+
+    def recover_stuck_release(self, component: str) -> None:
+        """A killed `helm upgrade` leaves the release pending-*; uninstall a failed first install, else roll back."""
+        _log(logging.WARNING, "deploy", "helm release is stuck; recovering", component=component, error_code="helm_release_stuck")
+        hist = self._run(component, ["helm", "history", component, "--namespace", self.ns, "--output", "json"],
+                         self.kenv, None, True, "helm history")
+        try:
+            rows = json.loads(hist.stdout or "[]")
+        except ValueError:
+            raise DeployError(component + ": unreadable helm history")
+        deployed = [r["revision"] for r in rows if r.get("status") == "deployed"]
+        if deployed:
+            self._run(component, ["helm", "rollback", component, str(deployed[-1]), "--namespace", self.ns, "--wait"],
+                      self.kenv, None, True, "helm rollback")
+        else:
+            self._run(component, ["helm", "uninstall", component, "--namespace", self.ns], self.kenv, None, True, "helm uninstall")
 
     def restart_and_wait(self, component: str) -> None:
         # Pods read the ConfigMap, Secrets and certificate only at start.
