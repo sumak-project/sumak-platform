@@ -347,5 +347,21 @@ class PrivateTmpfsTests(unittest.TestCase):
                 access.production_tmpfs()
 
 
+class WebOriginTests(unittest.TestCase):
+    def test_accepts_environment_token_as_first_label_or_suffix(self):
+        for env, origin in (("qa", "https://qa.distribuidauce.org"), ("qa", "https://alomotolenninqa1.distribuidauce.org"),
+                            ("prod", "https://alomotolenninprod1.distribuidauce.org"), ("prod", "https://prod.example.org")):
+            with self.subTest(origin=origin), self.assertLogs(access.LOG, level="INFO"):
+                self.assertTrue(access.valid_web_origin(origin, env))
+
+    def test_rejects_other_hosts_paths_ports_case_and_wrong_environment(self):
+        for env, origin in (("qa", "https://example.com"), ("qa", "https://evil.example.com"), ("qa", "https://dev.qa.example.com"),
+                            ("qa", "http://qa.example.com"), ("qa", "https://qa.example.com/x"), ("qa", "https://qa.example.com:8443"),
+                            ("qa", "https://Qa.example.com"), ("qa", "https://alomotolenninprod1.distribuidauce.org"),
+                            ("prod", "https://alomotolenninqa1.distribuidauce.org"), ("dev", "https://dev.example.com")):
+            with self.subTest(origin=origin, env=env), self.assertLogs(access.LOG, level="WARNING"):
+                self.assertFalse(access.valid_web_origin(origin, env))
+
+
 if __name__ == "__main__":
     unittest.main()
