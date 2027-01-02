@@ -402,6 +402,40 @@ class Deployer:
     def exists(self, kind: str, name: str) -> bool:
         return self.kube("probe", ["get", kind, name, "--namespace", self.ns], check=False).returncode == 0
 
+    def ensure_media_bucket(self, component: str) -> str:
+        """Private, encrypted media bucket (sumak-<env>-media-<account>-<region>) readable/writable by the EKS node role.
+
+        Idempotent and best effort: a failure only logs a warning (media-svc then refuses storage calls, as before).
+        The node role is found by name (IAM role edits are blocked in Learner Lab, so access is a bucket policy).
+        """
+        bucket = "sumak-" + self.name + "-media-" + self.account_id + "-" + access.REGION
+        try:
+            if self._run(component, ["aws", "--profile", self.profile, "--region", access.REGION, "s3api", "head-bucket", "--bucket", bucket],
+                         self.env, None, False, "s3 head-bucket").returncode != 0:
+                self.aws(component, ["s3api", "create-bucket", "--bucket", bucket], what="s3 create-bucket")
+            self.aws(component, ["s3api", "put-public-access-block", "--bucket", bucket, "--public-access-block-configuration",
+                                 "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"])
+            self.aws(component, ["s3api", "put-bucket-encryption", "--bucket", bucket, "--server-side-encryption-configuration",
+                                 '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'])
+            role = self.aws(component, ["iam", "list-roles", "--query", "Roles[?contains(RoleName,'NodeRole')].Arn | [0]",
+                                        "--output", "text"]).strip()
+            arn = "arn:aws:s3:::" + bucket
+            statements = [{"Sid": "DenyInsecure", "Effect": "Deny", "Principal": "*", "Action": "s3:*",
+                           "Resource": [arn, arn + "/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]
+            if role.startswith("arn:"):
+                statements[:0] = [
+                    {"Sid": "NodeRoleObjects", "Effect": "Allow", "Principal": {"AWS": role},
+                     "Action": ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload", "s3:DeleteObject"], "Resource": arn + "/*"},
+                    {"Sid": "NodeRoleList", "Effect": "Allow", "Principal": {"AWS": role},
+                     "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": arn}]
+            self.aws(component, ["s3api", "put-bucket-policy", "--bucket", bucket, "--policy",
+                                 json.dumps({"Version": "2012-10-17", "Statement": statements})])
+            return bucket
+        except Exception as exc:  # noqa: BLE001 - never block the deploy on optional media storage
+            _log(logging.WARNING, "deploy_service", "media bucket not provisioned", component=component,
+                 error_code="media_bucket", error=type(exc).__name__)
+            return ""
+
     def aws(self, component: str, args: List[str], profile: Optional[str] = None, what: str = "aws") -> str:
         argv = ["aws", "--profile", profile or self.profile, "--region", access.REGION, *args]
         return self._run(component, argv, self.env, None, True, what).stdout
@@ -686,8 +720,8 @@ class Deployer:
             # are not set here: they stay off in every environment until the user enables them.
             flags += [("BUDGET_OUTBOX_RELAY_ENABLED", "false"), ("BUDGET_GRPC_ENABLED", "false")]
         elif key == "media":
-            # Same as works-svc. The expiry sweep (MEDIA_EXPIRY_ENABLED) and the S3 bucket (MEDIA_S3_*) are not set here:
-            # without a bucket the storage gateway refuses every call until the user provisions one.
+            # Same as works-svc. The expiry sweep (MEDIA_EXPIRY_ENABLED) is not set here. The S3 bucket
+            # (MEDIA_S3_*) is provisioned by ensure_media_bucket when the service data is built below.
             flags += [("MEDIA_OUTBOX_RELAY_ENABLED", "false"), ("MEDIA_GRPC_ENABLED", "false")]
         elif key in NO_KAFKA:
             # Voting domain (SCRUM-417): the one-off migration starts no gRPC server. The runtime authenticates callers with
@@ -744,6 +778,9 @@ class Deployer:
             data.update({"BUDGET_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "BUDGET_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
         if key == "media":
+            bucket = self.ensure_media_bucket(component)
+            if bucket:
+                data.update({"MEDIA_S3_BUCKETS": "PRIVATE=" + bucket, "MEDIA_S3_REGION": access.REGION})
             data.update({"MEDIA_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
         if key == "works":

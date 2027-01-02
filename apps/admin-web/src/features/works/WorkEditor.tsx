@@ -11,7 +11,7 @@ import styles from './WorkEditor.module.css';
 import {
   DESCRIPTION_MAX, TITLE_MAX, emptyWorkForm, formFromWork, toWorkInput, validateWork, type WorkErrors, type WorkFieldKey, type WorkFormState,
 } from './workForm';
-import { createWork, isVersionConflict, publishWork, updateWork, type WorkCard } from './worksApi';
+import { createWork, fetchParishes, isVersionConflict, type ParishOption, publishWork, updateWork, type WorkCard } from './worksApi';
 
 interface Props {
   accessToken: string;
@@ -37,6 +37,14 @@ export function WorkEditor({ accessToken, work, onPublished }: Props) {
   const [published, setPublished] = useState(work !== null);
   // Reused while the same save is retried after a failure so the backend deduplicates it.
   const commandId = useRef(crypto.randomUUID());
+
+  // Parish dropdown; if the list cannot load the field stays a free identifier input.
+  const [parishes, setParishes] = useState<ParishOption[]>([]);
+  useEffect(() => {
+    let live = true;
+    fetchParishes(accessToken).then((list) => { if (live) setParishes(list); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [accessToken]);
 
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   const set = <K extends keyof WorkFormState>(key: K, value: WorkFormState[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -157,7 +165,12 @@ export function WorkEditor({ accessToken, work, onPublished }: Props) {
         <legend className={styles.legend}>{t('works_section_refs')}</legend>
         <p>{t('works_help_refs')}</p>
         <div className={styles.grid}>
-          <TextField required label={t('works_f_parish')} value={form.parishRef} error={errorOf('parishRef')} onChange={(v) => set('parishRef', v)} />
+          {parishes.length > 0 ? (
+            <SelectField required label={t('works_parish')} placeholder="—" value={form.parishRef} error={errorOf('parishRef')}
+              options={parishes.map((p) => ({ value: p.parishRef, label: p.name }))} onChange={(event) => set('parishRef', event.target.value)} />
+          ) : (
+            <TextField required label={t('works_f_parish')} value={form.parishRef} error={errorOf('parishRef')} onChange={(v) => set('parishRef', v)} />
+          )}
           <TextField required label={t('works_f_program')} value={form.programRef} error={errorOf('programRef')} onChange={(v) => set('programRef', v)} />
           <TextField required label={t('works_f_line')} value={form.budgetLineRef} error={errorOf('budgetLineRef')} onChange={(v) => set('budgetLineRef', v)} />
           <TextField optionalLabel={t('works_optional')} label={t('works_f_sector_ref')} help={t('works_help_sector_ref')} value={form.sectorRef}

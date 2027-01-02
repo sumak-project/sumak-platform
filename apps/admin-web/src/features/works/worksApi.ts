@@ -140,3 +140,12 @@ export const publishWork = (accessToken: string, workId: string, expectedVersion
   change(accessToken, 'publishWork', 'mutation($input: PublishWorkInput!) { publishWork(input: $input) { workId version } }', {
     workId, expectedVersion, commandId,
   });
+
+export interface ParishOption { parishRef: string; code: string; name: string }
+
+/** Active parishes (geo-v1 `parishes`) for the works form dropdown. Throws on failure. */
+export async function fetchParishes(accessToken: string): Promise<ParishOption[]> {
+  const data = await graphql(accessToken, 'query { parishes { parishRef code name } }');
+  if (!Array.isArray(data?.parishes)) throw new Error('no_parishes');
+  return data.parishes;
+}
