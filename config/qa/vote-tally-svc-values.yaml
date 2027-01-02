@@ -3,7 +3,7 @@
 fullnameOverride: vote-tally-svc
 
 image:
-  repository: 868979453998.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/vote-tally-svc
+  repository: 772355916718.dkr.ecr.us-east-1.amazonaws.com/sumak/qa/vote-tally-svc
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   pullPolicy: IfNotPresent
 

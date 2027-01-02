@@ -1,7 +1,7 @@
 provider "aws" {
   region              = "us-east-1"
   profile             = "sumak-qa"
-  allowed_account_ids = ["868979453998"]
+  allowed_account_ids = ["772355916718"]
 
   default_tags {
     tags = {
@@ -21,7 +21,7 @@ provider "awscc" {
 module "state_backend" {
   source = "../../../../../modules/terraform-state-backend"
 
-  bucket_name = "sumak-qa-tfstate-868979453998-us-east-1"
+  bucket_name = "sumak-qa-tfstate-772355916718-us-east-1"
 
   tags = {
     DataClassification = "InfrastructureState"
