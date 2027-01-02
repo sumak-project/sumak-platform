@@ -40,23 +40,34 @@ TUNNEL_ATTEMPTS = 3
 READY_TIMEOUT_S = 120.0
 
 
-def valid_qa_origin(value: str) -> bool:
-    """Only the exact HTTPS QA origin is suitable for redirects and issuer binding."""
+def valid_web_origin(value: str, environment: str = "qa") -> bool:
+    """Only the exact HTTPS origin of `environment` is suitable for redirects and issuer binding.
+
+    The first label must be the environment token (`qa.example.org`) or end with it plus optional digits
+    (`alomotolenninqa1.example.org`); a bare registrable domain, a port, a path or uppercase are rejected.
+    """
     label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-    operation = "qa.oidc.origin"
+    operation = environment + ".oidc.origin"
     span = trace.get_tracer("sumak.cli").start_as_current_span(operation) if trace else contextlib.nullcontext()
     with span as active:
-        valid = len(value) <= 261 and bool(re.fullmatch(rf"https://qa\.{label}(?:\.{label})+", value))
+        valid = False
+        if isinstance(value, str) and len(value) <= 261 and environment in ("qa", "prod"):
+            first = re.escape(environment)
+            valid = bool(re.fullmatch(rf"https://(?=[a-z0-9-]*{first}[0-9]*\.){label}(?:\.{label})+", value))
         ctx = active.get_span_context() if active else None
         if trace:
             metrics.get_meter("sumak.cli").create_counter(operation).add(1, {"valid": valid})
         _log(logging.INFO if valid else logging.WARN, operation,
-             "QA browser origin validated" if valid else "QA browser origin rejected",
-             timestamp=datetime.now(timezone.utc).isoformat(), environment="qa",
+             environment.upper() + (" browser origin validated" if valid else " browser origin rejected"),
+             timestamp=datetime.now(timezone.utc).isoformat(), environment=environment,
              version=os.getenv("APP_VERSION", "unknown"), correlation_id=str(uuid.uuid4()),
              trace_id=f"{ctx.trace_id:032x}" if ctx and ctx.is_valid else None,
              span_id=f"{ctx.span_id:016x}" if ctx and ctx.is_valid else None)
         return valid
+
+
+def valid_qa_origin(value: str) -> bool:
+    return valid_web_origin(value, "qa")
 
 
 def _log(level: int, operation: str, message: str, **fields) -> None:
