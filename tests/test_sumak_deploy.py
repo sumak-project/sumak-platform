@@ -95,6 +95,9 @@ class Fake:
             if kind_name in self.present:
                 body = {"data": {"EXISTING": "eA==", "NOTIFICATION_GRPC_SERVICE_TOKEN": "dG9r", "CITIZEN_GRPC_SERVICE_TOKEN": "dG9r",
                                  "INCIDENT_GRPC_SERVICE_TOKEN": "aW5j", "GEO_GRPC_SERVICE_TOKEN": "Z2Vv",
+                                 "REGISTRY_GRPC_SERVICE_TOKEN": "cmVn", "REGISTRY_IMPORT_SERVICE_TOKEN": "aW1w",
+                                 "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN": "ZWxp", "BALLOT_GRPC_SERVICE_TOKEN": "YmFs",
+                                 "VOTE_TALLY_GRPC_SERVICE_TOKEN": "dGFs", "ENGAGEMENT_GRPC_SERVICE_TOKEN": "ZW5n",
                                  "RABBITMQ_DEFAULT_USER": "dQ==", "RABBITMQ_DEFAULT_PASS": "cA==",
                                  "NOTIFICATION_KEYCLOAK_CLIENT_SECRET": "Yw==", "NOTIFICATION_KEYCLOAK_USER_PASSWORD": "dQ==",
                                  "IDENTITY_ADMIN_CLIENT_SECRET": "YQ=="}}
@@ -339,6 +342,40 @@ class DeployTest(unittest.TestCase):
         self.assertIn("bff-admin", str(cm.exception))
         self.assertNotIn("api-gateway", [c[0][2] for c in fake.calls if c[0][0] == "helm"])
 
+    def _stuck_fake(self, last_status):
+        """helm upgrade of api-gateway fails once with a stuck release; `helm history` reports `last_status`."""
+        state = {"stuck": True}
+
+        class Stuck(Fake):
+            def __call__(inner, argv, env, stdin_text=None):
+                res = super().__call__(argv, env, stdin_text)
+                if argv[0] == "helm" and argv[1] == "upgrade" and argv[2] == "api-gateway" and state["stuck"]:
+                    state["stuck"] = False
+                    return access.Result(1, "", "Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress")
+                if argv[0] == "helm" and argv[1] == "history":
+                    rows = [{"revision": 1, "status": "superseded"}, {"revision": 2, "status": "deployed"}] \
+                        if last_status == "pending-upgrade" else []
+                    rows.append({"revision": len(rows) + 1, "status": last_status})
+                    return access.Result(0, json.dumps(rows), "")
+                return res
+
+        return Stuck(present={"deployment/keycloak"})
+
+    def test_stuck_pending_install_release_is_uninstalled_and_retried(self):
+        make_repo(self.root)
+        fake = self._stuck_fake("pending-install")
+        rc, _ = run(self.root, fake, only="api-gateway")
+        helm = [c[0][1] for c in fake.calls if c[0][0] == "helm" and c[0][2] == "api-gateway"]
+        self.assertEqual(helm, ["upgrade", "history", "uninstall", "upgrade"])
+
+    def test_stuck_pending_upgrade_release_is_rolled_back_and_retried(self):
+        make_repo(self.root)
+        fake = self._stuck_fake("pending-upgrade")
+        rc, _ = run(self.root, fake, only="api-gateway")
+        calls = [c[0] for c in fake.calls if c[0][0] == "helm" and c[0][2] == "api-gateway"]
+        self.assertEqual([c[1] for c in calls], ["upgrade", "history", "rollback", "upgrade"])
+        self.assertEqual(calls[2][3], "2")  # last deployed revision
+
     def test_wrong_account_stops_before_cluster(self):
         make_repo(self.root)
         fake = Fake(account="999999999999")
@@ -473,6 +510,20 @@ class DeployTest(unittest.TestCase):
             if c[0][:2] == ["kubectl", "patch"]:
                 self.assertEqual(c[0][-2:], ["--patch-file", "/dev/stdin"])
 
+    def test_qa_identity_gets_a_generated_gad_reference_key_and_prod_does_not(self):
+        make_repo(self.root)
+        fake = Fake(present={"secret/keycloak-secrets", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="identity-svc")
+        patched = [json.loads(c[1]) for c in fake.calls
+                   if c[0][:2] == ["kubectl", "patch"] and "identity-svc-db" in c[0] and c[1]]
+        keys = [k for p in patched for k in (p.get("stringData") or {})]
+        self.assertIn(deploy.GAD_REFERENCE_KEY, keys)
+
+        make_repo(self.root, env="prod")
+        prod = Fake(account="444455556666")
+        run(self.root, prod, env=PROD, account="444455556666", only="identity-svc")
+        self.assertNotIn(deploy.GAD_REFERENCE_KEY, json.dumps([c[1] for c in prod.calls if c[1]]))
+
     def test_generated_secrets_only_add_missing_keys(self):
         make_repo(self.root)
         fake = Fake(present={"secret/rabbitmq-secrets", "secret/keycloak-secrets", "secret/grpc-service-tokens"})
@@ -606,8 +657,8 @@ class DeployTest(unittest.TestCase):
         run(self.root, fake, only=",".join(deploy.SERVICES))
         ids = [c[0][c[0].index("--secret-id") + 1] for c in fake.calls if "secretsmanager" in c[0]]
         for p, _d, s in db_bootstrap.SERVICES:
-            self.assertIn("rds-core-qa/%s-runtime" % p, ids)
-            self.assertIn("rds-core-qa/%s-migration" % p, ids)
+            self.assertIn("rds-core-qa/%s-runtime" % p.replace("_", "-"), ids)
+            self.assertIn("rds-core-qa/%s-migration" % p.replace("_", "-"), ids)
         cm = [json.loads(c[1]) for c in fake.calls if c[1] and '"kind": "ConfigMap"' in c[1] and "identity-svc-env" in c[1]][0]
         self.assertEqual(cm["data"]["IDENTITY_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_identity?sslmode=require")
 
@@ -633,7 +684,7 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(self._migration_env(fake, "incident-svc")["INCIDENT_KAFKA_BOOTSTRAP_SERVERS"], "")
         flags = self._migration_env(fake, "geo-svc")
         self.assertEqual(flags["GEO_KAFKA_ENABLED"], "false")
-        self.assertNotIn("GEO_FLYWAY_LOCATIONS", flags)
+        self.assertEqual(flags["GEO_FLYWAY_LOCATIONS"], "classpath:db/migration,classpath:db/seed")  # QA seeds by default
         topics = self._manifests(fake, "ConfigMap", "notification-svc-env")[0]["data"]["NOTIFICATION_KAFKA_TOPICS"]
         self.assertIn(",qa.sumak.incident.incident-status-changed.v1", topics)
         env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
@@ -738,13 +789,88 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(data["MEDIA_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
         self.assertEqual(data["MEDIA_OUTBOX_RELAY_ENABLED"], "true")
         self.assertEqual(data["MEDIA_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
-        for flag in ("MEDIA_EXPIRY_ENABLED", "MEDIA_S3_BUCKETS", "MEDIA_S3_ENDPOINT"):
-            self.assertNotIn(flag, data)  # off or refuse-all until the user provisions a bucket
+        self.assertEqual(data["MEDIA_S3_BUCKETS"], "PRIVATE=sumak-qa-media-111122223333-us-east-1")  # provisioned by the deploy
+        for flag in ("MEDIA_EXPIRY_ENABLED", "MEDIA_S3_ENDPOINT"):
+            self.assertNotIn(flag, data)
         flags = self._migration_env(fake, "media-svc")
         self.assertEqual(flags["MEDIA_OUTBOX_RELAY_ENABLED"], "false")
         self.assertEqual(flags["MEDIA_GRPC_ENABLED"], "false")
         secret = self._manifests(fake, "Secret", "media-svc-db")[0]
         self.assertEqual(secret["stringData"]["MEDIA_DB_USERNAME"], "media_runtime")
+
+
+    # -- registry and voting-domain services (SCRUM-417)
+    def test_voting_services_are_registered_qa_components(self):
+        for comp, key, db in (("registry-svc", "registry", "sumak_registry"), ("vote-eligibility-svc", "vote_eligibility", "sumak_vote_eligibility"),
+                              ("vote-ballot-svc", "ballot", "sumak_vote_ballot"), ("vote-tally-svc", "vote_tally", "sumak_vote_tally")):
+            self.assertIn(comp, deploy.SERVICES)
+            self.assertEqual(deploy.SERVICE_KEY[comp], key)
+            self.assertEqual(deploy.DATABASE.get(key, "sumak_" + key), db)
+
+    def test_voting_services_config_tokens_no_kafka_no_pepper(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="registry-svc,vote-eligibility-svc,vote-ballot-svc,vote-tally-svc")
+        for comp, prefix, db in (("registry-svc", "REGISTRY", "sumak_registry"), ("vote-eligibility-svc", "VOTE_ELIGIBILITY", "sumak_vote_eligibility"),
+                                 ("vote-ballot-svc", "BALLOT", "sumak_vote_ballot"), ("vote-tally-svc", "VOTE_TALLY", "sumak_vote_tally")):
+            data = self._manifests(fake, "ConfigMap", comp + "-env")[0]["data"]
+            self.assertEqual(data[prefix + "_DB_URL"], "jdbc:postgresql://db.rds:5432/%s?sslmode=require" % db)
+            self.assertFalse([k for k in data if "KAFKA" in k or "OUTBOX" in k or "OTEL" in k], comp)
+            self.assertEqual("REGISTRY_PEPPER_SECRET_ID" in data, prefix == "REGISTRY")
+            self.assertEqual(self._migration_env(fake, comp)[prefix + "_GRPC_ENABLED"], "false")
+            secret = self._manifests(fake, "Secret", comp + "-db")[0]
+            self.assertEqual(secret["stringData"][prefix + "_DB_USERNAME"], prefix.lower() + "_runtime")
+        elig = self._manifests(fake, "ConfigMap", "vote-eligibility-svc-env")[0]["data"]
+        self.assertEqual(elig["VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET"], "vote-ballot-svc.sumak-qa.svc.cluster.local:9090")
+
+    def test_registry_pepper_id_is_injected_without_the_value(self):
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="registry-svc")
+        data = self._manifests(fake, "ConfigMap", "registry-svc-env")[0]["data"]
+        self.assertEqual(data["REGISTRY_PEPPER_SECRET_ID"], "sumak/qa/registry/pepper")
+        self.assertEqual(data["REGISTRY_PEPPER_REGION"], "us-east-1")
+        self.assertFalse([v for v in data.values() if "pepper\"" in v])
+
+    def test_voting_service_tokens_are_generated_in_the_cluster(self):
+        make_repo(self.root)
+        fake = Fake()
+        run(self.root, fake, only="grpc-headless")
+        text = " ".join(s or "" for _a, s, _e in fake.calls)
+        for key in deploy.VOTE_TOKEN_KEYS:
+            self.assertIn(key, text)
+
+
+    # -- engagement-svc and QA synthetic seeds (SCRUM-445)
+    def test_engagement_svc_is_registered_and_wired_like_its_siblings(self):
+        self.assertIn("engagement-svc", deploy.SERVICES)
+        self.assertEqual(deploy.SERVICE_KEY["engagement-svc"], "engagement")
+        make_repo(self.root)
+        fake = Fake(present={"deployment/keycloak", "deployment/kafka", "secret/grpc-service-tokens"})
+        run(self.root, fake, only="engagement-svc,bff-admin")
+        data = self._manifests(fake, "ConfigMap", "engagement-svc-env")[0]["data"]
+        self.assertEqual(data["ENGAGEMENT_DB_URL"], "jdbc:postgresql://db.rds:5432/sumak_engagement?sslmode=require")
+        self.assertFalse([k for k in data if "KAFKA" in k or "OUTBOX" in k])
+        flags = self._migration_env(fake, "engagement-svc")
+        self.assertEqual(flags["ENGAGEMENT_GRPC_ENABLED"], "false")
+        self.assertEqual(flags["ENGAGEMENT_FLYWAY_LOCATIONS"], "classpath:db/migration,classpath:db/seed")
+        env = self._manifests(fake, "ConfigMap", "bff-admin-env")[0]["data"]
+        self.assertEqual(env["BFF_ADMIN_ENGAGEMENT_GRPC_TARGET"], "dns:///engagement-svc-headless.sumak-qa.svc.cluster.local:9090")
+        self.assertEqual(env["BFF_ADMIN_VOTING_GRPC_TARGET"], "dns:///vote-eligibility-svc-headless.sumak-qa.svc.cluster.local:9090")
+        tokens = self._manifests(fake, "Secret", "bff-admin-secrets")[0]["data"]
+        self.assertEqual(tokens["BFF_ADMIN_ENGAGEMENT_GRPC_SERVICE_TOKEN"], "ZW5n")
+        self.assertIn("BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN", tokens)
+
+    def test_qa_seeds_synthetic_content_by_default_and_can_opt_out(self):
+        for key, comp in (("WORKS", "works-svc"), ("BUDGET", "budget-svc"), ("VOTE_ELIGIBILITY", "vote-eligibility-svc"),
+                          ("ENGAGEMENT", "engagement-svc"), ("GEO", "geo-svc")):
+            make_repo(self.root)
+            fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+            run(self.root, fake, only=comp)
+            self.assertEqual(self._migration_env(fake, comp)[key + "_FLYWAY_LOCATIONS"], "classpath:db/migration,classpath:db/seed")
+            fake = Fake(present={"deployment/keycloak", "secret/grpc-service-tokens"})
+            run(self.root, fake, only=comp, settings={deploy.QA_SEED_SETTING: "false"})
+            self.assertNotIn(key + "_FLYWAY_LOCATIONS", self._migration_env(fake, comp))
 
 
 if __name__ == "__main__":

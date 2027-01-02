@@ -50,7 +50,7 @@ class ImageSpec(NamedTuple):
     mirror_of: str = ""    # pinned upstream reference for mirrors
 
 
-# Decided list of 10 + the rabbitmq mirror (incident-svc, geo-svc, budget-svc, media-svc and works-svc are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
+# Decided list of 10 + the rabbitmq mirror (incident-svc, geo-svc, budget-svc, media-svc, works-svc, registry-svc and the three vote services are not in the PROD inventory). n8n images (shared non-prod n8n), admin-desktop and mobile are excluded.
 # api-gateway bundles apps/admin-web (its Dockerfile copies it), so its context is the repo root.
 IMAGES = (
     ImageSpec("identity-svc", "services/identity-svc/Dockerfile"),
@@ -62,6 +62,11 @@ IMAGES = (
     ImageSpec("budget-svc", "services/budget-svc/Dockerfile"),
     ImageSpec("works-svc", "services/works-svc/Dockerfile"),
     ImageSpec("media-svc", "services/media-svc/Dockerfile"),
+    ImageSpec("registry-svc", "services/registry-svc/Dockerfile"),
+    ImageSpec("vote-eligibility-svc", "services/vote-eligibility-svc/Dockerfile"),
+    ImageSpec("vote-ballot-svc", "services/vote-ballot-svc/Dockerfile"),
+    ImageSpec("vote-tally-svc", "services/vote-tally-svc/Dockerfile"),
+    ImageSpec("engagement-svc", "services/engagement-svc/Dockerfile"),
     ImageSpec("bff-admin", "platform/bff-admin/Dockerfile"),
     ImageSpec("api-gateway", "platform/api-gateway/Dockerfile"),
     ImageSpec("kafka", "infra/images/kafka/Dockerfile", "infra/images/kafka"),

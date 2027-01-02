@@ -94,3 +94,22 @@ The proxy exists only in the development server. In the environments the api-gat
 ## Shell
 
 After sign-in a navigation bar shows only the sections the roles allow: Home (identity, Telegram), Users (needs `identity.users.read`; status filter over `institutionalUsers`) and, per role, Works and finance, Incidents and complaints, Communication: the last three are "under construction" pages. SUPER_ADMINISTRATOR sees all. Mobile and citizen screens are out of scope.
+
+## Form kit and Nielsen conventions
+
+Reusable controls for the content-entry screens (everything the mobile app shows is entered here). Atoms and tokens are unchanged; the kit lives in `src/ui/molecules` and `src/ui/organisms` and reads only tokens from `src/design` (the raw-value guard test enforces it). Colors follow the mobile theme tokens.
+
+| Component | Purpose |
+|---|---|
+| `TextField`, `TextArea` (counter), `NumberField` (`number or null`), `DateField` (ISO), `SelectField` | Controlled fields: `label`, `help`, `error`, `required`, `optionalLabel`, `onChange(value)` |
+| `BilingualField` | Spanish required plus Kichwa optional pair (`{ es, ki }`, `errors`, `multiline`) |
+| `Repeater` | Add, remove and keyboard reorder rows (`rows`, `newRow`, `renderRow`, `maxRows`) |
+| `ConfirmDialog` | Second step before destructive or public actions; focus starts on the safe choice |
+| `FormErrorSummary` | Alert with links that focus each invalid field |
+| `SaveBar` | `status` (`idle`, `saving`, `saved`, `error`), `dirty` indicator, save draft, publish and discard behind confirmation |
+
+Heuristics applied: visible system status (SaveBar), inline plain-language errors (`role="alert"`, `aria-describedby`), error prevention (confirmations, required markers), recognition over recall (labels, help, example placeholders), consistency (one field shell), draft before publish, full keyboard and aria support. Button texts have English defaults and can be overridden through `labels` props for localisation.
+
+## Works management (SCRUM-441)
+
+`Obras y finanzas` lists the works and manages them end to end: **Nueva obra** (create a draft, then publish after a confirmation), **Editar** (updates the content with the loaded optimistic version) and **Avance** (physical %, financial %, phase). Every field of the mobile "Seguimiento de proyectos" screens is an input (Spanish required, Kichwa optional; amounts are decimal strings). A stale version answers `CONFLICT` and the screen asks the user to reopen the work. Limits: drafts are not listed (the BFF `works` query returns published works), so a draft is edited only in the session that created it; the sector reference is not returned by the BFF and must be pasted again when editing; catalog pickers for parish, program and budget line are pending (identifiers are pasted).

@@ -102,6 +102,18 @@
       ":platform:bff-admin",
       ":services:works-svc"
     ],
+    "contracts/graphql/engagement-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
+    "contracts/protobuf/engagement/v1/engagement_service.proto": [
+      ":platform:bff-admin",
+      ":services:engagement-svc"
+    ],
+    "contracts/graphql/voting-v1.graphqls": [
+      ":platform:api-gateway",
+      ":platform:bff-admin"
+    ],
     "contracts/graphql/media-v1.graphqls": [
       ":platform:api-gateway",
       ":platform:bff-admin"
@@ -114,6 +126,7 @@
       ":services:registry-svc"
     ],
     "contracts/protobuf/voteeligibility/v1/vote_eligibility_service.proto": [
+      ":platform:bff-admin",
       ":services:vote-eligibility-svc"
     ],
     "contracts/protobuf/votetally/v1/vote_tally_service.proto": [

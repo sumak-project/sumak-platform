@@ -11,11 +11,21 @@ channels:
     messages:
       WorkPublished:
         $ref: '#/components/messages/WorkPublished'
+  workChanged:
+    address: sumak.works.work-changed.v1
+    x-sumak-consumers: []
+    messages:
+      WorkChanged:
+        $ref: '#/components/messages/WorkChanged'
 operations:
   publishWorkPublished:
     action: send
     channel:
       $ref: '#/channels/workPublished'
+  publishWorkChanged:
+    action: send
+    channel:
+      $ref: '#/channels/workChanged'
 components:
   messages:
     WorkPublished:
@@ -26,6 +36,14 @@ components:
           key: { type: string, format: uuid }
       payload:
         $ref: '#/components/schemas/WorkPublished'
+    WorkChanged:
+      name: WorkChanged
+      description: Ordering key is workRef. Consumers keep the highest aggregateVersion.
+      bindings:
+        kafka:
+          key: { type: string, format: uuid }
+      payload:
+        $ref: '#/components/schemas/WorkChanged'
   schemas:
     EventEnvelope:
       type: object
@@ -48,3 +66,15 @@ components:
               type: string
               format: uuid
               description: Set only when an operator linked the work to an incident.
+    WorkChanged:
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          required: [workRef, parishRef, change, status, physicalProgress, financialProgress]
+          properties:
+            workRef: { type: string, format: uuid }
+            parishRef: { type: string, format: uuid }
+            change: { type: string, enum: [CREATED, UPDATED, PROGRESS_UPDATED] }
+            status: { type: string, enum: [DRAFT, PLANNED, IN_PROGRESS, COMPLETED, SUSPENDED] }
+            physicalProgress: { type: string, description: Decimal percent 0..100. }
+            financialProgress: { type: string, description: Decimal percent 0..100. }

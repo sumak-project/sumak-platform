@@ -1,0 +1,209 @@
+"""Versioned voting content contract (SCRUM-438). Version: v1. Casting a vote is a separate contract."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+
+directive @requiresAction(name: String!) on FIELD_DEFINITION
+directive @requiresInstitutionalScope on FIELD_DEFINITION
+
+type Query {
+  "Vote processes with their content, newest opening first. Without a status: OPEN and CLOSED. Asking for DRAFT needs a voting administrator."
+  votingProcesses(status: VotingProcessStatus): [VotingProcess!]!
+    @requiresAction(name: "voting.processes.read")
+  "One vote process. A DRAFT process needs a voting administrator."
+  votingProcess(id: ID!): VotingProcess!
+    @requiresAction(name: "voting.processes.read")
+}
+
+type Mutation {
+  "Creates a DRAFT process with its options. Idempotent by commandId."
+  createVotingProcess(input: CreateVotingProcessInput!): VotingProcessCommand!
+    @requiresAction(name: "voting.processes.manage")
+    @requiresInstitutionalScope
+  "Replaces title, window and text of a DRAFT process."
+  updateVotingProcess(input: UpdateVotingProcessInput!): VotingProcessCommand!
+    @requiresAction(name: "voting.processes.manage")
+    @requiresInstitutionalScope
+  "Adds a program with its projects to a DRAFT process."
+  addVotingOption(input: AddVotingOptionInput!): VotingOptionCommand!
+    @requiresAction(name: "voting.processes.manage")
+    @requiresInstitutionalScope
+  "Replaces the content of a program of a DRAFT process, with its complete list of projects."
+  updateVotingOption(input: UpdateVotingOptionInput!): VotingOptionCommand!
+    @requiresAction(name: "voting.processes.manage")
+    @requiresInstitutionalScope
+  "Opens a DRAFT process: installs the ballot snapshot and moves it to OPEN."
+  openVotingProcess(input: VotingProcessCommandInput!): VotingProcessCommand!
+    @requiresAction(name: "voting.processes.manage")
+    @requiresInstitutionalScope
+  "Closes an OPEN process."
+  closeVotingProcess(input: VotingProcessCommandInput!): VotingProcessCommand!
+    @requiresAction(name: "voting.processes.manage")
+    @requiresInstitutionalScope
+}
+
+enum VotingProcessStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum ProgramTint {
+  BLUE
+  PINK
+  TEAL
+  GREEN
+  ORANGE
+  PURPLE
+}
+
+enum DurationUnit {
+  MONTHS
+  WEEKS
+}
+
+type VotingProcess {
+  processId: ID!
+  title: String!
+  content: VotingProcessContent!
+  opensAt: DateTime!
+  closesAt: DateTime!
+  status: VotingProcessStatus!
+  rowVersion: Int!
+  "Citizens see only enabled options."
+  options: [VotingOption!]!
+}
+
+type VotingProcessContent {
+  titleKi: String
+  descriptionEs: String
+  descriptionKi: String
+}
+
+type VotingOption {
+  optionId: ID!
+  programRef: ID!
+  parishRef: ID
+  displayLabel: String!
+  enabled: Boolean!
+  position: Int!
+  content: VotingOptionContent!
+  projects: [VotingProject!]!
+}
+
+type VotingOptionContent {
+  labelKi: String
+  descriptionEs: String
+  descriptionKi: String
+  icon: String
+  tint: ProgramTint
+  "Length of the audio explanation; 0 when there is none."
+  audioSeconds: Int!
+}
+
+"Duration and cost are decimal strings: duration with one decimal, cost in USD with two."
+type VotingProject {
+  projectId: ID!
+  nameEs: String!
+  nameKi: String
+  durationValue: String!
+  durationUnit: DurationUnit!
+  costUsd: String!
+}
+
+type VotingProcessCommand {
+  processId: ID!
+  status: VotingProcessStatus!
+  rowVersion: Int!
+}
+
+type VotingOptionCommand {
+  processId: ID!
+  optionId: ID!
+  status: VotingProcessStatus!
+  rowVersion: Int!
+}
+
+input CreateVotingProcessInput {
+  commandId: ID!
+  title: String!
+  opensAt: DateTime!
+  closesAt: DateTime!
+  ruleRef: ID!
+  protocolVersion: String!
+  territoryVersionRef: ID
+  options: [VotingOptionInput!]!
+  content: VotingProcessContentInput
+}
+
+input VotingProcessContentInput {
+  titleKi: String
+  descriptionEs: String
+  descriptionKi: String
+}
+
+input VotingOptionInput {
+  programRef: ID!
+  parishRef: ID
+  displayLabel: String!
+  content: VotingOptionContentInput
+  position: Int
+  projects: [VotingProjectInput!]
+}
+
+input VotingOptionContentInput {
+  labelKi: String
+  descriptionEs: String
+  descriptionKi: String
+  icon: String
+  tint: ProgramTint
+  audioSeconds: Int
+}
+
+input VotingProjectInput {
+  nameEs: String!
+  nameKi: String
+  durationValue: String!
+  durationUnit: DurationUnit!
+  costUsd: String!
+}
+
+input UpdateVotingProcessInput {
+  commandId: ID!
+  processId: ID!
+  expectedVersion: Int!
+  title: String!
+  opensAt: DateTime!
+  closesAt: DateTime!
+  content: VotingProcessContentInput
+}
+
+input AddVotingOptionInput {
+  commandId: ID!
+  processId: ID!
+  expectedVersion: Int!
+  option: VotingOptionInput!
+}
+
+input UpdateVotingOptionInput {
+  commandId: ID!
+  processId: ID!
+  optionId: ID!
+  expectedVersion: Int!
+  parishRef: ID
+  displayLabel: String!
+  enabled: Boolean!
+  position: Int
+  content: VotingOptionContentInput
+  "The complete new list; an empty list removes every project."
+  projects: [VotingProjectInput!]
+}
+
+input VotingProcessCommandInput {
+  commandId: ID!
+  processId: ID!
+  expectedVersion: Int!
+}

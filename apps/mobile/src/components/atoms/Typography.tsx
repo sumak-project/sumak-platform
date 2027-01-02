@@ -4,9 +4,12 @@ import { useTheme } from '../../preferences/PreferencesContext';
 import { weight as weights, type FontSize } from '../../theme/tokens';
 
 export type TextTone = 'text' | 'muted' | 'primary' | 'danger' | 'success' | 'onPrimary';
-type Variant = 'title' | 'heading' | 'subtitle' | 'body' | 'caption' | 'label';
+type Variant = 'splash' | 'hero' | 'display' | 'title' | 'heading' | 'subtitle' | 'body' | 'caption' | 'label';
 
 const VARIANTS: Record<Variant, { size: FontSize; weight: keyof typeof weights; upper?: boolean }> = {
+  splash: { size: '4xl', weight: 'bold' },
+  hero: { size: '3xl', weight: 'bold' },
+  display: { size: '2xl', weight: 'semibold' },
   title: { size: 'xl', weight: 'semibold' },
   heading: { size: 'lg', weight: 'semibold' },
   subtitle: { size: 'md', weight: 'regular' },

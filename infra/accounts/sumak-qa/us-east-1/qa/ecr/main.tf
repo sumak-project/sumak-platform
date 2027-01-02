@@ -120,3 +120,63 @@ module "budget_ecr" {
     Project     = "SUMAK"
   }
 }
+
+module "registry_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/registry-svc"
+
+  tags = {
+    Artifact    = "registry-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "vote_ballot_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/vote-ballot-svc"
+
+  tags = {
+    Artifact    = "vote-ballot-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "vote_eligibility_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/vote-eligibility-svc"
+
+  tags = {
+    Artifact    = "vote-eligibility-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "vote_tally_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/vote-tally-svc"
+
+  tags = {
+    Artifact    = "vote-tally-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}
+
+module "engagement_ecr" {
+  source = "../../../../../modules/ecr-repository"
+
+  repository_name = "sumak/qa/engagement-svc"
+
+  tags = {
+    Artifact    = "engagement-svc"
+    Environment = "qa"
+    Project     = "SUMAK"
+  }
+}

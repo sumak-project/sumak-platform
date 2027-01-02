@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATEGORIES, STATUSES } from '../../api/incidents';
 import { es } from '../../i18n/es';
 import { backFrom } from '../../screens/routes';
-import { categoryKey, formatDate, parishName, reasonKey, statusKey } from './presentation';
+import { categoryIcon, categoryKey, formatDate, parishName, reasonKey, statusKey } from './presentation';
 import { MAX_SUMMARY, prepareSubmission, validateReport, type ReportForm } from './reportDraft';
 
 const form: ReportForm = {
@@ -35,6 +35,11 @@ describe('report draft', () => {
 });
 
 describe('presentation', () => {
+  it('has an icon for every category and a fallback', () => {
+    for (const category of CATEGORIES) expect(categoryIcon(category)).toBeTruthy();
+    expect(categoryIcon('unknown')).toBe('wrench');
+  });
+
   it('has Spanish text for every category and status', () => {
     for (const category of CATEGORIES) expect(es[categoryKey(category)]).toBeTruthy();
     for (const status of STATUSES) expect(es[statusKey(status)]).toBeTruthy();

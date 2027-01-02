@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`sumak db-bootstrap <qa|prod>` (SCRUM-289): idempotent databases and least-privilege roles; stdlib only.
 
-For identity-svc, config-svc, citizen-profile-svc and (QA only) notification-svc, incident-svc, geo-svc, works-svc, budget-svc and media-svc
+For identity-svc, config-svc, citizen-profile-svc and (QA only) notification-svc, incident-svc, geo-svc, works-svc, budget-svc, media-svc, registry-svc and the three vote services
 (database sumak_incident_write / sumak_geo, with the postgis extension) it creates (only when missing)
 <svc>_owner (NOLOGIN), <svc>_migration and <svc>_runtime (LOGIN, no superuser/createdb/createrole), the
 database sumak_<svc> owned by the owner role, and the grants/default privileges of the former
@@ -40,6 +40,11 @@ SERVICES: Tuple[Tuple[str, str, str], ...] = (
     ("works", "works_write", "works-svc"),
     ("budget", "budget_write", "budget-svc"),
     ("media", "media", "media-svc"),
+    ("registry", "registry", "registry-svc"),
+    ("vote_eligibility", "vote_eligibility", "vote-eligibility-svc"),
+    ("ballot", "vote_ballot", "vote-ballot-svc"),  # urna store: its own database and roles, never shared
+    ("vote_tally", "vote_tally", "vote-tally-svc"),
+    ("engagement", "engagement", "engagement-svc"),
 )
 # Created by the RDS master user: the migration role cannot create extensions.
 POSTGIS_PREFIXES = ("incident", "geo")

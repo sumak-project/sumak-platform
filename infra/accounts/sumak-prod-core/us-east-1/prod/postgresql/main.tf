@@ -20,6 +20,10 @@ module "private_postgresql" {
   vpc_id             = var.vpc_id
   private_subnet_ids = var.private_data_subnet_ids
   secret_owners      = ["identity", "config", "citizen"]
+
+  # PROD differs from QA (see infra/runbooks/qa-vs-prod-justificacion.md): standby in a second AZ and a week of backups.
+  multi_az                = true
+  backup_retention_period = 7
   owner_security_group_ids = {
     identity = var.identity_service_security_group_id
     config   = var.config_service_security_group_id

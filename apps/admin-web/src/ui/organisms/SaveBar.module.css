@@ -1,0 +1,7 @@
+.bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); background: var(--color-surface); }
+.status { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.ok { color: var(--color-success-text); }
+.dirty { color: var(--color-warning-text); }
+.error { color: var(--color-danger-text); }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }

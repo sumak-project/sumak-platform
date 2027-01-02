@@ -1,6 +1,7 @@
 package ec.gob.sumak.ballot.adapter.in;
 
 import ec.gob.sumak.ballot.application.InstallBallotSnapshotService;
+import ec.gob.sumak.ballot.application.SealBallotSetService;
 import io.grpc.ServerBuilder;
 import java.time.Duration;
 import org.slf4j.Logger;
@@ -18,8 +19,9 @@ class GrpcServerConfiguration {
   private static final Logger LOG = LoggerFactory.getLogger(GrpcServerConfiguration.class);
 
   @Bean
-  BallotGrpcService ballotGrpcService(InstallBallotSnapshotService install) {
-    return new BallotGrpcService(install);
+  BallotGrpcService ballotGrpcService(
+      InstallBallotSnapshotService install, SealBallotSetService seal) {
+    return new BallotGrpcService(install, seal);
   }
 
   @Bean

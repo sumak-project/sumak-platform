@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class KafkaEventPublisher implements EventPublisher, AutoCloseable {
   static final String TOPIC = "sumak.works.work-published.v1";
+  static final String CHANGED_TOPIC = "sumak.works.work-changed.v1";
   static final String VOUCHER_TOPIC = "sumak.works.payment-voucher-registered.v1";
   private static final Logger LOG = LoggerFactory.getLogger(KafkaEventPublisher.class);
 
@@ -30,6 +31,7 @@ public final class KafkaEventPublisher implements EventPublisher, AutoCloseable 
             tracing,
             Map.of(
                 PostgresOutboxStore.EVENT_TYPE, TOPIC,
+                PostgresOutboxStore.CHANGED_EVENT_TYPE, CHANGED_TOPIC,
                 PostgresVoucherOutbox.EVENT_TYPE, VOUCHER_TOPIC),
             EventPublicationException::new);
   }

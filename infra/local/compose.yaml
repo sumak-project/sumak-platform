@@ -132,6 +132,8 @@ services:
       REGISTRY_RUNTIME_PASSWORD: ${REGISTRY_RUNTIME_PASSWORD:?}
       VOTE_ELIGIBILITY_MIGRATION_PASSWORD: ${VOTE_ELIGIBILITY_MIGRATION_PASSWORD:?}
       VOTE_ELIGIBILITY_RUNTIME_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
+      ENGAGEMENT_MIGRATION_PASSWORD: ${ENGAGEMENT_MIGRATION_PASSWORD:?}
+      ENGAGEMENT_RUNTIME_PASSWORD: ${ENGAGEMENT_RUNTIME_PASSWORD:?}
       BALLOT_MIGRATION_PASSWORD: ${BALLOT_MIGRATION_PASSWORD:?}
       BALLOT_RUNTIME_PASSWORD: ${BALLOT_RUNTIME_PASSWORD:?}
       VOTE_TALLY_MIGRATION_PASSWORD: ${VOTE_TALLY_MIGRATION_PASSWORD:?}
@@ -756,7 +758,7 @@ services:
   # Keycloak 26 answers 401 to service-account tokens on the admin events API, a user token works.
   keycloak-events-init:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [apps]
     networks: [sumak-local]
     restart: "no"
@@ -790,7 +792,7 @@ services:
   # (the import only runs on an empty volume) and never touches users or sessions.
   keycloak-session-flow-init:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [apps]
     networks: [sumak-local]
     restart: "no"
@@ -1178,6 +1180,8 @@ services:
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
       SPRING_PROFILES_ACTIVE: migration
       VOTE_ELIGIBILITY_GRPC_ENABLED: "false"
+      # The synthetic vote content seed is opt-in (.env.example turns it on for this local stack; never in QA or PROD).
+      VOTE_ELIGIBILITY_FLYWAY_LOCATIONS: ${VOTE_ELIGIBILITY_FLYWAY_LOCATIONS:-classpath:db/migration}
       VOTE_ELIGIBILITY_DB_URL: jdbc:postgresql://postgres:5432/sumak_vote_eligibility
       VOTE_ELIGIBILITY_DB_USERNAME: vote_eligibility_runtime
       VOTE_ELIGIBILITY_DB_PASSWORD: ${VOTE_ELIGIBILITY_RUNTIME_PASSWORD:?}
@@ -1212,6 +1216,47 @@ services:
       vote-eligibility-migration: {condition: service_completed_successfully}
       otel-collector: {condition: service_started}
       vote-ballot-svc: {condition: service_started}
+    healthcheck: *app-health
+
+  engagement-migration:
+    <<: *app-migration
+    build: {context: ../.., dockerfile: services/engagement-svc/Dockerfile}
+    image: sumak-engagement-svc:local
+    environment:
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${LOCAL_DB_MIGRATION_POOL_SIZE:-2}
+      SPRING_PROFILES_ACTIVE: migration
+      ENGAGEMENT_GRPC_ENABLED: "false"
+      # The synthetic news seed is opt-in (.env.example turns it on for this local stack; never in QA or PROD).
+      ENGAGEMENT_FLYWAY_LOCATIONS: ${ENGAGEMENT_FLYWAY_LOCATIONS:-classpath:db/migration}
+      ENGAGEMENT_DB_URL: jdbc:postgresql://postgres:5432/sumak_engagement
+      ENGAGEMENT_DB_USERNAME: engagement_runtime
+      ENGAGEMENT_DB_PASSWORD: ${ENGAGEMENT_RUNTIME_PASSWORD:?}
+      ENGAGEMENT_DB_MIGRATION_USERNAME: engagement_migration
+      ENGAGEMENT_DB_MIGRATION_PASSWORD: ${ENGAGEMENT_MIGRATION_PASSWORD:?}
+      SUMAK_ENV: dev
+    depends_on:
+      business-db-init: {condition: service_completed_successfully}
+
+  # Administrator-authored citizen content (SCRUM-440, ADR-0026): news first. No Kafka: events are written to the outbox
+  # and stay PENDING (no relay yet). The only caller is bff-admin, with the service credential.
+  engagement-svc:
+    <<: *app-common
+    image: sumak-engagement-svc:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:${ENGAGEMENT_HTTP_PORT:-18116}:8080"
+      - "127.0.0.1:${ENGAGEMENT_GRPC_HOST_PORT:-19116}:9090"
+    environment:
+      <<: *app-env
+      OTEL_SERVICE_NAME: engagement-svc
+      ENGAGEMENT_DB_URL: jdbc:postgresql://postgres:5432/sumak_engagement
+      ENGAGEMENT_DB_USERNAME: engagement_runtime
+      ENGAGEMENT_DB_PASSWORD: ${ENGAGEMENT_RUNTIME_PASSWORD:?}
+      ENGAGEMENT_GRPC_PORT: "9090"
+      ENGAGEMENT_GRPC_SERVICE_TOKEN: ${ENGAGEMENT_GRPC_SERVICE_TOKEN:?}
+    depends_on:
+      engagement-migration: {condition: service_completed_successfully}
+      otel-collector: {condition: service_started}
     healthcheck: *app-health
 
   vote-ballot-migration:
@@ -1295,7 +1340,7 @@ services:
 
   ad-staff-keycloak-seed:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [identity]
     networks: [sumak-local]
     restart: "no"
@@ -1311,7 +1356,7 @@ services:
 
   local-admin-keycloak-seed:
     <<: *restart
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     profiles: [apps]
     networks: [sumak-local]
     restart: "no"
@@ -1391,6 +1436,12 @@ services:
       BFF_ADMIN_WORKS_GRPC_TARGET: works-svc:9090
       # Media uploads (SCRUM-375): the caller token is forwarded and media-svc authorizes it through identity; no service token.
       BFF_ADMIN_MEDIA_GRPC_TARGET: media-svc:9090
+      # Voting content (SCRUM-438): service credential of vote-eligibility-svc; bff-admin checks the caller role itself.
+      BFF_ADMIN_VOTING_GRPC_TARGET: vote-eligibility-svc:9090
+      BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN: ${VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN:?}
+      # Engagement content (SCRUM-440): service credential of engagement-svc; bff-admin checks the caller role itself.
+      BFF_ADMIN_ENGAGEMENT_GRPC_TARGET: engagement-svc:9090
+      BFF_ADMIN_ENGAGEMENT_GRPC_SERVICE_TOKEN: ${ENGAGEMENT_GRPC_SERVICE_TOKEN:?}
       # The web dev server (Vite) proxies same-origin; CORS stays closed unless a browser origin is listed here.
       BFF_ADMIN_CORS_ALLOWED_ORIGINS: ${BFF_ADMIN_CORS_ALLOWED_ORIGINS:-}
     depends_on:
@@ -1402,6 +1453,8 @@ services:
       budget-svc: {condition: service_healthy}
       works-svc: {condition: service_healthy}
       media-svc: {condition: service_healthy}
+      vote-eligibility-svc: {condition: service_healthy}
+      engagement-svc: {condition: service_healthy}
       local-admin-keycloak-seed: {condition: service_completed_successfully}
       local-admin-identity-seed: {condition: service_completed_successfully}
       keycloak-session-flow-init: {condition: service_completed_successfully}

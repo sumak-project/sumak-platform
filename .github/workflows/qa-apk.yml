@@ -1,0 +1,70 @@
+name: QA APK
+
+# Manual operator workflow (SCRUM-416). The operator phone has no Docker daemon, so the QA APK is built
+# on a GitHub-hosted runner. QA only. The APK carries public configuration only (no secrets, no Firebase file).
+on:
+  workflow_dispatch:
+    inputs:
+      web_origin:
+        description: "Public HTTPS origin of QA, e.g. https://qa.44-193-254-190.sslip.io (no trailing slash)"
+        required: true
+      preview:
+        description: "Design preview build: adds offline demo credentials (cedula 0000000000, password vista-previa)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: qa-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Fetch the public QA certificate
+        if: ${{ !inputs.preview }}
+        env:
+          ORIGIN: ${{ inputs.web_origin }}
+        run: |
+          set -euo pipefail
+          [[ "$ORIGIN" =~ ^https://[a-z0-9.-]+$ ]] || { echo "web_origin must be https://host"; exit 1; }
+          host=${ORIGIN#https://}
+          mkdir -p "$RUNNER_TEMP/tls"
+          openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
+            | openssl x509 > "$RUNNER_TEMP/tls/qa.crt"
+          openssl x509 -in "$RUNNER_TEMP/tls/qa.crt" -noout -subject -enddate
+      - name: Write the Firebase config (runner only, never printed)
+        env:
+          GOOGLE_SERVICES: ${{ secrets.SUMAK_QA_GOOGLE_SERVICES }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -n "$GOOGLE_SERVICES" ]]; then
+            printf '%s' "$GOOGLE_SERVICES" > "$RUNNER_TEMP/google-services.json"
+            echo "SUMAK_GOOGLE_SERVICES=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+          fi
+      - name: Build the QA APK
+        env:
+          SUMAK_QA_API_URL: ${{ inputs.web_origin }}
+          EXPO_PUBLIC_PREVIEW: ${{ inputs.preview && '1' || '0' }}
+        run: |
+          # The design preview needs no network, so it carries no QA certificate and works with QA down.
+          if [[ "$EXPO_PUBLIC_PREVIEW" == 1 ]]; then scripts/dev/build-apk.sh qa
+          else SUMAK_QA_CA="$RUNNER_TEMP/tls/qa.crt" scripts/dev/build-apk.sh qa; fi
+      - name: Publish the APK as a pre-release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view qa-apk-latest >/dev/null 2>&1 \
+            || gh release create qa-apk-latest --prerelease --title "SUMAK QA APK (latest)" \
+                 --notes "Synthetic QA build. Public configuration only." --target "$GITHUB_SHA"
+          gh release upload qa-apk-latest apps/mobile/dist-apk/sumak-qa.apk --clobber
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/qa-apk-latest/sumak-qa.apk"

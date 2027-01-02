@@ -5,7 +5,7 @@ Ports scripts/qa/deploy_qa_platform.sh, deploy_qa_service.sh and deploy_qa_edge.
 environment (namespace sumak-<env>, ECR registry <account>.dkr.ecr.us-east-1.amazonaws.com/sumak/<env>/<name>,
 config/<env>, infra/k8s/<env>). Order: platform (kafka, rabbitmq, keycloak, grpc-headless, realm, in-cluster generated
 secrets, keycloak events user) -> services (identity-svc, config-svc, citizen-profile-svc, notification-svc,
-incident-svc, geo-svc, works-svc, budget-svc, media-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
+incident-svc, geo-svc, works-svc, budget-svc, media-svc, registry-svc, vote-ballot-svc, vote-eligibility-svc, vote-tally-svc: secrets from Secrets Manager, ConfigMap, migration Job, chart) -> edge (bff-admin, api-gateway with its self-signed TLS secret).
 
 Rules: images are always <registry>/<name>@sha256:<64 hex> from the digests file (a missing or malformed digest, a
 missing per-environment file or an unusable optional input aborts BEFORE any AWS or cluster change); every step waits
@@ -31,22 +31,39 @@ from images import ImagesError, release_names
 
 DIGEST_VALUE_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 PLATFORM = ("kafka", "rabbitmq", "keycloak", "grpc-headless")
-SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc")
+GAD_REFERENCE_KEY = "SUMAK_IDENTITY_GAD_REFERENCE_KEY"
+SERVICES = ("identity-svc", "config-svc", "citizen-profile-svc", "notification-svc", "incident-svc", "geo-svc", "works-svc", "budget-svc", "media-svc",
+            "registry-svc", "vote-ballot-svc", "vote-eligibility-svc", "vote-tally-svc", "engagement-svc")
 EDGE = ("bff-admin", "api-gateway")
 ALL_COMPONENTS = PLATFORM + SERVICES + EDGE
 NEEDS_DIGEST = tuple(c for c in ALL_COMPONENTS if c != "grpc-headless")
 SERVICE_KEY = {"identity-svc": "identity", "config-svc": "config", "citizen-profile-svc": "citizen",
                "notification-svc": "notification", "incident-svc": "incident", "geo-svc": "geo", "works-svc": "works",
-               "budget-svc": "budget", "media-svc": "media"}
+               "budget-svc": "budget", "media-svc": "media", "registry-svc": "registry",
+               "vote-eligibility-svc": "vote_eligibility", "vote-ballot-svc": "ballot", "vote-tally-svc": "vote_tally", "engagement-svc": "engagement"}
 DATABASE = {"incident": "sumak_incident_write", "works": "sumak_works_write",
-            "budget": "sumak_budget_write", "media": "sumak_media"}  # every other service: sumak_<key>
+            "budget": "sumak_budget_write", "media": "sumak_media",
+            "ballot": "sumak_vote_ballot"}  # every other service: sumak_<key>
+# Voting-domain services (SCRUM-417): no Kafka relay or consumer exists yet, so no broker settings are written for them.
+NO_KAFKA = ("registry", "vote_eligibility", "ballot", "vote_tally", "engagement")
+# Service credentials generated in the cluster for the voting-domain gRPC servers (QA only, none is deployed to PROD).
+VOTE_TOKEN_KEYS = ("REGISTRY_GRPC_SERVICE_TOKEN", "REGISTRY_IMPORT_SERVICE_TOKEN", "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN",
+                   "BALLOT_GRPC_SERVICE_TOKEN", "VOTE_TALLY_GRPC_SERVICE_TOKEN", "ENGAGEMENT_GRPC_SERVICE_TOKEN")
 # Services behind bff-admin whose gRPC token is generated in the cluster (none of them is deployed to PROD).
 CITIZEN_FLOW = (("INCIDENT", "incident-svc"), ("GEO", "geo-svc"))
 BUDGET_WORKS = (("BUDGET", "budget-svc"), ("WORKS", "works-svc"), ("MEDIA", "media-svc"))
 # Opt-in synthetic parishes (QA only): invented boundaries, without them every reported incident is rejected.
 GEO_SEED_SETTING = "SUMAK_GEO_SYNTHETIC_SEED"
+# QA only: services whose opt-in synthetic Flyway location (classpath:db/seed) is enabled by default so QA comes up with
+# content (user decision 2026-12-31). SUMAK_QA_SYNTHETIC_SEED=false turns it off; PROD never seeds.
+QA_SEED_SETTING = "SUMAK_QA_SYNTHETIC_SEED"
+QA_SEEDED = ("geo", "works", "budget", "vote_eligibility", "engagement")
+# bff-admin: services that authenticate bff-admin with a service token (prefix, service, key in grpc-service-tokens)
+BFF_TOKEN_SERVICES = (("VOTING", "vote-eligibility-svc", "VOTE_ELIGIBILITY_GRPC_SERVICE_TOKEN"),
+                      ("ENGAGEMENT", "engagement-svc", "ENGAGEMENT_GRPC_SERVICE_TOKEN"))
 NOTIFY_COMPONENTS = ("config-svc", "notification-svc", "api-gateway")
 CHART = os.path.join("infra", "helm", "service")
+STUCK_RELEASE = "another operation (install/upgrade/rollback) is in progress"
 GRPC_TOKEN_SECRET = "grpc-service-tokens"
 KEYCLOAK_SECRET = "keycloak-secrets"
 # "Connect with Telegram" inbound path: internal NLB of the n8n root -> this NodePort -> notification-svc listener.
@@ -385,6 +402,40 @@ class Deployer:
     def exists(self, kind: str, name: str) -> bool:
         return self.kube("probe", ["get", kind, name, "--namespace", self.ns], check=False).returncode == 0
 
+    def ensure_media_bucket(self, component: str) -> str:
+        """Private, encrypted media bucket (sumak-<env>-media-<account>-<region>) readable/writable by the EKS node role.
+
+        Idempotent and best effort: a failure only logs a warning (media-svc then refuses storage calls, as before).
+        The node role is found by name (IAM role edits are blocked in Learner Lab, so access is a bucket policy).
+        """
+        bucket = "sumak-" + self.name + "-media-" + self.account_id + "-" + access.REGION
+        try:
+            if self._run(component, ["aws", "--profile", self.profile, "--region", access.REGION, "s3api", "head-bucket", "--bucket", bucket],
+                         self.env, None, False, "s3 head-bucket").returncode != 0:
+                self.aws(component, ["s3api", "create-bucket", "--bucket", bucket], what="s3 create-bucket")
+            self.aws(component, ["s3api", "put-public-access-block", "--bucket", bucket, "--public-access-block-configuration",
+                                 "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"])
+            self.aws(component, ["s3api", "put-bucket-encryption", "--bucket", bucket, "--server-side-encryption-configuration",
+                                 '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'])
+            role = self.aws(component, ["iam", "list-roles", "--query", "Roles[?contains(RoleName,'NodeRole')].Arn | [0]",
+                                        "--output", "text"]).strip()
+            arn = "arn:aws:s3:::" + bucket
+            statements = [{"Sid": "DenyInsecure", "Effect": "Deny", "Principal": "*", "Action": "s3:*",
+                           "Resource": [arn, arn + "/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]
+            if role.startswith("arn:"):
+                statements[:0] = [
+                    {"Sid": "NodeRoleObjects", "Effect": "Allow", "Principal": {"AWS": role},
+                     "Action": ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload", "s3:DeleteObject"], "Resource": arn + "/*"},
+                    {"Sid": "NodeRoleList", "Effect": "Allow", "Principal": {"AWS": role},
+                     "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": arn}]
+            self.aws(component, ["s3api", "put-bucket-policy", "--bucket", bucket, "--policy",
+                                 json.dumps({"Version": "2012-10-17", "Statement": statements})])
+            return bucket
+        except Exception as exc:  # noqa: BLE001 - never block the deploy on optional media storage
+            _log(logging.WARNING, "deploy_service", "media bucket not provisioned", component=component,
+                 error_code="media_bucket", error=type(exc).__name__)
+            return ""
+
     def aws(self, component: str, args: List[str], profile: Optional[str] = None, what: str = "aws") -> str:
         argv = ["aws", "--profile", profile or self.profile, "--region", access.REGION, *args]
         return self._run(component, argv, self.env, None, True, what).stdout
@@ -520,7 +571,30 @@ class Deployer:
             argv += ["--cleanup-on-fail", "--history-max", "5"]
         else:
             argv += ["--atomic", "--cleanup-on-fail", "--wait", "--timeout", "10m", "--history-max", "5"]
-        self._run(component, ["helm", *argv], self.kenv, None, True, "helm upgrade")
+        res = self._run(component, ["helm", *argv], self.kenv, None, False, "helm upgrade")
+        if res.returncode != 0 and STUCK_RELEASE in (res.stderr or ""):
+            self.recover_stuck_release(component)
+            res = self._run(component, ["helm", *argv], self.kenv, None, False, "helm upgrade")
+        if res.returncode != 0:
+            _log(logging.ERROR, "deploy", "helm upgrade failed", component=component, error_code="command_failed", status=res.returncode)
+            raise DeployError(component + ": helm upgrade failed (status " + str(res.returncode) + "): "
+                              + self.redact((res.stderr or "").strip()[-300:]))
+
+    def recover_stuck_release(self, component: str) -> None:
+        """A killed `helm upgrade` leaves the release pending-*; uninstall a failed first install, else roll back."""
+        _log(logging.WARNING, "deploy", "helm release is stuck; recovering", component=component, error_code="helm_release_stuck")
+        hist = self._run(component, ["helm", "history", component, "--namespace", self.ns, "--output", "json"],
+                         self.kenv, None, True, "helm history")
+        try:
+            rows = json.loads(hist.stdout or "[]")
+        except ValueError:
+            raise DeployError(component + ": unreadable helm history")
+        deployed = [r["revision"] for r in rows if r.get("status") == "deployed"]
+        if deployed:
+            self._run(component, ["helm", "rollback", component, str(deployed[-1]), "--namespace", self.ns, "--wait"],
+                      self.kenv, None, True, "helm rollback")
+        else:
+            self._run(component, ["helm", "uninstall", component, "--namespace", self.ns], self.kenv, None, True, "helm uninstall")
 
     def restart_and_wait(self, component: str) -> None:
         # Pods read the ConfigMap, Secrets and certificate only at start.
@@ -540,6 +614,7 @@ class Deployer:
         if self.name != "prod":
             keycloak_keys += ["NOTIFICATION_KEYCLOAK_CLIENT_SECRET", "NOTIFICATION_KEYCLOAK_USER_PASSWORD"]
             grpc_keys += ["NOTIFICATION_GRPC_SERVICE_TOKEN", "INCIDENT_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"]
+            grpc_keys += list(VOTE_TOKEN_KEYS)
             self.ensure_secret("rabbitmq", "rabbitmq-secrets", ["RABBITMQ_DEFAULT_USER=sumak", "RABBITMQ_DEFAULT_PASS"])
         self.ensure_secret("keycloak", KEYCLOAK_SECRET, keycloak_keys)
         self.ensure_secret("grpc-headless", GRPC_TOKEN_SECRET, grpc_keys)
@@ -595,6 +670,14 @@ class Deployer:
         _log(logging.INFO, "deploy_platform", "done", components=",".join(names), environment=self.name)
 
     # -- services
+    def qa_seed_enabled(self, key: str) -> bool:
+        """Synthetic seed Flyway location: QA only, on by default, off with SUMAK_QA_SYNTHETIC_SEED=false."""
+        if self.name != "qa" or key not in QA_SEEDED:
+            return False
+        if key == "geo" and self.settings.get(GEO_SEED_SETTING, "").strip().lower() == "true":
+            return True
+        return self.settings.get(QA_SEED_SETTING, "").strip().lower() != "false"
+
     def service_config(self, component: str, key: str, db_host: str, db_port: int) -> dict:
         """ConfigMap data, keys to copy from in-cluster Secrets and the migration Job setup (port of the QA script)."""
         prefix, n = key.upper(), self.name
@@ -625,12 +708,6 @@ class Deployer:
             copy.append((GRPC_TOKEN_SECRET, "INCIDENT_GRPC_SERVICE_TOKEN", "INCIDENT_GRPC_SERVICE_TOKEN"))
         elif key == "geo":
             flags += [("GEO_OUTBOX_RELAY_ENABLED", "false"), ("GEO_KAFKA_ENABLED", "false"), ("GEO_GRPC_ENABLED", "false")]
-            # A database seeded once stays valid when a later run leaves the seed location out.
-            flags.append(("SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS", "repeatable:missing,*:future"))
-            if self.name == "qa" and self.settings.get(GEO_SEED_SETTING, "").strip().lower() == "true":
-                flags.append(("GEO_FLYWAY_LOCATIONS", "classpath:db/migration,classpath:db/seed"))
-                _log(logging.WARNING, "deploy_service", "synthetic parish seed enabled", component="geo-svc",
-                     error_code="synthetic_seed")
             copy.append((GRPC_TOKEN_SECRET, "GEO_GRPC_SERVICE_TOKEN", "GEO_GRPC_SERVICE_TOKEN"))
             if kafka_up:
                 data["GEO_KAFKA_ENABLED"] = "true"
@@ -643,9 +720,25 @@ class Deployer:
             # are not set here: they stay off in every environment until the user enables them.
             flags += [("BUDGET_OUTBOX_RELAY_ENABLED", "false"), ("BUDGET_GRPC_ENABLED", "false")]
         elif key == "media":
-            # Same as works-svc. The expiry sweep (MEDIA_EXPIRY_ENABLED) and the S3 bucket (MEDIA_S3_*) are not set here:
-            # without a bucket the storage gateway refuses every call until the user provisions one.
+            # Same as works-svc. The expiry sweep (MEDIA_EXPIRY_ENABLED) is not set here. The S3 bucket
+            # (MEDIA_S3_*) is provisioned by ensure_media_bucket when the service data is built below.
             flags += [("MEDIA_OUTBOX_RELAY_ENABLED", "false"), ("MEDIA_GRPC_ENABLED", "false")]
+        elif key in NO_KAFKA:
+            # Voting domain (SCRUM-417): the one-off migration starts no gRPC server. The runtime authenticates callers with
+            # the service credential copied from grpc-service-tokens. registry-svc gets the pepper secret id
+            # below; without that secret the key custody adapter refuses every check (PENDING, fail closed).
+            flags += [(prefix + "_GRPC_ENABLED", "false")]
+            copy.append((GRPC_TOKEN_SECRET, prefix + "_GRPC_SERVICE_TOKEN", prefix + "_GRPC_SERVICE_TOKEN"))
+            if key == "registry":
+                # Pepper secret (SCRUM-418, Terraform root postgresql). Only the id is injected, never the value; the pod reads it
+                # through the HmacKeyProvider port with the node role, so KMS HMAC can replace it with no service change.
+                data.update({"REGISTRY_PEPPER_SECRET_ID": "sumak/" + n + "/registry/pepper", "REGISTRY_PEPPER_REGION": access.REGION})
+                copy.append((GRPC_TOKEN_SECRET, "REGISTRY_IMPORT_SERVICE_TOKEN", "REGISTRY_IMPORT_SERVICE_TOKEN"))
+            if key == "vote_eligibility":
+                # OpenVoteProcess calls vote-ballot-svc InstallBallotSnapshot with the ballot service credential.
+                data.update({"VOTE_ELIGIBILITY_BALLOT_GRPC_TARGET": "vote-ballot-svc." + self.domain + ":9090",
+                             "VOTE_ELIGIBILITY_BALLOT_ALLOW_PLAINTEXT": "true"})
+                copy.append((GRPC_TOKEN_SECRET, "BALLOT_GRPC_SERVICE_TOKEN", "VOTE_ELIGIBILITY_BALLOT_SERVICE_TOKEN"))
         else:
             flags += [("NOTIFICATION_GRPC_ENABLED", "false"), ("NOTIFICATION_KAFKA_ENABLED", "false"),
                       ("NOTIFICATION_OUTBOX_RELAY_ENABLED", "false"), ("NOTIFICATION_RABBIT_CONSUMER_ENABLED", "false"),
@@ -670,7 +763,13 @@ class Deployer:
             data["NOTIFICATION_KAFKA_DLQ_TOPIC"] = n + ".sumak.notification.dlq.v1"
             data["NOTIFICATION_OUTBOX_TOPIC"] = n + ".sumak.notification.restricted.v1"
             data["NOTIFICATION_TELEGRAM_BOT_USERNAME"] = self.settings.get("NOTIFICATION_TELEGRAM_BOT_USERNAME", "")
-        if kafka_up:  # without the platform broker the relay and consumers stay off
+        if self.qa_seed_enabled(key):
+            # A database seeded once stays valid when a later run leaves the seed location out.
+            flags.append(("SPRING_FLYWAY_IGNORE_MIGRATION_PATTERNS", "repeatable:missing,*:future"))
+            flags.append((prefix + "_FLYWAY_LOCATIONS", "classpath:db/migration,classpath:db/seed"))
+            _log(logging.WARNING, "deploy_service", "synthetic seed enabled", component=component,
+                 error_code="synthetic_seed")
+        if kafka_up and key not in NO_KAFKA:  # without the platform broker the relay and consumers stay off
             data[prefix + "_OUTBOX_RELAY_ENABLED"] = "true"
             data[prefix + "_KAFKA_BOOTSTRAP_SERVERS"] = "kafka." + self.domain + ":9092"
         elif key == "notification":
@@ -679,6 +778,9 @@ class Deployer:
             data.update({"BUDGET_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "BUDGET_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
         if key == "media":
+            bucket = self.ensure_media_bucket(component)
+            if bucket:
+                data.update({"MEDIA_S3_BUCKETS": "PRIVATE=" + bucket, "MEDIA_S3_REGION": access.REGION})
             data.update({"MEDIA_IDENTITY_GRPC_TARGET": "identity-svc." + self.domain + ":9090",
                          "MEDIA_IDENTITY_GRPC_ALLOW_PLAINTEXT": "true"})
         if key == "works":
@@ -730,6 +832,9 @@ class Deployer:
                           '"Connect with Telegram" will answer UNAVAILABLE')
             if self.notify:
                 self.telegram_link(component)
+        if key == "identity" and self.name == "qa":
+            # Without this key identity-svc does not register the citizen registration gRPC service (INTERNAL).
+            self.ensure_secret(component, component + "-db", [GAD_REFERENCE_KEY])
         self.copy_keys(component, component + "-db", cfg["copy"])
         helm_extra = self.fcm_secret(component) if component == "notification-svc" else []
 
@@ -769,7 +874,7 @@ class Deployer:
                 env["BFF_ADMIN_NOTIFICATION_GRPC_TARGET"] = "dns:///notification-svc-headless." + self.domain + ":9090"
             # gRPC service tokens are copied from the in-cluster Secret; they never reach a command line.
             if n != "prod":
-                for prefix, service in CITIZEN_FLOW:
+                for prefix, service in CITIZEN_FLOW + tuple((p, s) for p, s, _ in BFF_TOKEN_SERVICES):
                     env["BFF_ADMIN_" + prefix + "_GRPC_TARGET"] = "dns:///" + service + "-headless." + self.domain + ":9090"
             if n != "prod" and self.exists("secret", GRPC_TOKEN_SECRET):
                 res = self.kube(component, ["get", "secret", GRPC_TOKEN_SECRET, "--namespace", self.ns, "-o", "json"])
@@ -781,6 +886,12 @@ class Deployer:
                 for prefix, service in CITIZEN_FLOW:
                     if prefix + "_GRPC_SERVICE_TOKEN" in stored:
                         tokens["BFF_ADMIN_" + prefix + "_GRPC_SERVICE_TOKEN"] = stored[prefix + "_GRPC_SERVICE_TOKEN"]
+                    else:
+                        _log(logging.WARNING, "deploy_edge", "no gRPC token; " + service + " operations stay unavailable",
+                             component=component, error_code="grpc_token_absent")
+                for prefix, service, token_key in BFF_TOKEN_SERVICES:
+                    if token_key in stored:
+                        tokens["BFF_ADMIN_" + prefix + "_GRPC_SERVICE_TOKEN"] = stored[token_key]
                     else:
                         _log(logging.WARNING, "deploy_edge", "no gRPC token; " + service + " operations stay unavailable",
                              component=component, error_code="grpc_token_absent")

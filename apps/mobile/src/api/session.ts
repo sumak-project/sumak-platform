@@ -215,3 +215,9 @@ export function firstNameFromToken(accessToken: string): string | null {
   const name = claims?.given_name || claims?.name;
   return typeof name === 'string' ? name.trim().split(/\s+/)[0] || null : null;
 }
+
+/** Display-only identifier claim (the Keycloak username is the cedula); never logged, shown masked. */
+export function usernameFromToken(accessToken: string): string | null {
+  const username = tokenClaims(accessToken)?.preferred_username;
+  return typeof username === 'string' && username.trim() ? username.trim() : null;
+}

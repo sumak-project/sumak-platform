@@ -51,7 +51,9 @@ class BoundaryTest {
             "ec.gob.sumak.geo..",
             "ec.gob.sumak.budget..",
             "ec.gob.sumak.works..",
-            "ec.gob.sumak.media..")
+            "ec.gob.sumak.media..",
+            "ec.gob.sumak.voteeligibility..",
+            "ec.gob.sumak.engagement..")
         .check(classes);
   }
 

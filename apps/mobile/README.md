@@ -1,6 +1,6 @@
 # mobile: SUMAK app (SCRUM-177, SCRUM-269, SCRUM-315, SCRUM-318, SCRUM-340)
 
-Expo SDK 51 (React Native). This citizen client accepts sign-in only when the access token's `realm_access.roles` explicitly contains `CITIZEN`. Mixed-role accounts see only the citizen UI. Credentials are never stored; access tokens remain in memory only. Home provides a greeting and Telegram entry point; Settings provide theme/language preferences. Logout is in the top bar. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Use synthetic data only.
+Expo SDK 51 (React Native). This citizen client accepts sign-in only when the access token's `realm_access.roles` explicitly contains `CITIZEN`. Mixed-role accounts see only the citizen UI. Credentials are never stored; access tokens remain in memory only. Home provides a greeting and Telegram entry point; Settings provide theme/language preferences. Logout is in the top bar. Design rules and layout: [UI-GUIDE.md](UI-GUIDE.md). Login and Home follow the reference design (SCRUM-423); es/ki key parity is enforced by `src/i18n/i18n.parity.test.ts`. Use synthetic data only.
 
 Android packages call their configured gateway over HTTPS. Local browser and Expo Go development use the proxy in `apps/admin-web`; set that up first ([admin web README](../admin-web/README.md)).
 
@@ -86,6 +86,8 @@ Validate the build script with `bash -n scripts/dev/build-apk.sh`. No QA APK bui
 Missing or unknown roles are refused before session establishment or push registration. This is a UI gate, not device-side JWT verification or an authorization boundary; servers must enforce authorization. Credentials are never stored and sensitive identity data must not be logged.
 
 Synthetic registration is QA/local-proxy only. Use the approved GraphQL operation and variables. Cedula is exactly 10 numeric digits with no check-digit validation or lookup. Birth date is `YYYY-MM-DD` and cannot be in the future. Phone is required, 7–15 digits, with optional leading `+`. Birth date, phone confirmation, and password confirmation are client-only and must not be sent to Identity or persisted. Password must be 12–128 characters and include lowercase, uppercase, digit, and special character. Registration errors are uniform; do not automatically replay a registration after an ambiguous network failure. Success honors the `CITIZEN` gate and returns to sign-in with cedula prefilled.
+
+Registration form UX (SCRUM-421): first and optional second name and surname are separate fields, composed into the unchanged `firstNames`/`lastNames` (single space, trimmed, 100 characters max); the birth date is picked from day, month (Spanish names) and year lists (current year down to 120 years ago; impossible dates such as 30 February cannot be chosen) and sent as `YYYY-MM-DD`; every field has a visible label, helper text and its own inline error after the first submit; the password rules show a live checklist; entered data is kept after a server rejection. Logic: `src/api/registration.ts` (`draftErrors`, `buildBirthDate`, `composeName`); picker: `src/components/molecules/BirthDateField.tsx`. Kichwa strings for the new keys fall back to Spanish.
 
 The synthetic QA demo sign-in was verified against the public QA service. This does not claim an APK build, device test, or real-person readiness.
 

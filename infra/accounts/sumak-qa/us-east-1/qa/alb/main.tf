@@ -50,6 +50,7 @@ module "alb" {
   public_ingress = true
 
   certificate_arn         = var.certificate_arn
+  additional_dns_names    = var.additional_dns_names
   operator_ingress_cidrs  = var.operator_ingress_cidrs
   origin_pull_trust_store = var.origin_pull_trust_store
 

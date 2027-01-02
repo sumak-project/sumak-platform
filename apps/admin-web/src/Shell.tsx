@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { HomePage } from './features/home/HomePage';
 import { BudgetPage } from './features/budget/BudgetPage';
+import { NewsPage } from './features/news/NewsPage';
+import { VotingPage } from './features/voting/VotingPage';
 import { WorksPage } from './features/works/WorksPage';
 import { PushControl } from './features/push/PushControl';
 import { SectionPlaceholder } from './features/sections/SectionPlaceholder';
@@ -49,6 +51,8 @@ export function Shell({ username, identity, accessToken, firebase, onLogout }: S
       {active.id === 'users' && <UsersPage accessToken={accessToken} />}
       {active.id === 'works' && <WorksPage accessToken={accessToken} />}
       {active.id === 'budget' && <BudgetPage accessToken={accessToken} />}
+      {active.id === 'voting' && <VotingPage accessToken={accessToken} />}
+      {active.id === 'news' && <NewsPage accessToken={accessToken} />}
       {!active.built && <SectionPlaceholder icon={active.icon} title={t(active.label)} />}
     </AppLayout>
   );

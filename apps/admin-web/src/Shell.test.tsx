@@ -45,6 +45,8 @@ describe('Shell', () => {
       'Usuarios',
       'Obras y finanzas',
       'Presupuesto',
+      'Votaciones',
+      'Noticias',
       'Incidentes y quejas',
       'Comunicación y participación',
     ]);

@@ -1,4 +1,5 @@
 import { CATEGORIES, STATUSES, type Category, type IncidentStatus, type Parish } from '../../api/incidents';
+import type { IconName } from '../../components/atoms/Icon';
 import type { Tone } from '../../components/atoms/Chip';
 import type { TranslationKey } from '../../i18n/translate';
 
@@ -37,3 +38,10 @@ export function formatDate(iso: string): string {
   const two = (value: number) => String(value).padStart(2, '0');
   return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
+
+const ICONS: Record<Category, IconName> = {
+  ROADS: 'car', WATER: 'drop', DRAINS: 'drop', STREET_LIGHTING: 'flame', COMMUNITY_SPACES: 'people',
+  SEWERAGE: 'wrench', WORK_COMPLAINT: 'warning',
+};
+
+export const categoryIcon = (category: string): IconName => ICONS[category as Category] ?? 'wrench';

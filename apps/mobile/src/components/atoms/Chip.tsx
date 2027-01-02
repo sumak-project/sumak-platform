@@ -2,11 +2,12 @@ import React from 'react';
 import { View } from 'react-native';
 import { useTheme } from '../../preferences/PreferencesContext';
 import { radius, space } from '../../theme/tokens';
+import { Icon, type IconName } from './Icon';
 import { Typography } from './Typography';
 
 export type Tone = 'neutral' | 'success' | 'warning' | 'danger';
 
-export function Chip({ tone = 'neutral', children }: { tone?: Tone; children: string }) {
+export function Chip({ tone = 'neutral', icon, children }: { tone?: Tone; icon?: IconName; children: string }) {
   const { colors } = useTheme();
   const palette = {
     neutral: { bg: colors.surfaceSunken, fg: colors.textMuted },
@@ -22,8 +23,12 @@ export function Chip({ tone = 'neutral', children }: { tone?: Tone; children: st
         paddingHorizontal: space[3],
         paddingVertical: space[1],
         alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space[1],
       }}
     >
+      {icon && <Icon name={icon} color={palette.fg} size={14} />}
       <Typography variant="caption" style={{ color: palette.fg, fontWeight: '600' }}>
         {children}
       </Typography>

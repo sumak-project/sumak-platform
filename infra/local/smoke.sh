@@ -460,6 +460,19 @@ if running vote-eligibility-svc; then
   fi
 fi
 
+# SCRUM-440: engagement-svc (administrator-authored news). Health, owned database and seed rows only; the content
+# operations go through bff-admin and need an administrator token.
+if running engagement-svc; then
+  check "engagement-svc /health/ready 200" curl -fsS "http://127.0.0.1:${ENGAGEMENT_HTTP_PORT:-18116}/health/ready"
+  check "engagement-svc /health/live 200" curl -fsS "http://127.0.0.1:${ENGAGEMENT_HTTP_PORT:-18116}/health/live"
+  check "engagement-svc gRPC port open" bash -c "exec 3<>/dev/tcp/127.0.0.1/${ENGAGEMENT_GRPC_HOST_PORT:-19116}"
+  engagement_db() { "${DC[@]}" exec -T -e PGPASSWORD="$ENGAGEMENT_RUNTIME_PASSWORD" postgres psql -h 127.0.0.1 -U engagement_runtime -d "$1" -tAc "$2"; }
+  check "engagement migrations applied (flyway_schema_history)" engagement_db sumak_engagement 'select 1 from flyway_schema_history where success limit 1'
+  for other in sumak_identity sumak_config sumak_registry; do
+    if engagement_db "$other" 'select 1' >/dev/null 2>&1; then bad "postgres engagement_runtime must NOT connect to $other"; else ok "postgres engagement_runtime denied on $other"; fi
+  done
+fi
+
 # SCRUM-404: vote-ballot-svc (the urna). Synthetic snapshot only; the service credential is a local-only value.
 if running vote-ballot-svc; then
   check "vote-ballot-svc /health/ready 200" curl -fsS "http://127.0.0.1:${VOTE_BALLOT_HTTP_PORT:-18114}/health/ready"
@@ -483,6 +496,27 @@ if running vote-ballot-svc; then
     vote_ballot_anon() { local out; out=$(vote_ballot_install ""); grep -q 'Unauthenticated' <<<"$out"; }
     check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/InstallBallotSnapshot installs a READY snapshot" retry 5 vote_ballot_ok
     check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/InstallBallotSnapshot without credential is Unauthenticated" retry 3 vote_ballot_anon
+    # SCRUM-409: SealBallotSet. The installed process closes in 2030, so a seal now must be refused (deadline); no real set is ever sealed here.
+    vote_ballot_seal() { # $1 = authorization header value or empty, $2 = process ref
+      local hdr=(); [ -n "$1" ] && hdr=(-H "authorization: $1")
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto ballot/v1/ballot_service.proto "${hdr[@]}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"processRef\":\"$2\",\"snapshotHash\":\"$(printf '%064d' 0 | tr 0 a)\"}" \
+        "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}" sumak.ballot.v1.VoteBallot/SealBallotSet 2>&1
+    }
+    vote_ballot_seal_early() {
+      local process out; process=$(cat /proc/sys/kernel/random/uuid)
+      docker run --rm --network host -v "$proto_root:/protos:ro" "$grpcurl_image" -plaintext -import-path /protos \
+        -proto ballot/v1/ballot_service.proto -H "authorization: Bearer ${BALLOT_GRPC_SERVICE_TOKEN}" \
+        -d "{\"commandId\":\"$(cat /proc/sys/kernel/random/uuid)\",\"processRef\":\"$process\",\"signedSnapshot\":\"c21va2Utc2lnbmVk\",\"snapshotHash\":\"$(printf '%064d' 0 | tr 0 a)\",\"options\":[{\"optionRef\":\"$(cat /proc/sys/kernel/random/uuid)\"}],\"publicKey\":\"c21va2Uta2V5\",\"opensAt\":\"2030-01-01T00:00:00Z\",\"closesAt\":\"2030-01-02T00:00:00Z\",\"protocolVersion\":\"v1\",\"ruleVersion\":\"1\"}" \
+        "127.0.0.1:${VOTE_BALLOT_GRPC_HOST_PORT:-19114}" sumak.ballot.v1.VoteBallot/InstallBallotSnapshot >/dev/null 2>&1 || return 1
+      out=$(vote_ballot_seal "Bearer ${BALLOT_GRPC_SERVICE_TOKEN}" "$process"); grep -q 'BALLOT_SET_NOT_CLOSED' <<<"$out"
+    }
+    vote_ballot_seal_unknown() { local out; out=$(vote_ballot_seal "Bearer ${BALLOT_GRPC_SERVICE_TOKEN}" "$(cat /proc/sys/kernel/random/uuid)"); grep -q 'PROCESS_NOT_FOUND' <<<"$out"; }
+    vote_ballot_seal_anon() { local out; out=$(vote_ballot_seal "" "$(cat /proc/sys/kernel/random/uuid)"); grep -q 'Unauthenticated' <<<"$out"; }
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/SealBallotSet before the deadline is refused (BALLOT_SET_NOT_CLOSED)" retry 3 vote_ballot_seal_early
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/SealBallotSet unknown process is NOT_FOUND" retry 3 vote_ballot_seal_unknown
+    check "vote-ballot-svc gRPC sumak.ballot.v1.VoteBallot/SealBallotSet without credential is Unauthenticated" retry 3 vote_ballot_seal_anon
   else
     log_warn "docker CLI missing: vote-ballot gRPC functional check NOT_RUN"
   fi

@@ -29,6 +29,17 @@ class AlbSelfSignedCertificateTests(unittest.TestCase):
         self.assertIn("listener_certificate_arn", read(MODULE / "main.tf"))
         self.assertNotIn("certificate_arn   = var.certificate_arn", read(MODULE / "main.tf"))
 
+    def test_additional_dns_names_extend_the_san_and_keep_the_name_first(self):
+        variables, certificate = read(MODULE / "variables.tf"), read(MODULE / "certificate.tf")
+        block = variables[variables.index('variable "additional_dns_names"'):].split("\n}\n")[0]
+        self.assertRegex(block, r"default\s*=\s*\[\]")
+        self.assertIn("length(var.additional_dns_names) <= 5", block)
+        self.assertIn('dns_names             = distinct(concat(["${var.name}.sumak.test"], var.additional_dns_names))', certificate)
+        self.assertIn('common_name  = "${var.name}.sumak.test"', certificate)
+        qa = ROOT / "infra/accounts/sumak-qa/us-east-1/qa/alb"
+        self.assertIn("additional_dns_names    = var.additional_dns_names", read(qa / "main.tf"))
+        self.assertIn('variable "additional_dns_names"', read(qa / "variables.tf"))
+
     def test_module_outputs_source_and_never_key_material(self):
         outputs = read(MODULE / "outputs.tf")
         self.assertIn('output "certificate_source"', outputs)

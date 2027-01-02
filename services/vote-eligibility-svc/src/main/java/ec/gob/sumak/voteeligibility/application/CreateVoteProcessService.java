@@ -87,7 +87,14 @@ public final class CreateVoteProcessService {
             .map(
                 o ->
                     VoteOption.create(
-                        UUID.randomUUID(), o.programRef(), o.parishRef(), o.displayLabel(), now))
+                        UUID.randomUUID(),
+                        o.programRef(),
+                        o.parishRef(),
+                        o.displayLabel(),
+                        o.position(),
+                        o.presentation(),
+                        OptionContent.projects(o.projects()),
+                        now))
             .toList();
     return VoteProcess.draft(
         UUID.randomUUID(),
@@ -98,6 +105,7 @@ public final class CreateVoteProcessService {
         command.protocolVersion(),
         command.territoryVersionRef(),
         options,
+        command.text(),
         now);
   }
 
@@ -127,7 +135,19 @@ public final class CreateVoteProcessService {
     var options =
         c.options().stream()
             .sorted(Comparator.comparing(o -> o.programRef().toString()))
-            .map(o -> o.programRef() + "," + o.parishRef() + "," + o.displayLabel())
+            .map(
+                o ->
+                    o.programRef()
+                        + ","
+                        + o.parishRef()
+                        + ","
+                        + o.displayLabel()
+                        + ","
+                        + o.position()
+                        + ","
+                        + o.presentation()
+                        + ","
+                        + o.projects())
             .collect(Collectors.joining(";"));
     return String.join(
         "|",
@@ -137,6 +157,7 @@ public final class CreateVoteProcessService {
         c.ruleRef().toString(),
         c.protocolVersion(),
         String.valueOf(c.territoryVersionRef()),
+        c.text().toString(),
         options);
   }
 }

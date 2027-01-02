@@ -55,6 +55,8 @@ sourceSets {
                     rootProject.file("contracts/protobuf/budget"),
                     rootProject.file("contracts/protobuf/works"),
                     rootProject.file("contracts/protobuf/media"),
+                    rootProject.file("contracts/protobuf/voteeligibility"),
+                    rootProject.file("contracts/protobuf/engagement"),
                 ),
             )
         }
@@ -63,7 +65,7 @@ sourceSets {
 
 tasks.processResources {
     // Outside the default graphql/ location: ContractSchema merges the files at startup.
-    listOf("identity", "citizen-registration", "config", "notification", "incident", "geo", "budget", "works", "media").forEach { name ->
+    listOf("identity", "citizen-registration", "config", "notification", "incident", "geo", "budget", "works", "media", "voting", "engagement").forEach { name ->
         from(rootProject.file("contracts/graphql/$name-v1.graphqls")) {
             into("contracts/graphql")
         }

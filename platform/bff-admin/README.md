@@ -247,3 +247,24 @@ python3 -m unittest discover -s tests -v
 
 Component tests run over HTTP against loopback fake gRPC servers and an issuer
 with tokens signed by a key generated at runtime. Synthetic data only.
+
+## Voting content (SCRUM-438)
+
+`voting-v1.graphqls` exposes the content of the citizen vote flow: queries `votingProcesses(status)` and
+`votingProcess(id)` (any authenticated caller reads OPEN and CLOSED processes with only their enabled options; DRAFT needs a
+voting administrator) and the mutations `createVotingProcess`, `updateVotingProcess`, `addVotingOption`,
+`updateVotingOption`, `openVotingProcess`, `closeVotingProcess`. vote-eligibility-svc only trusts a service credential
+(`BFF_ADMIN_VOTING_GRPC_SERVICE_TOKEN`, empty means every voting operation answers `UNAVAILABLE`), so `VotingAdminGate`
+checks the caller itself: identity-svc must report the super administrator or the social communication and citizen
+participation role with `GLOBAL` scope, otherwise `FORBIDDEN` before any backend call. Casting a vote is not part of this
+contract.
+
+## Engagement content: news (SCRUM-440)
+
+`engagement-v1.graphqls` exposes the administrator-authored news of the citizen app. Any authenticated caller reads
+PUBLISHED news with `news(pageSize, pageToken)` and `newsArticle(id)` (they use the published-only RPCs, so a draft or archived
+article is never returned). `managedNews(status, pageSize, pageToken)`, `managedNewsArticle(id)` and the mutations `createNews`,
+`updateNews`, `publishNews`, `archiveNews` first pass `EngagementAdminGate` (super administrator or social communication and
+citizen participation role with GLOBAL scope, as identity-svc reports them) because engagement-svc only trusts the service
+credential `BFF_ADMIN_ENGAGEMENT_GRPC_SERVICE_TOKEN` (empty: every news operation answers `UNAVAILABLE`). Spanish text is required
+and Kichwa optional per field. Parity with `engagement_service.proto` is enforced by `EngagementContractParityTest`.

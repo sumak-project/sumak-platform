@@ -28,6 +28,32 @@ public final class FakeWorksServer extends FakeGrpcServer {
     }
 
     @Override
+    public void publicWorks(WorksRequest request, StreamObserver<WorksResponse> observer) {
+      answer(request, observer);
+    }
+
+    @Override
+    public void createWork(
+        ec.gob.sumak.contracts.works.v1.CreateWorkRequest request,
+        StreamObserver<ec.gob.sumak.contracts.works.v1.WorkChangeResponse> observer) {
+      answer(request, observer);
+    }
+
+    @Override
+    public void updateWork(
+        ec.gob.sumak.contracts.works.v1.UpdateWorkRequest request,
+        StreamObserver<ec.gob.sumak.contracts.works.v1.WorkChangeResponse> observer) {
+      answer(request, observer);
+    }
+
+    @Override
+    public void updateWorkProgress(
+        ec.gob.sumak.contracts.works.v1.UpdateWorkProgressRequest request,
+        StreamObserver<ec.gob.sumak.contracts.works.v1.WorkChangeResponse> observer) {
+      answer(request, observer);
+    }
+
+    @Override
     public void registerPaymentVoucher(
         RegisterPaymentVoucherRequest request,
         StreamObserver<RegisterPaymentVoucherResponse> observer) {

@@ -42,7 +42,14 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "myIncidents",
             "parishes",
             "publishedBudgets",
-            "works");
+            "works",
+            "publicWorks",
+            "votingProcesses",
+            "votingProcess",
+            "news",
+            "newsArticle",
+            "managedNews",
+            "managedNewsArticle");
     assertThat(schema.getMutationType().getFieldDefinitions())
         .extracting(GraphQLFieldDefinition::getName)
         .containsExactlyInAnyOrder(
@@ -62,10 +69,23 @@ class LimitsAndSurfaceTest extends ComponentTest {
             "publishBudgetVersion",
             "closeFiscalYear",
             "publishWork",
+            "createWork",
+            "updateWork",
+            "updateWorkProgress",
             "registerPaymentVoucher",
             "createUploadIntent",
             "confirmMediaUpload",
-            "refreshUploadIntent");
+            "refreshUploadIntent",
+            "createVotingProcess",
+            "updateVotingProcess",
+            "addVotingOption",
+            "updateVotingOption",
+            "openVotingProcess",
+            "closeVotingProcess",
+            "createNews",
+            "updateNews",
+            "publishNews",
+            "archiveNews");
     assertThat(schema.getSubscriptionType()).isNull();
     for (String contract :
         new String[] {
@@ -77,7 +97,9 @@ class LimitsAndSurfaceTest extends ComponentTest {
           "geo-v1.graphqls",
           "budget-v1.graphqls",
           "works-v1.graphqls",
-          "media-v1.graphqls"
+          "media-v1.graphqls",
+          "voting-v1.graphqls",
+          "engagement-v1.graphqls"
         }) {
       try (var packaged = getClass().getResourceAsStream("/contracts/graphql/" + contract)) {
         assertThat(new String(packaged.readAllBytes(), StandardCharsets.UTF_8))
@@ -95,6 +117,11 @@ class LimitsAndSurfaceTest extends ComponentTest {
                     "myIncidents",
                     "reportIncident",
                     "parishes",
+                    "publicWorks",
+                    "votingProcesses",
+                    "votingProcess",
+                    "news",
+                    "newsArticle",
                     "createUploadIntent",
                     "confirmMediaUpload",
                     "refreshUploadIntent")

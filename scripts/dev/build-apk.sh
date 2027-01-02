@@ -4,6 +4,7 @@
 #   SUMAK_DEV_CA        public DEV certificate (default ~/.sumak/tls/dev/selfsigned.crt)
 #   SUMAK_GOOGLE_SERVICES  google-services.json of the Firebase project (default docs/google-services.json);
 #                       used for an environment only if it lists that build's package; never committed
+#   SUMAK_QA_CA         optional public QA certificate (PEM) trusted for the QA host
 #   SUMAK_QA_API_URL    optional HTTPS override for the QA sslip.io origin
 #   SUMAK_PROD_API_URL  https URL of PROD
 #   SUMAK_QA_FALLBACK_URL / SUMAK_PROD_FALLBACK_URL  optional https address (CNAME/ALB) tried only while the DNS name is unreachable
@@ -33,6 +34,10 @@ for env in "${environments[@]}"; do
     # Only the certificate file is mounted, never its directory.
     extra=(-v "$(realpath "$dev_ca"):/certs/dev.crt:ro" -e SUMAK_DEV_CA=/certs/dev.crt)
   fi
+  if [[ $env == qa && -n ${SUMAK_QA_CA:-} ]]; then
+    # Optional: trust the QA self-signed certificate (public certificate file only) for the QA host.
+    extra=(-v "$(realpath "$SUMAK_QA_CA"):/certs/qa.crt:ro" -e SUMAK_QA_CA=/certs/qa.crt)
+  fi
   # Push needs the Firebase file; an environment whose package is not in it is built without push.
   package=$(node -p "require('$mobile/environments').environment('$env').androidPackage")
   if [[ -f $firebase_file ]] && grep -q "\"package_name\": *\"$package\"" "$firebase_file"; then
@@ -48,6 +53,7 @@ for env in "${environments[@]}"; do
     -e HOME=/cache/home -e GRADLE_USER_HOME=/cache/gradle -e npm_config_cache=/cache/npm \
     -e APP_ENV="$env" -e SUMAK_QA_API_URL="${SUMAK_QA_API_URL:-}" -e SUMAK_PROD_API_URL="${SUMAK_PROD_API_URL:-}" \
     -e SUMAK_QA_FALLBACK_URL="${SUMAK_QA_FALLBACK_URL:-}" -e SUMAK_PROD_FALLBACK_URL="${SUMAK_PROD_FALLBACK_URL:-}" \
+    -e EXPO_PUBLIC_PREVIEW="${EXPO_PUBLIC_PREVIEW:-0}" \
     -e NODE_ENV=production -e CI=1 -e EXPO_NO_TELEMETRY=1 \
     -w /cache/work "$image" bash -euo pipefail -c '
       rsync -a --delete \

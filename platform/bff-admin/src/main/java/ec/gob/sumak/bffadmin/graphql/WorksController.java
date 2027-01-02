@@ -34,6 +34,44 @@ class WorksController {
         .map(WorksViews::page);
   }
 
+  @QueryMapping
+  Mono<WorksViews.WorkPage> publicWorks(
+      @Argument String parishRef,
+      @Argument int first,
+      @Argument String after,
+      @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return Authenticated.request(caller, () -> WorksRequests.works(parishRef, first, after))
+        .flatMap(request -> backend.publicWorks(caller, request))
+        .map(WorksViews::page);
+  }
+
+  @MutationMapping
+  Mono<WorksViews.WorkChange> createWork(
+      @Argument WorksRequests.CreateWorkInput input,
+      @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return Authenticated.request(caller, () -> WorksRequests.create(input))
+        .flatMap(request -> backend.createWork(caller, request))
+        .map(WorksViews::change);
+  }
+
+  @MutationMapping
+  Mono<WorksViews.WorkChange> updateWork(
+      @Argument WorksRequests.UpdateWorkInput input,
+      @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return Authenticated.request(caller, () -> WorksRequests.update(input))
+        .flatMap(request -> backend.updateWork(caller, request))
+        .map(WorksViews::change);
+  }
+
+  @MutationMapping
+  Mono<WorksViews.WorkChange> updateWorkProgress(
+      @Argument WorksRequests.UpdateWorkProgressInput input,
+      @ContextValue(RequestInterceptor.CALLER) CallContext caller) {
+    return Authenticated.request(caller, () -> WorksRequests.progress(input))
+        .flatMap(request -> backend.updateWorkProgress(caller, request))
+        .map(WorksViews::change);
+  }
+
   @MutationMapping
   Mono<WorksViews.WorkPublication> publishWork(
       @Argument PublishWorkInput input,

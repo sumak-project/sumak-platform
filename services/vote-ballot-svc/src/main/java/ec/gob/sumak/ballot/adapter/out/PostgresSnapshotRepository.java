@@ -3,6 +3,8 @@ package ec.gob.sumak.ballot.adapter.out;
 import ec.gob.sumak.ballot.application.port.SnapshotRepository;
 import ec.gob.sumak.ballot.domain.BallotOptionSnapshot;
 import ec.gob.sumak.ballot.domain.BallotProcessSnapshot;
+import ec.gob.sumak.ballot.domain.BallotSetSealedException;
+import ec.gob.sumak.ballot.domain.SnapshotState;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -22,42 +24,72 @@ public final class PostgresSnapshotRepository implements SnapshotRepository {
 
   @Override
   public Optional<BallotProcessSnapshot> find(UUID processId) {
-    return guard.call(
-        "store_find_snapshot",
+    return guard.call("store_find_snapshot", () -> read(processId, ""));
+  }
+
+  /**
+   * {@code FOR UPDATE} is the local lock: it conflicts with the key-share lock of ballot inserts.
+   */
+  @Override
+  public Optional<BallotProcessSnapshot> findForUpdate(UUID processId) {
+    return guard.call("store_lock_snapshot", () -> read(processId, " FOR UPDATE"));
+  }
+
+  @Override
+  public void markSealed(BallotProcessSnapshot sealed) {
+    guard.call(
+        "store_mark_sealed",
         () -> {
-          var options =
-              jdbc.query(
-                  """
-                  SELECT option_ref, territory_ref FROM ballot_option_snapshot
-                  WHERE process_id = ? ORDER BY option_ref
-                  """,
-                  (rs, row) ->
-                      new BallotOptionSnapshot(
-                          rs.getObject("option_ref", UUID.class),
-                          rs.getObject("territory_ref", UUID.class)),
-                  processId);
-          return jdbc
-              .query(
-                  """
-                  SELECT process_id, rule_version, protocol_version, public_key, snapshot_hash,
-                         signature, opens_at, closes_at
-                  FROM ballot_process_snapshot WHERE process_id = ?
-                  """,
-                  (rs, row) ->
-                      BallotProcessSnapshot.install(
-                          rs.getObject("process_id", UUID.class),
-                          rs.getString("rule_version"),
-                          rs.getString("protocol_version"),
-                          rs.getBytes("public_key"),
-                          rs.getString("snapshot_hash"),
-                          rs.getBytes("signature"),
-                          rs.getObject("opens_at", OffsetDateTime.class).toInstant(),
-                          rs.getObject("closes_at", OffsetDateTime.class).toInstant(),
-                          options),
-                  processId)
-              .stream()
-              .findFirst();
+          int updated =
+              jdbc.update(
+                  "UPDATE ballot_process_snapshot SET state = 'SEALED', sealed_version = ?"
+                      + " WHERE process_id = ? AND state <> 'SEALED'",
+                  sealed.sealedVersion(),
+                  sealed.processId());
+          if (updated != 1) {
+            throw new BallotSetSealedException();
+          }
+          return updated;
         });
+  }
+
+  private Optional<BallotProcessSnapshot> read(UUID processId, String lock) {
+    var options =
+        jdbc.query(
+            """
+            SELECT option_ref, territory_ref FROM ballot_option_snapshot
+            WHERE process_id = ? ORDER BY option_ref
+            """,
+            (rs, row) ->
+                new BallotOptionSnapshot(
+                    rs.getObject("option_ref", UUID.class),
+                    rs.getObject("territory_ref", UUID.class)),
+            processId);
+    return jdbc
+        .query(
+            """
+            SELECT process_id, rule_version, protocol_version, public_key, snapshot_hash,
+                   signature, opens_at, closes_at, state, sealed_version
+            FROM ballot_process_snapshot WHERE process_id = ?
+            """
+                + lock,
+            (rs, row) ->
+                BallotProcessSnapshot.restore(
+                    BallotProcessSnapshot.install(
+                        rs.getObject("process_id", UUID.class),
+                        rs.getString("rule_version"),
+                        rs.getString("protocol_version"),
+                        rs.getBytes("public_key"),
+                        rs.getString("snapshot_hash"),
+                        rs.getBytes("signature"),
+                        rs.getObject("opens_at", OffsetDateTime.class).toInstant(),
+                        rs.getObject("closes_at", OffsetDateTime.class).toInstant(),
+                        options),
+                    SnapshotState.valueOf(rs.getString("state")),
+                    rs.getObject("sealed_version", Integer.class)),
+            processId)
+        .stream()
+        .findFirst();
   }
 
   /**
