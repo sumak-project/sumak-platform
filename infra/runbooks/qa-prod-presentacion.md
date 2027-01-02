@@ -20,7 +20,12 @@ El CNAME se crea DESPUÉS, cuando `up` imprime el DNS del ALB, y no cambia nada 
 4. Con el CNAME activo, certificado de confianza: `scripts/security/entry_certificate_acme.sh qa <dominio>`.
    Sin él el ALB sirve un certificado autofirmado con el SAN correcto (el navegador avisa).
 5. Reconstruir el APK con el dominio: `gh workflow run qa-apk.yml --ref dev -f web_origin=https://<dominio> -f preview=false`.
-6. Probar: login en `https://<dominio>`, noticias, subida de foto y reporte desde la mobile.
+6. Métricas: `scripts/qa/observability.sh` (con `KUBECTL="kubectl --server=..."` si va por el túnel) aplica
+   `infra/k8s/qa/observability.yaml` (collector + Prometheus + Grafana) y apunta los servicios al collector.
+   Repetirlo tras cada redeploy de servicios (el deploy regenera los ConfigMaps). Abrir Grafana:
+   `kubectl -n sumak-qa port-forward svc/grafana 3000:3000` -> http://127.0.0.1:3000 (admin / admin),
+   dashboard "SUMAK QA - Servicios". Solo métricas; trazas y logs (Tempo/Loki) no se despliegan.
+7. Probar: login en `https://<dominio>`, noticias, subida de foto y reporte desde la mobile.
 
 ## Si el dominio cambia con QA ya desplegado
 `scripts/qa/switch_host.sh <dominio-nuevo> [host-viejo]` repunta issuer, Keycloak, `identity_account.issuer`

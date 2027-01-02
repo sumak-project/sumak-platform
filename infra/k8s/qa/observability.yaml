@@ -1,0 +1,149 @@
+# Metrics-only observability for QA (ADR-0008): services -> OTLP -> otel-collector -> Prometheus -> Grafana.
+# Apply with scripts/qa/observability.sh. No ingress: reach Grafana with `kubectl -n sumak-qa port-forward svc/grafana 3000:3000`.
+# Demo credentials (ClusterIP only): admin / admin. Traces and logs (Tempo, Loki) are not deployed here.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: otel-collector-config, namespace: sumak-qa}
+data:
+  collector.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: "0.0.0.0:4317"}
+          http: {endpoint: "0.0.0.0:4318"}
+    processors:
+      memory_limiter: {check_interval: 1s, limit_mib: 200}
+      batch: {timeout: 5s}
+    exporters:
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        resource_to_telemetry_conversion: {enabled: true}
+    service:
+      pipelines:
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [prometheus]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: otel-collector, namespace: sumak-qa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: otel-collector}}
+  template:
+    metadata: {labels: {app: otel-collector}}
+    spec:
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.140.0
+          args: [--config=/etc/otelcol/collector.yaml]
+          ports: [{containerPort: 4317}, {containerPort: 4318}, {containerPort: 8889}]
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 300Mi}}
+          volumeMounts: [{name: cfg, mountPath: /etc/otelcol}]
+      volumes: [{name: cfg, configMap: {name: otel-collector-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector, namespace: sumak-qa}
+spec:
+  selector: {app: otel-collector}
+  ports: [{name: otlp-grpc, port: 4317}, {name: otlp-http, port: 4318}, {name: prom, port: 8889}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-config, namespace: sumak-qa}
+data:
+  prometheus.yml: |
+    global: {scrape_interval: 15s}
+    scrape_configs:
+      - job_name: otel-collector
+        static_configs: [{targets: ["otel-collector:8889"]}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: sumak-qa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=2d]
+          ports: [{containerPort: 9090}]
+          resources: {requests: {cpu: 50m, memory: 200Mi}, limits: {memory: 600Mi}}
+          volumeMounts: [{name: cfg, mountPath: /etc/prometheus}, {name: data, mountPath: /prometheus}]
+      volumes:
+        - {name: cfg, configMap: {name: prometheus-config}}
+        - {name: data, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: sumak-qa}
+spec:
+  selector: {app: prometheus}
+  ports: [{port: 9090}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-datasources, namespace: sumak-qa}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - {name: Prometheus, type: prometheus, uid: prometheus, access: proxy, url: "http://prometheus:9090", isDefault: true}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: sumak-qa}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:12.2.1
+          env:
+            - {name: GF_SECURITY_ADMIN_USER, value: admin}
+            - {name: GF_SECURITY_ADMIN_PASSWORD, value: admin}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+          ports: [{containerPort: 3000}]
+          resources: {requests: {cpu: 50m, memory: 150Mi}, limits: {memory: 400Mi}}
+          volumeMounts:
+            - {name: ds, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: dash, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dashjson, mountPath: /var/lib/grafana/dashboards}
+      volumes:
+        - {name: ds, configMap: {name: grafana-datasources}}
+        - {name: dash, configMap: {name: grafana-dashboard-provider}}
+        - {name: dashjson, configMap: {name: grafana-dashboards}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: sumak-qa}
+spec:
+  selector: {app: grafana}
+  ports: [{port: 3000}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-dashboard-provider, namespace: sumak-qa}
+data:
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - {name: sumak, type: file, options: {path: /var/lib/grafana/dashboards}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-dashboards, namespace: sumak-qa}
+data:
+  sumak-qa.json: |
+    {"title":"SUMAK QA - Servicios","uid":"sumak-qa","schemaVersion":39,"refresh":"15s","time":{"from":"now-30m","to":"now"},"panels":[{"id":1,"type":"stat","title":"Servicios reportando","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":6,"x":0,"y":0},"fieldConfig":{"defaults":{"unit":"none"},"overrides":[]},"targets":[{"refId":"A","expr":"count(count by(service_name)(process_cpu_usage))","legendFormat":"servicios"}]},{"id":2,"type":"stat","title":"Peticiones/s (total)","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":6,"x":6,"y":0},"fieldConfig":{"defaults":{"unit":"reqps"},"overrides":[]},"targets":[{"refId":"A","expr":"sum(rate(http_server_requests_milliseconds_count[5m]))","legendFormat":"req/s"}]},{"id":3,"type":"stat","title":"Errores 5xx/s (total)","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":6,"x":12,"y":0},"fieldConfig":{"defaults":{"unit":"reqps"},"overrides":[]},"targets":[{"refId":"A","expr":"sum(rate(http_server_requests_milliseconds_count{status=~\"5..\"}[5m]))","legendFormat":"5xx/s"}]},{"id":4,"type":"timeseries","title":"Peticiones/s por servicio","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":4},"fieldConfig":{"defaults":{"unit":"reqps"},"overrides":[]},"targets":[{"refId":"A","expr":"sum by(service_name)(rate(http_server_requests_milliseconds_count[5m]))","legendFormat":"{{service_name}}"}]},{"id":5,"type":"timeseries","title":"Latencia media por servicio (ms)","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":4},"fieldConfig":{"defaults":{"unit":"ms"},"overrides":[]},"targets":[{"refId":"A","expr":"sum by(service_name)(rate(http_server_requests_milliseconds_sum[5m]))/sum by(service_name)(rate(http_server_requests_milliseconds_count[5m]))","legendFormat":"{{service_name}}"}]},{"id":6,"type":"timeseries","title":"CPU por servicio","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":0,"y":12},"fieldConfig":{"defaults":{"unit":"percentunit"},"overrides":[]},"targets":[{"refId":"A","expr":"process_cpu_usage","legendFormat":"{{service_name}}"}]},{"id":7,"type":"timeseries","title":"Memoria JVM usada por servicio","datasource":{"type":"prometheus","uid":"prometheus"},"gridPos":{"h":8,"w":12,"x":12,"y":12},"fieldConfig":{"defaults":{"unit":"bytes"},"overrides":[]},"targets":[{"refId":"A","expr":"sum by(service_name)(jvm_memory_used_bytes)","legendFormat":"{{service_name}}"}]}]}
