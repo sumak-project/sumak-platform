@@ -34,8 +34,10 @@ spec:
   template:
     metadata: {labels: {app: otel-collector}}
     spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: otel-collector
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           image: otel/opentelemetry-collector-contrib:0.140.0
           args: [--config=/etc/otelcol/collector.yaml]
           ports: [{containerPort: 4317}, {containerPort: 4318}, {containerPort: 8889}]
@@ -69,8 +71,10 @@ spec:
   template:
     metadata: {labels: {app: prometheus}}
     spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: prometheus
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           image: prom/prometheus:v3.5.0
           args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=2d]
           ports: [{containerPort: 9090}]
@@ -105,8 +109,10 @@ spec:
   template:
     metadata: {labels: {app: grafana}}
     spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 472, runAsGroup: 472, fsGroup: 472, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: grafana
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           image: grafana/grafana:12.2.1
           env:
             - {name: GF_SECURITY_ADMIN_USER, value: admin}
@@ -114,13 +120,18 @@ spec:
             - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
             - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
             - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_LOG_MODE, value: console}
           ports: [{containerPort: 3000}]
           resources: {requests: {cpu: 50m, memory: 150Mi}, limits: {memory: 400Mi}}
           volumeMounts:
+            - {name: gdata, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
             - {name: ds, mountPath: /etc/grafana/provisioning/datasources}
             - {name: dash, mountPath: /etc/grafana/provisioning/dashboards}
             - {name: dashjson, mountPath: /var/lib/grafana/dashboards}
       volumes:
+        - {name: gdata, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
         - {name: ds, configMap: {name: grafana-datasources}}
         - {name: dash, configMap: {name: grafana-dashboard-provider}}
         - {name: dashjson, configMap: {name: grafana-dashboards}}
