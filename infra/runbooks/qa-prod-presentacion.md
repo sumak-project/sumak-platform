@@ -9,6 +9,11 @@ El dominio no depende del ALB: `SUMAK_QA_WEB_ORIGIN` se declara de antemano y el
 (`infra/k8s/qa/sumak-qa-realm.json`), (c) SAN del certificado del ALB (`additional_dns_names`).
 El CNAME se crea DESPUÉS, cuando `up` imprime el DNS del ALB, y no cambia nada más.
 
+## Formato del dominio
+El validador (`access.valid_web_origin`) acepta `https://<label>.<base>` cuyo primer label sea `qa` o termine en `qa` + dígitos
+(`alomotolenninqa1.distribuidauce.org`, `qa.ejemplo.org`); rechaza dominios pelados, puertos, rutas y mayúsculas.
+Para prod aplica la misma regla con `prod` (`alomotolenninprod1...`).
+
 ## Pasos
 1. Lab encendido (Start Lab, nunca Reset) y credenciales en el perfil `sumak-qa`.
 2. `export SUMAK_QA_WEB_ORIGIN=https://<dominio>` y `./sumak up qa` (fases check..notify).
