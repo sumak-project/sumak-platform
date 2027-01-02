@@ -789,8 +789,9 @@ class DeployTest(unittest.TestCase):
         self.assertEqual(data["MEDIA_IDENTITY_GRPC_TARGET"], "identity-svc.sumak-qa.svc.cluster.local:9090")
         self.assertEqual(data["MEDIA_OUTBOX_RELAY_ENABLED"], "true")
         self.assertEqual(data["MEDIA_KAFKA_BOOTSTRAP_SERVERS"], "kafka.sumak-qa.svc.cluster.local:9092")
-        for flag in ("MEDIA_EXPIRY_ENABLED", "MEDIA_S3_BUCKETS", "MEDIA_S3_ENDPOINT"):
-            self.assertNotIn(flag, data)  # off or refuse-all until the user provisions a bucket
+        self.assertEqual(data["MEDIA_S3_BUCKETS"], "PRIVATE=sumak-qa-media-111122223333-us-east-1")  # provisioned by the deploy
+        for flag in ("MEDIA_EXPIRY_ENABLED", "MEDIA_S3_ENDPOINT"):
+            self.assertNotIn(flag, data)
         flags = self._migration_env(fake, "media-svc")
         self.assertEqual(flags["MEDIA_OUTBOX_RELAY_ENABLED"], "false")
         self.assertEqual(flags["MEDIA_GRPC_ENABLED"], "false")

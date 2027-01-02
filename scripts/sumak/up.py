@@ -279,7 +279,7 @@ def run_admin(environment, env: Dict[str, str], repo_root: str, rotate: bool = F
         raise UpError("cannot read the admin secret (AWS CLI status " + str(res.returncode) + ")")
     if not password:
         fresh = True
-        password = _secrets.token_urlsafe(24)
+        password = _secrets.token_urlsafe(6)  # short on purpose: the admin must change it at first login
         leaked.append(password)
         body = json.dumps({"username": ADMIN_USERNAME, "password": password})
         if res.returncode == 0:  # --rotate-admin: new version of the existing secret
