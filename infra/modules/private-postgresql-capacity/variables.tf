@@ -78,3 +78,20 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "multi_az" {
+  description = "Synchronous standby in a second AZ. QA keeps false (rebuildable, half the cost); PROD sets true."
+  type        = bool
+  default     = false
+}
+
+variable "backup_retention_period" {
+  description = "Days of automated backups. QA keeps 1 (rebuildable); PROD sets 7 for point-in-time recovery."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.backup_retention_period >= 1 && var.backup_retention_period <= 35
+    error_message = "Backup retention must be between 1 and 35 days."
+  }
+}

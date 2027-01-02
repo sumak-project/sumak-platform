@@ -7,7 +7,8 @@ image:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000  # placeholder: always overridden by .sumak/digests-prod.json
   pullPolicy: IfNotPresent
 
-replicaCount: 1
+# PROD runs two replicas (QA runs one): a pod or node failure must not cut login or the admin.
+replicaCount: 2
 
 extraPorts:
   - name: grpc

@@ -70,10 +70,10 @@ resource "aws_db_instance" "this" {
   parameter_group_name   = aws_db_parameter_group.this.name
   vpc_security_group_ids = [aws_security_group.this.id]
   publicly_accessible    = false
-  multi_az               = false
+  multi_az               = var.multi_az
 
   auto_minor_version_upgrade = true
-  backup_retention_period    = 1
+  backup_retention_period    = var.backup_retention_period
   copy_tags_to_snapshot      = true
 
   deletion_protection       = true
